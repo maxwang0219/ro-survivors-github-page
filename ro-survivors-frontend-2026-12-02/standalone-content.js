@@ -87,7 +87,7 @@ export function createStandaloneCollectionStore(adapters) {
     if (!cardIds.has(id)) fail("invalid");
     const definition = sync(getCard, id);
     if (!isRecord(definition) || !validBonuses(definition)) fail("unavailable");
-    const purchasePrice = (id === 4123 || id === 4137) ? 40_000 : price(sync(cardSellPrice, id), 2);
+    const purchasePrice = (id === 4123 || id === 4137) ? 66_666 : price(sync(cardSellPrice, id), 2);
     return { id, price: purchasePrice };
   };
   let busy = false;

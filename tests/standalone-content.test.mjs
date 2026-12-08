@@ -301,19 +301,19 @@ test("the dialog reports a stale unaffordable offer without modifying the accoun
 });
 
 for (const [name, cardId] of [["Eddga", 4123], ["Drake", 4137]]) {
-  test(name + " card costs 40000 per copy from the merchant card tab", () => {
-    const f = fixture({}, { kafra: 80_000 });
+  test(name + " card costs 66666 per copy from the merchant card tab", () => {
+    const f = fixture({}, { kafra: 133_332 });
     const dialog = dialogFixture(f);
     dialog.category("card").onclick();
-    assert.equal(f.store.catalog("hero").cards.find(card => card.id === cardId).price, 40_000);
+    assert.equal(f.store.catalog("hero").cards.find(card => card.id === cardId).price, 66_666);
     for (const count of [1, 2]) {
       dialog.purchase(cardId).onclick();
       assert.equal(f.read().cards[cardId], count);
-      assert.equal(f.read().kafra, 80_000 - count * 40_000);
+      assert.equal(f.read().kafra, 133_332 - count * 66_666);
     }
-    f.replace({ ...f.read(), kafra: 39_999 });
+    f.replace({ ...f.read(), kafra: 66_665 });
     fails(() => f.store.buyCard("hero", cardId), "funds");
-    assert.equal(f.read().kafra, 39_999);
+    assert.equal(f.read().kafra, 66_665);
     assert.equal(f.read().cards[cardId], 2);
   });
 }
