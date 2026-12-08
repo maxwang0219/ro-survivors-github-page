@@ -41,10 +41,10 @@ function fixture(overrides = {}, initial = {}) {
 }
 const fails = (fn, code) => assert.throws(fn, (error) => error.code === code);
 
-test("only the reviewed gear and twelve cards are offered, without pet or dye claim APIs", () => {
+test("only the reviewed gear and twenty-nine cards are offered, without pet or dye claim APIs", () => {
   assert.equal(STANDALONE_GEAR_IDS.length, 63);
   assert.equal(new Set(STANDALONE_GEAR_IDS).size, 63);
-  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4085, 4123, 4128, 4131, 4137, 4143, 4144, 4155, 4330, 300297]);
+  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4047, 4054, 4066, 4085, 4111, 4123, 4125, 4128, 4131, 4137, 4143, 4144, 4155, 4174, 4183, 4197, 4210, 4211, 4266, 4290, 4306, 4314, 4330, 4372, 4524, 4525, 300297]);
   const f = fixture();
   for (const id of [1801, 1413, 1530, 2357, 2410, 2629, 2630, 7619, 7620, 1101, "5038", NaN]) {
     fails(() => f.store.buyGear("hero", id), "invalid");
@@ -300,24 +300,47 @@ test("the dialog reports a stale unaffordable offer without modifying the accoun
   assert.equal(f.commits(), 0);
 });
 
-for (const [name, cardId] of [
-  ["Eddga", 4123], ["Drake", 4137], ["Goblin Leader", 4155], ["Golden Thiefbug", 4128],
-  ["Dark Snake Lord", 4330], ["Moonlight Flower", 4131], ["Goblin King", 300297],
-  ["Orc Hero", 4143], ["Osiris", 4144],
+for (const [name, cardId, price] of [
+  ["Eddga", 4123, 66_666],
+  ["Golden Thiefbug", 4128, 66_666],
+  ["Moonlight Flower", 4131, 66_666],
+  ["Drake", 4137, 66_666],
+  ["Orc Hero", 4143, 66_666],
+  ["Osiris", 4144, 66_666],
+  ["Goblin Leader", 4155, 66_666],
+  ["Dark Snake Lord", 4330, 66_666],
+  ["Goblin King", 300297, 66_666],
+  ["Strouf", 4111, 33_333],
+  ["Deviace", 4125, 33_333],
+  ["Penomena", 4314, 33_333],
+  ["Vocal", 4211, 33_333],
+  ["White Lady", 4372, 33_333],
+  ["Ghostring", 4047, 33_333],
+  ["Angelring", 4054, 33_333],
+  ["Devilring", 4174, 33_333],
+  ["Eclipse", 4266, 33_333],
+  ["Toad", 4306, 33_333],
+  ["Kraken", 4525, 33_333],
+  ["Wandering Wolf", 4183, 33_333],
+  ["Cat O' Nine Tails", 4290, 33_333],
+  ["Mastering", 4197, 33_333],
+  ["King Dramoh", 4524, 33_333],
+  ["Wanderer", 4210, 30_000],
+  ["Orc Warrior", 4066, 30_000],
 ]) {
-  test(name + " card costs 66666 per copy from the merchant card tab", () => {
-    const f = fixture({}, { kafra: 133_332 });
+  test(name + " card costs " + price + " per copy from the merchant card tab", () => {
+    const f = fixture({}, { kafra: 2 * price });
     const dialog = dialogFixture(f);
     dialog.category("card").onclick();
-    assert.equal(f.store.catalog("hero").cards.find(card => card.id === cardId).price, 66_666);
+    assert.equal(f.store.catalog("hero").cards.find(card => card.id === cardId).price, price);
     for (const count of [1, 2]) {
       dialog.purchase(cardId).onclick();
       assert.equal(f.read().cards[cardId], count);
-      assert.equal(f.read().kafra, 133_332 - count * 66_666);
+      assert.equal(f.read().kafra, 2 * price - count * price);
     }
-    f.replace({ ...f.read(), kafra: 66_665 });
+    f.replace({ ...f.read(), kafra: price - 1 });
     fails(() => f.store.buyCard("hero", cardId), "funds");
-    assert.equal(f.read().kafra, 66_665);
+    assert.equal(f.read().kafra, price - 1);
     assert.equal(f.read().cards[cardId], 2);
   });
 }
