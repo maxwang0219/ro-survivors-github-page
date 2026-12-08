@@ -303,6 +303,7 @@ test("the dialog reports a stale unaffordable offer without modifying the accoun
 for (const [name, cardId] of [
   ["Eddga", 4123], ["Drake", 4137], ["Goblin Leader", 4155], ["Golden Thiefbug", 4128],
   ["Dark Snake Lord", 4330], ["Moonlight Flower", 4131], ["Goblin King", 300297],
+  ["Orc Hero", 4143], ["Osiris", 4144],
 ]) {
   test(name + " card costs 66666 per copy from the merchant card tab", () => {
     const f = fixture({}, { kafra: 133_332 });

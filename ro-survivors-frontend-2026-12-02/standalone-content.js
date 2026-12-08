@@ -11,7 +11,7 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
 export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, 4123, 4128, 4131, 4137, 4143, 4144, 4155, 4330, 300297]);
 
 const gearIds = new Set(STANDALONE_GEAR_IDS);
-const fixedPriceCardIds = new Set([4123, 4128, 4131, 4137, 4155, 4330, 300297]);
+const fixedPriceCardIds = new Set([4123, 4128, 4131, 4137, 4143, 4144, 4155, 4330, 300297]);
 const cardIds = new Set(STANDALONE_CARD_IDS);
 const gearSlots = new Set([
   "head_top", "head_mid", "head_low", "weapon", "shield", "armor", "garment", "shoes", "acc",
