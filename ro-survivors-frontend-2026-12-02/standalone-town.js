@@ -12,6 +12,7 @@ import { mountTownPartyInvites } from "./standalone-town-party.js";
 import { mountStandaloneParty } from "./standalone-party-ui.js";
 import { mountPartyWindow } from "./standalone-party-window.js";
 import { mountTownCaptain } from "./standalone-town-captain.js";
+import { createQuickParty } from "./standalone-town-quick-party.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -75,13 +76,14 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   };
 }
 
-export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party, captain }) {
+export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party, captain, quick = null }) {
   const whisperIdentity = await createWhisperIdentity();
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0, rooms = null;
   let partyUI = null;
   let captainUI = null;
+  let quickParty = null;
   let currentLook = look, lookSeq = 0;
   let seq = 0;
   const motionGate = createMotionGate(area.speed);
@@ -97,12 +99,13 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   const ui = createUI(lobby, area, onExit, () => { partyUI?.editingCharacter(); onCharacter(); }, () => void boot(), chatUI);
   rooms = createTownRooms({lobby,root:ui.root,identity:whisperIdentity,name,
     stop:()=>{lobby.keys.clear();lobby.movePath=null;},notify:text=>chatUI.system(text)});
-  const partyInvites = party ? mountTownPartyInvites({lobby,getNetwork:()=>network,getParty:()=>partyUI,system:chatUI.system,whisperTo:chatUI.whisperTo}) : null;
+  const partyInvites = party ? mountTownPartyInvites({lobby,getNetwork:()=>network,getParty:()=>partyUI,system:chatUI.system,whisperTo:chatUI.whisperTo,getQuick:()=>quickParty}) : null;
   const interactionBlocked=()=>[...document.querySelectorAll('.overlay:not(.hidden)')].some(node=>node.id!=='loading'&&!(node.id==='npc-dialog'&&node.querySelector('.standalone-party')));
-  const partyWindow = party ? mountPartyWindow({root:ui.root,jobName:party.jobName,stageName:party.stageName,onOpen:()=>partyUI?.open(),guard:()=>{lobby.keys.clear();lobby.movePath=null;}}) : null;
+  const partyWindow = party ? mountPartyWindow({root:ui.root,jobName:party.jobName,stageName:party.stageName,onOpen:()=>partyUI?.open(),onReady:()=>partyUI?.toggleReady(),onLeave:()=>partyUI?.quit(),guard:()=>{lobby.keys.clear();lobby.movePath=null;}}) : null;
   const partyReady = party ? mountStandaloneParty({...party,interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>partyWindow?.update(state)}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
-  }).catch(error => console.warn("[party] Could not mount", error.name)) : Promise.resolve();
+    if (!disposed && controller?.room && party.resume) chatUI.system("戰鬥結束，隊伍仍保留。全員準備後，隊長可以再次出發；不想繼續可在組隊視窗離開隊伍。");
+  }).catch(error => { party.resume?.close(); console.warn("[party] Could not mount", error.name); }) : Promise.resolve();
   chatUI.system("歡迎來到南門入口廣場。請在小地圖標示的範圍內活動。");
   const makeMotion = () => {
     const p = lobby.player;
@@ -116,7 +119,10 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     if (Math.hypot(velocity.x, velocity.y) > 0.01) return { ...base, type: "velocity", vx: velocity.x, vy: velocity.y };
     return { ...base, type: "stop" };
   };
-  const metadata = () => ({ v: TOWN_VERSION, map: TOWN_MAP, id, name, look: currentLook, lookSeq, motion: makeMotion() });
+  const metadata = () => {
+    const seeking = quickParty?.presence();
+    return { v: TOWN_VERSION, map: TOWN_MAP, id, name, look: currentLook, lookSeq, motion: makeMotion(), ...(seeking ? { quick: seeking } : {}) };
+  };
   const nativeSetAvatar = lobby.setAvatar;
   lobby.setAvatar = (parts, nextLook, profile) => {
     if (disposed) return;
@@ -253,12 +259,29 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       window.removeEventListener("offline", offline); window.removeEventListener("online", online);
       void network?.close(); network = null;
       remote.clear(); chatUI.destroy(); lobby.chat = null; ui.destroy(); document.body.classList.remove("in-south-gate-town");
-      captainUI?.destroy();partyInvites?.destroy();partyUI?.destroy();partyWindow?.destroy();
+      quickParty?.destroy();captainUI?.destroy();partyInvites?.destroy();partyUI?.destroy();partyWindow?.destroy();
     }
     originalDestroy();
   };
   await partyReady;
-  if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI});
+  if(!disposed&&partyUI&&partyInvites)quickParty=createQuickParty({
+    myId:id,getNetwork:()=>network,getParty:()=>partyUI,root:ui.root.querySelector(".town-heading"),system:chatUI.system,
+    canStart:trip=>party.canStart(trip),stageName:stage=>party.stageName?.(stage),
+    onPresence:()=>{void network?.refresh?.();},
+    // Quick party keeps its own status window: the ordinary party window and
+    // the 組隊 button stay out of it until the search ends.
+    onSeeking:active=>ui.root.classList.toggle("quick-party-active",active),
+    invite:(peerId,key,room)=>partyInvites.inviteQuick(peerId,key,room),
+  });
+  // Quick party from the captain: pick map and difficulty, then match here.
+  const startQuick=trip=>{const blocked=quickParty?quickParty.start(trip):"組隊功能目前無法使用。";if(blocked)chatUI.system(blocked);return blocked;};
+  const chooseQuick=()=>{
+    if(!quickParty||!party.chooseTrip){chatUI.system("組隊功能目前無法使用。");return;}
+    if(quickParty.seeking){chatUI.system("正在快速組隊中，可在「快速組隊」視窗取消。");return;}
+    party.chooseTrip(trip=>{startQuick(trip);},()=>{});
+  };
+  if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
   if (!disposed) void boot();
+  if(!disposed&&quick)startQuick(quick);
   return Object.freeze({ id, area, dispose: () => lobby.destroy() });
 }

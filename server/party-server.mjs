@@ -43,6 +43,20 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
   const broadcast = (room,message,except=0) => {for(const member of room.members.values())if(member.mid!==except)send(member,message);};
   const announce = room => broadcast(room,{t:"room",room:view(room)});
   const active = room => [...room.members.values()].filter(member => member.running && live(member));
+  // A hidden tab stops its frame loop, so the battle host must be a member whose
+  // game is in the foreground whenever one is available.
+  const nextHost = room => { const list=active(room); return list.find(member => !member.away) ?? list[0]; };
+  function handHost(room, member, why, except=0) { room.host=member.mid; broadcast(room,{t:"runHost",mid:member.mid,...why ? {why} : {}},except); }
+  // Hand the battle to a foreground teammate while the host's tab is in the
+  // background. A returning player does not take it back, so the battle
+  // changes hands only when the current host stops simulating.
+  function rebalance(room, except=0) {
+    if (room.phase!=="running") return;
+    const host=room.members.get(room.host);
+    if (!host?.running || !live(host) || !host.away) return;
+    const next=active(room).find(member => !member.away);
+    if (next) handHost(room,next,"away",except);
+  }
   function limited(key, amount, maximum, windowMs) {
     const time=now(), old=limits.get(key);
     const entry=old && time-old.at<windowMs ? old : {at:time,count:0};
@@ -54,18 +68,16 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
     if (room.phase!=="lobby") fail("started");
     if (room.members.size>=PARTY_LIMIT) fail("full");
     if ([...room.members.values()].some(member=>member.profile.name.toLowerCase()===profile.name.toLowerCase())) fail("name_taken");
-    const member={mid:room.nextMid++,profile,token:opaque(),ws:null,ready:false,running:false,disconnectedAt:now(),lastSeenAt:now()};
+    const member={mid:room.nextMid++,profile,token:opaque(),ws:null,ready:false,running:false,away:false,disconnectedAt:now(),lastSeenAt:now()};
     room.members.set(member.mid,member);return member;
   }
   function remove(room, member) {
     if (!room.members.delete(member.mid)) return;
     member.running=false;
     broadcast(room,{t:"runLeave",mid:member.mid});
-    const candidates=active(room), online=[...room.members.values()].filter(live);
+    const candidate=nextHost(room), online=[...room.members.values()].filter(live);
     if (room.leader===member.mid) room.leader=(online[0] ?? [...room.members.values()][0])?.mid ?? 0;
-    if (room.host===member.mid && candidates.length) {
-      room.host=candidates[0].mid;broadcast(room,{t:"runHost",mid:room.host});
-    }
+    if (room.host===member.mid && candidate) handHost(room,candidate);
     announce(room);
     if(!room.members.size)rooms.delete(room.code);
   }
@@ -76,8 +88,8 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
     if(wasRunning){
       broadcast(room,{t:"runLeave",mid:member.mid});
       if(room.host===member.mid){
-        const next=active(room)[0];
-        if(next){room.host=next.mid;broadcast(room,{t:"runHost",mid:next.mid});}
+        const next=nextHost(room);
+        if(next)handHost(room,next);
       }
     }
     if(room.phase==="lobby" && room.leader===member.mid){const next=[...room.members.values()].find(live);if(next)room.leader=next.mid;}
@@ -144,9 +156,11 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
         }
         // A valid reconnect fences a half-open transport without allocating a new slot.
         const previous=candidate.ws;
-        member=candidate;member.ws=ws;member.disconnectedAt=0;member.lastSeenAt=now();
+        member=candidate;member.ws=ws;member.disconnectedAt=0;member.lastSeenAt=now();member.away=false;
         if(previous&&previous!==ws)previous.close(4001,"replaced");
-        clearTimeout(helloTimer);send(member,{t:"welcome",me:member.mid,room:view(room),reconnectMs});announce(room);return;
+        // again:true: a finished room can return to the lobby. away:true: this
+        // service accepts foreground reports.
+        clearTimeout(helloTimer);send(member,{t:"welcome",me:member.mid,room:view(room),reconnectMs,again:true,away:true});announce(room);return;
       }
       if(member.ws!==ws){ws.close(4001,"replaced");return;}
       if(limited(`messages:${member.token}`,1,240,1000) || limited(`bytes:${member.token}`,raw.length,2097152,1000)){ws.close(1008,"rate limit");return;}
@@ -154,12 +168,17 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       const reject=reason=>send(member,{t:"error",error:reason});
       if(packet.t==="ping"){send(member,{t:"pong",at:packet.at});return;}
       if(packet.t==="leave"){remove(room,member);ws.close(1000,"left");return;}
+      if(packet.t==="away"){
+        if(typeof packet.away!=="boolean")return reject("bad_request");
+        member.away=packet.away;rebalance(room);return;
+      }
       if(packet.t==="runReady"){
         if(room.phase!=="running" && room.phase!=="finished")return reject("not_running");
         const others=active(room).filter(other=>other!==member);
         const joinedBefore=member.running;
         member.running=true;
         if(room.phase==="running"&&!active(room).some(other=>other.mid===room.host)){room.host=member.mid;broadcast(room,{t:"runHost",mid:room.host},member.mid);}
+        rebalance(room,member.mid);
         send(member,{t:"runWelcome",me:member.mid,host:room.final?.from ?? room.host,mates:others.map(memberView)});
         for(const loot of room.loot.values())send(member,{t:"loot",d:loot});
         if(!joinedBefore)for(const other of others)send(other,{t:"runJoin",m:memberView(member)});
@@ -194,6 +213,19 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       if(packet.t==="chat"){
         const text=partyText(packet.text,160);if(!text || limited(`chat:${member.token}`,1,1,900))return reject("chat_wait");
         const message={t:"chat",id:member.mid,name:member.profile.name,text};broadcast(room,message);return;
+      }
+      // A finished match returns the same party to the lobby, so the team can
+      // ready up and go again instead of disbanding.
+      if(packet.t==="lobby"){
+        if(room.phase==="running")return reject("not_finished");
+        member.running=false;
+        if(room.phase==="finished"){
+          room.phase="lobby";room.run=null;room.final=null;room.loot.clear();
+          if(!live(room.members.get(room.leader))){const next=[...room.members.values()].find(live);if(next)room.leader=next.mid;}
+          room.host=room.leader;
+          for(const other of room.members.values()){other.ready=false;other.running=false;}
+        }
+        announce(room);return;
       }
       if(room.phase!=="lobby")return reject("already_running");
       if(packet.t==="profile"){

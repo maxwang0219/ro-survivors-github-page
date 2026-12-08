@@ -18,19 +18,26 @@ export function takePendingPartyDamage(enemy) {
 
 // Receipts come from the room service, including catch-up after reconnect.
 // Keep this set for the complete battle, across host handoffs and transports.
-export function createSharedPartyLoot(game, viewing) {
+// Drops show in the corner feed, so receiving one never pauses this player
+// or makes the rest of the party wait.
+export function createSharedPartyLoot(game) {
   const received = new Set();
   return {
     receive(loot) {
       if (!loot || received.has(loot.id)) return false;
       received.add(loot.id);
-      if (["loot","card","egg"].includes(loot.kind)) {
-        game.coop?.chat?.close();
-        viewing.add(loot.id);
-      }
-      game.netGot(loot.kind,loot.value,loot.ref,loot.quality,
-        {sharedPartyLoot:true,closed:()=>viewing.delete(loot.id)},loot.src??"");
+      game.netGot(loot.kind,loot.value,loot.ref,loot.quality,{sharedPartyLoot:true},loot.src??"");
       return true;
     },
   };
+}
+
+// Announcement for a battle-host change the room service made because the
+// host's tab went to the background. Returns null for other handoffs, which
+// keep their original "the leader left" wording.
+export function partyAwayHostText(why, role, name = "?") {
+  if (why !== "away") return null;
+  if (role === "took") return "隊友切到背景，改由你負責戰鬥運算。";
+  if (role === "gave") return `你切到背景，戰鬥運算已交給 ${name}。`;
+  return `負責運算的隊友切到背景，改由 ${name} 接手。`;
 }

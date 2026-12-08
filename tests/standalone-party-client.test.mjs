@@ -42,3 +42,69 @@ test("browser configuration permits secure endpoints and loopback development on
   for(const url of ["http://battle.example.com","javascript:alert(1)","https://user:password@battle.example.com","https://battle.example.com/?token=secret"])
     assert.throws(()=>partyServerURL(url));
 });
+
+test("a finished battle keeps the party: everyone returns to the lobby and can go again",async t=>{
+  const app=createPartyServer(),url=await app.listen();t.after(()=>app.close());
+  class LocalSocket extends WebSocket {constructor(url){super(url,{origin:"http://127.0.0.1"});}}
+  const starts=[[],[]],errors=[];
+  const make=async(index,code)=>{
+    const client=await openParty({serverUrl:url,profile:profile(["甲","乙"][index]),code,WebSocketImpl:LocalSocket,
+      onStart:room=>starts[index].push(room.run),onError:reason=>errors.push(reason)});
+    t.after(()=>client.close());await until(()=>client.online);return client;
+  };
+  const a=await make(0,null),b=await make(1,a.room.code),clients=[a,b];
+  const run=async()=>{
+    await until(()=>a.room.phase==="lobby"&&a.room.members.length===2&&a.room.members.every(m=>m.online));
+    for(const peer of clients)peer.ready(true);
+    await until(()=>a.room.members.every(m=>m.ready));
+    const before=starts[0].length;a.start();await until(()=>starts.every(list=>list.length>before));
+    const ended=[0,0];
+    const links=clients.map((peer,index)=>peer.createRunLink({welcome(){},host(){},join(){},leave(){},status(){},chat(){},fatal(){},
+      data:(from,data)=>{if(data.k==="over")ended[index]++;}}));
+    await until(()=>links.every(link=>link.online));
+    return {links,ended};
+  };
+  let {links,ended}=await run();
+  links[0].send({k:"over",win:true});
+  await until(()=>ended[1]===1&&a.room.phase==="finished");
+  // Leader returns first, the room is ready for another run; the other still sees results.
+  assert.equal(a.backToLobby(),true);links[0].close();
+  await until(()=>b.room.phase==="lobby");
+  assert.equal(a.closed,false);assert.equal(links[0].online,false,"the old battle link no longer speaks for the party");
+  assert.equal(b.backToLobby(),true);links[1].close();
+  assert.deepEqual(a.room.members.map(m=>m.ready),[false,false]);
+  ({links}=await run());
+  assert.equal(starts[0].length,2);assert.notEqual(starts[0][0],starts[0][1]);
+  // Quitting mid-battle still leaves the party.
+  assert.equal(b.backToLobby(),false);assert.equal(b.closed,true);
+  await until(()=>a.room.members.length===1);
+  assert.deepEqual(errors,[]);
+});
+
+test("browser transport reports a hidden tab so the room moves the battle host",async t=>{
+  const app=createPartyServer(),url=await app.listen();t.after(()=>app.close());
+  class LocalSocket extends WebSocket {constructor(url){super(url,{origin:"http://127.0.0.1"});}}
+  class FakeDocument extends EventTarget {visibilityState="visible";}
+  const docs=[new FakeDocument(),new FakeDocument()],events=[[],[]],clients=[];
+  for(const [index,doc] of docs.entries()){
+    const client=await openParty({serverUrl:url,profile:profile(["甲","乙"][index]),code:clients[0]?.room.code??null,WebSocketImpl:LocalSocket,documentImpl:doc,
+      onStart:room=>events[index].push({kind:"start",room})});
+    clients.push(client);t.after(()=>client.close());await until(()=>client.online);
+  }
+  await until(()=>clients[0].room.members.length===2&&clients[0].room.members.every(m=>m.online));
+  for(const peer of clients)peer.ready(true);
+  await until(()=>clients[0].room.members.every(m=>m.ready));clients[0].start();
+  await until(()=>events.every(list=>list.some(e=>e.kind==="start")));
+  const links=clients.map((peer,index)=>peer.createRunLink({
+    welcome:(me,host)=>events[index].push({kind:"welcome",me,host}),host:(mid,why)=>events[index].push({kind:"host",mid,why}),
+    join(){},leave(){},data(){},status(){},chat(){},fatal:reason=>events[index].push({kind:"fatal",reason}),
+  }));
+  await until(()=>links.every(link=>link.online));
+  assert.equal(events[0].find(e=>e.kind==="welcome").host,1);
+  docs[0].visibilityState="hidden";docs[0].dispatchEvent(new Event("visibilitychange"));
+  await until(()=>events.every(list=>list.some(e=>e.kind==="host"&&e.mid===2&&e.why==="away")));
+  docs[0].visibilityState="visible";docs[0].dispatchEvent(new Event("visibilitychange"));
+  docs[1].visibilityState="hidden";docs[1].dispatchEvent(new Event("visibilitychange"));
+  await until(()=>events[1].some(e=>e.kind==="host"&&e.mid===1&&e.why==="away"));
+  assert.deepEqual(events.flat().filter(e=>e.kind==="fatal"),[]);
+});
