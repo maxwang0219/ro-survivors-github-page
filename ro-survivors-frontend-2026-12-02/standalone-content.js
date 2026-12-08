@@ -8,9 +8,10 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1812, 1813, 1550, 1553, 1555, 1557, 1558, 1901, 1905, 1909, 1913,
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
-export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, 4123, 4137, 4143, 4144]);
+export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, 4123, 4128, 4131, 4137, 4143, 4144, 4155, 4330, 300297]);
 
 const gearIds = new Set(STANDALONE_GEAR_IDS);
+const fixedPriceCardIds = new Set([4123, 4128, 4131, 4137, 4155, 4330, 300297]);
 const cardIds = new Set(STANDALONE_CARD_IDS);
 const gearSlots = new Set([
   "head_top", "head_mid", "head_low", "weapon", "shield", "armor", "garment", "shoes", "acc",
@@ -87,7 +88,7 @@ export function createStandaloneCollectionStore(adapters) {
     if (!cardIds.has(id)) fail("invalid");
     const definition = sync(getCard, id);
     if (!isRecord(definition) || !validBonuses(definition)) fail("unavailable");
-    const purchasePrice = (id === 4123 || id === 4137) ? 66_666 : price(sync(cardSellPrice, id), 2);
+    const purchasePrice = fixedPriceCardIds.has(id) ? 66_666 : price(sync(cardSellPrice, id), 2);
     return { id, price: purchasePrice };
   };
   let busy = false;
