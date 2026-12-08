@@ -41,10 +41,10 @@ function fixture(overrides = {}, initial = {}) {
 }
 const fails = (fn, code) => assert.throws(fn, (error) => error.code === code);
 
-test("only the reviewed gear and five cards are offered, without pet or dye claim APIs", () => {
+test("only the reviewed gear and seven cards are offered, without pet or dye claim APIs", () => {
   assert.equal(STANDALONE_GEAR_IDS.length, 63);
   assert.equal(new Set(STANDALONE_GEAR_IDS).size, 63);
-  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4085, 4143, 4144]);
+  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4085, 4123, 4137, 4143, 4144]);
   const f = fixture();
   for (const id of [1801, 1413, 1530, 2357, 2410, 2629, 2630, 7619, 7620, 1101, "5038", NaN]) {
     fails(() => f.store.buyGear("hero", id), "invalid");
@@ -299,3 +299,21 @@ test("the dialog reports a stale unaffordable offer without modifying the accoun
   assert(dialog.latest().html.includes("卡普拉點數不足。"));
   assert.equal(f.commits(), 0);
 });
+
+for (const [name, cardId] of [["Eddga", 4123], ["Drake", 4137]]) {
+  test(name + " card costs 40000 per copy from the merchant card tab", () => {
+    const f = fixture({}, { kafra: 80_000 });
+    const dialog = dialogFixture(f);
+    dialog.category("card").onclick();
+    assert.equal(f.store.catalog("hero").cards.find(card => card.id === cardId).price, 40_000);
+    for (const count of [1, 2]) {
+      dialog.purchase(cardId).onclick();
+      assert.equal(f.read().cards[cardId], count);
+      assert.equal(f.read().kafra, 80_000 - count * 40_000);
+    }
+    f.replace({ ...f.read(), kafra: 39_999 });
+    fails(() => f.store.buyCard("hero", cardId), "funds");
+    assert.equal(f.read().kafra, 39_999);
+    assert.equal(f.read().cards[cardId], 2);
+  });
+}

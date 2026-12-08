@@ -8,7 +8,7 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1812, 1813, 1550, 1553, 1555, 1557, 1558, 1901, 1905, 1909, 1913,
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
-export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, 4143, 4144]);
+export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, 4123, 4137, 4143, 4144]);
 
 const gearIds = new Set(STANDALONE_GEAR_IDS);
 const cardIds = new Set(STANDALONE_CARD_IDS);
@@ -87,7 +87,8 @@ export function createStandaloneCollectionStore(adapters) {
     if (!cardIds.has(id)) fail("invalid");
     const definition = sync(getCard, id);
     if (!isRecord(definition) || !validBonuses(definition)) fail("unavailable");
-    return { id, price: price(sync(cardSellPrice, id), 2) };
+    const purchasePrice = (id === 4123 || id === 4137) ? 40_000 : price(sync(cardSellPrice, id), 2);
+    return { id, price: purchasePrice };
   };
   let busy = false;
   const transaction = (run) => {
