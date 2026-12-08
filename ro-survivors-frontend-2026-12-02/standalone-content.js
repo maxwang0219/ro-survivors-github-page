@@ -8,7 +8,35 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1812, 1813, 1550, 1553, 1555, 1557, 1558, 1901, 1905, 1909, 1913,
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
-export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, 4143, 4144]);
+const fixedCardPrices = new Map([
+  [4123, 66_666], // Eddga
+  [4128, 66_666], // Golden Thiefbug
+  [4131, 66_666], // Moonlight Flower
+  [4137, 66_666], // Drake
+  [4143, 66_666], // Orc Hero
+  [4144, 66_666], // Osiris
+  [4155, 66_666], // Goblin Leader
+  [4330, 66_666], // Dark Snake Lord
+  [300297, 66_666], // Goblin King
+  [4111, 33_333], // Strouf
+  [4125, 33_333], // Deviace
+  [4314, 33_333], // Penomena
+  [4211, 33_333], // Vocal
+  [4372, 33_333], // White Lady
+  [4047, 33_333], // Ghostring
+  [4054, 33_333], // Angelring
+  [4174, 33_333], // Devilring
+  [4266, 33_333], // Eclipse
+  [4306, 33_333], // Toad
+  [4525, 33_333], // Kraken
+  [4183, 33_333], // Wandering Wolf
+  [4290, 33_333], // Cat O' Nine Tails
+  [4197, 33_333], // Mastering
+  [4524, 33_333], // King Dramoh
+  [4210, 30_000], // Wanderer
+  [4066, 30_000], // Orc Warrior
+]);
+export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, ...fixedCardPrices.keys()].sort((a, b) => a - b));
 
 const gearIds = new Set(STANDALONE_GEAR_IDS);
 const cardIds = new Set(STANDALONE_CARD_IDS);
@@ -87,7 +115,8 @@ export function createStandaloneCollectionStore(adapters) {
     if (!cardIds.has(id)) fail("invalid");
     const definition = sync(getCard, id);
     if (!isRecord(definition) || !validBonuses(definition)) fail("unavailable");
-    return { id, price: price(sync(cardSellPrice, id), 2) };
+    const purchasePrice = fixedCardPrices.get(id) ?? price(sync(cardSellPrice, id), 2);
+    return { id, price: purchasePrice };
   };
   let busy = false;
   const transaction = (run) => {
