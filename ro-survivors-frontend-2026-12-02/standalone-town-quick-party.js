@@ -1,4 +1,4 @@
-import {PARTY_DEFAULT_TRIP, PARTY_LIMIT, validatePartyTrip} from "./standalone-party-protocol.js";
+import {PARTY_DEFAULT_TRIP, PARTY_LIMIT, PARTY_STAGES, validatePartyTrip} from "./standalone-party-protocol.js";
 
 // Quick party matches players who are in the south gate at the same time and
 // picked the same map. It needs no room-service changes: seekers
@@ -12,8 +12,13 @@ const SEARCHING = "正在南門尋找選了相同地圖的隊友…";
 // Players pick only the map: quick party always runs Normal mode (not Easy),
 // with every detail setting at its default and battle speed 1x.
 export function quickPartyTrip(stage) {
+  if (QUICK_PARTY_HIDDEN.has(stage)) return null;
   return validatePartyTrip({stage, diff: {...PARTY_DEFAULT_TRIP.diff}});
 }
+
+// Maps quick party does not offer for now. Ordinary parties can still pick them.
+export const QUICK_PARTY_HIDDEN = new Set(["sewer", "byalan", "prt_castle"]);
+export const QUICK_PARTY_STAGES = Object.freeze(PARTY_STAGES.filter(stage => !QUICK_PARTY_HIDDEN.has(stage)));
 
 // Only the fixed trip counts as a quick-party trip.
 function fixedQuickTrip(trip) {
@@ -34,6 +39,13 @@ export function validQuickSeek(value) {
   if (!trip || !Number.isSafeInteger(value.at) || value.at < 0) return null;
   return {trip, key: JSON.stringify(trip), at: value.at};
 }
+
+// Party connections whose battle quick party started. The module outlives one
+// south-gate visit, so the visit after the battle can tell the party was a
+// one-off match and break it up instead of keeping it like an ordinary party.
+const quickClients = new WeakSet();
+export function markQuickPartyClient(client) { if (client && typeof client === "object") quickClients.add(client); }
+export function isQuickPartyClient(client) { return !!client && typeof client === "object" && quickClients.has(client); }
 
 // Everyone computes the same order from the same Presence snapshot.
 export function quickLeader(entries) {
@@ -107,7 +119,7 @@ export function createQuickParty({ myId, getNetwork, getParty, canStart = () => 
     if (destroyed) return "南門已關閉。";
     // Whatever settings the caller passed, match on the map alone.
     const value = quickPartyTrip(trip?.stage);
-    if (!value) return "這個地圖目前不開放組隊。";
+    if (!value) return "這個地圖目前不開放快速組隊。";
     const party = getParty();
     if (!party) return "組隊功能正在準備，請稍後再試。";
     if (party.room) return "你目前已有隊伍，請先離開隊伍再快速組隊。";
@@ -230,6 +242,8 @@ export function createQuickParty({ myId, getNetwork, getParty, canStart = () => 
   const timer = every(tick, 1000);
   return {
     start, cancel, wants, accept, tick, presence,
+    // Whether a starting room is the one this search matched.
+    owns(room) { return !!seek && !destroyed && !!room && quickPartyKey(room.trip) === seek.key; },
     get seeking() { return !!seek; },
     get key() { return seek?.key ?? null; },
     get status() { return lastText; },
