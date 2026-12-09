@@ -273,12 +273,12 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     onSeeking:active=>ui.root.classList.toggle("quick-party-active",active),
     invite:(peerId,key,room)=>partyInvites.inviteQuick(peerId,key,room),
   });
-  // Quick party from the captain: pick map and difficulty, then match here.
+  // Quick party from the captain: pick only the map, then match here.
   const startQuick=trip=>{const blocked=quickParty?quickParty.start(trip):"組隊功能目前無法使用。";if(blocked)chatUI.system(blocked);return blocked;};
   const chooseQuick=()=>{
-    if(!quickParty||!party.chooseTrip){chatUI.system("組隊功能目前無法使用。");return;}
+    if(!quickParty||!party.chooseQuickTrip){chatUI.system("組隊功能目前無法使用。");return;}
     if(quickParty.seeking){chatUI.system("正在快速組隊中，可在「快速組隊」視窗取消。");return;}
-    party.chooseTrip(trip=>{startQuick(trip);},()=>{});
+    party.chooseQuickTrip(trip=>{startQuick(trip);},()=>{});
   };
   if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
   if (!disposed) void boot();

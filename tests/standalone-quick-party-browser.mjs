@@ -50,10 +50,12 @@ async function person(name,job,{mobile=false,central=false}={}){
   }
   const value={page,context,name};people.push(value);console.log(`${name}: ready`);return value;
 }
+// Quick party asks only for the map: no difficulty dialog follows.
 async function pickProntera(page){
   await page.locator("#stages:not(.hidden)").waitFor();
   await page.locator('#stg-list .stg-card[data-i="0"]').click();await page.locator("#stg-go").click();
-  await page.locator("#npc-dialog .diff").waitFor();await page.locator("#npc-options button.primary").click();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator("#npc-dialog .diff").count(),0,"quick party never opens the difficulty dialog");
 }
 async function quickFromCaptain(value){
   await value.page.locator("[data-town-captain]").click();
@@ -119,6 +121,10 @@ try{
   const sizes=await Promise.all([a,b,c].map(value=>value.page.evaluate(()=>window.__qpTest.world().coop.mates.size)));
   assert.deepEqual(sizes,[2,2,2]);
   assert.deepEqual(await Promise.all([a,b,c].map(value=>value.page.evaluate(()=>window.__qpTest.world().stageId))),["prontera","prontera","prontera"]);
+  // Normal mode, default details and 1x speed on every client.
+  const difficulties=await Promise.all([a,b,c].map(value=>value.page.evaluate(()=>{const d=window.__qpTest.world().difficulty;return{count:d.count,damage:d.damage,hp:d.hp,speed:d.speed,events:d.events,easy:d.easy??0,bank:d.bank??0,pace:d.pace,challenges:["bossUp","revenge","totem","caster"].filter(key=>d[key]===1)};})));
+  for(const value of difficulties)assert.deepEqual(value,{count:1,damage:1,hp:1,speed:1,events:1,easy:0,bank:0,pace:1,challenges:[]});
+  report.fixedDifficulty=difficulties[0];
   report.threeFromCaptainAndCentral=true;
   assert.deepEqual(report.errors,[]);
   report.ok=true;console.log(JSON.stringify(report,null,2));

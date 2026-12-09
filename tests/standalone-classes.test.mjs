@@ -66,7 +66,7 @@ function fixture({ standalone = true } = {}) {
     io: (character) => writes.push(structuredClone(character)), Ah: () => null,
     YI() {}, hB() {}, SI() {}, wa: () => ({}), z_() {}, $o: (n) => n, hk: (n) => n,
     pt: {},
-    W: null, Ht: null, Js: false, Ot: null, We: [],
+    W: null, Ht: null, Js: false, Ot: null, We: [], Ou: "mvp_arena",
     td() {}, Wf() {}, Tw() {}, bT() {}, ID: () => null, DC() {},
   };
   vm.createContext(context);

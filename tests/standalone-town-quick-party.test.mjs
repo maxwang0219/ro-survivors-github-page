@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createQuickParty, quickPartyKey, validQuickSeek, quickLeader, QUICK_PARTY_WAIT} from "../ro-survivors-frontend-2026-12-02/standalone-town-quick-party.js";
+import {createQuickParty, quickPartyKey, quickPartyTrip, validQuickSeek, quickLeader, QUICK_PARTY_WAIT} from "../ro-survivors-frontend-2026-12-02/standalone-town-quick-party.js";
 import {validTownPartyMessage} from "../ro-survivors-frontend-2026-12-02/standalone-town-party-protocol.js";
 import {PARTY_DEFAULT_TRIP, PARTY_LIMIT} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -163,7 +163,7 @@ test("a lone seeker holds no party until someone else looks for the same trip", 
   a.quick.start(tripA); await world.settle();
   assert.equal(world.rooms.size, 0);
   assert.equal(a.party.room, null);
-  assert.equal(a.quick.status, "正在南門尋找選了相同地圖與難度的隊友…");
+  assert.equal(a.quick.status, "正在南門尋找選了相同地圖的隊友…");
   world.advance(60000); await world.settle();
   assert.equal(world.rooms.size, 0, "still no party after a long wait");
   const b = world.add("b","乙"); b.quick.start(tripA);
@@ -184,7 +184,7 @@ test("a leader left alone gives the party back and keeps searching", async () =>
   assert.equal(world.rooms.size, 0);
   assert.equal(a.party.room, null);
   assert.equal(a.quick.seeking, true);
-  assert.equal(a.quick.status, "正在南門尋找選了相同地圖與難度的隊友…");
+  assert.equal(a.quick.status, "正在南門尋找選了相同地圖的隊友…");
   assert.ok(!a.messages.some(text => /結束/.test(text)), "the search goes on quietly");
 });
 
@@ -221,6 +221,30 @@ test("start refuses an existing party, a blocked character and invalid trips", (
   assert.equal(blocked.start(tripA), "請先完成單人戰鬥。");
   const busy = createQuickParty({myId:"y",getNetwork:()=>null,getParty:()=>({room:{phase:"lobby"}}),every:()=>0,stopEvery:()=>{}});
   assert.match(busy.start(tripA), /已有隊伍/);
+});
+
+test("quick party always uses Normal mode, default details and 1x speed", async () => {
+  const fixed = {stage:"prontera",diff:{count:1,damage:1,hp:1,speed:1,events:1,pace:1}};
+  assert.deepEqual(quickPartyTrip("prontera"), fixed);
+  assert.equal(quickPartyKey(PARTY_DEFAULT_TRIP), JSON.stringify(fixed));
+  // Easy mode, raised sliders, challenges and a faster pace are not quick-party trips.
+  for (const diff of [{...fixed.diff,easy:1},{...fixed.diff,count:2},{...fixed.diff,pace:2},{...fixed.diff,bank:1}]) {
+    assert.equal(quickPartyKey({stage:"prontera",diff}), null, JSON.stringify(diff));
+    assert.equal(validQuickSeek({trip:{stage:"prontera",diff},at:5}), null);
+  }
+  // Challenge checks exist only on tier-3 stages; quick party leaves them off.
+  assert.ok(quickPartyKey({stage:"geffen",diff:fixed.diff}));
+  for (const key of ["bossUp","revenge","totem","caster"])
+    assert.equal(quickPartyKey({stage:"geffen",diff:{...fixed.diff,[key]:1}}), null, key);
+  // Whatever settings a caller passes, only the map is kept: both players match.
+  const world = town();
+  const a = world.add("a","甲"), b = world.add("b","乙");
+  assert.equal(a.quick.start({stage:"prontera",diff:{...fixed.diff,easy:1,count:3,pace:3}}), null);
+  assert.equal(b.quick.start(tripA), null);
+  assert.deepEqual(a.quick.presence().trip, fixed);
+  await world.settle();
+  assert.equal(world.rooms.size, 1);
+  assert.deepEqual([...world.rooms.values()][0].trip, fixed);
 });
 
 test("Presence and invitations carry only a validated trip", () => {

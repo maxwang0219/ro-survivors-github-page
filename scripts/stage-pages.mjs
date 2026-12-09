@@ -1,4 +1,5 @@
-import {cpSync,mkdirSync,statSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {cpSync,mkdirSync,statSync,writeFileSync} from "node:fs";
 import {join,relative,resolve,sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {GAME_DIRECTORY} from "./game-content.mjs";
@@ -21,7 +22,14 @@ export function stagePages(destination,{root=process.cwd()}={}){
       return inside!==EXCLUDED_DIRECTORY && !inside.startsWith(`${EXCLUDED_DIRECTORY}${sep}`);
     },
   });
+  // sw.js in git keeps placeholders; its cache versions come from the files actually published.
+  writeFileSync(join(destination,"sw.js"),renderWorker(destination));
   return destination;
+}
+
+export function renderWorker(gameRoot){
+  const script=fileURLToPath(new URL("./precache.py",import.meta.url));
+  return execFileSync("python3",[script,"--root",gameRoot],{encoding:"utf8",maxBuffer:16*1024*1024});
 }
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){

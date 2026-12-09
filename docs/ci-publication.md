@@ -60,7 +60,8 @@ GitHub 不允許 workflow 的內建權杖推送改到 `.github/workflows/` 的�
 |---|---|
 | `scripts/ci-policy.mjs` | 哪些 job 要跑（`ciRouting`）、要不要完整測試與部署（`ciPolicy`） |
 | `scripts/ci-validate.mjs` | Validate 的內容比對、維護 PR 檢查、發布前快轉檢查，輸出 `full_tests`、`deploy`、`game_changed` |
-| `scripts/stage-pages.mjs` | 把遊戲資料夾（`GAME_DIRECTORY`）複製到 Pages 暫存區 |
+| `scripts/stage-pages.mjs` | 把遊戲資料夾（`GAME_DIRECTORY`）複製到 Pages 暫存區，並填入 `sw.js` 的快取版本 |
+| `scripts/precache.py` | 依實際檔案計算 `sw.js` 的 `SHELL`、`ASSETS`、`PRECACHE`；本機伺服器與部署共用，改它也會觸發重新發布 |
 | `scripts/auto-sync.mjs` | Auto Sync 的 `plan`、`waiting`、`sync`、`finish` 四個步驟，彼此用 `RUNNER_TEMP` 裡的狀態檔傳遞 |
 
 腳本自己從 `GITHUB_*` 環境變數與事件內容（`GITHUB_EVENT_PATH`）讀取儲存庫、事件、分支、預設分支與手動輸入，workflow 不另外傳參數。新增判斷時改腳本並加測試；`tests/workflow-files.test.mjs` 會擋下多行 `run:`、寫死的分支或儲存庫名稱，以及寫在 workflow 裡的遊戲資料夾名稱。

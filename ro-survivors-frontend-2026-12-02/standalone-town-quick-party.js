@@ -1,16 +1,28 @@
-import {PARTY_LIMIT, validatePartyTrip} from "./standalone-party-protocol.js";
+import {PARTY_DEFAULT_TRIP, PARTY_LIMIT, validatePartyTrip} from "./standalone-party-protocol.js";
 
 // Quick party matches players who are in the south gate at the same time and
-// picked the same map and difficulty. It needs no room-service changes: seekers
+// picked the same map. It needs no room-service changes: seekers
 // advertise their trip in town Presence, the earliest seeker leads, creates an
 // ordinary room and sends ordinary direct invitations that seekers auto-accept.
 export const QUICK_PARTY_WAIT = 30000;
 export const QUICK_INVITE_RETRY = 12000;
 export const QUICK_LEADER_PATIENCE = 15000;
-const SEARCHING = "正在南門尋找選了相同地圖與難度的隊友…";
+const SEARCHING = "正在南門尋找選了相同地圖的隊友…";
+
+// Players pick only the map: quick party always runs Normal mode (not Easy),
+// with every detail setting at its default and battle speed 1x.
+export function quickPartyTrip(stage) {
+  return validatePartyTrip({stage, diff: {...PARTY_DEFAULT_TRIP.diff}});
+}
+
+// Only the fixed trip counts as a quick-party trip.
+function fixedQuickTrip(trip) {
+  const value = validatePartyTrip(trip), fixed = value && quickPartyTrip(value.stage);
+  return fixed && JSON.stringify(fixed) === JSON.stringify(value) ? value : null;
+}
 
 export function quickPartyKey(trip) {
-  const value = validatePartyTrip(trip);
+  const value = fixedQuickTrip(trip);
   return value ? JSON.stringify(value) : null;
 }
 
@@ -18,7 +30,7 @@ export function quickPartyKey(trip) {
 // malformed peers simply never match.
 export function validQuickSeek(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const trip = validatePartyTrip(value.trip);
+  const trip = fixedQuickTrip(value.trip);
   if (!trip || !Number.isSafeInteger(value.at) || value.at < 0) return null;
   return {trip, key: JSON.stringify(trip), at: value.at};
 }
@@ -93,8 +105,9 @@ export function createQuickParty({ myId, getNetwork, getParty, canStart = () => 
   }
   function start(trip) {
     if (destroyed) return "南門已關閉。";
-    const value = validatePartyTrip(trip);
-    if (!value) return "這個地圖或難度目前不開放組隊。";
+    // Whatever settings the caller passed, match on the map alone.
+    const value = quickPartyTrip(trip?.stage);
+    if (!value) return "這個地圖目前不開放組隊。";
     const party = getParty();
     if (!party) return "組隊功能正在準備，請稍後再試。";
     if (party.room) return "你目前已有隊伍，請先離開隊伍再快速組隊。";
@@ -103,7 +116,7 @@ export function createQuickParty({ myId, getNetwork, getParty, canStart = () => 
     seek = {trip: value, key: JSON.stringify(value), at: now()};
     invited.clear(); skippedLeaders.clear(); pairSince = 0; waitingFor = null; aloneSince = 0; lastText = ""; inRoom = false;
     notifySeeking();
-    system(`開始快速組隊：${tripName()}。正在南門尋找選了相同地圖與難度的隊友。`);
+    system(`開始快速組隊：${tripName()}（一般難度・1x）。正在南門尋找選了相同地圖的隊友。`);
     syncPresence(); tick();
     return null;
   }

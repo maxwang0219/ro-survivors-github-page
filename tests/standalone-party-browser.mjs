@@ -38,7 +38,10 @@ const townFixture=`export async function createTownNetwork(options){
   sendChat:async(text,channel)=>({ok:true,text,channel,messageId:crypto.randomUUID()}),sendEmote:async()=>true,resync(){},async close(){closed=true;}};
 }`;
 const hook=`
+// Bound the rendering budget of each real client on shared CI workers.
+Be.fpsCap=true;Be.fpsLimit=15;
 window.__partyTest={
+ frameLimit:()=>Es.ticker.maxFPS,
  lobby:()=>ce,world:()=>W,launch:()=>standalonePartyLaunch,jobs:()=>[...Wt,...za].map(job=>job.id),mvpDuration:()=>tb,lootCatalog:()=>({card:Number(Object.keys(Zt)[0]),egg:Number(Object.keys(B5)[0])}),
  character:()=>st(window.__partyCharacter),
  make(name,job){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.__partyCharacter=c.id;window.dispatchEvent(new Event('ro-local-save-imported'));},
@@ -48,8 +51,10 @@ window.__partyTest={
 };`;
 const feedSource=await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-chat-feed.js",import.meta.url),"utf8");
 const participants=[];
-const report={liveTown,errors:[],packetKinds:{},battleDestinations:[],sharedReceipts:[]};let browser;
+const assetCache=new Map();
+const report={liveTown,fixtureFPS:15,errors:[],packetKinds:{},battleDestinations:[],sharedReceipts:[]};let browser;
 async function person(name,job,mobile=false,invitation=null){
+  const loadingAt=performance.now();
   const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
   if(townBus)await context.grantPermissions(["local-network-access"]);
   let personRef;
@@ -64,6 +69,18 @@ async function person(name,job,mobile=false,invitation=null){
   await page.route("**/standalone-town-config.json",r=>r.fulfill({json:town}));
   if(townBus)await page.route("**/vendor/supabase-client.js",r=>r.fulfill({contentType:"text/javascript",body:townBus.vendorSource}));
 
+  // Routing disables HTTP caching. Reuse exact repository asset bytes across
+  // clients; the standalone suite still checks static HTTP/offline delivery.
+  await page.route("**/assets/**",async route=>{
+    const relative=decodeURIComponent(new URL(route.request().url()).pathname.split('/assets/')[1]??'');
+    if(!relative||relative.split('/').includes('..'))return route.abort();
+    const asset=new URL('../ro-survivors-frontend-2026-12-02/assets/'+relative,import.meta.url);
+    const contentType={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',json:'application/json',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',woff2:'font/woff2'}[relative.split('.').at(-1)]??'application/octet-stream';
+    try{if(!assetCache.has(asset.href))assetCache.set(asset.href,await readFile(asset));}
+    catch{return route.continue();}
+    await route.fulfill({body:assetCache.get(asset.href),contentType});
+  });
+
   if(townBus)await page.route(url,async route=>{const response=await route.fetch();const headers={...response.headers()};headers['content-security-policy']=headers['content-security-policy'].replace("connect-src 'self'",`connect-src 'self' ${townBus.address}`);await route.fulfill({response,headers});});
   await page.goto(invitation??url,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
@@ -71,9 +88,10 @@ async function person(name,job,mobile=false,invitation=null){
   await page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name,job});if(invitation)assert.equal(await page.locator(".party-invite-hint").isVisible(),true);await page.locator("#btn-town").click();
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:20000});
   await page.locator("#loading").waitFor({state:"hidden",timeout:120000});await page.locator("#town-party").waitFor();
-  const person={page,context,name,inBattle:false,receivedTownMotion:0};participants.push(person);
+  await page.waitForFunction(()=>Math.abs(window.__partyTest.frameLimit()-15)<0.1);
+  const person={page,context,name,job,inBattle:false,receivedTownMotion:0};participants.push(person);
   personRef=person;
-  console.log(`${name}: town ready`);return person;
+  console.log(`${name}: town ready (${Math.round(performance.now()-loadingAt)} ms)`);return person;
 }
 async function openPartyUI(person){if(!await person.page.locator(".standalone-party").isVisible())await person.page.locator("#town-party").click();await person.page.locator(".standalone-party").waitFor();}
 async function hostOf(people){for(const person of people)if(await person.page.evaluate(()=>window.__partyTest.world().coop.isHost))return person;throw Error("No active host");}
@@ -298,6 +316,10 @@ try{
     stopRelay:async()=>chatRelay.close(),startRelay:async()=>{chatRelay=await createTownChatRelay(relayOptions);}});
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.spawn=()=>{};for(const weapon of w.weapons)weapon.timer=99999;});
   await runPartyHealingChecks(people,report);
+  // Weapons are off and an MVP is spawned next, so on a slow runner the boss and
+  // leftover mobs can wipe the party before the level-up step. Stay invulnerable
+  // until the rescue check deliberately downs one player.
+  for(const person of people)await person.page.evaluate(()=>{window.__partyTest.world().god=true;});
   let host=await hostOf(people);
   const bossId=await host.page.evaluate(()=>{const w=window.__partyTest.world(),id=w.script.bosses.at(-1).id;w.mvpUntil=w.time+window.__partyTest.mvpDuration();w.spawnBoss(id,w.player.x+320,w.player.y+160);return id;});
   await host.page.waitForFunction(id=>window.__partyTest.world().enemies.some(e=>e.def.id===id&&e.nid),bossId);
@@ -343,11 +365,19 @@ try{
   await host.page.evaluate(()=>window.__partyTest.world().collect({kind:'meat',value:10}));
   for(const [index,person] of people.entries())await person.page.waitForFunction(before=>window.__partyTest.world().hp>before,beforeHealing[index]);
   report.sharedHealingPickup=true;
-  await c.page.evaluate(()=>{const w=window.__partyTest.world();w.hurtPlayer(w.stats.maxHp*10,undefined,true);});
+  await c.page.evaluate(()=>{const w=window.__partyTest.world();w.god=false;w.hurtPlayer(w.stats.maxHp*10,undefined,true);});
   await c.page.waitForFunction(()=>window.__partyTest.world().player.dead);
   const down=await c.page.evaluate(()=>({x:window.__partyTest.world().player.x,y:window.__partyTest.world().player.y}));
   for(const person of [a,b])await person.page.evaluate(pos=>{const w=window.__partyTest.world();w.player.x=pos.x;w.player.y=pos.y;},down);
   await c.page.waitForFunction(()=>{const w=window.__partyTest.world();return !w.player.dead&&w.hp>0;},null,{timeout:12000});report.revive=true;
+  // Transport and loot checks must not race new combat deaths or the skills
+  // learned above. Keep the real networking and shared-monster paths active.
+  for(const person of people)await person.page.evaluate(()=>{
+    const w=window.__partyTest.world();w.god=true;
+    if(w.player.dead)w.revivePlayer(1);
+    w.hp=w.stats.maxHp;
+    for(const weapon of w.weapons)weapon.timer=99999;
+  });
   host=await hostOf(people);const previousHost=host,others=people.filter(person=>person!==host);
   // Close the real transport before the offline toggle, so browser-specific TCP
   // timeout behavior cannot postpone server observation past the assertion.
@@ -365,13 +395,26 @@ try{
     for(const [key,value] of [["visibilityState",hidden?"hidden":"visible"],["hidden",hidden]])Object.defineProperty(document,key,{configurable:true,get:()=>value});
     document.dispatchEvent(new Event("visibilitychange"));
   },hidden);
+  // Deaths remembered from earlier hosts must not hide what the new host spawns:
+  // the new host numbers past every death it saw, and everyone forgets them on a handoff.
+  await awayHost.page.evaluate(()=>{const dead=window.__partyTest.world().netDead;for(let nid=1;nid<=20000;nid++)dead.add(nid);});
+  for(const person of people.filter(person=>person!==awayHost))await person.page.evaluate(()=>window.__partyTest.world().netDead.add(50000));
   await setHidden(true);
   const awayTaker=await Promise.any(people.filter(person=>person!==awayHost).map(person=>person.page.waitForFunction(()=>window.__partyTest.world().coop.isHost,null,{timeout:10000}).then(()=>person)));
   await awayHost.page.waitForFunction(()=>{const w=window.__partyTest.world();return !w.coop.isHost&&w.standaloneParty.client.online;});
   await setHidden(false);
-  const awayBossId=await awayTaker.page.evaluate(()=>{const w=window.__partyTest.world(),id=w.script.bosses[0].id;w.spawnBoss(id,w.player.x+240,w.player.y);return id;});
-  const awayBoss=await awayTaker.page.waitForFunction(id=>window.__partyTest.world().enemies.find(e=>e.def.id===id&&!e.dead&&e.nid)?.nid,awayBossId).then(handle=>handle.jsonValue());
-  await awayHost.page.waitForFunction(nid=>window.__partyTest.world().enemies.some(e=>e.nid===nid&&!e.dead),awayBoss,{timeout:10000});
+  await awayTaker.page.evaluate(()=>{
+    const w=window.__partyTest.world(),before=new Set(w.enemies),id=w.script.bosses[0].id;
+    w.spawnBoss(id,w.player.x+240,w.player.y);
+    // Discarded actors can remain in the array until the next simulation tick.
+    window.__partyAwayBoss=w.enemies.find(enemy=>!before.has(enemy)&&enemy.def.id===id);
+    if(!window.__partyAwayBoss)throw Error('The handoff fixture did not create a new boss');
+  });
+  const awayBoss=await awayTaker.page.waitForFunction(()=>{const enemy=window.__partyAwayBoss;return enemy&&!enemy.dead&&!enemy.removed&&enemy.nid;}).then(handle=>handle.jsonValue());
+  await awayTaker.page.evaluate(()=>{delete window.__partyAwayBoss;});
+  report.backgroundBossNid=awayBoss;
+  assert.ok(awayBoss>50000,`the new host numbers past the deaths it saw (boss nid ${awayBoss})`);
+  for(const person of people.filter(person=>person!==awayTaker))await person.page.waitForFunction(nid=>window.__partyTest.world().enemies.some(e=>e.nid===nid&&!e.dead&&!e.removed),awayBoss,{timeout:10000});
   assert.equal(await awayHost.page.evaluate(()=>window.__partyTest.world().coop.isHost),false,"a returning player does not take the battle back");
   for(const person of people.filter(person=>person!==awayTaker))assert.equal(await person.page.evaluate(()=>window.__partyTest.world().coop.isHost),false);
   await awayTaker.page.evaluate(()=>{const w=window.__partyTest.world();for(const e of [...w.enemies])if(!e.dead){e.hp=0;w.killEnemy(e);}});
@@ -421,6 +464,18 @@ try{
     assert.deepEqual(await person.page.locator('#town-party-window .pw-name').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent)),people.map(p=>p.name));
     await person.page.locator('#chat-log .chat-line').filter({hasText:'隊伍仍保留'}).first().waitFor({state:'attached'});
   }
+  // Reloading the page keeps the party slot: the leader comes back as the same
+  // member through the saved session, still leading, instead of joining again.
+  const savedSlot=()=>a.page.evaluate(()=>JSON.parse(sessionStorage.getItem("ro-party-session")??"null")?.mid);
+  const leaderSlot=await savedSlot();assert.equal(typeof leaderSlot,"number");
+  await a.page.reload({waitUntil:"domcontentloaded"});
+  await a.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
+  await a.page.locator("#sp-play").click();await a.page.locator("#charselect:not(.hidden)").waitFor();
+  await a.page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name:a.name,job:a.job});await a.page.locator("#btn-town").click();
+  await a.page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:20000});await a.page.locator("#loading").waitFor({state:"hidden",timeout:120000});
+  for(const person of people)await person.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-heading')?.textContent==='組隊 3/3',null,{timeout:20000});
+  assert.equal(await savedSlot(),leaderSlot,"the reloaded page reuses its slot");
+  report.reloadKeepsPartySlot=true;console.log("Reload keeps the party slot passed");
   for(const person of people){await openPartyUI(person);await person.page.waitForFunction(()=>{const b=document.querySelector('[data-party-action="ready"]');return b&&!b.disabled;});await person.page.locator('[data-party-action="ready"]').click();}
   await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]')?.disabled);
   await a.page.locator('[data-party-action="start"]').click();

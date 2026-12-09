@@ -37,9 +37,9 @@ export function mountTownCaptain({lobby,area,getParty,onSolo,showDialog,optionsR
   function open(){
     if(destroyed)return;stop();
     const party=getParty();party?.hide();party?.editingCharacter();
-    // 快速組隊 matches players here who chose the same map and difficulty.
+    // 快速組隊 matches players here who chose the same map.
     const quick=onQuick&&!party?.room&&!getQuick()?.seeking;
-    showDialog('遠征隊長',`<div class="town-captain-menu"><p>選擇單人遠征，或與隊友組隊遠征。</p><p>單人遠征可選擇你已解鎖的關卡、劇情與難度。</p>${quick?'<p>快速組隊：選好地圖與難度，自動和南門裡選了相同設定的玩家組隊出發。</p>':''}</div>`,[
+    showDialog('遠征隊長',`<div class="town-captain-menu"><p>選擇單人遠征，或與隊友組隊遠征。</p><p>單人遠征可選擇你已解鎖的關卡、劇情與難度。</p>${quick?'<p>快速組隊：選好地圖，自動和南門裡選了相同地圖的玩家組隊出發。難度固定為一般、細項為預設、速度 1x。</p>':''}</div>`,[
       {label:'單人遠征',primary:!party?.room,disabled:!!party?.working,run:chooseSolo},
       {label:'組隊',primary:!!party?.room,disabled:!party||party.working,run:()=>party?.open()},
       ...quick?[{label:'快速組隊',disabled:!party||party.working,run:onQuick}]:[],
