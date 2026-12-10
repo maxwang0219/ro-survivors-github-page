@@ -41,6 +41,51 @@ function fixture(overrides = {}, initial = {}) {
 }
 const fails = (fn, code) => assert.throws(fn, (error) => error.code === code);
 
+for (const [name, cardId, price] of [
+  ["Eddga", 4123, 66_666],
+  ["Golden Thiefbug", 4128, 66_666],
+  ["Moonlight Flower", 4131, 66_666],
+  ["Drake", 4137, 66_666],
+  ["Orc Hero", 4143, 66_666],
+  ["Osiris", 4144, 66_666],
+  ["Goblin Leader", 4155, 66_666],
+  ["Dark Snake Lord", 4330, 66_666],
+  ["Goblin King", 300297, 66_666],
+  ["Strouf", 4111, 33_333],
+  ["Deviace", 4125, 33_333],
+  ["Penomena", 4314, 33_333],
+  ["Vocal", 4211, 33_333],
+  ["White Lady", 4372, 33_333],
+  ["Ghostring", 4047, 33_333],
+  ["Angelring", 4054, 33_333],
+  ["Devilring", 4174, 33_333],
+  ["Eclipse", 4266, 33_333],
+  ["Toad", 4306, 33_333],
+  ["Kraken", 4525, 33_333],
+  ["Wandering Wolf", 4183, 33_333],
+  ["Cat O' Nine Tails", 4290, 33_333],
+  ["Mastering", 4197, 33_333],
+  ["King Dramoh", 4524, 33_333],
+  ["Wanderer", 4210, 30_000],
+  ["Orc Warrior", 4066, 30_000],
+]) {
+  test(name + " card costs " + price + " per copy from the merchant card tab", () => {
+    const f = fixture({}, { kafra: 2 * price });
+    const dialog = dialogFixture(f);
+    dialog.category("card").onclick();
+    assert.equal(f.store.catalog("hero").cards.find(card => card.id === cardId).price, price);
+    for (const count of [1, 2]) {
+      dialog.purchase(cardId).onclick();
+      assert.equal(f.read().cards[cardId], count);
+      assert.equal(f.read().kafra, 2 * price - count * price);
+    }
+    f.replace({ ...f.read(), kafra: price - 1 });
+    fails(() => f.store.buyCard("hero", cardId), "funds");
+    assert.equal(f.read().kafra, price - 1);
+    assert.equal(f.read().cards[cardId], 2);
+  });
+}
+
 test("only the reviewed gear and twenty-nine cards are offered, without pet or dye claim APIs", () => {
   assert.equal(STANDALONE_GEAR_IDS.length, 63);
   assert.equal(new Set(STANDALONE_GEAR_IDS).size, 63);
@@ -300,47 +345,32 @@ test("the dialog reports a stale unaffordable offer without modifying the accoun
   assert.equal(f.commits(), 0);
 });
 
-for (const [name, cardId, price] of [
-  ["Eddga", 4123, 66_666],
-  ["Golden Thiefbug", 4128, 66_666],
-  ["Moonlight Flower", 4131, 66_666],
-  ["Drake", 4137, 66_666],
-  ["Orc Hero", 4143, 66_666],
-  ["Osiris", 4144, 66_666],
-  ["Goblin Leader", 4155, 66_666],
-  ["Dark Snake Lord", 4330, 66_666],
-  ["Goblin King", 300297, 66_666],
-  ["Strouf", 4111, 33_333],
-  ["Deviace", 4125, 33_333],
-  ["Penomena", 4314, 33_333],
-  ["Vocal", 4211, 33_333],
-  ["White Lady", 4372, 33_333],
-  ["Ghostring", 4047, 33_333],
-  ["Angelring", 4054, 33_333],
-  ["Devilring", 4174, 33_333],
-  ["Eclipse", 4266, 33_333],
-  ["Toad", 4306, 33_333],
-  ["Kraken", 4525, 33_333],
-  ["Wandering Wolf", 4183, 33_333],
-  ["Cat O' Nine Tails", 4290, 33_333],
-  ["Mastering", 4197, 33_333],
-  ["King Dramoh", 4524, 33_333],
-  ["Wanderer", 4210, 30_000],
-  ["Orc Warrior", 4066, 30_000],
-]) {
-  test(name + " card costs " + price + " per copy from the merchant card tab", () => {
-    const f = fixture({}, { kafra: 2 * price });
-    const dialog = dialogFixture(f);
-    dialog.category("card").onclick();
-    assert.equal(f.store.catalog("hero").cards.find(card => card.id === cardId).price, price);
-    for (const count of [1, 2]) {
-      dialog.purchase(cardId).onclick();
-      assert.equal(f.read().cards[cardId], count);
-      assert.equal(f.read().kafra, 2 * price - count * price);
-    }
-    f.replace({ ...f.read(), kafra: price - 1 });
-    fails(() => f.store.buyCard("hero", cardId), "funds");
-    assert.equal(f.read().kafra, price - 1);
-    assert.equal(f.read().cards[cardId], 2);
+test("wiki section lists collection-only gear, skipping stage drops, with equippable jobs", async () => {
+  const { createStandaloneWikiSection } = await import("../ro-survivors-frontend-2026-12-02/standalone-content.js");
+  const gearDefinitions = {
+    13301: { id: 13301, slot: "weapon", wtype: "수리검", jobs: ["ninja"] },
+    1124: { id: 1124, slot: "head_top" },
+    2299: { id: 2299, slot: "armor" },
+  };
+  const section = createStandaloneWikiSection({
+    translate: (_es, en) => en,
+    gearDefinitions,
+    itemName: (id) => `Item <${id}>`,
+    itemIcon: (id) => `icon-${id}.png`,
+    canEquip: (character, definition) => !definition.jobs || definition.jobs.includes(character.job),
+    droppedIds: () => new Set([2299]),
+    jobs: () => [{ key: "ninja", name: "Ninja" }, { key: "thief", name: "Thief" }],
+    weaponTypeName: (wtype) => (wtype === "수리검" ? "Huuma" : null),
+    slotName: (slot) => slot,
+    image: (src) => `<img src="${src}">`,
+    banner: (title) => `<banner>${title}</banner>`,
+    paragraph: (text) => `<p>${text}</p>`,
+    box: (title, body) => `<box>${title}${body}</box>`,
   });
-}
+  const html = section.render();
+  assert.match(html, /Huuma/);
+  assert.match(html, /Item &lt;13301&gt;/);
+  assert.match(html, /<small>Ninja<\/small>/);
+  assert.match(html, /All jobs/);
+  assert.doesNotMatch(html, /Item &lt;2299&gt;/);
+});
