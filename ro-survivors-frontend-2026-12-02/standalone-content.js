@@ -17,6 +17,7 @@ const fixedCardPrices = new Map([
   [4143, 66_666], // Orc Hero
   [4144, 66_666], // Osiris
   [4155, 66_666], // Goblin Leader
+  [4221, 66_666], // Skeleton General
   [4330, 66_666], // Dark Snake Lord
   [300297, 66_666], // Goblin King
   [4111, 33_333], // Strouf
