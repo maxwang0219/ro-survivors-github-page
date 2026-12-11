@@ -49,7 +49,7 @@ for (const [name, cardId, price] of [
   ["Orc Hero", 4143, 66_666],
   ["Osiris", 4144, 66_666],
   ["Goblin Leader", 4155, 66_666],
-  ["Skeleton General", 4221, 66_666],
+  ["Skeleton General", 4221, 33_333],
   ["Dark Snake Lord", 4330, 66_666],
   ["Goblin King", 300297, 66_666],
   ["Strouf", 4111, 33_333],
