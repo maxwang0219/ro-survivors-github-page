@@ -86,9 +86,8 @@ export function validatePartyTrip(value) {
     diff.pick = value.diff.pick;
   }
   // The leader picks the battle speed for the whole party (same steps as solo).
-  // Tier-3 challenge stages always run at real time, like the solo dialog.
   if (value.diff.pace !== undefined && !PARTY_PACES.includes(value.diff.pace)) return null;
-  diff.pace = challengeStages.has(value.stage) ? 1 : value.diff.pace ?? 1;
+  diff.pace = value.diff.pace ?? 1;
   return {stage:value.stage,diff};
 }
 

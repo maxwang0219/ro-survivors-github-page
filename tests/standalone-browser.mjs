@@ -8,6 +8,7 @@ import { STANDALONE_GEAR_IDS } from "../ro-survivors-frontend-2026-12-02/standal
 import { verifyTalentGates } from "./talent-gates-browser.mjs";
 import { verifyFalcon } from "./falcon-browser.mjs";
 import { verifyMount } from "./mount-browser.mjs";
+import { verifyMonsterCards } from "./monster-cards-browser.mjs";
 import { verifyPyramid } from "./pyramid-browser.mjs";
 import { verifyPyramidGameplay } from "./pyramid-gameplay-browser.mjs";
 import { verifyPyramidEdges } from "./pyramid-edge-browser.mjs";
@@ -59,6 +60,7 @@ window.__roTest={camera:ut,movementScale:pm,skillDeityMinimum:Hu.level,
  classes:()=>za.map(j=>({id:j.id,base:j.base,skills:[...new Set(Object.values(It).filter(t=>t.job===j.id&&t.learn).map(t=>t.learn))]})),
  extended:()=>Wt.filter(j=>j.tier==='extended').map(j=>({id:j.id,skills:Object.values(we).filter(s=>s.job===j.id&&s.create).map(s=>s.id)})),
  stage:id=>pt[id],classDef:_e,We,Ym,Xe,eb,gearDrops:qi,translate:d,getSpecialHitUntil:enemy=>B2.get(enemy)??0,
+ cardName:jt,cardImage:Ca,socketCard:vb,settings:Be,
  setMode(fn){const previous=isStandaloneGame;isStandaloneGame=fn;return previous;}
 };`;
 
@@ -81,9 +83,15 @@ try {
   // randomness or writing any test controls into the shipped bundle.
   const gearRoll="ge()<ry(gear.id,gear.rate,f)*i";
   assert.equal(main.split(gearRoll).length-1,1);
+  const cardRoll="o&&ge()<u&&";
+  assert.equal(main.split(cardRoll).length-1,1);
+  const gemRoll="ge() < chance ? E(M) : 0";
+  assert.equal(main.split(gemRoll).length-1,1);
   const pullRoll="const i=ge()*Math.PI*2,r=ge()*s*.18;";
   assert.equal(main.split(pullRoll).length-1,1);
   const instrumented=main.replace(petRoll,"(window.__roPetDropRoll??ge())<un(!!e.def.boss)*c")
+    .replace(cardRoll,"o&&(window.__roCardDropRoll??ge())<u&&")
+    .replace(gemRoll,"(window.__roExtraGemRoll??ge()) < chance ? E(M) : 0")
     .replace(gearRoll,"(window.__roGearDropRoll??ge())<ry(gear.id,gear.rate,f)*i")
     .replace(pullRoll,"const i=(window.__roPullRoll??ge())*Math.PI*2,r=(window.__roPullRoll??ge())*s*.18;");
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: instrumented + hook }));
@@ -677,6 +685,10 @@ try {
   assert.equal(report.persisted.cloth,0); // Combat fixtures never auto-apply a claimed dye.
   assert.deepEqual(report.persisted.pet,{intimacy:910,at:1,name:'Existing snake pet'});
   assert.ok(report.persisted.dyes.includes('Shadow'));
+  // This fixture adds cards and socketed gear to the shared stash. Run it last.
+  for (const stage of ["labyrinth", "orc_village", "glast_heim"]) {
+    report[stage + "Cards"] = await verifyMonsterCards(page, stage);
+  }
   assert.deepEqual(errors,[]);
   report.pageErrors=errors;
   await context.close();
