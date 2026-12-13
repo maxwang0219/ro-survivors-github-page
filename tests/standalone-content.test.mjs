@@ -46,6 +46,8 @@ for (const [name, cardId, price] of [
   ["Golden Thiefbug", 4128, 66_666],
   ["Moonlight Flower", 4131, 66_666],
   ["Drake", 4137, 66_666],
+  ["Abysmal Knight", 4140, 66_666],
+  ["Baphomet", 4147, 99_999],
   ["Orc Hero", 4143, 66_666],
   ["Osiris", 4144, 66_666],
   ["Goblin Leader", 4155, 66_666],
@@ -88,15 +90,15 @@ for (const [name, cardId, price] of [
   });
 }
 
-test("only the reviewed gear and thirty-one cards are offered, without pet or dye claim APIs", () => {
+test("only the reviewed gear and thirty-three cards are offered, without pet or dye claim APIs", () => {
   assert.equal(STANDALONE_GEAR_IDS.length, 63);
   assert.equal(new Set(STANDALONE_GEAR_IDS).size, 63);
-  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4047, 4054, 4066, 4085, 4111, 4123, 4125, 4128, 4131, 4137, 4143, 4144, 4155, 4168, 4174, 4183, 4197, 4210, 4211, 4221, 4266, 4290, 4306, 4314, 4330, 4372, 4524, 4525, 300297]);
+  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4047, 4054, 4066, 4085, 4111, 4123, 4125, 4128, 4131, 4137, 4140, 4143, 4144, 4147, 4155, 4168, 4174, 4183, 4197, 4210, 4211, 4221, 4266, 4290, 4306, 4314, 4330, 4372, 4524, 4525, 300297]);
   const f = fixture();
   for (const id of [1801, 1413, 1530, 2357, 2410, 2629, 2630, 7619, 7620, 1101, "5038", NaN]) {
     fails(() => f.store.buyGear("hero", id), "invalid");
   }
-  for (const id of [4147, 4001, "4003", -1]) fails(() => f.store.buyCard("hero", id), "invalid");
+  for (const id of [94147, 4001, "4003", -1]) fails(() => f.store.buyCard("hero", id), "invalid");
   assert.equal(typeof f.store.claimPet, "undefined");
   assert.equal(typeof f.store.claimDye, "undefined");
   assert.equal("pet" in f.store.catalog("hero"), false);

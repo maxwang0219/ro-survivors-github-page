@@ -10,10 +10,12 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
 const fixedCardPrices = new Map([
+  [4147, 99_999], // Baphomet
   [4123, 66_666], // Eddga
   [4128, 66_666], // Golden Thiefbug
   [4131, 66_666], // Moonlight Flower
   [4137, 66_666], // Drake
+  [4140, 66_666], // Abysmal Knight
   [4143, 66_666], // Orc Hero
   [4144, 66_666], // Osiris
   [4155, 66_666], // Goblin Leader
