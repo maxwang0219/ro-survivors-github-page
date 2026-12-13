@@ -16,6 +16,7 @@ const fixedCardPrices = new Map([
   [4131, 66_666], // Moonlight Flower
   [4137, 66_666], // Drake
   [4140, 66_666], // Abysmal Knight
+  [4142, 66_666], // Doppelganger
   [4143, 66_666], // Orc Hero
   [4144, 66_666], // Osiris
   [4155, 66_666], // Goblin Leader
@@ -26,10 +27,12 @@ const fixedCardPrices = new Map([
   [4111, 33_333], // Strouf
   [4125, 33_333], // Deviace
   [4314, 33_333], // Penomena
+  [4204, 33_333], // Mini Demon
   [4211, 33_333], // Vocal
   [4372, 33_333], // White Lady
   [4047, 33_333], // Ghostring
   [4054, 33_333], // Angelring
+  [4166, 33_333], // Nightmare Terror
   [4174, 33_333], // Devilring
   [4266, 33_333], // Eclipse
   [4306, 33_333], // Toad
