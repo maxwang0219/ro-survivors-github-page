@@ -13361,6 +13361,17 @@
         "Weight: 1"
       ]
     },
+    "4140": {
+      "name": "Abysmal Knight Card",
+      "image": "cards/4140.png",
+      "description": [
+        "Deal 25% more physical damage to bosses.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Weapon",
+        "Weight: 1"
+      ]
+    },
     "4147": {
       "name": "Baphomet Card",
       "image": "cards/4147.png",
