@@ -47,7 +47,6 @@ const fixedCardPrices = new Map([
   [4229, 199_998], // Clock Tower Manager
   [4625, 1_000_000], // Timeholder
   [4146, 1_000_000], // Maya
-  [4251, 1], // Elder
 ]);
 export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, ...fixedCardPrices.keys()].sort((a, b) => a - b));
 
