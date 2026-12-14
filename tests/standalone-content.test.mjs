@@ -75,6 +75,10 @@ for (const [name, cardId, price] of [
   ["King Dramoh", 4524, 199_998],
   ["Wanderer", 4210, 180_000],
   ["Orc Warrior", 4066, 180_000],
+  ["Angry Clock", 4626, 1],
+  ["Clock Tower Manager", 4229, 1],
+  ["Timeholder", 4625, 1],
+  ["Maya", 4146, 1],
 ]) {
   test(name + " card costs " + price + " per copy from the merchant card tab", () => {
     const f = fixture({}, { kafra: 2 * price });
@@ -93,10 +97,10 @@ for (const [name, cardId, price] of [
   });
 }
 
-test("only the reviewed gear and thirty-six cards are offered, without pet or dye claim APIs", () => {
+test("only the reviewed gear and forty cards are offered, without pet or dye claim APIs", () => {
   assert.equal(STANDALONE_GEAR_IDS.length, 63);
   assert.equal(new Set(STANDALONE_GEAR_IDS).size, 63);
-  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4047, 4054, 4066, 4085, 4111, 4123, 4125, 4128, 4131, 4137, 4140, 4142, 4143, 4144, 4147, 4155, 4166, 4168, 4174, 4183, 4197, 4204, 4210, 4211, 4221, 4266, 4290, 4306, 4314, 4330, 4372, 4524, 4525, 300297]);
+  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4047, 4054, 4066, 4085, 4111, 4123, 4125, 4128, 4131, 4137, 4140, 4142, 4143, 4144, 4146, 4147, 4155, 4166, 4168, 4174, 4183, 4197, 4204, 4210, 4211, 4221, 4229, 4266, 4290, 4306, 4314, 4330, 4372, 4524, 4525, 4625, 4626, 300297]);
   const f = fixture();
   for (const id of [1801, 1413, 1530, 2357, 2410, 2629, 2630, 7619, 7620, 1101, "5038", NaN]) {
     fails(() => f.store.buyGear("hero", id), "invalid");
@@ -138,7 +142,7 @@ test("card purchase charges 12x its sale price and preserves gear, sockets and u
   assert.equal(f.commits(), 1);
 });
 
-test("gear has a 60 point floor and cards have a 360 point floor", () => {
+test("gear has a 60 point floor and dynamically priced cards have a 360 point floor", () => {
   const f = fixture({ gearSellPrice: () => 0, cardSellPrice: () => 1 });
   assert.equal(f.store.buyGear("hero", 5038).price, 60);
   assert.equal(f.store.buyCard("hero", 4003).price, 360);
