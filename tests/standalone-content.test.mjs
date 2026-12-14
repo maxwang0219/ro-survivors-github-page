@@ -42,39 +42,39 @@ function fixture(overrides = {}, initial = {}) {
 const fails = (fn, code) => assert.throws(fn, (error) => error.code === code);
 
 for (const [name, cardId, price] of [
-  ["Eddga", 4123, 66_666],
-  ["Golden Thiefbug", 4128, 66_666],
-  ["Moonlight Flower", 4131, 66_666],
-  ["Drake", 4137, 66_666],
-  ["Abysmal Knight", 4140, 66_666],
-  ["Baphomet", 4147, 99_999],
-  ["Doppelganger", 4142, 66_666],
-  ["Orc Hero", 4143, 66_666],
-  ["Osiris", 4144, 66_666],
-  ["Goblin Leader", 4155, 66_666],
-  ["Dark Lord", 4168, 66_666],
-  ["Skeleton General", 4221, 33_333],
-  ["Dark Snake Lord", 4330, 66_666],
-  ["Goblin King", 300297, 66_666],
-  ["Strouf", 4111, 33_333],
-  ["Deviace", 4125, 33_333],
-  ["Penomena", 4314, 33_333],
-  ["Mini Demon", 4204, 33_333],
-  ["Vocal", 4211, 33_333],
-  ["White Lady", 4372, 33_333],
-  ["Ghostring", 4047, 33_333],
-  ["Angelring", 4054, 33_333],
-  ["Nightmare Terror", 4166, 33_333],
-  ["Devilring", 4174, 33_333],
-  ["Eclipse", 4266, 33_333],
-  ["Toad", 4306, 33_333],
-  ["Kraken", 4525, 33_333],
-  ["Wandering Wolf", 4183, 33_333],
-  ["Cat O' Nine Tails", 4290, 33_333],
-  ["Mastering", 4197, 33_333],
-  ["King Dramoh", 4524, 33_333],
-  ["Wanderer", 4210, 30_000],
-  ["Orc Warrior", 4066, 30_000],
+  ["Eddga", 4123, 199_998],
+  ["Golden Thiefbug", 4128, 199_998],
+  ["Moonlight Flower", 4131, 199_998],
+  ["Drake", 4137, 199_998],
+  ["Abysmal Knight", 4140, 199_998],
+  ["Baphomet", 4147, 299_997],
+  ["Doppelganger", 4142, 199_998],
+  ["Orc Hero", 4143, 199_998],
+  ["Osiris", 4144, 199_998],
+  ["Goblin Leader", 4155, 199_998],
+  ["Dark Lord", 4168, 199_998],
+  ["Skeleton General", 4221, 99_999],
+  ["Dark Snake Lord", 4330, 199_998],
+  ["Goblin King", 300297, 199_998],
+  ["Strouf", 4111, 99_999],
+  ["Deviace", 4125, 99_999],
+  ["Penomena", 4314, 99_999],
+  ["Mini Demon", 4204, 99_999],
+  ["Vocal", 4211, 99_999],
+  ["White Lady", 4372, 99_999],
+  ["Ghostring", 4047, 99_999],
+  ["Angelring", 4054, 99_999],
+  ["Nightmare Terror", 4166, 99_999],
+  ["Devilring", 4174, 99_999],
+  ["Eclipse", 4266, 99_999],
+  ["Toad", 4306, 99_999],
+  ["Kraken", 4525, 99_999],
+  ["Wandering Wolf", 4183, 99_999],
+  ["Cat O' Nine Tails", 4290, 99_999],
+  ["Mastering", 4197, 99_999],
+  ["King Dramoh", 4524, 99_999],
+  ["Wanderer", 4210, 90_000],
+  ["Orc Warrior", 4066, 90_000],
 ]) {
   test(name + " card costs " + price + " per copy from the merchant card tab", () => {
     const f = fixture({}, { kafra: 2 * price });
@@ -126,10 +126,10 @@ test("gear purchase makes one immutable fresh commit at 5x sale price, with no e
   assert.equal(f.commits(), 1);
 });
 
-test("card purchase charges 2x its sale price and preserves gear, sockets and unrelated keys", () => {
+test("card purchase charges 6x its sale price and preserves gear, sockets and unrelated keys", () => {
   const f = fixture(), original = f.read(), before = structuredClone(original);
-  assert.equal(f.store.buyCard("hero", 4003).price, 300);
-  assert.equal(f.read().kafra, 9700);
+  assert.equal(f.store.buyCard("hero", 4003).price, 900);
+  assert.equal(f.read().kafra, 9100);
   assert.deepEqual(f.read().cards, { 4003: 3, 4001: 1 });
   assert.deepEqual(f.read().inventory, before.inventory);
   assert.deepEqual(f.read().jewels, before.jewels);
@@ -138,11 +138,11 @@ test("card purchase charges 2x its sale price and preserves gear, sockets and un
   assert.equal(f.commits(), 1);
 });
 
-test("both paid categories have a 60 point floor", () => {
+test("gear has a 60 point floor and cards have a 180 point floor", () => {
   const f = fixture({ gearSellPrice: () => 0, cardSellPrice: () => 1 });
   assert.equal(f.store.buyGear("hero", 5038).price, 60);
-  assert.equal(f.store.buyCard("hero", 4003).price, 60);
-  assert.equal(f.read().kafra, 9880);
+  assert.equal(f.store.buyCard("hero", 4003).price, 180);
+  assert.equal(f.read().kafra, 9760);
 });
 
 test("browsing grants nothing, and purchases reread the wallet rather than trusting a displayed offer", () => {
@@ -152,7 +152,7 @@ test("browsing grants nothing, and purchases reread the wallet rather than trust
   f.replace({ ...f.read(), kafra: 99, cards: { 4003: 20 } });
   fails(() => f.store.buyGear("hero", 5038), "funds");
   assert.equal(f.commits(), 0);
-  f.replace({ ...f.read(), kafra: 400 });
+  f.replace({ ...f.read(), kafra: 1000 });
   f.store.buyCard("hero", 4003);
   assert.equal(f.read().cards[4003], 21);
   assert.equal(f.read().kafra, 100);
@@ -261,7 +261,7 @@ test("shop browsing and purchases preserve previously owned dyes, pets and the c
   assert.deepEqual(f.read().dyes, before.dyes);
   assert.deepEqual(f.pets, petsBefore);
   assert.deepEqual(f.hero, hero);
-  assert.equal(f.read().kafra, before.kafra - 400);
+  assert.equal(f.read().kafra, before.kafra - 1000);
   assert.equal(f.commits(), 2);
 });
 
