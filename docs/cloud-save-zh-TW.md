@@ -1,6 +1,6 @@
 # RO Survivors 跨裝置存檔設定
 
-本套件預設關閉。開啟後，每台裝置都能在選角畫面用同一個 Google 帳號連線。使用自己的 Supabase 專案，和遊戲聊天、組隊服務分開。只有在資料庫設定的 Google 帳號能讀寫存檔。專案管理員有權讀取資料，存檔沒有端對端加密。
+本網站已設定專屬的雲端服務，玩家須自行登入並選擇進度才會開始同步。使用者可直接閱讀第 5 節。自行架站者請先清空 cloud-config.js 的兩項公開設定，並依下列步驟換成自己的專案。設定後，每台裝置都能在選角畫面用同一個 Google 帳號連線。使用自己的 Supabase 專案，和遊戲聊天、組隊服務分開。只有在資料庫設定的 Google 帳號能讀寫存檔。專案管理員有權讀取資料，存檔沒有端對端加密。
 
 ## 1　先備份各裝置
 
@@ -27,7 +27,7 @@
 
 ## 4　啟用並部署
 
-可把 Project URL 及 Publishable key 兩項公開資料交給 Codex 整合，或自行編輯遊戲目錄 ro-survivors-frontend-2026-12-02/cloud-config.js。把兩個空字串改成自己的值，網址結尾不加斜線。
+編輯遊戲目錄 ro-survivors-frontend-2026-12-02/cloud-config.js。把兩個設定改成自己的值，網址結尾不加斜線。
 
 ```js
 export const cloudConfig = {
