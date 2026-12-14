@@ -10,39 +10,39 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
 const fixedCardPrices = new Map([
-  [4147, 99_999], // Baphomet
-  [4123, 66_666], // Eddga
-  [4128, 66_666], // Golden Thiefbug
-  [4131, 66_666], // Moonlight Flower
-  [4137, 66_666], // Drake
-  [4140, 66_666], // Abysmal Knight
-  [4142, 66_666], // Doppelganger
-  [4143, 66_666], // Orc Hero
-  [4144, 66_666], // Osiris
-  [4155, 66_666], // Goblin Leader
-  [4168, 66_666], // Dark Lord
-  [4221, 33_333], // Skeleton General
-  [4330, 66_666], // Dark Snake Lord
-  [300297, 66_666], // Goblin King
-  [4111, 33_333], // Strouf
-  [4125, 33_333], // Deviace
-  [4314, 33_333], // Penomena
-  [4204, 33_333], // Mini Demon
-  [4211, 33_333], // Vocal
-  [4372, 33_333], // White Lady
-  [4047, 33_333], // Ghostring
-  [4054, 33_333], // Angelring
-  [4166, 33_333], // Nightmare Terror
-  [4174, 33_333], // Devilring
-  [4266, 33_333], // Eclipse
-  [4306, 33_333], // Toad
-  [4525, 33_333], // Kraken
-  [4183, 33_333], // Wandering Wolf
-  [4290, 33_333], // Cat O' Nine Tails
-  [4197, 33_333], // Mastering
-  [4524, 33_333], // King Dramoh
-  [4210, 30_000], // Wanderer
-  [4066, 30_000], // Orc Warrior
+  [4147, 299_997], // Baphomet
+  [4123, 199_998], // Eddga
+  [4128, 199_998], // Golden Thiefbug
+  [4131, 199_998], // Moonlight Flower
+  [4137, 199_998], // Drake
+  [4140, 199_998], // Abysmal Knight
+  [4142, 199_998], // Doppelganger
+  [4143, 199_998], // Orc Hero
+  [4144, 199_998], // Osiris
+  [4155, 199_998], // Goblin Leader
+  [4168, 199_998], // Dark Lord
+  [4221, 99_999], // Skeleton General
+  [4330, 199_998], // Dark Snake Lord
+  [300297, 199_998], // Goblin King
+  [4111, 99_999], // Strouf
+  [4125, 99_999], // Deviace
+  [4314, 99_999], // Penomena
+  [4204, 99_999], // Mini Demon
+  [4211, 99_999], // Vocal
+  [4372, 99_999], // White Lady
+  [4047, 99_999], // Ghostring
+  [4054, 99_999], // Angelring
+  [4166, 99_999], // Nightmare Terror
+  [4174, 99_999], // Devilring
+  [4266, 99_999], // Eclipse
+  [4306, 99_999], // Toad
+  [4525, 99_999], // Kraken
+  [4183, 99_999], // Wandering Wolf
+  [4290, 99_999], // Cat O' Nine Tails
+  [4197, 99_999], // Mastering
+  [4524, 99_999], // King Dramoh
+  [4210, 90_000], // Wanderer
+  [4066, 90_000], // Orc Warrior
 ]);
 export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, ...fixedCardPrices.keys()].sort((a, b) => a - b));
 
@@ -100,9 +100,9 @@ export function createStandaloneCollectionStore(adapters) {
   };
   const validBonuses = (definition) => Array.isArray(definition?.bonuses)
     && definition.bonuses.every((bonus) => typeof bonus?.apply === "function" && typeof bonus?.text === "function");
-  const price = (sellValue, factor) => {
+  const price = (sellValue, factor, minimum = 60) => {
     if (!isAmount(sellValue) || sellValue > Math.floor(Number.MAX_SAFE_INTEGER / factor)) fail("overflow");
-    return Math.max(60, sellValue * factor);
+    return Math.max(minimum, sellValue * factor);
   };
   const gearOffer = (current, id) => {
     if (!gearIds.has(id)) fail("invalid");
@@ -123,7 +123,7 @@ export function createStandaloneCollectionStore(adapters) {
     if (!cardIds.has(id)) fail("invalid");
     const definition = sync(getCard, id);
     if (!isRecord(definition) || !validBonuses(definition)) fail("unavailable");
-    const purchasePrice = fixedCardPrices.get(id) ?? price(sync(cardSellPrice, id), 2);
+    const purchasePrice = fixedCardPrices.get(id) ?? price(sync(cardSellPrice, id), 6, 180);
     return { id, price: purchasePrice };
   };
   let busy = false;
