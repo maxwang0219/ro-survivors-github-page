@@ -75,10 +75,10 @@ for (const [name, cardId, price] of [
   ["King Dramoh", 4524, 199_998],
   ["Wanderer", 4210, 180_000],
   ["Orc Warrior", 4066, 180_000],
-  ["Angry Clock", 4626, 1],
-  ["Clock Tower Manager", 4229, 1],
-  ["Timeholder", 4625, 1],
-  ["Maya", 4146, 1],
+  ["Angry Clock", 4626, 199_998],
+  ["Clock Tower Manager", 4229, 199_998],
+  ["Timeholder", 4625, 1_000_000],
+  ["Maya", 4146, 1_000_000],
   ["Elder", 4251, 1],
 ]) {
   test(name + " card costs " + price + " per copy from the merchant card tab", () => {
