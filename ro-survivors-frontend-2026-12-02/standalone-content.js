@@ -43,10 +43,10 @@ const fixedCardPrices = new Map([
   [4524, 199_998], // King Dramoh
   [4210, 180_000], // Wanderer
   [4066, 180_000], // Orc Warrior
-  [4626, 1], // Angry Clock
-  [4229, 1], // Clock Tower Manager
-  [4625, 1], // Timeholder
-  [4146, 1], // Maya
+  [4626, 199_998], // Angry Clock
+  [4229, 199_998], // Clock Tower Manager
+  [4625, 1_000_000], // Timeholder
+  [4146, 1_000_000], // Maya
   [4251, 1], // Elder
 ]);
 export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, ...fixedCardPrices.keys()].sort((a, b) => a - b));
