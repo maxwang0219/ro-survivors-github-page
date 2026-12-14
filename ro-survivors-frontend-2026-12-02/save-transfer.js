@@ -1,3 +1,4 @@
+import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes} from "./save-code.js";
 import {showCopyCode, showPasteCode} from "./save-code-ui.js";
 import {saveHistory} from "./save-history.js";
@@ -197,6 +198,26 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       if (reason === "manual") throw error;
       return {savedAt, reason, damaged: true, content: JSON.stringify(Object.fromEntries(sorted))};
     }
+  }
+
+  if (cloudConfig.url && cloudConfig.publishableKey) {
+    import("./cloud-save.js").then(({installCloud}) => installCloud(cloudConfig, {
+      actions, openPanel, isSelecting, checkedSave,
+      read: () => checkedSave(JSON.stringify(makeSave(readProgress(localStorage)))),
+      async apply(save, unchanged) {
+        if (!isSelecting() || writing || !unchanged()) throw Error("進度已變更，請重新比對。");
+        writing = true;
+        try {
+          const previous = readProgress(localStorage);
+          await saveHistory(snapshot(previous, "restore"));
+          if (!isSelecting() || !unchanged()) throw Error("進度已變更，請重新比對。");
+          replaceProgress(localStorage, previous, save.data);
+          refresh();
+        } finally {
+          writing = false;
+        }
+      },
+    })).catch(() => console.warn("雲端存檔初始化失敗，本機存檔仍可使用。"));
   }
 
   function unpack(row) {
