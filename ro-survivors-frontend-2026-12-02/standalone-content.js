@@ -15,7 +15,7 @@ const fixedCardPrices = new Map([
   [4128, 350_000], // Golden Thiefbug
   [4131, 350_000], // Moonlight Flower
   [4137, 350_000], // Drake
-  [4140, 1], // Abysmal Knight
+  [4140, 200_000], // Abysmal Knight
   [4142, 350_000], // Doppelganger
   [4143, 350_000], // Orc Hero
   [4144, 350_000], // Osiris
