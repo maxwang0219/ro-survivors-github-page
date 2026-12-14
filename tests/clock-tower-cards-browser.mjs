@@ -53,7 +53,7 @@ export async function verifyClockTowerCards(page) {
   assert.deepEqual(Object.fromEntries(drops.regular),{...mobs,...bosses});
   assert.deepEqual(drops.picked,drops.regular.map(r=>r[1]));
   assert.deepEqual(drops.names,{4313:"朽魔卡片",4185:"飛行魔書卡片",4299:"古鐘魔卡片",4244:"鐘怪卡片",
-    4251:"邪靈魔導士卡片",4626:"憤怒古鐘魔卡片",4229:"鐘塔守護者卡片",4625:"時間支配者卡片"});
+    4251:"邪靈魔導士卡片",4626:"古鐘魔卡片",4229:"鐘塔守護者卡片",4625:"時間支配者卡片"});
 
   const stats=await page.evaluate(async()=>{
     const t=window.clockTest, c=t.st("clock-test");

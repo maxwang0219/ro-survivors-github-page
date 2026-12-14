@@ -5060,7 +5060,7 @@ for (const [name, zh, pt, ja] of [
   ["Clock Card", "古鐘魔卡片", "Carta Relógio", "クロックカード"],
   ["Alarm Card", "鐘怪卡片", "Carta Alarme", "アラームカード"],
   ["Elder Card", "邪靈魔導士卡片", "Carta Ancião", "エルダーカード"],
-  ["Angry Clock Card", "憤怒古鐘魔卡片", "Carta Relógio Furioso", "怒りのクロックカード"],
+  ["Angry Clock Card", "古鐘魔卡片", "Carta Relógio Furioso", "怒りのクロックカード"],
   ["Clock Tower Manager Card", "鐘塔守護者卡片", "Carta Gerente da Torre", "時計塔管理者カード"],
   ["Timeholder Card", "時間支配者卡片", "Carta Guardião do Tempo", "タイムホルダーカード"],
   ["Marionette Card", "傀儡娃娃卡片", "Carta Marionete", "マリオネットカード"],
