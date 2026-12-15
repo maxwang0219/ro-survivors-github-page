@@ -10,43 +10,43 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
 const fixedCardPrices = new Map([
-  [4147, 1], // Baphomet
-  [4123, 350_000], // Eddga
-  [4128, 350_000], // Golden Thiefbug
-  [4131, 350_000], // Moonlight Flower
-  [4137, 350_000], // Drake
-  [4140, 200_000], // Abysmal Knight
-  [4142, 350_000], // Doppelganger
-  [4143, 350_000], // Orc Hero
-  [4144, 350_000], // Osiris
-  [4155, 200_000], // Goblin Leader
-  [4168, 350_000], // Dark Lord
-  [4221, 200_000], // Skeleton General
-  [4330, 350_000], // Dark Snake Lord
-  [300297, 350_000], // Goblin King
-  [4111, 200_000], // Strouf
-  [4125, 200_000], // Deviace
-  [4314, 200_000], // Penomena
-  [4204, 200_000], // Mini Demon
-  [4211, 200_000], // Vocal
-  [4372, 350_000], // White Lady
-  [4047, 200_000], // Ghostring
-  [4054, 200_000], // Angelring
-  [4166, 200_000], // Nightmare Terror
-  [4174, 200_000], // Devilring
-  [4266, 200_000], // Eclipse
-  [4306, 200_000], // Toad
-  [4525, 350_000], // Kraken
-  [4183, 200_000], // Wandering Wolf
-  [4290, 200_000], // Cat O' Nine Tails
-  [4197, 350_000], // Mastering
-  [4524, 200_000], // King Dramoh
-  [4210, 200_000], // Wanderer
+  [4147, 600_000], // Baphomet
+  [4123, 600_000], // Eddga
+  [4128, 600_000], // Golden Thiefbug
+  [4131, 600_000], // Moonlight Flower
+  [4137, 600_000], // Drake
+  [4140, 350_000], // Abysmal Knight
+  [4142, 600_000], // Doppelganger
+  [4143, 600_000], // Orc Hero
+  [4144, 600_000], // Osiris
+  [4155, 350_000], // Goblin Leader
+  [4168, 600_000], // Dark Lord
+  [4221, 350_000], // Skeleton General
+  [4330, 600_000], // Dark Snake Lord
+  [300297, 600_000], // Goblin King
+  [4111, 350_000], // Strouf
+  [4125, 350_000], // Deviace
+  [4314, 350_000], // Penomena
+  [4204, 350_000], // Mini Demon
+  [4211, 350_000], // Vocal
+  [4372, 600_000], // White Lady
+  [4047, 350_000], // Ghostring
+  [4054, 350_000], // Angelring
+  [4166, 350_000], // Nightmare Terror
+  [4174, 350_000], // Devilring
+  [4266, 350_000], // Eclipse
+  [4306, 350_000], // Toad
+  [4525, 600_000], // Kraken
+  [4183, 350_000], // Wandering Wolf
+  [4290, 350_000], // Cat O' Nine Tails
+  [4197, 600_000], // Mastering
+  [4524, 350_000], // King Dramoh
+  [4210, 350_000], // Wanderer
   [4066, 180_000], // Orc Warrior
-  [4626, 200_000], // Angry Clock
-  [4229, 200_000], // Clock Tower Manager
-  [4625, 350_000], // Timeholder
-  [4146, 350_000], // Maya
+  [4626, 350_000], // Angry Clock
+  [4229, 350_000], // Clock Tower Manager
+  [4625, 600_000], // Timeholder
+  [4146, 600_000], // Maya
 ]);
 export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, ...fixedCardPrices.keys()].sort((a, b) => a - b));
 
