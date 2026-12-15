@@ -47,7 +47,7 @@ for (const [name, cardId, price] of [
   ["Moonlight Flower", 4131, 350_000],
   ["Drake", 4137, 350_000],
   ["Abysmal Knight", 4140, 200_000],
-  ["Baphomet", 4147, 350_000],
+  ["Baphomet", 4147, 1],
   ["Doppelganger", 4142, 350_000],
   ["Orc Hero", 4143, 350_000],
   ["Osiris", 4144, 350_000],
