@@ -9,6 +9,8 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1812, 1813, 1550, 1553, 1555, 1557, 1558, 1901, 1905, 1909, 1913,
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
+const CARD_EXCHANGE_ENABLED = false;
+const cardExchangeEnabled = (adapters) => adapters.cardExchangeEnabled ?? CARD_EXCHANGE_ENABLED;
 const fixedCardPrices = new Map([
   [4147, 5_000_000], // Baphomet
   [4123, 5_000_000], // Eddga
@@ -173,6 +175,7 @@ export function createStandaloneCollectionStore(adapters) {
     buyCard(characterId, id) {
       return transaction(() => {
         character(characterId);
+        if (!cardExchangeEnabled(adapters)) fail("paused");
         const offer = cardOffer(id);
         const current = stash();
         const count = current.cards[id] ?? 0;
@@ -204,6 +207,7 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
   };
   const title = () => tr("Colección", "Collection", "收藏商店", "Coleção", "コレクション");
   const errors = {
+    paused: () => tr("Canje de cartas suspendido temporalmente.", "Card exchange is temporarily paused.", "卡片兌換暫停中。", "Troca de cartas temporariamente suspensa.", "カード交換は一時停止中です。"),
     standalone: () => tr("Solo disponible en modo individual.", "Available in standalone mode only.", "僅限單機模式使用。", "Disponível apenas no modo individual.", "ソロモード専用です。"),
     character: () => tr("El personaje ya no está disponible.", "This character is no longer available.", "此角色已無法使用。", "Este personagem não está mais disponível.", "このキャラクターは利用できません。"),
     unavailable: () => tr("Este personaje no puede usarlo.", "This character cannot use this item.", "此角色無法使用這件物品。", "Este personagem não pode usar este item.", "このキャラクターは装備できません。"),
@@ -240,11 +244,12 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
     const tabs = Object.entries(names).map(([id, name]) =>
       `<button class="inv-chip${category === id ? " active" : ""}" data-sc-category="${id}">${escapeHTML(name())}</button>`).join("");
     const search = category === "gear" ? `<p><input type="search" data-sc-search value="${escapeHTML(query)}" placeholder="${escapeHTML(tr("Buscar equipo", "Search gear", "搜尋裝備", "Buscar equipamento", "装備を検索"))}" aria-label="${escapeHTML(tr("Buscar equipo", "Search gear", "搜尋裝備", "Buscar equipamento", "装備を検索"))}"></p>` : "";
-    const note = category === "gear" ? tr("Equipo común de tier 1 para este personaje.", "Common tier 1 gear this character can use.", "此角色可使用的普通品質、第 1 階裝備。", "Equipamento comum do tier 1 para este personagem.", "このキャラクターが使えるTier 1のコモン装備です。") : "";
+    const paused = category === "card" && !cardExchangeEnabled(adapters);
+    const note = paused ? errors.paused() : category === "gear" ? tr("Equipo común de tier 1 para este personaje.", "Common tier 1 gear this character can use.", "此角色可使用的普通品質、第 1 階裝備。", "Equipamento comum do tier 1 para este personagem.", "このキャラクターが使えるTier 1のコモン装備です。") : "";
     const rows = entries.map((entry) => {
       const picture = icon(category, entry.id);
-      const disabled = catalog.balance < entry.price;
-      const text = `${tr("Comprar", "Buy", "購買", "Comprar", "購入")} · ${amount(entry.price)}`;
+      const disabled = paused || catalog.balance < entry.price;
+      const text = paused ? amount(entry.price) : `${tr("Comprar", "Buy", "購買", "Comprar", "購入")} · ${amount(entry.price)}`;
       return `<div class="ore-row sc-item-row${picture ? "" : " sc-item-row--text"}">${picture ? `<img src="${escapeHTML(picture)}" alt="">` : ""}<div class="cand-info"><b>${escapeHTML(label(category, entry.id))}</b><small>${escapeHTML(category === "gear" ? "Tier 1" : names.card())}</small></div><div class="ore-buy"><button class="ro-btn small" data-sc-buy="${escapeHTML(entry.id)}"${disabled ? " disabled" : ""}>${escapeHTML(text)}</button></div></div>`;
     }).join("");
     const empty = tr("Nada para este filtro.", "No matching items.", "沒有符合條件的物品。", "Nenhum item correspondente.", "該当するアイテムがありません。");
@@ -258,6 +263,7 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
       };
     });
     dialog?.querySelectorAll("[data-sc-buy]").forEach((button) => {
+      if (paused) return;
       const kind = category;
       button.onclick = () => buy(kind, Number(button.dataset.scBuy));
     });
