@@ -31,9 +31,12 @@ window.__lootTest={
   io(c);await Zi(st(c.id),undefined,{...An,pace:1},'prontera');
   const gear=Object.keys(Ae).filter(id=>Ae[id].slot&&!Ae[id].starter).slice(0,2);
   W.runLoot=gear.map((id,i)=>({id,quality:i+1,affixes:[],ilvl:20,tier:1}));
+  W.runJewels=["g.str.1","r.sonic_blow.4","r.grimtooth.4","y.sonic_blow.haste.4","g.str.4"];
+  const before=JSON.stringify([W.runLoot,W.runJewels]);
   W.runCards=Object.keys(Zt).slice(0,1);
   DC(W,!1,null,st(c.id),()=>{});
-  return {gear:gear.map(id=>to(id,'')),card:jt(W.runCards[0])};
+  if(before!==JSON.stringify([W.runLoot,W.runJewels]))throw Error("Reward arrays mutated");
+  return {gear:[...gear].reverse().map(id=>to(id,'')),card:jt(W.runCards[0])};
  }
 };`;
 
@@ -46,6 +49,7 @@ try {
   const open = async (search, viewport) => {
     const context = await browser.newContext({ viewport, locale: "zh-TW", serviceWorkers: "block" });
     const page = await context.newPage();
+    await page.addInitScript(() => localStorage.setItem("ro-survivors:settings", JSON.stringify({ lang: "zh-TW", muted: true })));
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: main + hook }));
@@ -53,6 +57,14 @@ try {
     await page.waitForFunction(() => window.__lootTest && !document.querySelector("#sp-play").disabled, undefined, { timeout: 120000 });
     const names = await page.evaluate(() => window.__lootTest.summary());
     await page.locator("#gameover").waitFor({ state: "visible" });
+    const rewards = page.locator("#go-stats .go-items img");
+    assert.deepEqual(await rewards.evaluateAll(images => images.map(image => image.className)),
+      ["q2", "q1", "q4", "q4", "q4", "q4", "q1"]);
+    assert.deepEqual(await rewards.evaluateAll(images => images.slice(0, 2).map(image => image.dataset.goLoot)), ["1", "0"]);
+    const labels = await rewards.evaluateAll(images => images.slice(2, 5).map(image => image.alt));
+    const positions = labels.flatMap((label, index) => label.includes("音速投擲") ? [index] : []);
+    assert.equal(positions.length, 2);
+    assert.equal(positions[1] - positions[0], 1);
     return { page, errors, names };
   };
   const dialog = async (page, target, name, detail) => {
