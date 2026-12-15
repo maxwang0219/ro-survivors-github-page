@@ -2953,6 +2953,22 @@ try{ds.setItem(BA(a.id),JSON.stringify(open.map(p=>We[p].id)))}catch{}let o=Math
   },u=()=>{hideTips();r();c()};
   const hideTips = bindStageTips(va("stg-detail"), target => stageLootTip(target, We[o].tier), () => pt[We[o].id]);
   va("stg-gs").innerHTML=`${d("Tu gearscore")}: <b>${s}</b>`,va("stg-close").onclick=()=>{ve("stages"),t&&t.onClose&&t.onClose()},va("stg-go").onclick=()=>{va("stg-go").disabled||(ve("stages"),e(We[o].id))},va("stg-skip").onclick=()=>{const p=storyStage(We[o]);va("stg-skip").classList.contains("hidden")||!p||!t||(ve("stages"),t.onSkip(p))},va("stg-story").onclick=()=>{const p=storyStage(We[o]);va("stg-story").disabled||!p||(ve("stages"),e(p))};const g=()=>document.querySelector("#stg-list .stg-card.sel"),y=()=>[va("stg-skip"),va("stg-story"),va("stg-go")].filter(p=>!p.classList.contains("hidden")&&!p.disabled);ro("stages",p=>{const b=p.focused;if(b!=null&&b.classList.contains("stg-card")){if(p.kind==="move"){const v=Un([...document.querySelectorAll("#stg-list .stg-card")],b,p.dx,p.dy);return v&&(v.click(),Ct(g())),!0}if(p.kind==="A"){const v=y(),x=v.find(k=>k.classList.contains("primary"))??v[0];return x&&Ct(x),!0}return!1}return b&&y().includes(b)?p.kind==="move"?(p.dx&&Ct(Un(y(),b,p.dx,0)??b),!0):p.kind==="B"?(Ct(g()),!0):!1:p.kind==="move"||p.kind==="enter"?(Ct(g()),!0):!1},p=>p&&y().includes(p)?[["A",p.textContent??""],...y().length>1?[["←/→","Historia / Partir"]]:[],["B","Volver"]]:[["A","Elegir"],["B","Cerrar"]]),u(),gt("stages")}const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;const inventorySkillName = id => id === "basic" ? S("Ataque básico","Basic attack","普通攻擊","Ataque básico","通常攻撃") : we[id]?.name;
+let onlyMySkills = false;
+function inventorySkillsFor(character) {
+  // Include inherited and unselected branches, independent of weapon or point allocation.
+  const jobs = ao(character.job);
+  const ids = new Set(VE(character.job).map(entry => entry.id));
+  for (const talent of Object.values(It)) {
+    if (!jobs.includes(talent.job)) continue;
+    if (talent.learn) ids.add(talent.learn);
+    if (talent.start?.skill) ids.add(talent.start.skill);
+  }
+  const next = glastAdvancement(character);
+  if (next) {
+    for (const skill of advancedSkillsFor({...character, advancedJob:next.id})) ids.add(skill.id);
+  }
+  return ids;
+}
 const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",name:"Tier"},{id:"new",name:"Llegada"},{id:"skill"}];let zd="gs",pi=0,Da="weapon";function AG(a,e){const s=Math.max(...da.map(({id:h})=>e[h])),n=Math.min(ul,Math.max(20,Math.ceil(s/10)*10)),o=(h,m)=>{const f=(h*60-90)*Math.PI/180;return[Math.cos(f)*m,Math.sin(f)*m]},i=h=>da.map((m,f)=>o(f,h(f)).map(g=>g.toFixed(1)).join(",")).join(" "),r=[1,2/3,1/3].map(h=>`<polygon class="ring${h===1?" outer":""}" points="${i(()=>78*h)}"/>`).join(""),l=da.map((h,m)=>{const[f,g]=o(m,78);return`<line class="spoke" x1="0" y1="0" x2="${f.toFixed(1)}" y2="${g.toFixed(1)}"/>`}).join(""),c=h=>m=>78*Math.min(h[da[m].id],n)/n,u=da.map(({id:h,name:m},f)=>{const[g,y]=o(f,100),p=e[h]-a[h];return`<text x="${g.toFixed(1)}" y="${(y-3).toFixed(1)}"><tspan class="lbl">${m}</tspan><tspan class="num" x="${g.toFixed(1)}" dy="13">${a[h]}${p?`<tspan class="bon"> +${p}</tspan>`:""}</tspan></text>`}).join("");return`<svg viewBox="-135 -112 270 228" role="img" aria-label="${d("Estadísticas")}">${r}${l}<polygon class="total" points="${i(c(e))}"/><polygon class="base" points="${i(c(a))}"/>${u}<text class="scale" x="133" y="112">${d("escala")} 0–${n}</text></svg>`}let Hd=null;function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandalonePvpBuild(a);
   const inventoryPages = createItemPages(Se("cp-inventory"), S);
   const equipmentPages = createItemPages(Se("cp-eq-list"), S, 24);
@@ -3042,7 +3058,10 @@ const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",
     }
     return u(slot).name;
   },
-  J=rt("inv",()=>{const stash=Pt();Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),P=t.inventory.filter(xe=>Lo(t,xe)&&Ae[xe.itemId]),X=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,Z=X.reduce((xe,At)=>At.isNew?xe+1:xe,0),ae=t$&&Z>0,pe=new Map;let de=0;for(const xe of X){const At=En(xe);pe.set(xe.uid,At),de|=1<<At}const le=[];for(let xe=1;xe<31;xe++)de&1<<xe&&le.push(xe);pi&&!(de&1<<pi)&&(pi=0);const Ge=ae?X.filter(xe=>xe.isNew):X,Pe=pi?Ge.filter(xe=>pe.get(xe.uid)===pi):Ge,Ye=k0.find(xe=>xe.id===S0)??k0[0];
+  J=rt("inv",()=>{const stash=Pt();Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),P=t.inventory.filter(xe=>Lo(t,xe)&&Ae[xe.itemId]),jobItems=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,
+  skillIds=onlyMySkills ? inventorySkillsFor(t) : null,
+  X=skillIds ? jobItems.filter(item=>item.affixes?.some(affix=>affix?.stat==="skill" && skillIds.has(affix.skill))) : jobItems,
+  Z=X.reduce((xe,At)=>At.isNew?xe+1:xe,0),ae=t$&&(Z>0||onlyMySkills),pe=new Map;let de=0;for(const xe of X){const At=En(xe);pe.set(xe.uid,At),de|=1<<At}const le=[];for(let xe=1;xe<31;xe++)de&1<<xe&&le.push(xe);pi&&!(de&1<<pi)&&(pi=0);const Ge=ae?X.filter(xe=>xe.isNew):X,Pe=pi?Ge.filter(xe=>pe.get(xe.uid)===pi):Ge,Ye=k0.find(xe=>xe.id===S0)??k0[0];
   const matchesCategory = (category, item) => {
     const definition = Ae[item.itemId];
     return !category.slots || category.slots.includes(definition.slot)
@@ -3090,8 +3109,19 @@ const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",
       };
     });
   }
-  const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+TG.map(xe=>`<button class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}">${xe.id==="skill"?S("Habilidad","Skill","技能","Habilidade","スキル"):d(xe.name)}</button>`).join("")+`<label class="inv-mine${Z?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z?"":" disabled"}> ${d("Solo lo nuevo")} <small>${Z}</small></label>`);const Pn=Se("cp-inv-tier"),vl=!jn&&le.length>1;if(Pn.classList.toggle("hidden",!vl),vl){let xe=`<span class="inv-sort-label">${d("Tier")}</span><button class="inv-chip${pi?"":" active"}" data-t="0">${d("Todo")}</button>`;for(const At of le){let Ma=0;for(const ri of Ge)pe.get(ri.uid)===At&&Ma++;xe+=`<button class="inv-chip${pi===At?" active":""}" data-t="${At}"${Ma?"":" disabled"}>T${At} <small>${Ma}</small></button>`}Pn.innerHTML=xe,Pn.querySelectorAll("[data-t]").forEach(At=>{At.onclick=()=>{pi=Number(At.dataset.t),J()}})}if(!jn){mt.querySelectorAll("[data-s]").forEach(At=>{At.onclick=()=>{zd=At.dataset.s,J()}});const xe=document.getElementById("cp-only-new");xe.onchange=()=>{t$=xe.checked,J()}}
-  const scope = [S0, headSlot, pi, M0, t$, zd].join("/");
+  const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+TG.map(xe=>`<button class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}">${xe.id==="skill"?S("Habilidad","Skill","技能","Habilidade","スキル"):d(xe.name)}</button>`).join("")+`<label class="inv-mine${Z||ae?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z||ae?"":" disabled"}> ${d("Solo lo nuevo")} <small>${Z}</small></label>`);if (!jn) {
+    const label = document.createElement("label");
+    label.className = "inv-mine";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.id = "cp-only-skills";
+    checkbox.checked = onlyMySkills;
+    checkbox.onchange = () => { onlyMySkills = checkbox.checked; J(); };
+    label.append(checkbox, S("Solo mis habilidades","My skills only","僅限我的技能組","Só minhas habilidades","自分のスキルのみ"));
+    mt.append(label);
+  }
+  const Pn=Se("cp-inv-tier"),vl=!jn&&le.length>1;if(Pn.classList.toggle("hidden",!vl),vl){let xe=`<span class="inv-sort-label">${d("Tier")}</span><button class="inv-chip${pi?"":" active"}" data-t="0">${d("Todo")}</button>`;for(const At of le){let Ma=0;for(const ri of Ge)pe.get(ri.uid)===At&&Ma++;xe+=`<button class="inv-chip${pi===At?" active":""}" data-t="${At}"${Ma?"":" disabled"}>T${At} <small>${Ma}</small></button>`}Pn.innerHTML=xe,Pn.querySelectorAll("[data-t]").forEach(At=>{At.onclick=()=>{pi=Number(At.dataset.t),J()}})}if(!jn){mt.querySelectorAll("[data-s]").forEach(At=>{At.onclick=()=>{zd=At.dataset.s,J()}});const xe=document.getElementById("cp-only-new");xe.onchange=()=>{t$=xe.checked,J()}}
+  const scope = [S0, headSlot, pi, M0, t$, onlyMySkills, zd].join("/");
   inventoryPages.show(jn ? ha : $t, scope, items => {
     if(jn){I.innerHTML=ha.length?items.map(xe=>`<div class="item-cell${F===xe?" sel":""}" data-ore="${xe}"><img src="${Ee(xe)}"><span class="qty">${wt[xe]}</span></div>`).join(""):`<div class="empty-note">${d("Sin materiales. Los minerales de refine se compran a la Kafra de la plaza.")}</div>`,I.querySelectorAll("[data-ore]").forEach(xe=>{xe.onclick=()=>{F=Number(xe.dataset.ore),J()}}),V();return}
     P.length?$t.length?(I.innerHTML=items.map(xe=>{const At=Ae[xe.itemId],Ma=["item-cell"],ri=Ce.get(xe.uid);return Jn(t,xe.uid)?Ma.push("equipped"):ri&&Ma.push("worn"),At!=null&&At.rare&&Ma.push("rare"),xe.quality&&Ma.push(`q${xe.quality}`),At&&!Ao(t,At)&&Ma.push("locked"),_===xe.uid&&Ma.push("sel"),`<div class="${Ma.join(" ")}" data-uid="${xe.uid}"><img src="${Ee(xe.itemId)}">${xe.isNew?E:""}${xe.safe?AA:""}${TM(xe)}</div>`}).join(""),skillGroups && showSkillGroups(I,skillGroups,S("Sin habilidad","No skill bonus","無技能詞綴","Sem habilidade","スキルなし")),I.querySelectorAll(".item-cell").forEach(xe=>{xe.onclick = () => {

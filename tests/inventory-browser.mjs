@@ -27,6 +27,15 @@ try {
     contentType: "text/javascript",
     body: main + `
       window.stockTest = {
+        skillInventory() {
+          const inventory = ["envenom","sonic_blow","venom_dust","venom_knife","advanced_soul_rend","bash","basic",null]
+            .map((skill, i) => ({ uid: "bonus-"+i, itemId: 1252, quality: 4, tier: 4, isNew: i===1 || i===5,
+              cards: Array(ig(1252,4)).fill(null), affixes: skill ? [{stat: skill==="basic"?"basic":"skill", skill, value: .25}] : [] }));
+          Yo({...Pt(),inventory});
+          io({...OI("assassin"),starterGiven:true,advancedJob:"assassin_cross",id:"sorter",name:"Test",slot:1,job:"assassin",
+            look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),equipped:{}});
+          LG("sorter",{onBack(){}});
+        },
         make() {
           const inventory = Array.from({ length: 6000 }, (_, index) => ({
             uid: "test-" + index, itemId: 1105, tier: index < 100 ? 2 : 1, quality: 4,
@@ -149,6 +158,20 @@ try {
   await click("#shop-close");
   assert.ok(await page.locator("#charselect").isVisible());
   assert.ok(await page.locator("#lobby-ui").isHidden());
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.evaluate(() => window.stockTest.skillInventory());
+  await click('#charpanel [data-tab="inv"]');
+  await click('#cp-inv-filters [data-f="all"]');
+  await click('#cp-only-skills');
+  const shown = () => page.locator("#cp-inventory [data-uid]").evaluateAll(cells => cells.map(c => c.dataset.uid).sort());
+  assert.deepEqual(await shown(), ["bonus-0","bonus-1","bonus-2","bonus-3","bonus-4"]);
+  await click("#cp-only-mine");
+  await click("#cp-only-new");
+  assert.deepEqual(await shown(), ["bonus-1"]);
+  await click("#cp-only-new");
+  await click("#cp-only-skills");
+  assert.equal((await shown()).length, 8);
   assert.deepEqual(errors, []);
   console.log("Large inventory, paged equipment, mobile shop, protected gear and cross-page sales passed.");
 } finally {
