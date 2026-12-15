@@ -21,6 +21,7 @@ function fixture(overrides = {}, initial = {}) {
   gearDefinitions[1913] = { id: 1913, slot: "weapon", wtype: "악기", gender: "m", bonuses: [bonus] };
   const cardDefinitions = Object.fromEntries(STANDALONE_CARD_IDS.map((id) => [id, { id, bonuses: [bonus] }]));
   const adapters = {
+    cardExchangeEnabled: true, // Exercise purchases in the reopened shop.
     isStandalone: () => standalone,
     getCharacter: (id) => id === "hero" ? current : null,
     getStash: () => account,
@@ -273,6 +274,26 @@ test("synchronous adapter contract rejects async item factories", () => {
   const f = fixture({ makeItem: async () => ({ uid: "async" }) });
   fails(() => f.store.buyGear("hero", 5038), "invalid");
   assert.equal(f.commits(), 0);
+});
+
+test("the live shop displays prices but rejects every card exchange without changing the stash", () => {
+  const f = fixture({ cardExchangeEnabled: undefined }, { kafra: 10_000_000 });
+  const before = structuredClone(f.read());
+  const dialog = dialogFixture(f, { formatAmount: String });
+  dialog.category("card").onclick();
+  assert.match(dialog.latest().html, /卡片兌換暫停中/);
+  assert.match(dialog.latest().html, /data-sc-buy="4147" disabled>5000000</);
+  assert.match(dialog.latest().html, /data-sc-buy="4140" disabled>2500000</);
+  for (const id of STANDALONE_CARD_IDS) {
+    assert.equal(dialog.purchase(id).onclick, undefined);
+    fails(() => f.store.buyCard("hero", id), "paused");
+  }
+  assert.equal(f.commits(), 0);
+  assert.deepEqual(f.read(), before);
+  dialog.category("gear").onclick();
+  dialog.purchase(5038).onclick();
+  assert.equal(f.commits(), 1);
+  assert.deepEqual(f.read().cards, before.cards);
 });
 
 function dialogFixture(f, presentation = {}) {
