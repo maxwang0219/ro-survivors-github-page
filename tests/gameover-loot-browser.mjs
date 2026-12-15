@@ -23,6 +23,10 @@ const url = await new Promise((resolve, reject) => {
 
 const hook = `
 window.__lootTest={
+ withoutT4(){
+  W.runLoot=W.runLoot.filter(item=>item.tier!==4);
+  DC(W,true,null,st('loot-test'),()=>{});
+ },
  async summary(){
   cl();Gt.hide();Es.ticker.stop();
   const job='swordsman';
@@ -30,10 +34,10 @@ window.__lootTest={
    look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:60,jobLevel:50};
   io(c);await Zi(st(c.id),undefined,{...An,pace:1},'prontera');
   const gear=Object.keys(Ae).filter(id=>Ae[id].slot&&!Ae[id].starter).slice(0,2);
-  W.runLoot=gear.map((id,i)=>({id,quality:i+1,affixes:[],ilvl:20,tier:1}));
+  W.runLoot=[1,4,2,3,4].map((tier,i)=>({id:gear[i===4?1:0],quality:i===4?2:tier===4?1:4,affixes:[],ilvl:20,tier}));
   W.runJewels=["g.str.1","r.sonic_blow.4","r.grimtooth.4","y.sonic_blow.haste.4","g.str.4"];
   const before=JSON.stringify([W.runLoot,W.runJewels]);
-  W.runCards=Object.keys(Zt).slice(0,1);
+  W.runCards=Object.keys(Zt).slice(0,2);
   DC(W,!1,null,st(c.id),()=>{});
   if(before!==JSON.stringify([W.runLoot,W.runJewels]))throw Error("Reward arrays mutated");
   return {gear:[...gear].reverse().map(id=>to(id,'')),card:jt(W.runCards[0])};
@@ -59,12 +63,10 @@ try {
     await page.locator("#gameover").waitFor({ state: "visible" });
     const rewards = page.locator("#go-stats .go-items img");
     assert.deepEqual(await rewards.evaluateAll(images => images.map(image => image.className)),
-      ["q2", "q1", "q4", "q4", "q4", "q4", "q1"]);
-    assert.deepEqual(await rewards.evaluateAll(images => images.slice(0, 2).map(image => image.dataset.goLoot)), ["1", "0"]);
-    const labels = await rewards.evaluateAll(images => images.slice(2, 5).map(image => image.alt));
-    const positions = labels.flatMap((label, index) => label.includes("音速投擲") ? [index] : []);
-    assert.equal(positions.length, 2);
-    assert.equal(positions[1] - positions[0], 1);
+      ["q2", "q1"]);
+    assert.deepEqual(await rewards.evaluateAll(images => images.slice(0, 2).map(image => image.dataset.goLoot)), ["4", "1"]);
+    const cards = page.locator("#go-stats .go-cards img");
+    assert.deepEqual(await cards.evaluateAll(images => images.map(image => image.dataset.goCard)), ["0", "1"]);
     return { page, errors, names };
   };
   const dialog = async (page, target, name, detail) => {
@@ -87,6 +89,12 @@ try {
     await dialog(page, item, names.gear[0], ".tip-icon");
     await dialog(page, page.locator("#go-stats .go-cards img[data-go-card]").first(), names.card, ".tip-card");
     await page.screenshot({ path: fileURLToPath(new URL("desktop.png", artifacts)) });
+    const cardImages = page.locator("#go-stats .go-cards");
+    const originalCards = await cardImages.innerHTML();
+    await page.evaluate(() => window.__lootTest.withoutT4());
+    assert.equal(await page.locator("#go-stats .go-items img").count(), 0);
+    assert.match(await page.locator("#go-stats .go-items").innerText(), /T4/);
+    assert.equal(await cardImages.innerHTML(), originalCards);
     assert.deepEqual(errors, []);
   }
 
