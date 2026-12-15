@@ -23,8 +23,8 @@ const url = await new Promise((resolve, reject) => {
 
 const hook = `
 window.__lootTest={
- withoutT4(){
-  W.runLoot=W.runLoot.filter(item=>item.tier!==4);
+ withoutT4Relics(){
+  W.runLoot=W.runLoot.filter(item=>item.tier!==4 || item.quality!==5);
   DC(W,true,null,st('loot-test'),()=>{});
  },
  async summary(){
@@ -34,7 +34,8 @@ window.__lootTest={
    look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:60,jobLevel:50};
   io(c);await Zi(st(c.id),undefined,{...An,pace:1},'prontera');
   const gear=Object.keys(Ae).filter(id=>Ae[id].slot&&!Ae[id].starter).slice(0,2);
-  W.runLoot=[1,4,2,3,4].map((tier,i)=>({id:gear[i===4?1:0],quality:i===4?2:tier===4?1:4,affixes:[],ilvl:20,tier}));
+  W.runLoot=[[1,5],[4,5],[2,5],[3,5],[4,5],[4,0],[4,1],[4,2],[4,3],[4,4]]
+    .map(([tier,quality],i)=>({id:gear[i===4?1:0],quality,affixes:[],ilvl:20+i,tier}));
   W.runJewels=["g.str.1","r.sonic_blow.4","r.grimtooth.4","y.sonic_blow.haste.4","g.str.4"];
   const before=JSON.stringify([W.runLoot,W.runJewels]);
   W.runCards=Object.keys(Zt).slice(0,2);
@@ -63,7 +64,7 @@ try {
     await page.locator("#gameover").waitFor({ state: "visible" });
     const rewards = page.locator("#go-stats .go-items img");
     assert.deepEqual(await rewards.evaluateAll(images => images.map(image => image.className)),
-      ["q2", "q1"]);
+      ["q5", "q5"]);
     assert.deepEqual(await rewards.evaluateAll(images => images.slice(0, 2).map(image => image.dataset.goLoot)), ["4", "1"]);
     const cards = page.locator("#go-stats .go-cards img");
     assert.deepEqual(await cards.evaluateAll(images => images.map(image => image.dataset.goCard)), ["0", "1"]);
@@ -91,9 +92,9 @@ try {
     await page.screenshot({ path: fileURLToPath(new URL("desktop.png", artifacts)) });
     const cardImages = page.locator("#go-stats .go-cards");
     const originalCards = await cardImages.innerHTML();
-    await page.evaluate(() => window.__lootTest.withoutT4());
+    await page.evaluate(() => window.__lootTest.withoutT4Relics());
     assert.equal(await page.locator("#go-stats .go-items img").count(), 0);
-    assert.match(await page.locator("#go-stats .go-items").innerText(), /T4/);
+    assert.match(await page.locator("#go-stats .go-items").innerText(), /T4 聖物裝備/);
     assert.equal(await cardImages.innerHTML(), originalCards);
     assert.deepEqual(errors, []);
   }
