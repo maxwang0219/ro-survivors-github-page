@@ -62,6 +62,45 @@ test("large inventories preserve incoming sort order and contain no lost cells a
   assert.deepEqual(rows,[...items.filter(x=>x.uid%2),...items.filter(x=>!(x.uid%2))]);
 });
 
+test("a selected skill sorts by its damage bonus before pagination in both views", () => {
+  const utility = { uid: "utility", tier: 4, jewels: ["y.firebolt.area.0"] };
+  const common = Array.from({ length: 48 }, (_, i) => gear(i, "firebolt"));
+  const strongest = {
+    uid: "strongest", tier: 4, jewels: ["r.firebolt.0"],
+    affixes: [{ skill: "firebolt", dmg: .18 }]
+  };
+  const unrelatedBonus = {
+    uid: "unrelated", affixes: [{ skill: "coldbolt", dmg: .9 }, { skill: "firebolt", dmg: .1 }]
+  };
+  const items = [utility, ...common, unrelatedBonus, strongest];
+  const bag = index(items);
+  const expected = [strongest, ...common, unrelatedBonus, utility];
+
+  for (const grouped of [false, true]) {
+    const result = inventoryPages(bag, "firebolt", grouped, "none");
+    assert.deepEqual(result.matches, expected);
+    assert.deepEqual(result.pages.flat().flatMap(part => part.items), expected);
+    assert.equal(result.pages[0][0].items.length, 48);
+  }
+  assert.deepEqual(bag.buckets.get("firebolt"), items);
+});
+
+test("each skill ranks the same gear independently, with stable badge ties and no stash changes", () => {
+  const pair = (uid, fire, cold) => ({ uid, affixes: [
+    {skill:"firebolt", dmg:fire}, {skill:"coldbolt", dmg:cold}
+  ] });
+  const a = pair("a", .15, .34), b = pair("b", .34, .12), c = pair("c", .1501, .20);
+  const items = [a, b, c, gear("plain")];
+  const bag = index(items);
+  for (const filter of ["", "*"]) {
+    const rows = inventoryPages(bag, filter, true, "none").pages.flat();
+    assert.deepEqual(rows.find(r => r.group.id === "firebolt").items, [b,a,c]);
+    assert.deepEqual(rows.find(r => r.group.id === "coldbolt").items, [a,c,b]);
+  }
+  assert.deepEqual(bag.buckets.get("firebolt"), [a,b,c]);
+  assert.deepEqual(inventoryPages(bag, "", false, "none").matches, items);
+});
+
 test("short groups stay whole, legacy skills remain visible, and unnamed equipment comes last", () => {
   const items=[gear(1),...Array.from({length:9},(_,i)=>gear(i+2,"legacy_"+i))];
   const result=inventoryPages(index(items),"",true,"none");

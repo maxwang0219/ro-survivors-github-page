@@ -75,8 +75,15 @@ function filtered(index, filter) {
   return filter ? index.buckets.get(filter) ?? [] : index.items;
 }
 
+// Rank the displayed tenths of a percent before paging. Keep native order for ties.
+const badgeUnits = value => Math.round(value * 1000);
+
 export function inventoryPages(index, filter, grouped, plainName) {
-  const matches = filtered(index, filter);
+  const bySkill = (items, id) => [...items].sort((a, b) =>
+    badgeUnits(index.bonuses.get(b).get(id)) - badgeUnits(index.bonuses.get(a).get(id)));
+  const matchingItems = filtered(index, filter);
+  const selectedSkill = filter && filter !== ANY && filter !== NONE;
+  const matches = selectedSkill ? bySkill(matchingItems, filter) : matchingItems;
   if (!grouped) {
     const pages = [];
     for (let i = 0; i < matches.length; i += PAGE_SIZE) {
@@ -84,7 +91,9 @@ export function inventoryPages(index, filter, grouped, plainName) {
     }
     return { matches, pages };
   }
-  const groups = index.groups.filter(g => !filter || filter === ANY || g.id === filter);
+  const groups = index.groups
+    .filter(group => !filter || filter === ANY || group.id === filter)
+    .map(group => ({ ...group, items: selectedSkill ? matches : bySkill(group.items, group.id) }));
   if ((!filter || filter === NONE) && index.plain.length) groups.push({ id: "", name: plainName, items: index.plain });
   const pages = [];
   let page = [], cells = 0;
@@ -348,7 +357,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
         }
         target.innerHTML = entries.map(item => {
           const value = index.bonuses.get(item).get(group?.id || filter);
-          const badge = value > 0 ? "+" + Math.round(value * 1000) / 10 + "%" : "";
+          const badge = value > 0 ? "+" + badgeUnits(value) / 10 + "%" : "";
           return cell(item, badge);
         }).join("");
       }
