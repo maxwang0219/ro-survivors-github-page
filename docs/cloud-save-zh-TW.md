@@ -9,7 +9,7 @@
 ## 2　建立自己的 Supabase 專案
 
 1. 登入 [Supabase](https://supabase.com/dashboard)，按 New project。選擇自己的組織和地區，妥善保存資料庫密碼。建立前確認方案與費用。
-2. 在 SQL Editor 按 New query，貼上套件內 [server/cloud-save.sql](../server/cloud-save.sql) 的完整內容。**只在 SQL Editor** 把 YOUR_GOOGLE_EMAIL 換成自己的 Google 登入信箱，保留兩側單引號。按 Run。不要把填好的私人信箱提交到公開儲存庫。
+2. 在 SQL Editor 按 New query，貼上套件內 [server/google-cloud-save.sql](../server/google-cloud-save.sql) 的完整內容。**只在 SQL Editor** 把 YOUR_GOOGLE_EMAIL 換成自己的 Google 登入信箱，保留兩側單引號。按 Run。不要把填好的私人信箱提交到公開儲存庫。
 3. 在 Authentication → URL Configuration，把 Site URL 和 Redirect URLs 都設成下方遊戲網址，保留最後的斜線。
 
        https://maxwang0219.github.io/ro-survivors-github-page/
