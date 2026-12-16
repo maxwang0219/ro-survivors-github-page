@@ -23,6 +23,15 @@ const url = await new Promise((resolve, reject) => {
 
 const hook = `
 window.__lootTest={
+ grouped(){
+  const skills = ["venom_knife","sonic_blow","throw_stone","envenom","poison_bomb"];
+  W.runLoot = Array.from({length:23},(_,i)=>({
+    id:[1252,2607,2609,2301,1219][i%5], quality:5, tier:4, ilvl:60,
+    affixes:i===22 ? [] : i===21 ? [{stat:"basic",value:.1}] :
+      [{stat:"skill",skill:skills[i%5],value:(i+10)/100}]
+  }));
+  DC(W,true,null,st('loot-test'),()=>{});
+ },
  withoutT4Relics(){
   W.runLoot=W.runLoot.filter(item=>item.tier!==4 || item.quality!==5);
   DC(W,true,null,st('loot-test'),()=>{});
@@ -36,6 +45,7 @@ window.__lootTest={
   const gear=Object.keys(Ae).filter(id=>Ae[id].slot&&!Ae[id].starter).slice(0,2);
   W.runLoot=[[1,5],[4,5],[2,5],[3,5],[4,5],[4,0],[4,1],[4,2],[4,3],[4,4]]
     .map(([tier,quality],i)=>({id:gear[i===4?1:0],quality,affixes:[],ilvl:20+i,tier}));
+  for (const i of [1,4]) W.runLoot[i].affixes=[{stat:"skill",skill:"sonic_blow",value:i/10}];
   W.runJewels=["g.str.1","r.sonic_blow.4","r.grimtooth.4","y.sonic_blow.haste.4","g.str.4"];
   const before=JSON.stringify([W.runLoot,W.runJewels]);
   W.runCards=Object.keys(Zt).slice(0,2);
@@ -62,6 +72,7 @@ try {
     await page.waitForFunction(() => window.__lootTest && !document.querySelector("#sp-play").disabled, undefined, { timeout: 120000 });
     const names = await page.evaluate(() => window.__lootTest.summary());
     await page.locator("#gameover").waitFor({ state: "visible" });
+    assert.deepEqual(await page.locator("#go-stats .go-skill-name").allTextContents(), ["音速投擲"]);
     const rewards = page.locator("#go-stats .go-items img");
     assert.deepEqual(await rewards.evaluateAll(images => images.map(image => image.className)),
       ["q5", "q5"]);
@@ -69,6 +80,19 @@ try {
     const cards = page.locator("#go-stats .go-cards img");
     assert.deepEqual(await cards.evaluateAll(images => images.map(image => image.dataset.goCard)), ["0", "1"]);
     return { page, errors, names };
+  };
+  const verifyGroups = async page => {
+    await page.evaluate(() => window.__lootTest.grouped());
+    const grid = page.locator("#go-stats .go-skill-groups");
+    const headings = await grid.locator(".go-skill-name").allTextContents();
+    assert.equal(new Set(headings).size, 7);
+    assert.deepEqual(headings.slice(-2), ["普通攻擊","無技能詞綴"]);
+    assert.equal(await grid.locator("img").count(), 23);
+    assert.equal(await grid.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+    const last = grid.locator("img").last();
+    await last.scrollIntoViewIfNeeded();
+    assert.equal(await last.getAttribute("data-go-loot"), "22");
+    await grid.evaluate(el => { el.scrollTop = 0; });
   };
   const dialog = async (page, target, name, detail) => {
     await target.click();
@@ -90,6 +114,7 @@ try {
     await dialog(page, item, names.gear[0], ".tip-icon");
     await dialog(page, page.locator("#go-stats .go-cards img[data-go-card]").first(), names.card, ".tip-card");
     await page.screenshot({ path: fileURLToPath(new URL("desktop.png", artifacts)) });
+    await verifyGroups(page);
     const cardImages = page.locator("#go-stats .go-cards");
     const originalCards = await cardImages.innerHTML();
     await page.evaluate(() => window.__lootTest.withoutT4Relics());
@@ -111,6 +136,8 @@ try {
     assert.equal(await page.locator("#npc-name").textContent(), names.gear[1]);
     assert.equal(await page.locator("#npc-text .tip-icon").count(), 1);
     assert.equal(await page.locator(".tooltip.item-tip:not(.hidden)").count(), 0);
+    await page.locator("#npc-options button.primary").click();
+    await verifyGroups(page);
     assert.deepEqual(errors, []);
   }
   console.log("gameover loot details ok");

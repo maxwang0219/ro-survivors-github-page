@@ -533,3 +533,26 @@ body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
 #jw-content .jw-preview > div {
   min-width: 0;
 }
+
+/* End-of-run relics wrap under the matching skill. Leave the card grid alone. */
+#go-stats .go-items.go-skill-groups {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  gap: 9px;
+  max-height: min(34vh, 320px);
+  overflow: auto;
+  padding-right: 3px;
+}
+.go-skill-groups > .go-skill-group { flex: none; min-width: 0; }
+.go-skill-group .go-skill-name {
+  color: var(--ro-blue-2);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+}
+.go-skill-icons { display: flex; flex-wrap: wrap; gap: 4px; }
