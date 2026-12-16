@@ -35,6 +35,8 @@ def shell_paths(root):
     """The page, its build output, icons, vendored scripts and every top-level script, style and config."""
     root = Path(root)
     names = {"index.html"}
+    if (root / "upstream.html").is_file():
+        names.add("upstream.html")
     names.update(path.name for path in root.iterdir()
                  if path.is_file() and path.suffix in {".js", ".css", ".json"} and path.name not in NOT_SHELL)
     for folder, suffixes in (("build", None), ("extensions", {".js", ".css", ".json"}),
