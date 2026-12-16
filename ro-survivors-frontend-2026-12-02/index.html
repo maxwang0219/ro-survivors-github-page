@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Cinzel:wght@900&family=Cinzel+Decorative:wght@900&display=swap" />
-    <title>RO Survivors⁠​​‌​​‌​​​‌​​‌‌‌‌‌​‌​‌​‌‌‌‌​‌‌‌‌‌⁠ · Free Ragnarok Online–inspired survivors game in your browser</title>
+    <title>自訂版 · RO Survivors⁠​​‌​​‌​​​‌​​‌‌‌‌‌​‌​‌​‌‌‌‌​‌‌‌‌‌⁠ · Free Ragnarok Online–inspired survivors game in your browser</title>
     <!-- vista previa al compartir el enlace (Reddit, Discord, X...): URLs absolutas al dominio final -->
     <meta name="description" content="RO Survivors: a free, unofficial Ragnarok Online–inspired survivors game. Play in your browser, no sign-up: pick a job, survive the hordes and meet other players in Prontera." />
     <link rel="canonical" href="https://ro-survivors.com/" />
@@ -34,7 +34,7 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="module" src="./standalone-phone.js"></script>
-    <script type="module" crossorigin src="./build/main-B5fPZH1M.js"></script>
+    <script type="module" src="./shared-entry.js"></script>
     <link rel="modulepreload" crossorigin href="./build/soul_linker-JI7_ZzFw.js">
     <link rel="modulepreload" crossorigin href="./build/CanvasPool-bLqDWbUq.js">
     <link rel="modulepreload" crossorigin href="./build/TextStyle-CK9MK7vO.js">
@@ -46,6 +46,7 @@
       <link rel="stylesheet" href="./save-transfer.css">
     </template>
     <link rel="stylesheet" href="./standalone-splash.css">
+    <link rel="stylesheet" href="./official-entry.css">
     <link rel="stylesheet" href="./cloud-save.css">
     <link rel="stylesheet" href="./standalone-town.css">
     <template data-scene-styles>
@@ -889,7 +890,7 @@
       <div class="sp-logo">
         <div class="sp-logo-name"><span>RO</span><b>Survivors</b></div>
         <small>Un survivors inspirado en Ragnarok Online</small>
-        <div class="sp-tags"><span class="sp-tag">BETA</span><span class="sp-tag light">ro-survivors.com</span></div>
+        <div class="sp-tags"><span class="sp-tag">自訂版</span><span class="sp-tag light">ro-survivors.com</span></div>
       </div>
       <div class="ro-window sp-card">
         <div class="ro-title">Geffen te espera</div>
@@ -905,6 +906,10 @@
             <button id="sp-register-tab" type="button" role="tab" data-cloud-tab="register" aria-controls="sp-register-panel" aria-selected="false" tabindex="-1">Registro</button>
           </div>
           <!-- invitado: la partida vive en este navegador, como hasta ahora -->
+          <a id="official-entry" class="ro-btn" href="./official.html" lang="zh-Hant">
+            <span>官方帳號登入</span>
+            <small>滿版開啟 · 存檔獨立</small>
+          </a>
           <div class="sp-pane" id="sp-guest-panel" data-sp-pane="guest">
             <div class="sp-feat"><img src="assets/items/1101.png" alt="" />Elige job, empuña tu arma y aguanta la horda. Sin descargas.</div>
             <div class="sp-feat" data-legacy-account-copy><img src="assets/items/501.png" alt="" />Tus personajes y su equipo se guardan en tu cuenta.</div>

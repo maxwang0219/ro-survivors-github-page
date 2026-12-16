@@ -141,7 +141,6 @@ export async function installCloud(config, game, makeClient = createClient) {
       notice("使用同一個 Google 帳號，在不同裝置接續遊玩。首次登入不會自動上傳或覆蓋。");
       action("使用 Google 登入", async () => {
         const redirectTo = new URL("./", location.href).href;
-        sessionStorage.setItem("ro.returnEdition", location.pathname.endsWith("/upstream.html") ? "upstream" : "custom");
         sessionStorage.setItem(key + ".login","1");
         const {error} = await client.auth.signInWithOAuth({provider:"google",
           options:{redirectTo, queryParams:{prompt:"select_account"}}});

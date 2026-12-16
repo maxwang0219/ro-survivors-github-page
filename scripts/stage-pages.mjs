@@ -3,7 +3,6 @@ import {cpSync,mkdirSync,statSync,writeFileSync} from "node:fs";
 import {join,relative,resolve,sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {GAME_DIRECTORY} from "./game-content.mjs";
-import {stageEditions} from "./shared-editions.mjs";
 
 const EXCLUDED_DIRECTORY="backup-info";
 
@@ -24,7 +23,6 @@ export function stagePages(destination,{root=process.cwd()}={}){
     },
   });
   // sw.js in git keeps placeholders; its cache versions come from the files actually published.
-  stageEditions(destination);
   writeFileSync(join(destination,"sw.js"),renderWorker(destination));
   return destination;
 }
