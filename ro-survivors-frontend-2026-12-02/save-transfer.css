@@ -139,3 +139,13 @@
   .save-panel { gap: 5px; }
   .save-code-text { height: 3.2em; }
 }
+#save-transfer-actions #save-to-official {
+  flex: 0 1 13em;
+  grid-column: 1 / -1;
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.25;
+  padding: 5px 7px;
+  color: #234478;
+  font-size: 14px;
+}

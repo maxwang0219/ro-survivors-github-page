@@ -29,21 +29,40 @@
     a { display:block; padding:10px; text-align:center; font-weight:700; border-radius:10px;
       text-decoration:none; color:#204687; border:1px solid #acc0e3; background:#e7efff }
     a:focus-visible,summary:focus-visible { outline:3px solid #ffa92a; outline-offset:-3px }
+    #copied, #return-guide { display:none }
+    #copied:target, #return-guide:target { display:grid; gap:10px; padding:14px; border-radius:12px; background:white }
+    #copied { position:fixed; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+      width:min(340px,90vw); max-height:85dvh; overflow:auto; box-shadow:0 8px 35px #142d5977 }
+    .primary { background:#345ba6; color:white; text-wrap:balance }
   </style>
 </head>
 <body>
   <main>
-    <iframe title="RO Survivors 官方遊戲 ro.philforge.com" src="https://ro.philforge.com/" allow="fullscreen; autoplay" allowfullscreen referrerpolicy="no-referrer"></iframe>
+    <iframe title="RO Survivors 官方遊戲 ro.philforge.com" src="https://ro.philforge.com/" allow="fullscreen; autoplay; clipboard-write https://ro.philforge.com" allowfullscreen referrerpolicy="no-referrer"></iframe>
   </main>
   <details>
     <summary aria-label="開啟或收起版本選單"></summary>
     <nav aria-label="版本切換">
       <strong>官方遊戲 · ro.philforge.com</strong>
       <p>官方存檔與自訂版分開。離開前請先確認官方存檔已同步。</p>
+      <p>官方版需手動複製，點下方按鈕查看步驟。</p>
+      <a class="primary" href="#return-guide">複製官方版最新存檔<wbr>並進入自訂版</a>
+      <section id="return-guide">
+        <p>１．收起選單，在官方版選角畫面點「存檔」→「複製存檔碼」→「不分段」→「複製」。</p>
+        <p>２．確認複製成功，再展開左側選單。此處無法代讀官方進度。</p>
+        <p>３．回自訂版進入選角畫面，貼上存檔碼，核對角色與進度後再確認匯入。</p>
+        <a class="primary" href="./#paste-official">我已複製，進入自訂版</a>
+        <a href="#">取消</a>
+      </section>
       <a href="./">返回自訂版</a>
       <p>若畫面空白或無法登入，可直接開啟官網。</p>
       <a href="https://ro.philforge.com/" target="_blank" rel="noopener noreferrer">另開官方網站 ↗</a>
     </nav>
   </details>
+  <aside id="copied">
+    <strong>匯入自訂版存檔碼</strong>
+    <p>請先備份官方進度。到官方選角畫面點「存檔」→「貼上存檔碼」，貼上剛複製的內容。確認角色與進度正確後再匯入，避免覆蓋較新的存檔。</p>
+    <a class="primary" href="#">知道了</a>
+  </aside>
 </body>
 </html>

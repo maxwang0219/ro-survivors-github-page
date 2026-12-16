@@ -1,5 +1,5 @@
 import {cloudConfig} from "./cloud-config.js";
-import {maxFileBytes} from "./save-code.js";
+import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
 import {showCopyCode, showPasteCode} from "./save-code-ui.js";
 import {saveHistory} from "./save-history.js";
 
@@ -599,6 +599,57 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     if (isSelecting()) preview(save, false);
   }
   pasteButton.onclick = () => showPasteCode(openPanel(pasteButton.textContent), previewText, translate);
+  const transfer = document.getElementById("save-to-official");
+  if (transfer) transfer.onclick = async () => {
+    if (!isSelecting() || transfer.disabled) return;
+    const pending = () => writing || document.getElementById("google-cloud-save")?.disabled;
+    if (pending()) return alert("正在處理存檔，請等同步完成再複製。");
+    let save, snapshot;
+    try {
+      snapshot = readProgress(localStorage);
+      save = checkedSave(JSON.stringify(makeSave(snapshot)));
+    } catch (error) { return exportError(error); }
+    const heroes = save.data[charactersKey];
+    if (!heroes.length) return alert("這台裝置尚無角色。請先確認自訂版雲端進度。");
+    if (!confirm("複製這台裝置的最新自訂版存檔並進入官方版？\n" +
+      heroes.map(c => c.name + " Lv." + (c.level ?? 1)).join("、") +
+      "\n包含全部角色與共用資料，存檔碼未加密，請勿公開。官網仍需手動貼上及確認。")) return;
+    transfer.disabled = true;
+    try {
+      const code = compressSave(JSON.stringify(save)).then(bytes => encodeSaveCodes(bytes)[0]);
+      // Start the clipboard operation during the click, before compression finishes on iOS.
+      if (window.ClipboardItem && navigator.clipboard?.write) {
+        const plain = code.then(text => new Blob([text], {type:"text/plain"}));
+        await navigator.clipboard.write([new ClipboardItem({"text/plain":plain})]);
+      } else {
+        await navigator.clipboard.writeText(await code);
+      }
+      if (!isSelecting() || pending() ||
+          !sameProgress(snapshot, readProgress(localStorage))) {
+        return alert("複製期間進度有變動，請勿貼上舊碼。請等同步完成後重新複製。");
+      }
+      location.assign("./official.html#copied");
+    } catch {
+      if (isSelecting()) {
+        alert("無法自動複製，已留在自訂版。請手動複製完整存檔碼，再開啟官方版。");
+        copyButton.click();
+      }
+    } finally { transfer.disabled = false; }
+  };
+  // Only open a blank paste form. Never read the clipboard or import automatically.
+  if (location.hash === "#paste-official") {
+    function offerPaste() {
+      if (!isSelecting() || !canRestore()) return;
+      observer.disconnect();
+      window.history.replaceState(window.history.state, "", location.pathname + location.search);
+      pasteButton.click();
+    }
+    const observer = new MutationObserver(offerPaste);
+    for (const id of ["charselect", "npc-dialog", "charcreate"]) {
+      observer.observe(document.getElementById(id), {attributes:true, attributeFilter:["class"]});
+    }
+    offerPaste();
+  }
   importButton.onclick = () => input.click();
   input.onchange = async () => {
     const file = input.files[0];
