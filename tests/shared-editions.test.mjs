@@ -14,7 +14,11 @@ test("Pages pairs distinct gameplay and merchant modules with one shared save an
       cpSync(join(GAME_DIRECTORY,file),join(folder,file));
     stageEditions(folder);
     const read=name=>readFileSync(join(folder,name),"utf8");
-    assert.match(read("index.html"),/id="official-entry"[^>]*href="https:\/\/ro\.philforge\.com\/" target="_blank" rel="noopener noreferrer"/);
+    assert.match(read("index.html"),/id="official-entry"[^>]*href="\.\/official\.html" lang=/);
+    const viewer=readFileSync(join(GAME_DIRECTORY,"official.html"),"utf8");
+    assert.match(viewer,/<iframe [^>]*src="https:\/\/ro\.philforge\.com\/"/);
+    assert.doesNotMatch(viewer,/<(?:input|form|script)\b/);
+    assert.match(viewer,/href="\.\/"/);
     assert.doesNotMatch(read("upstream.html"),/official-entry/);
     for(const [page,game,merchant] of [["index.html",config.main,"standalone-content"],["upstream.html","build/upstream-game.js","upstream-content"]]){
       assert.ok(read(page).includes('data-game="./'+game+'" src="./shared-entry.js"'));

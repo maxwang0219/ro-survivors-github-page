@@ -76,9 +76,9 @@ export function stageEditions(root){
       html=replaceOnce(html,'<link rel="stylesheet" href="./standalone-splash.css">',
         '<link rel="stylesheet" href="./standalone-splash.css">\n    <link rel="stylesheet" href="./official-entry.css">');
       html=replaceOnce(html,'<div class="sp-pane" id="sp-guest-panel"',
-        `<a id="official-entry" class="ro-btn" href="https://ro.philforge.com/" target="_blank" rel="noopener noreferrer" lang="zh-Hant">
-            <span>官方帳號登入 <span aria-hidden="true">↗</span></span>
-            <small>另開官網 · 存檔獨立</small>
+        `<a id="official-entry" class="ro-btn" href="./official.html" lang="zh-Hant">
+            <span>官方帳號登入</span>
+            <small>滿版開啟 · 存檔獨立</small>
           </a>
           <div class="sp-pane" id="sp-guest-panel"`);
     }
