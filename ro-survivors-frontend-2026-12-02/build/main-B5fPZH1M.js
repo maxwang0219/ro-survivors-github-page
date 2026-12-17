@@ -2943,33 +2943,91 @@ function bindStageTips(detail, lootTip, script) {
     tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, left)) / scale}px`;
     tip.style.top = `${Math.max(8, top >= 8 ? top : Math.min(rect.bottom + 10, innerHeight - height - 8)) / scale}px`;
   }
-  detail.onmouseover = showTip;
-  detail.onmouseleave = hideTips;
-  // A scroll caused by focusing or hovering a prize can fire after mouseover.
-  // On touch, scrolling away should dismiss the pinned preview.
-  detail.onscroll = tt ? hideTips : null;
+  // A tap can synthesize mouseover on the surrounding panel after click.
+  let touching = false;
+  detail.onpointerdown = event => { touching = event.pointerType === "touch"; };
+  detail.onpointermove = event => { if (event.pointerType === "mouse") touching = false; };
+  detail.onmouseover = event => { if (!touching) showTip(event); };
+  detail.onmouseleave = () => { if (!touching) hideTips(); };
+  detail.onscroll = () => { if (touching || tt) hideTips(); };
   detail.onclick = event => {
-    if (!tt) return;
+    if (!touching && !tt) return;
     showTip(event);
-    tipTimer = window.setTimeout(hideTips, 3000);
+    tipTimer = window.setTimeout(hideTips, 5000);
   };
   return hideTips;
 }
 function EG(a,e,t){
+  const stages = va("stages"), list = va("stg-list"), detail = va("stg-detail");
+  const compact = matchMedia("(max-width:720px)");
+  const nav = stages.querySelector(".stg-mobile-nav") ?? document.createElement("div");
+  nav.className = "stg-mobile-nav";
+  list.before(nav);
+  let tier = "", scroll = 0;
+  const visibleStages = () => [...list.querySelectorAll(".stg-card")].filter(card => !tier || card.dataset.tier === tier);
+  function stageNavigation(overview) {
+    stages.classList.toggle("stage-overview", overview);
+    nav.replaceChildren();
+    const control = (label, run, cls="") => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.className = "inv-chip " + cls;
+      button.onclick = run;
+      nav.append(button);
+      return button;
+    };
+    const cards = [...list.querySelectorAll(".stg-card")];
+    if (overview) {
+      hideTips();
+      for (const value of ["", ...new Set(cards.map(card => card.dataset.tier).filter(Boolean).sort())]) {
+        const button = control(value ? "T"+value : S("Todo","All","全部","Tudo","すべて"), () => {
+          tier = value;
+          scroll = 0;
+          stageNavigation(true);
+        }, value === tier ? "active" : "");
+        button.setAttribute("aria-pressed", String(value === tier));
+      }
+      for (const card of cards) card.classList.toggle("stg-filtered", !!tier && card.dataset.tier !== tier);
+      const amount = document.createElement("small");
+      amount.textContent = visibleStages().length + " / " + cards.length;
+      nav.append(amount);
+      list.scrollTop = scroll;
+      return;
+    }
+    const visible = visibleStages(), index = visible.findIndex(card => card.classList.contains("sel"));
+    control(S("Etapas","Stages","關卡總覽","Fases","ステージ"), () => stageNavigation(true), "active");
+    const prev = control("‹", () => visible[index-1]?.click(), "stg-arrow");
+    prev.disabled = index <= 0;
+    prev.setAttribute("aria-label","上一關");
+    const position = document.createElement("small");
+    position.textContent = (tier ? "T"+tier+" · " : "") + (index+1) + " / " + visible.length;
+    nav.append(position);
+    const next = control("›", () => visible[index+1]?.click(), "stg-arrow");
+    next.disabled = index >= visible.length-1;
+    next.setAttribute("aria-label","下一關");
+    detail.scrollTop = 0;
+  }
   const s=hl(a), solo=!t?.party, n=DA(a,s,solo), open=Ff(a,s,solo);
   const isGlastStory = stage => isStandaloneGame() && !t?.party && stage.id === "glast_heim";
   const storyStage = stage => isGlastStory(stage) || stage.storyOnly ? stage.id : stage.story;
   // The chapter and expedition share a card but have different final MVPs.
   const labChapter = stage => stage.id === BIOLAB_ID && !(a.stagesCleared ?? []).includes(stage.story)
     ? sn(stage.story) : null;
-try{ds.setItem(BA(a.id),JSON.stringify(open.map(p=>We[p].id)))}catch{}let o=Math.max(0,...open);t&&t.only&&!t.only.has(We[o].id)&&(o=Math.max(0,...open.filter(p=>t.only.has(We[p].id))));const i=p=>{const b=We[p],v=expeditionStageRequirements(a,p,s,solo);return b.map?v.unlocked?v.cleared?{cls:"cleared",text:`✓ ${d("Superado")}`}:{cls:"open",text:d("Disponible")}:{cls:"locked",text:d("Bloqueado")}:{cls:"soon",text:d("Próximamente")}},r=()=>{va("stg-list").innerHTML=stageMenu.map(p=>{const b=We.indexOf(p);if(t&&t.only?!t.only.has(p.id):p.season)return"";const v=i(b),{minis,mvp}=labChapter(p)??p,x=Tt(mvp.id);return`<button class="stg-card ${v.cls}${b===o?" sel":""}${p.season?" season":""}" data-i="${b}">
+try{ds.setItem(BA(a.id),JSON.stringify(open.map(p=>We[p].id)))}catch{}let o=Math.max(0,...open);t&&t.only&&!t.only.has(We[o].id)&&(o=Math.max(0,...open.filter(p=>t.only.has(We[p].id))));const i=p=>{const b=We[p],v=expeditionStageRequirements(a,p,s,solo);return b.map?v.unlocked?v.cleared?{cls:"cleared",text:`✓ ${d("Superado")}`}:{cls:"open",text:d("Disponible")}:{cls:"locked",text:d("Bloqueado")}:{cls:"soon",text:d("Próximamente")}},r=()=>{va("stg-list").innerHTML=stageMenu.map(p=>{const b=We.indexOf(p);if(t&&t.only?!t.only.has(p.id):p.season)return"";const v=i(b),{minis,mvp}=labChapter(p)??p,x=Tt(mvp.id);return`<button class="stg-card ${v.cls}${b===o?" sel":""}${p.season?" season":""}" data-i="${b}" data-tier="${p.tier ?? 1}">
         <span class="stg-face" data-mvp="${mvp.id}">${x?`<img src="${x}" alt="">`:"?"}</span>
         <span class="stg-card-info"><b>${p.name}</b><small>MVP ${p.id===BIOLAB_ID?"×"+(minis.length+1):jo(uu(p.mvp.id))}</small></span>
         <span class="stg-lv">${stageLevelLabel(p)}</span>
         <span class="stg-state">${v.text}</span>
         ${QM(p).badge}
         ${n.has(b)?`<span class="stg-new">${d("¡Nuevo!")}</span>`:""}
-      </button>`}).join(""),va("stg-list").querySelectorAll(".stg-card").forEach(p=>{p.onclick=()=>{o=Number(p.dataset.i),u()}})},l=(p,b,v)=>{const x=Tt(p);return`<div class="stg-boss${v?" mvp":""}" data-mob="${p}">
+      </button>`}).join(""),va("stg-list").querySelectorAll(".stg-card").forEach(p=>{p.onclick=()=>{
+    if (compact.matches && stages.classList.contains("stage-overview")) scroll = list.scrollTop;
+    if (!compact.matches) tier = "";
+    o=Number(p.dataset.i);
+    u();
+    stageNavigation(false);
+  }})},l=(p,b,v)=>{const x=Tt(p);return`<div class="stg-boss${v?" mvp":""}" data-mob="${p}">
       <span class="stg-boss-face">${x?`<img src="${x}" alt="">`:"?"}</span>
       <b>${jo(uu(p))}</b><small>${v?"MVP":"Mini"}${b!==void 0?` · ${d("min")} ${kG(b)}`:""}</small>
     </div>`},c=()=>{const p=We[o],b=expeditionStageRequirements(a,o,s,solo),v=i(o),x=menuBanner(p.id),k=xG(p),M=(j,N)=>`<span class="stg-req ${j?"ok":"no"}">${j?"✓":"✗"} ${N}</span>`,E=[b.needMvp?M(b.mvpOk,d("Vence a {mvp}",{mvp:jo(uu(b.needMvp.mvp.id))})):"",b.gsMin?M(b.gsOk,d("Gearscore {min} (tienes {gs})",{min:b.gsMin,gs:s})):"",b.jobLvMin?M(b.jobOk,d("Job Lv {n} (tienes {lv})",{n:b.jobLvMin,lv:a.jobLevel})):"",p.story||!b.storyOk?M(b.storyOk,d("Supera la historia")):""].filter(Boolean);
@@ -3017,7 +3075,13 @@ try{ds.setItem(BA(a.id),JSON.stringify(open.map(p=>We[p].id)))}catch{}let o=Math
     q.title = d("Ya la ha superado otro personaje de tu cuenta: te llevas su recompensa sin jugarla (sin EXP)");
   },u=()=>{hideTips();r();c()};
   const hideTips = bindStageTips(va("stg-detail"), target => stageLootTip(target, We[o].tier), () => pt[We[o].id]);
-  va("stg-gs").innerHTML=`${d("Tu gearscore")}: <b>${s}</b>`,va("stg-close").onclick=()=>{ve("stages"),t&&t.onClose&&t.onClose()},va("stg-go").onclick=()=>{va("stg-go").disabled||(ve("stages"),e(We[o].id))},va("stg-skip").onclick=()=>{const p=storyStage(We[o]);va("stg-skip").classList.contains("hidden")||!p||!t||(ve("stages"),t.onSkip(p))},va("stg-story").onclick=()=>{const p=storyStage(We[o]);va("stg-story").disabled||!p||(ve("stages"),e(p))};const g=()=>document.querySelector("#stg-list .stg-card.sel"),y=()=>[va("stg-skip"),va("stg-story"),va("stg-go")].filter(p=>!p.classList.contains("hidden")&&!p.disabled);ro("stages",p=>{const b=p.focused;if(b!=null&&b.classList.contains("stg-card")){if(p.kind==="move"){const v=Un([...document.querySelectorAll("#stg-list .stg-card")],b,p.dx,p.dy);return v&&(v.click(),Ct(g())),!0}if(p.kind==="A"){const v=y(),x=v.find(k=>k.classList.contains("primary"))??v[0];return x&&Ct(x),!0}return!1}return b&&y().includes(b)?p.kind==="move"?(p.dx&&Ct(Un(y(),b,p.dx,0)??b),!0):p.kind==="B"?(Ct(g()),!0):!1:p.kind==="move"||p.kind==="enter"?(Ct(g()),!0):!1},p=>p&&y().includes(p)?[["A",p.textContent??""],...y().length>1?[["←/→","Historia / Partir"]]:[],["B","Volver"]]:[["A","Elegir"],["B","Cerrar"]]),u(),gt("stages")}const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;let onlyMySkills = false;
+  va("stg-gs").innerHTML=`${d("Tu gearscore")}: <b>${s}</b>`,va("stg-close").onclick=()=>{hideTips(),ve("stages"),t&&t.onClose&&t.onClose()},va("stg-go").onclick=()=>{va("stg-go").disabled||(hideTips(),ve("stages"),e(We[o].id))},va("stg-skip").onclick=()=>{const p=storyStage(We[o]);va("stg-skip").classList.contains("hidden")||!p||!t||(hideTips(),ve("stages"),t.onSkip(p))},va("stg-story").onclick=()=>{const p=storyStage(We[o]);va("stg-story").disabled||!p||(hideTips(),ve("stages"),e(p))};const g=()=>document.querySelector("#stg-list .stg-card.sel"),y=()=>[va("stg-skip"),va("stg-story"),va("stg-go")].filter(p=>!p.classList.contains("hidden")&&!p.disabled);ro("stages",p=>{const b=p.focused;if(b!=null&&b.classList.contains("stg-card")){if(p.kind==="move"){const v=Un([...document.querySelectorAll("#stg-list .stg-card")],b,p.dx,p.dy);return v&&(v.click(),Ct(g())),!0}if(p.kind==="A"){const v=y(),x=v.find(k=>k.classList.contains("primary"))??v[0];return x&&Ct(x),!0}return!1}return b&&y().includes(b)?p.kind==="move"?(p.dx&&Ct(Un(y(),b,p.dx,0)??b),!0):p.kind==="B"?(Ct(g()),!0):!1:p.kind==="move"||p.kind==="enter"?(Ct(g()),!0):!1},p=>p&&y().includes(p)?[["A",p.textContent??""],...y().length>1?[["←/→","Historia / Partir"]]:[],["B","Volver"]]:[["A","Elegir"],["B","Cerrar"]]),u(),gt("stages");
+  stageNavigation(compact.matches);
+  if (compact.matches) {
+    const current = list.querySelector(".sel");
+    if (current) list.scrollTop = Math.max(0, current.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8);
+  }
+}const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;let onlyMySkills = false;
 function inventorySkillsFor(character) {
   // Include inherited and unselected branches, independent of weapon or point allocation.
   const jobs = ao(character.job);

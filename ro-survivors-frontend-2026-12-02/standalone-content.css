@@ -604,3 +604,41 @@ body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
   #cp-stats .stat-chip:has(small) { grid-template-columns: 1fr; }
   #cp-stats .stat-chip:has(small) > b { white-space: normal; }
 }
+
+#stages .stg-mobile-nav { display: none; }
+@media (max-width:720px) {
+  #stages .stages-body { min-width: 0; gap: 6px; overflow: hidden; }
+  #stages .stg-side { gap: 6px; min-width: 0; }
+  #stages .stg-mobile-nav { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+  #stages .stg-mobile-nav button { min-width: 38px; min-height: 36px; padding: 4px 10px; }
+  #stages .stg-mobile-nav small { color: #425788; font-weight: 700; margin-left: auto; padding-inline: 4px; }
+  #stages .stg-mobile-nav .stg-arrow { font: bold 23px/1 system-ui; width: 44px; }
+  #stages .stg-arrow:first-of-type, #stages .stg-mobile-nav .active + .stg-arrow { margin-left: auto; }
+  #stages .stg-arrow + small { margin-left: 0; }
+  #stages.stage-overview .stages-body { grid-template-rows: minmax(0,1fr); }
+  #stages.stage-overview #stg-detail, #stages.stage-overview .stg-go,
+  #stages:not(.stage-overview) #stg-list, #stages .stg-card.stg-filtered { display:none; }
+  #stages #stg-list {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+    align-content:start; overflow-y:auto; overflow-x:hidden; padding:4px; overscroll-behavior:contain;
+  }
+  #stages .stg-card {
+    grid-template-columns: 42px minmax(0,1fr); grid-template-rows: 1fr auto;
+    width:100%; min-width:0; min-height:98px; gap:5px 6px; padding:7px;
+    border-radius:12px; transform:none; touch-action: manipulation;
+  }
+  #stages .stg-face { grid-row:1; width:42px; height:42px; }
+  #stages .stg-face img { max-width:40px; max-height:40px; }
+  #stages .stg-card-info { min-width:0; overflow-wrap:anywhere; }
+  #stages .stg-card-info b { font-size:13px; line-height:1.25; }
+  #stages .stg-card-info small { font-size:11px; line-height:1.25; margin-top:3px; }
+  #stages .stg-lv { position:static; grid-column:1 / -1; grid-row:2; justify-self:start; font-size:11px; padding:2px 5px; }
+  #stages .stg-state { grid-column:1 / -1; grid-row:2; justify-self:end; font-size:11px; padding:1px 5px; }
+  #stages .stg-card .stg-secret { left:3px; top:2px; right:auto; }
+  #stages .stg-card .stg-new { top:0; bottom:auto; right:0; transform:translateY(-20%); }
+  #stages #stg-detail { min-width:0; overflow-x:hidden; }
+  #stages .stg-bosses, #stages .stg-mobs, #stages .stg-loots {
+    display:flex; flex-wrap:wrap; gap:7px; overflow:visible; max-height:none;
+  }
+  #stages .stg-boss { width:calc((100% - 14px)/3); min-width:0; overflow-wrap:anywhere; }
+}
