@@ -2,6 +2,7 @@ import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
 import {showCopyCode, showPasteCode} from "./save-code-ui.js";
 import {saveHistory} from "./save-history.js";
+import {encodeLocal, decodeLocal} from "./tower-storage.js";
 
 import {installCloudSave} from "./cloud-save.js";
 import {sameProgress} from "./cloud-save-sync.js";
@@ -28,7 +29,7 @@ const isNumberMap = value => isRecord(value) && Object.values(value).every(Numbe
 function readProgress(storage) {
   const entries = new Map();
   for (const key of Object.keys(storage)) {
-    if (isProgressKey(key)) entries.set(key, storage.getItem(key));
+    if (isProgressKey(key)) entries.set(key, decodeLocal(key, storage.getItem(key)));
   }
   return entries;
 }
@@ -130,6 +131,11 @@ function readSave(text, rules) {
 function replaceProgress(storage, previous, data) {
   const next = new Map(Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)]));
   const changedKeys = new Set([...previous.keys(), ...next.keys()].filter(key => previous.get(key) !== next.get(key)));
+  const original = new Map();
+  for (const key of changedKeys) {
+    original.set(key, storage.getItem(key));
+    if (next.has(key)) next.set(key, encodeLocal(key, next.get(key)));
+  }
   try {
     for (const key of changedKeys) storage.removeItem(key);
     for (const key of changedKeys) {
@@ -138,7 +144,7 @@ function replaceProgress(storage, previous, data) {
   } catch (error) {
     for (const key of changedKeys) storage.removeItem(key);
     for (const key of changedKeys) {
-      if (previous.has(key)) storage.setItem(key, previous.get(key));
+      if (original.get(key) !== null) storage.setItem(key, original.get(key));
     }
     throw error;
   }
@@ -402,7 +408,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       const reason = committed ? translate("No se pudo cambiar la partida.", "Could not replace the save. Check your history.",
         "未能取代存檔，請檢查存檔紀錄。", "Não foi possível substituir o save.", "セーブの変更に失敗しました。")
         : historyError() + " " + translate("Sin cambios.", "Save unchanged.", "目前進度未變更。", "Save inalterado.", "セーブは変更されていません。");
-      showMessage(title, reason, backup);
+      showMessage(title, error?.name === "QuotaExceededError"
+        ? translate("Almacenamiento insuficiente.", "Insufficient browser storage.", "瀏覽器儲存空間不足。請先保留備份，勿清除網站資料。", "Espaço insuficiente.", "空き容量が不足しています。")
+        : reason, backup);
       return;
     } finally {
       writing = false;

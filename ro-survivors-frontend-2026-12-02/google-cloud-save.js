@@ -56,6 +56,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       status(navigator.onLine ? "同步待確認" : "離線存檔");
       if (manual && shown()) {
         notice(error.code === "PT409" ? "另一台裝置已更新，請重新比對。" :
+          error.name === "QuotaExceededError" ? "瀏覽器儲存空間不足。請先保留備份，勿清除網站資料。" :
           error.code === "42501" ? "這個帳號沒有存取權，請確認 Google 帳號與資料庫設定。" :
           "同步未完成。請檢查網路、帳號、存檔或儲存空間，再重新比對。", "save-warning");
         action("重新比對", open);
