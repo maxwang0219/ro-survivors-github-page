@@ -1,3 +1,4 @@
+import {decodeLocal, encodeLocal} from "../ro-survivors-frontend-2026-12-02/tower-storage.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -37,6 +38,7 @@ function memoryStorage(entries = {}) {
 
 function game(storage = memoryStorage(), { standalone = true } = {}) {
   const context = {
+    decodeLocal, encodeLocal,
     isStandaloneGame: () => standalone,
     Pt: () => {
       const account = JSON.parse(storage.getItem(accountKey) ?? "{}");
