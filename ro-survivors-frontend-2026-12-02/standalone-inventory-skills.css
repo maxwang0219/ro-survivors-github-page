@@ -262,3 +262,27 @@
 }
 #cp-inv-skills .inv-skill-option.active::after { content:"✓"; font-weight:900; }
 #cp-inv-skills .inv-apply-skills { min-height:34px; white-space:nowrap; }
+
+#cp-tab-inv .bag-controls {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) fit-content(44%);
+  align-items:start;
+}
+#cp-inv-filters, #cp-inv-head, #cp-tab-inv .bag-order { grid-column:1; }
+#cp-bag-checks {
+  grid-column:2;
+  grid-row:1 / span 3;
+  display:grid;
+  gap:4px;
+  padding-left:10px;
+}
+#cp-bag-checks:empty { display:none; }
+#cp-bag-checks .inv-mine { margin:0; min-height:24px; overflow-wrap:anywhere; }
+#cp-bag-checks input { flex:none; width:16px; height:16px; }
+#cp-tab-inv .bag-controls:has(#cp-bag-checks:empty) { display:block; }
+@media (max-width: 640px) {
+  #cp-inv-filters, #cp-inv-head { grid-column:1 / -1; }
+  #cp-tab-inv .bag-order { grid-row:3; }
+  #cp-bag-checks { grid-row:3; padding-left:6px; margin:-4px 0 8px; }
+  #cp-bag-checks .inv-mine { min-height:28px; }
+}

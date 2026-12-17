@@ -3588,7 +3588,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       ? S("Escudo / Secundaria", "Shield / Off hand", "盾牌／副手", "Escudo / Secundária", "盾／サブ武器")
       : d(category.name);
     return `<button class="inv-chip${!jn && category.id === Ye.id ? " active" : ""}" data-f="${category.id}"${count || category.id === "all" ? "" : " disabled"}>${label} <small>${count}</small></button>`;
-  }).join("")+`<button class="inv-chip${jn?" active":""}" data-f="${ZM}">${d("Materiales")} <small>${ha.length}</small></button>`+(jn?"":`<label class="inv-mine"><input type="checkbox" id="cp-only-mine"${M0?" checked":""}> ${d("Solo mi job")}</label>`),Se("cp-inv-filters").querySelectorAll(".inv-chip").forEach(chip => {
+  }).join("")+`<button class="inv-chip${jn?" active":""}" data-f="${ZM}">${d("Materiales")} <small>${ha.length}</small></button>`,Se("cp-inv-filters").querySelectorAll(".inv-chip").forEach(chip => {
     chip.onclick = () => {
       if (S0 !== chip.dataset.f) headSlot = "";
       S0 = chip.dataset.f;
@@ -3618,7 +3618,9 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       };
     });
   }
-  const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+[...TG, { id: "skill" }].map(xe=>`<button type="button" class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}" aria-pressed="${xe.id===zd}">${xe.id==="skill"?inventorySkills.sortLabel:d(xe.name)}</button>`).join("")+`<label class="inv-mine${Z||ae?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z||ae?"":" disabled"}> ${d("Solo lo nuevo")} <small>${Z}</small></label>`);if (!jn) {
+  const bagChecks = Se("cp-bag-checks");
+  bagChecks.innerHTML = jn ? "" : `<label class="inv-mine"><input type="checkbox" id="cp-only-mine"${M0?" checked":""}> ${d("Solo mi job")}</label><label class="inv-mine${Z||ae?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z||ae?"":" disabled"}> ${d("Solo lo nuevo")} <small>${Z}</small></label>`;
+  const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+[...TG, { id: "skill" }].map(xe=>`<button type="button" class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}" aria-pressed="${xe.id===zd}">${xe.id==="skill"?inventorySkills.sortLabel:d(xe.name)}</button>`).join(""));if (!jn) {
     const label = document.createElement("label");
     label.className = "inv-mine";
     const checkbox = document.createElement("input");
@@ -3627,7 +3629,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     checkbox.checked = onlyMySkills;
     checkbox.onchange = () => { onlyMySkills = checkbox.checked; J(); };
     label.append(checkbox, S("Solo mis habilidades","My skills only","僅限我的技能組","Só minhas habilidades","自分のスキルのみ"));
-    mt.append(label);
+    bagChecks.append(label);
   }
   const Pn=Se("cp-inv-tier"),vl=!jn&&le.length>1;if(Pn.classList.toggle("hidden",!vl),vl){let xe=`<span class="inv-sort-label">${d("Tier")}</span><button class="inv-chip${pi?"":" active"}" data-t="0">${d("Todo")}</button>`;for(const At of le){let Ma=0;for(const ri of Ge)pe.get(ri.uid)===At&&Ma++;xe+=`<button class="inv-chip${pi===At?" active":""}" data-t="${At}"${Ma?"":" disabled"}>T${At} <small>${Ma}</small></button>`}Pn.innerHTML=xe,Pn.querySelectorAll("[data-t]").forEach(At=>{At.onclick=()=>{pi=Number(At.dataset.t),J()}})}if(!jn){mt.querySelectorAll("[data-s]").forEach(At=>{At.onclick=()=>{zd=At.dataset.s,J()}});const xe=document.getElementById("cp-only-new");xe.onchange=()=>{t$=xe.checked,J()}}
   Object.assign(prefs,{category:S0,head:headSlot,tier:pi,job:M0,newOnly:t$,mine:onlyMySkills,sort:zd,...inventorySkills.preferences});
