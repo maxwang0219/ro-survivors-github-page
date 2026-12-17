@@ -642,3 +642,10 @@ body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
   }
   #stages .stg-boss { width:calc((100% - 14px)/3); min-width:0; overflow-wrap:anywhere; }
 }
+
+#stages .stg-rate-help { font-size: 12px; color:#425780; line-height:1.45; margin: 4px 0 8px; }
+#stages .stg-loots:has(.stg-rate) { display:flex; flex-wrap:wrap; gap:7px; overflow:visible; max-height:none; }
+#stages .stg-loot:has(.stg-rate) { display:flex; flex-direction:column; width:51px; height:66px; flex:none; align-items:center; justify-content:space-between; padding-top:3px; overflow:hidden; }
+#stages .stg-loot:has(.stg-rate) img { max-height:40px; max-width:42px; margin:auto; object-fit:contain; }
+#stages .stg-rate { width:100%; text-align:center; font-size:11px; font-weight:800; line-height:18px; color:#214885; background:#dce8ff; }
+.stg-rate-tip { font-size:12px; line-height:1.5; border-top:1px solid #819ac377; margin-top:6px; padding-top:5px; }

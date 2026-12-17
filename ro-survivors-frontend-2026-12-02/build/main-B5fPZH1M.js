@@ -2873,16 +2873,69 @@ function expeditionBossHpTags(script, def) {
   const label = S("HP predeterminados en solitario","Default solo HP","單人預設 HP","HP solo padrão","ソロ標準HP");
   return `<div class="st-tags st-boss-hp"><span>${label}</span><span>${d("Fácil")} ${hp(_2)}</span><span>${d("Normal")} ${hp(normalMobScale)}</span></div>`;
 }
-function SG(a,script){
+function SG(a,script,stage){
+  const showRates = stage && !stage.storyOnly && !stage.season && !script?.story && !script?.arena;
+  const chanceText = (id, card) => {
+    if (!showRates) return "";
+    const chance = Xe[a]?.boss
+      ? expeditionRates(stage,id,card).find(entry => entry.boss === a)?.chance
+      : card ? kl.mob : Math.min(1,ry(id, qi[a].find(entry => entry.id === id).rate, false)*2);
+    return chance == null ? "" : " · " + stageRateText(chance);
+  };
   const e=script && Xe[a]?.boss ? stageEnemyDefinition(script,a) : Xe[a];
   const preview=script && e?.boss && !script.story && !script.arena;
-  const t=(e==null?void 0:e.boss)==="mvp"?"MVP":(e==null?void 0:e.boss)==="mini"?"Mini":d("Monstruo"),s=Tt(a),n=(qi[a]??[]).slice().sort((h,m)=>m.rate-h.rate),o=dg[a],i=[...n.map(h=>`<li><img src="${Ee(h.id)}" alt=""><span>${jo(to(h.id,""))}</span></li>`),...o?[`<li class="card"><img src="${menuCard(o)}" alt=""><span>${jo(jt(o))}</span></li>`]:[]],r=jr[a],l=r?n8(r.element):[],c=r?o8(r.element):null,u=[...r?[`${d("Raza")}: ${d(e8[r.race])}`,`${d("Elemento")}: ${d(_u[r.element])}`,`${d("Tamaño")}: ${d(t8[r.size])}`]:[],...l.length?[`${d("Débil a")}: ${l.map(h=>d(_u[h])).join(", ")}`]:[],...c?[`${d("Resiste")}: ${d(_u[c])}`]:[],...e&&!preview?[`HP ${e.hp.toLocaleString(d("es-ES"))}`]:[],...e!=null&&e.ranged?[d("A distancia")]:[],...e&&!e.speed?[d("No se mueve")]:[]];return`<div class="st-head">${s?`<img src="${s}" alt="">`:""}<div><b>${jo(uu(a))}</b><small>${e?`${d("Nv {n}",{n:e.level})} · `:""}${t}</small></div></div>
+  const t=(e==null?void 0:e.boss)==="mvp"?"MVP":(e==null?void 0:e.boss)==="mini"?"Mini":d("Monstruo"),s=Tt(a),n=(qi[a]??[]).slice().sort((h,m)=>m.rate-h.rate),o=dg[a],i=[...n.map(h=>`<li><img src="${Ee(h.id)}" alt=""><span>${jo(to(h.id,""))}${chanceText(h.id,false)}</span></li>`),...o?[`<li class="card"><img src="${menuCard(o)}" alt=""><span>${jo(jt(o))}${chanceText(o,true)}</span></li>`]:[]],r=jr[a],l=r?n8(r.element):[],c=r?o8(r.element):null,u=[...r?[`${d("Raza")}: ${d(e8[r.race])}`,`${d("Elemento")}: ${d(_u[r.element])}`,`${d("Tamaño")}: ${d(t8[r.size])}`]:[],...l.length?[`${d("Débil a")}: ${l.map(h=>d(_u[h])).join(", ")}`]:[],...c?[`${d("Resiste")}: ${d(_u[c])}`]:[],...e&&!preview?[`HP ${e.hp.toLocaleString(d("es-ES"))}`]:[],...e!=null&&e.ranged?[d("A distancia")]:[],...e&&!e.speed?[d("No se mueve")]:[]];return`<div class="st-head">${s?`<img src="${s}" alt="">`:""}<div><b>${jo(uu(a))}</b><small>${e?`${d("Nv {n}",{n:e.level})} · `:""}${t}</small></div></div>
     ${u.length?`<div class="st-tags">${u.map(h=>`<span>${h}</span>`).join("")}</div>`:""}
     ${preview?expeditionBossHpTags(script,e):""}
-    <div class="st-sub st-drops-sub">${d("Puede soltar")}</div>
+    <div class="st-sub st-drops-sub">${d("Puede soltar")}${showRates ? " · 單人一般 ×1" : ""}</div>
+    ${showRates ? `<div class="st-note">${e?.boss ? (e.group ? "同組最後擊敗時才判定" : "每次擊敗至少掉一件的機率") : "每次擊殺，未達裝備掉落上限時"}</div>` : ""}
     ${i.length?`<ul class="st-drops">${i.join("")}</ul>`:`<div class="st-note st-drops-none">${d("Nada de equipo ni carta.")}</div>`}`}const BA=a=>xa(`ro-survivors.stages-seen.v1.${a}`);function MG(a){try{return new Set(JSON.parse(ds.getItem(BA(a.id))??"[]"))}catch{return new Set}}function Ff(a,e=hl(a),solo=true){return We.flatMap((t,s)=>t.map&&!t.season&&expeditionStageRequirements(a,s,e,solo).unlocked?[s]:[])}function DA(a,e,solo){const t=MG(a);return new Set(Ff(a,e,solo).filter(s=>s>0&&!t.has(We[s].id)))}const $G=a=>DA(a).size>0;
-function stageLootTip(slot, tier) {
-  if (slot.dataset.card) return rd(Number(slot.dataset.card));
+// Solo expedition preview, before players choose the difficulty sliders.
+function expeditionRates(stage, id, card) {
+  if (stage.storyOnly || stage.season) return [];
+  const sources = [];
+  for (const boss of new Set([stage.mvp.id, ...stage.minis.map(entry => entry.id)])) {
+    const def = pt[stage.id] ? stageEnemyDefinition(pt[stage.id],boss) : Xe[boss];
+    if (!def) continue;
+    if (card) {
+      if (dg[boss] === id) sources.push({boss, chance:kl.boss, rolls:1});
+      continue;
+    }
+    const table = qi[boss] ?? [];
+    if (!table.some(row => row.id === id)) continue;
+    let total = 0, target = 0, miss = 1;
+    for (const row of table) {
+      const weight = ry(row.id,row.rate,true);
+      total += weight;
+      if (row.id === id) target += weight;
+      miss *= 1 - Math.min(1,weight);
+    }
+    if (!total) continue;
+    const one = (def.gearRollChance ?? (1 - miss)) * target / total;
+    const rolls = Math.max(1,def.lootRolls ?? 1);
+    sources.push({boss, rolls, chance:1 - (1-one) ** rolls});
+  }
+  return sources;
+}
+function stageRateText(chance) {
+  return Number((chance * 100).toFixed(chance < .001 ? 4 : 2)) + "%";
+}
+function stageRateBadge(stage,id,card) {
+  const sources = expeditionRates(stage,id,card);
+  if (!sources.length) return "";
+  const rates = new Set(sources.map(source => stageRateText(source.chance)));
+  const text = rates.size === 1 ? [...rates][0] : "分頭目";
+  return `<small class="stg-rate">${text}${sources.some(({boss})=>Xe[boss].group)?"*":""}</small>`;
+}
+function stageLootTip(slot, stage) {
+  const tier = stage.tier;
+  const card = !!slot.dataset.card;
+  const id = Number(slot.dataset.card || slot.dataset.gear);
+  const sources = expeditionRates(stage,id,card);
+  const rates = sources.map(({boss,chance,rolls}) =>
+    `<div>${jo(uu(boss))}${Xe[boss].group ? "（最後擊敗）" : ""} · <b>${stageRateText(chance)}</b>${rolls>1 ? "（共 "+rolls+" 抽）" : ""}</div>`).join("");
+  const noteRates = rates ? `<div class="stg-rate-tip">一般遠征 ×1 · 每名頭目至少掉 1 件的機率${rates}${card?"簡單模式不掉頭目卡片。":""}</div>` : stage.storyOnly ? '<div class="stg-rate-tip">劇情關卡不適用一般掉落率。</div>' : "";
+  if (slot.dataset.card) return rd(id,noteRates);
   const itemId = Number(slot.dataset.gear);
   const quality = 0;
   const cards = Array(ig(itemId, quality)).fill(null);
@@ -2893,7 +2946,7 @@ function stageLootTip(slot, tier) {
     "Prévia de qualidade comum. Os atributos podem variar.",
     "通常品質でのプレビューです。実際の性能は異なる場合があります。"
   );
-  return gl({uid:"", itemId, tier, quality, cards, affixes:[]}, `<div class="muted">${note}</div>`);
+  return gl({uid:"", itemId, tier, quality, cards, affixes:[]}, `${noteRates}<div class="muted">${note}</div>`);
 }
 function specialPrizeTip(slot) {
   const id = Number(slot.dataset.prize ?? slot.dataset.card);
@@ -2915,7 +2968,7 @@ function specialPrizeTip(slot) {
   return gl({ uid:"", itemId:id, tier:MAYA_WORLD_LOOT_TIER, ilvl:MAYA_WORLD_LOOT_LEVEL,
     quality, cards:Array(ig(id, quality)).fill(null), affixes:[] }, `<div class="muted">${note}</div>`);
 }
-function bindStageTips(detail, lootTip, script) {
+function bindStageTips(detail, lootTip, script, currentStage) {
   const mobTip = document.getElementById("skill-tip");
   let tipTimer;
   function hideTips() {
@@ -2928,7 +2981,7 @@ function bindStageTips(detail, lootTip, script) {
     const target = event.target.closest("[data-mob], [data-gear], [data-card], [data-prize]");
     if (!target) return;
     const mob = target.dataset.mob;
-    const html = mob ? SG(mob, script?.()) : lootTip(target);
+    const html = mob ? SG(mob, script?.(), currentStage?.()) : lootTip(target);
     if (!html) return;
     const tip = mob ? mobTip : itemTipElement();
     if (mob) tip.classList.add("st-short");
@@ -3033,8 +3086,11 @@ try{ds.setItem(BA(a.id),JSON.stringify(open.map(p=>We[p].id)))}catch{}let o=Math
     </div>`},c=()=>{const p=We[o],b=expeditionStageRequirements(a,o,s,solo),v=i(o),x=menuBanner(p.id),k=xG(p),M=(j,N)=>`<span class="stg-req ${j?"ok":"no"}">${j?"✓":"✗"} ${N}</span>`,E=[b.needMvp?M(b.mvpOk,d("Vence a {mvp}",{mvp:jo(uu(b.needMvp.mvp.id))})):"",b.gsMin?M(b.gsOk,d("Gearscore {min} (tienes {gs})",{min:b.gsMin,gs:s})):"",b.jobLvMin?M(b.jobOk,d("Job Lv {n} (tienes {lv})",{n:b.jobLvMin,lv:a.jobLevel})):"",p.story||!b.storyOk?M(b.storyOk,d("Supera la historia")):""].filter(Boolean);
     const labStory = labChapter(p);
     const preview = labStory ?? p;
-    const gear = k.gear.map(id => `<span class="stg-loot" data-gear="${id}"><img src="${Ee(id)}" alt="${jo(to(id,""))}"></span>`);
-    const cards = k.cards.map(id => `<span class="stg-loot card" data-card="${id}"><img src="${menuCard(id)}" alt="${jo(jt(id))}"></span>`);
+    const gear = k.gear.map(id => `<span class="stg-loot" data-gear="${id}"><img src="${Ee(id)}" alt="${jo(to(id,""))}">${stageRateBadge(p,id,false)}</span>`);
+    const cards = k.cards.map(id => `<span class="stg-loot card" data-card="${id}"><img src="${menuCard(id)}" alt="${jo(jt(id))}">${stageRateBadge(p,id,true)}</span>`);
+    const rateHelp = p.storyOnly ? "劇情關卡不適用一般掉落率。" : p.season || labStory ? "" :
+      "單人一般 ×1 · 擊敗頭目至少掉 1 件的機率。點圖示查看來源。簡單模式不掉頭目卡片。" +
+      ([p.mvp,...p.minis].some(entry => Xe[entry.id]?.group) ? " * 同組只計最後擊敗的頭目。" : "");
     const loot = [...gear, ...cards].join("") || `<span class="stg-empty">${d("Aún por descubrir")}</span>`;
     va("stg-detail").innerHTML=`
       <div class="stg-banner${p.map?"":" nomap"}" style="--art:url('${x}')">
@@ -3054,7 +3110,7 @@ try{ds.setItem(BA(a.id),JSON.stringify(open.map(p=>We[p].id)))}catch{}let o=Math
         "ボスはHPが半分で0.6秒間停止し、無敵になります。その後、攻撃力、移動速度、攻撃速度、クールタイム回復速度が2倍になります。"
       )}</div>`:""}</div>
       <div class="stg-sec"><div class="box-title">${d("Monstruos")}</div><div class="stg-mobs">${p.monsters.map(j=>{const N=Tt(j);return`<span class="stg-mob" data-mob="${j}">${N?`<img src="${N}" alt="">`:"?"}</span>`}).join("")}</div></div>
-      <div class="stg-sec"><div class="box-title">${d("Botín de los jefes")}</div><div class="stg-loots">${labStory ? glastText("Gear drops in regular expeditions after the story.", "通關劇情後，挑戰一般遠征可取得裝備。") : loot}</div></div>
+      <div class="stg-sec"><div class="box-title">${d("Botín de los jefes")}</div>${rateHelp ? `<div class="stg-rate-help">${rateHelp}</div>` : ""}<div class="stg-loots">${labStory ? glastText("Gear drops in regular expeditions after the story.", "通關劇情後，挑戰一般遠征可取得裝備。") : loot}</div></div>
       ${E.length?`<div class="stg-sec"><div class="box-title">${d("Requisitos")}</div><div class="stg-reqs">${E.join("")}</div></div>`:""}`;const C = va("stg-go"), L = va("stg-story"), q = va("stg-skip");
     const glast = isGlastStory(p);
     const T = storyStage(p);
@@ -3074,7 +3130,7 @@ try{ds.setItem(BA(a.id),JSON.stringify(open.map(p=>We[p].id)))}catch{}let o=Math
     q.textContent = d("Saltar historia");
     q.title = d("Ya la ha superado otro personaje de tu cuenta: te llevas su recompensa sin jugarla (sin EXP)");
   },u=()=>{hideTips();r();c()};
-  const hideTips = bindStageTips(va("stg-detail"), target => stageLootTip(target, We[o].tier), () => pt[We[o].id]);
+  const hideTips = bindStageTips(va("stg-detail"), target => stageLootTip(target, We[o]), () => pt[We[o].id], () => labChapter(We[o]) ? null : We[o]);
   va("stg-gs").innerHTML=`${d("Tu gearscore")}: <b>${s}</b>`,va("stg-close").onclick=()=>{hideTips(),ve("stages"),t&&t.onClose&&t.onClose()},va("stg-go").onclick=()=>{va("stg-go").disabled||(hideTips(),ve("stages"),e(We[o].id))},va("stg-skip").onclick=()=>{const p=storyStage(We[o]);va("stg-skip").classList.contains("hidden")||!p||!t||(hideTips(),ve("stages"),t.onSkip(p))},va("stg-story").onclick=()=>{const p=storyStage(We[o]);va("stg-story").disabled||!p||(hideTips(),ve("stages"),e(p))};const g=()=>document.querySelector("#stg-list .stg-card.sel"),y=()=>[va("stg-skip"),va("stg-story"),va("stg-go")].filter(p=>!p.classList.contains("hidden")&&!p.disabled);ro("stages",p=>{const b=p.focused;if(b!=null&&b.classList.contains("stg-card")){if(p.kind==="move"){const v=Un([...document.querySelectorAll("#stg-list .stg-card")],b,p.dx,p.dy);return v&&(v.click(),Ct(g())),!0}if(p.kind==="A"){const v=y(),x=v.find(k=>k.classList.contains("primary"))??v[0];return x&&Ct(x),!0}return!1}return b&&y().includes(b)?p.kind==="move"?(p.dx&&Ct(Un(y(),b,p.dx,0)??b),!0):p.kind==="B"?(Ct(g()),!0):!1:p.kind==="move"||p.kind==="enter"?(Ct(g()),!0):!1},p=>p&&y().includes(p)?[["A",p.textContent??""],...y().length>1?[["←/→","Historia / Partir"]]:[],["B","Volver"]]:[["A","Elegir"],["B","Cerrar"]]),u(),gt("stages");
   stageNavigation(compact.matches);
   if (compact.matches) {
