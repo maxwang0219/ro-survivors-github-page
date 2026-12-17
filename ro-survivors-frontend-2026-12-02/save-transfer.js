@@ -2,6 +2,7 @@ import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
 import {showCopyCode, showPasteCode} from "./save-code-ui.js";
 import {saveHistory} from "./save-history.js";
+import {officialExport} from "./official-export.js";
 import {encodeLocal, decodeLocal} from "./tower-storage.js";
 
 import {installCloudSave} from "./cloud-save.js";
@@ -151,7 +152,7 @@ function replaceProgress(storage, previous, data) {
 }
 
 function prepareDownload(save, prefix) {
-  const blob = new Blob([JSON.stringify(save, null, 2)], {type: "application/json"});
+  const blob = new Blob([JSON.stringify(save, null, prefix === "official" ? 0 : 2)], {type: "application/json"});
   const url = URL.createObjectURL(blob);
   const date = save.exportedAt.replace(/[:.]/g, "-");
   const link = document.createElement("a");
@@ -436,9 +437,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       : translate("Partida importada.", "Save imported.", "存檔已匯入。", "Save importado.", "セーブを読み込みました。"), backup);
   }
 
-  function exportSave(save) {
+  function exportSave(save, prefix = "save") {
     if (!isSelecting()) return;
-    const file = prepareDownload(save, "save");
+    const file = prepareDownload(save, prefix);
     try {
       download(file.link);
     } finally {
@@ -485,6 +486,21 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     date.textContent = translate("Fecha del respaldo", "Save date", "存檔時間", "Data do save", "保存日時") +
       " · " + new Date(save.exportedAt).toLocaleString(document.documentElement.lang);
     body.appendChild(date);
+    if (exporting) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ro-btn";
+      button.textContent = "下載官方版 JSON";
+      button.onclick = () => {
+        try {
+          exportSave(checkedSave(JSON.stringify(officialExport(save))), "official");
+        } catch (error) { exportError(error); }
+      };
+      const note = document.createElement("p");
+      note.className = "save-note";
+      note.textContent = "只略過已結束爬塔的舊背包副本。保留共用背包、爬塔成績及可續玩進度。完整備份請選「下載 JSON」。";
+      body.append(button, note);
+    }
     const count = document.createElement("p");
     const counts = [
       [translate("Personajes", "Characters", "角色", "Personagens", "キャラクター"), characters.length],
