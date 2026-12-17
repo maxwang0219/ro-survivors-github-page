@@ -165,11 +165,15 @@ export function makeTools(api){
     q.onchange=tier.onchange=cut.onchange=count;count();
   }
   function guide(c,tab="查掉落",query="",jump){
-    const {body,close}=popup("關卡手冊");
+    const {body,close}=popup(tab==="建議"||tab==="缺卡"?"卡片建議 · 圖鑑":"關卡手冊");
     const controls=el("div",body,null,"pt-wrap"),search=el("input",body);
     search.placeholder="搜尋名稱、編號、技能或關卡";search.value=query;
     const panel=el("div",body);
-    const owned=new Set([...Object.keys(c.cards||{}).filter(id=>c.cards[id]>0).map(Number),...c.inventory.flatMap(i=>i.cards||[]).filter(Boolean).map(Number)]);
+    const inserted=new Map();
+    for(const gear of c.inventory)for(const card of gear.cards||[]){
+      if(card)inserted.set(+card,(inserted.get(+card)||0)+1);
+    }
+    let selectedSlot="",showOwned=false;
     const sources=[api.gearSources(),api.cardSources()];
     const targets=new Set(readPref("targets",[])),data=readPref("runs."+c.id);
     const rows=[];
@@ -179,8 +183,11 @@ export function makeTools(api){
       const stages=[...new Set((sources[type].get(id)||[]).map(x=>x.stage))];
       const where=stages.map(i=>api.stages[i]?.name||"世界頭目").join("、")||
         (def.starter?"職業初始裝備":def.season?"祭典系列":id===94147?"競技場獎品":id===94148?"已過期":!type&&api.shop.includes(id)?"收藏商店":"一般關卡圖鑑未列出");
-      rows.push({id,name,effects,type,where,stages,def,code:(type?"c":"g")+id});
+      const slot=type?def.compound:"",loose=Number(c.cards?.[id]||0),socketed=inserted.get(id)||0;
+      rows.push({id,name,effects,type,where,stages,def,slot,loose,socketed,owned:loose+socketed>0,code:(type?"c":"g")+id});
     }
+    const cards=rows.filter(x=>x.type&&x.id!==94148);
+    const slots=[...new Set(["weapon","headgear","armor","shield","garment","shoes","accessory",...cards.map(x=>x.slot)])];
     function paint(){
       panel.replaceChildren();
       const q=search.value.trim().toLowerCase();
@@ -196,18 +203,36 @@ export function makeTools(api){
         if(panel.children.length===1)note(panel,"尚無符合的結算紀錄。");
         return;
       }
-      let filtered=rows.filter(x=>(x.name+" "+x.id+" "+x.effects+" "+x.where).toLowerCase().includes(q));
-      if(tab==="缺卡")filtered=filtered.filter(x=>x.type&&!owned.has(x.id)&&x.id!==94148);
+      const cardMode=tab==="缺卡"||tab==="建議";
+      let filtered=(cardMode?cards:rows).filter(x=>(x.name+" "+x.id+" "+x.effects+" "+x.where+" "+(x.type?api.slot(x.slot):"")).toLowerCase().includes(q));
+      if(cardMode){
+        const missing=tab==="缺卡";
+        if(missing){
+          const bar=el("div",panel,null,"pt-wrap");
+          btn(bar,"只看缺卡",()=>{showOwned=false;paint()},!showOwned);
+          btn(bar,"全部卡片",()=>{showOwned=true;paint()},showOwned);
+          note(bar,"已收集 "+cards.filter(x=>x.owned).length+" / "+cards.length+" 種");
+          if(!showOwned)filtered=filtered.filter(x=>!x.owned);
+        }
+        const bar=el("div",panel,null,"pt-wrap pt-card-slots");
+        for(const slot of ["",...slots]){
+          const count=slot?filtered.filter(x=>x.slot===slot).length:filtered.length;
+          const button=btn(bar,(slot?api.slot(slot):"全部")+" "+count,()=>{selectedSlot=slot;paint()},selectedSlot===slot);
+          button.dataset.slot=slot;
+          button.setAttribute("aria-pressed",String(selectedSlot===slot));
+        }
+        if(selectedSlot)filtered=filtered.filter(x=>x.slot===selectedSlot);
+      }
       if(tab==="追蹤")filtered=filtered.filter(x=>targets.has(x.code));
       if(tab==="建議"){
-        note(panel,"依職業、技能標籤及未插卡庫存，按部位列出優先候選。效果特殊或條件式加成需自行確認。");
+        note(panel,"各部位依職業與技能關聯排序，包含未取得的卡片。特殊效果請參考卡片說明。");
         const tags=[...api.skills(c)].flatMap(id=>api.skillsDB[id]?.tags||[]);
         const magic=tags.filter(x=>x==="magic").length>tags.filter(x=>x==="physical").length;
         const ranged=tags.filter(x=>x==="ranged").length>tags.filter(x=>x==="melee").length;
         const toxic=tags.includes("poison")||[...api.skills(c)].some(x=>/poison|venom/.test(x));
-        const base=api.stats(c),group=new Map();
-        for(const x of filtered.filter(x=>x.type&&c.cards[x.id]>0&&x.effects)){
-          const t=x.effects,slot=api.slot(x.def.compound);
+        const base=api.stats(c);
+        for(const x of filtered){
+          const t=x.effects;
           const reasons=[];
           if((magic?/MATK|魔法|INT/:ranged?/DEX|遠程|遠距/:/STR|近戰/).test(t))reasons.push("職業主屬性");
           if(toxic&&/毒|持續傷害/.test(t))reasons.push("毒系");
@@ -215,35 +240,47 @@ export function makeTools(api){
           if(base.critChance<1&&/爆擊/.test(t))reasons.push("爆擊");
           if(base.flee<.5&&/迴避/.test(t))reasons.push("迴避");
           if(/HP|護甲|減傷/.test(t))reasons.push("生存");
-          x.reason=slot+" · "+(reasons.join("、")||"其他可用效果");
+          x.reason=reasons.join("、")||"其他效果";
           x.score=reasons.length+(/職業|毒系/.test(x.reason)?2:0);
-          if(!group.has(slot))group.set(slot,[]);
-          group.get(slot).push(x);
         }
-        filtered=[...group.values()].flatMap(g=>g.sort((a,b)=>b.score-a.score||b.def.tier-a.def.tier).slice(0,3));
+      }
+      if(cardMode){
+        filtered.sort((a,b)=>slots.indexOf(a.slot)-slots.indexOf(b.slot)||
+          (tab==="建議"?b.score-a.score||Number(b.loose>0)-Number(a.loose>0):0)||
+          (b.def.tier||0)-(a.def.tier||0)||a.id-b.id);
+        if(!filtered.length){note(panel,"這個範圍沒有符合的卡片。");return}
       }
       note(panel,"共 "+filtered.length+" 筆 · 點星號追蹤，結算時提醒");
       let pos=0;
       function more(){
-        const limit=Math.min(pos+30,filtered.length);
+        const limit=cardMode?filtered.length:Math.min(pos+30,filtered.length);
         for(;pos<limit;pos++){
-          const x=filtered[pos],block=el("article",panel,null,"pt-block");
+          const x=filtered[pos];
+          if(cardMode&&x.slot!==filtered[pos-1]?.slot){
+            el("h3",panel,api.slot(x.slot)+" · "+filtered.filter(row=>row.slot===x.slot).length+" 種","pt-card-title");
+          }
+          const block=el("article",panel,null,"pt-block");
+          if(cardMode)block.dataset.card=x.id;
           const star=btn(block,targets.has(x.code)?"★":"☆",()=>{
             if(targets.has(x.code))targets.delete(x.code);else targets.add(x.code);
             if(!writePref("targets",[...targets]))return alert("無法儲存追蹤設定");
             star.textContent=targets.has(x.code)?"★":"☆";if(tab==="追蹤")paint();
           });star.setAttribute("aria-label","追蹤 "+x.name);
           el("b",block," "+x.name+" #"+x.id);
+          if(cardMode){
+            const status=[x.loose?"背包 "+x.loose+" 張":"",x.socketed?"已插卡 "+x.socketed+" 張":""].filter(Boolean).join(" · ");
+            note(block,api.slot(x.slot)+" · "+(status||"未取得"));
+          }
           if(tab==="建議")el("div",block,x.reason,"pt-good");
           if(x.effects)note(block,x.effects);
-          note(block,x.where);
+          note(block,x.id===94147?"MS008 競技場獎品":x.where);
           if(jump)for(const i of x.stages)if(api.stages[i]&&jump.has(i))btn(block,"查看 "+api.stages[i].name,()=>{close();jump.get(i)()});
         }
         if(pos<filtered.length){const next=btn(panel,"顯示更多",()=>{next.remove();more()})}
       }
       more();
     }
-    for(const name of ["查掉落","缺卡","建議","追蹤","刷寶統計"])btn(controls,name,()=>{tab=name;search.value="";paint()});
+    for(const name of ["查掉落","缺卡","建議","追蹤","刷寶統計"])btn(controls,name,()=>{tab=name;selectedSlot="";showOwned=false;search.value="";paint()});
     search.oninput=paint;paint();
   }
   function finish(game,hero,win,points){
