@@ -3,9 +3,26 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
   const detail = document.getElementById("cp-inv-detail");
   bar.innerHTML = `
     <button type="button" class="inv-chip" aria-pressed="false">出售模式</button>
+    <label class="bag-all" hidden><input type="checkbox" id="bag-select-all">全選（跨頁）</label>
     <span aria-live="polite"></span>
     <button type="button" class="ro-btn small primary" hidden>確認出售</button>`;
-  const [mode, status, submit] = bar.children;
+  const [mode, allLabel, status, submit] = bar.children;
+  const all = allLabel.querySelector("input");
+  let matches = [];
+  const eligible = new Map();
+  function rebuildEligible() {
+    eligible.clear();
+    for (const item of matches) if (allowed(item)) eligible.set(item.uid,item);
+  }
+  all.onchange = () => {
+    if (!active || busy) return;
+    swipe = null;
+    worn = equipped();
+    rebuildEligible();
+    selected.clear();
+    if (all.checked) for (const [id,item] of eligible) selected.set(id,item);
+    render();
+  };
   const selected = new Map();
   let swipe = null;
   let active = false, busy = false, scope, cells = [], items = new Map(), worn = new Map();
@@ -78,13 +95,17 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     mode.textContent = active ? "取消出售" : "出售模式";
     mode.setAttribute("aria-pressed", String(active));
     mode.disabled = busy;
+    allLabel.hidden = !active;
+    all.checked = rows.length > 0 && rows.length === eligible.size;
+    all.indeterminate = rows.length > 0 && !all.checked;
+    all.disabled = busy || !eligible.size;
     submit.hidden = !active;
     submit.disabled = busy || !rows.length;
     status.textContent = note || (active ? rows.length ? `已選 ${rows.length} 件 · ${points(total(rows))}` : "點選或橫滑勾選" : "");
     if (active) {
       const item = rows[rows.length - 1];
       detail.innerHTML = `<div class="box-title">最新勾選的裝備</div>
-        <div class="muted">從已勾選的裝備橫滑可取消勾選。穿戴中或受保護的裝備會跳過。切換篩選或排序會清空勾選。</div>
+        <div class="muted">全選包含目前篩選的所有頁面。橫滑可勾選或取消。穿戴中或受保護的裝備會跳過。切換篩選或排序會清空勾選。</div>
         <div class="bag-inspect">${item ? `<article>
           ${describe(item)}
           ${item.jewels?.some(Boolean) ? '<div class="warn-note">出售時寶石會消失</div>' : ""}
@@ -122,6 +143,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     if (active) { reset(); refresh(); return; }
     active = true;
     worn = equipped();
+    rebuildEligible();
     render();
   };
   submit.onclick = () => {
@@ -170,7 +192,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     active: () => active, reset,
     pick(rows){
       if(busy||bar.hidden)return;
-      active=true;worn=equipped();selected.clear();
+      active=true;worn=equipped();rebuildEligible();selected.clear();
       for(const item of rows)if(allowed(item))selected.set(item.uid,item);
       render();
     },
@@ -180,7 +202,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
       scope = next;
       bar.hidden = materials;
     },
-    bind(nodes, inventory) {
+    bind(nodes, inventory, filtered) {
       swipe = null;
       cells = nodes;
       for (const cell of cells) {
@@ -191,7 +213,12 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
         cell.onpointermove = moveSwipe;
         cell.onpointerup = cell.onpointercancel = cell.onlostpointercapture = endSwipe;
       }
-      if (active) worn = equipped();
+      matches = filtered;
+      if (active) {
+        worn = equipped();
+        rebuildEligible();
+        for (const id of selected.keys()) if (!eligible.has(id)) selected.delete(id);
+      }
       items = new Map(inventory.map(item => [item.uid, item]));
       render();
     },

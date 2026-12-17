@@ -3680,7 +3680,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
         I.innerHTML = `<div class="empty-note">${d(P.length ? "Nada de este tipo." : "Vacío. Los minis y MVPs sueltan equipo durante la partida.")}</div>`;
       }
       if (_ && !I.querySelector(".sel")) _ = null;
-      bagSale.bind(cells, t.inventory);
+      bagSale.bind(cells, t.inventory, inventorySkills.visible);
       const cellMap=new Map(t.inventory.map(x=>[x.uid,x]));
       for(const cell of cells){
         const value=rollRank(cellMap.get(cell.dataset.uid));

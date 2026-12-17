@@ -285,3 +285,11 @@
   width:clamp(14px,5cqi,17px);
   height:clamp(14px,5cqi,17px);
 }
+
+#bag-sale .bag-all:not([hidden]) { display:inline-flex; align-items:center; gap:4px; min-height:34px; cursor:pointer; white-space:nowrap }
+#bag-sale .bag-all input { width:17px; height:17px; margin:0; accent-color:var(--ro-blue-2) }
+@media(max-width:600px) {
+  #bag-sale span:not(:empty) { order:1; flex-basis:100% }
+  #bag-sale .bag-all { font-size:12px }
+  #bag-sale button { padding-inline:6px }
+}
