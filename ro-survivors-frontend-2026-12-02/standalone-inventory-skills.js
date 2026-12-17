@@ -174,9 +174,9 @@ function action(cls, text, click, label) {
   return button;
 }
 
-export function createInventorySkills({ root, translate, catalogue, rules, redraw, allowExclude = false }) {
+export function createInventorySkills({ root, translate, catalogue, rules, redraw, saved={}, allowExclude = false }) {
   const l = labels(translate);
-  let filter = "", index, excluding = false;
+  let filter = saved.skill||"", index, excluding = false,visible=[];
   const excluded = new Set();
   const row = element("div", "inv-sort inv-skill-row");
   const picker = action("inv-chip inv-skill-picker", "", () => menu.hidden || excluding || pickingAttribute ? open() : close(true));
@@ -207,7 +207,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     exclude.setAttribute("aria-expanded", "false");
     row.append(exclude);
   }
-  let attribute = "", pickingAttribute = false, bagItems = [];
+  let attribute = saved.attribute||"", pickingAttribute = false, bagItems = [];
   const attributePicker = action("inv-chip inv-attribute-picker", "全部屬性",
     () => menu.hidden || !pickingAttribute ? open(false, true) : close(true));
   const clearAttribute = action("inv-chip inv-attribute-clear", "×", () => chooseAttribute(""), "清除屬性篩選");
@@ -396,7 +396,8 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     attributePicker.classList.toggle("active", !!attribute);
     clearAttribute.hidden = !attribute;
     refresh(attribute ? items.filter(item => matchesAttribute(item, attribute)) : items);
-    const { pages } = inventoryPages(index, filter, grouped, l.plain);
+    const { pages, matches } = inventoryPages(index, filter, grouped, l.plain);
+    visible=matches;
     grid.classList.toggle("inv-grouped", grouped);
     pager.showPages(pages.length, scope, page => {
       grid.replaceChildren();
@@ -441,6 +442,8 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       const bonuses = index.bonuses.get(item) ?? itemBonuses(item, rules);
       return filter === NONE ? !bonuses.size : filter === ANY ? !!bonuses.size : bonuses.has(filter);
     },
+    get visible(){return visible},
+    get preferences(){return {skill:filter,attribute}},
     get active() { return !!filter; },
     get scope() { return [filter, attribute, ...excluded].join("/"); },
   };

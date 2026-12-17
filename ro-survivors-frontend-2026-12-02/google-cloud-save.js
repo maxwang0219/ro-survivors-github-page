@@ -1,6 +1,9 @@
 import {createClient} from "./vendor/cloud-supabase.js";
 import {direction, fingerprint} from "./cloud-state.js";
 
+const deviceType = () => /iPad/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1)
+  ? "iPad" : /iPhone/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "電腦";
+const storageSize = n => (n/1000000).toFixed(2)+" MB";
 const characters = save => save.data["ro-survivors.characters.v1"];
 function summary(save) {
   const heroes = characters(save).map(c => c.name + " Lv." + (c.level ?? 1)).join("、") || "沒有角色";
@@ -114,7 +117,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     if (blocked() || !characters(local).length) throw Error("Unsafe local save");
     const hash = await fingerprint(local);
     if (!safe()) throw Error("Changed");
-    const result = await rpc(user, {known:revision, upload:JSON.stringify(local)});
+    const result = await rpc(user, {known:revision, upload:JSON.stringify({...local,sourceDevice:deviceType()})});
     if (!safe()) throw Error("Changed during upload");
     remember(user,result.revision,hash);
   }
@@ -187,6 +190,8 @@ export async function installCloud(config, game, makeClient = createClient) {
       return;
     }
     notice(user.email);
+    const size=(game.stamp?.()??[]).reduce((n,[k,v])=>n+k.length+(v?.length??0),0);
+    notice("本機 · "+deviceType()+" · 進度約 "+size.toLocaleString("zh-TW")+" 字元（含壓縮）");
     notice("選角畫面每 30 秒比對一次。換裝置前請回到選角畫面，等候已同步。");
     action("重新比對",open);
     action("停止同步並登出", async () => {
@@ -207,6 +212,10 @@ export async function installCloud(config, game, makeClient = createClient) {
     const cloud = remote.revision ? game.checkedSave(remote.payload) : null;
     if (local) notice("本機 · " + summary(local));
     notice(cloud ? "雲端 · " + summary(cloud) + " · " + date(remote.history[0].at) : "雲端尚無存檔");
+    if (cloud) {
+      const src=["iPad","iPhone","Android","電腦"].includes(cloud.sourceDevice)?cloud.sourceDevice:"舊備份未記錄";
+      notice("最新備份 v"+remote.revision+" · "+date(remote.history[0].at)+" · 來源 "+src+" · "+storageSize(new Blob([remote.payload]).size)+" · 已保留 "+remote.history.length+" 版");
+    }
     if (blocked()) notice("本機寫入曾失敗，已暫停上傳。請先下載雲端備份，再選用完整進度。","save-warning");
     if (cloud && game.officialFile) {
       const official = game.officialFile(cloud);
@@ -226,6 +235,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     const same = cloud && !blocked() && await fingerprint(local) === await fingerprint(cloud);
     if (!safe()) throw Error("Changed");
     const base = baseline(user);
+    if(!same) status("請比對");
     if (same && base?.revision === remote.revision && base.hash === await fingerprint(local)) {
       status("已同步");
       notice("本機與雲端一致。可放心切換裝置。","save-status");

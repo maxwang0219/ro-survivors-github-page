@@ -1,4 +1,4 @@
-export function createBagSale({price, stash, equipped, character, confirmSale, label, describe, online, sell, refresh, coin}) {
+export function createBagSale({protect=item=>item.safe,price, stash, equipped, character, confirmSale, label, describe, online, sell, refresh, coin}) {
   const bar = document.getElementById("bag-sale");
   const detail = document.getElementById("cp-inv-detail");
   bar.innerHTML = `
@@ -11,7 +11,7 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
   let active = false, busy = false, scope, cells = [], items = new Map(), worn = new Map();
   const total = rows => rows.reduce((sum, item) => sum + price(item), 0);
   const points = value => value.toLocaleString("zh-TW") + " 卡普拉點數";
-  const allowed = item => item && !item.safe && !worn.has(item.uid) && (!item.owner || item.owner === character);
+  const allowed = item => item && !protect(item) && !worn.has(item.uid) && (!item.owner || item.owner === character);
   const row = item => `<div>${label(item)} · T${item.tier ?? 1} · +${item.refine || 0}　${points(price(item))}</div>`;
 
   // Lock to the starting row and test the entire path between pointer events.
@@ -168,6 +168,12 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
   };
   return {
     active: () => active, reset,
+    pick(rows){
+      if(busy||bar.hidden)return;
+      active=true;worn=equipped();selected.clear();
+      for(const item of rows)if(allowed(item))selected.set(item.uid,item);
+      render();
+    },
     prepare(next, materials) {
       if (materials) reset();
       if (scope !== next) selected.clear();
@@ -197,7 +203,7 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
       }
       if (busy) return true;
       const id = cell.dataset.uid, item = items.get(id);
-      if (!allowed(item)) render("已穿戴或受保護，無法出售");
+      if (!allowed(item)) render("穿戴、鎖定、技能滿值、精煉或鑲寶石裝備受保護");
       else {
         if (selected.has(id)) selected.delete(id);
         else selected.set(id, item);

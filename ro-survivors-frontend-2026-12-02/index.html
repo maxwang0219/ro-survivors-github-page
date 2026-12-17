@@ -44,6 +44,7 @@
     <template data-scene-styles>
       <link rel="stylesheet" href="./standalone-inventory-skills.css">
       <link rel="stylesheet" href="./save-transfer.css">
+    <link rel="stylesheet" href="./play-tools.css">
     </template>
     <link rel="stylesheet" href="./standalone-splash.css">
     <link rel="stylesheet" href="./official-entry.css">
@@ -69,6 +70,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./extensions/index.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./extensions/registry.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./official-export.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./play-tools.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./reward-order.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./save-code-ui.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./save-code.js" />
@@ -543,8 +545,9 @@
             </div>
           </div>
           <div id="cp-tab-inv" class="tab hidden">
+            <button type="button" class="inv-chip" id="pt-top" aria-label="回到背包頂端">↑</button>
             <div class="browse-layout">
-              <div class="inv-box"><div class="box-title">Inventario <span id="cp-kafra" class="kafra"></span></div><div id="bag-sale" lang="zh-Hant"></div><div id="cp-inv-filters" class="inv-filters"></div>
+              <div class="inv-box"><div class="box-title">Inventario <button type="button" class="inv-chip" id="pt-open">背包工具</button> <span id="cp-kafra" class="kafra"></span></div><div id="bag-sale" lang="zh-Hant"></div><div id="cp-inv-filters" class="inv-filters"></div>
                 <div id="cp-inv-head" class="inv-sort hidden" role="group"></div>
                 <div id="cp-inv-sort" class="inv-sort"></div><div id="cp-inv-tier" class="inv-sort"></div>
                 <div id="cp-inv-skills" class="gear-skills" hidden></div>
@@ -554,7 +557,7 @@
           </div>
           <div id="cp-tab-cards" class="tab hidden">
             <div class="browse-layout">
-              <div class="inv-box"><div class="box-title">Cartas</div><div id="cp-card-filters" class="inv-filters"></div><div id="cp-cards" class="item-grid"></div></div>
+              <div class="inv-box"><div class="box-title">Cartas <button type="button" class="inv-chip" id="pt-guide">卡片建議 · 圖鑑</button></div><div id="cp-card-filters" class="inv-filters"></div><div id="cp-cards" class="item-grid"></div></div>
               <div id="cp-card-detail" class="inv-box browse-detail"></div>
             </div>
           </div>

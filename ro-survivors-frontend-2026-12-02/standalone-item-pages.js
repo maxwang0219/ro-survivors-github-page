@@ -52,5 +52,5 @@ export function createItemPages(grid, translate, size = 48) {
   function show(items, scope, render) {
     showPages(Math.ceil(items.length / size), scope, index => render(items.slice(index * size, (index + 1) * size)));
   }
-  return {show, showPages, step: delta => move(page + delta), get multiple() { return pageCount > 1; }};
+  return {get page(){return page},show, showPages, step: delta => move(page + delta), get multiple() { return pageCount > 1; }};
 }

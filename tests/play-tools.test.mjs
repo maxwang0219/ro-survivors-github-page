@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {rank, protectedGear, saleMatches, passes, overflow, makeTools} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+const item={tier:4,quality:5,affixes:[{stat:"skill",skill:"bash",value:.16},{stat:"str",value:4},{stat:"cd",value:.04}]};
+test("quick selection intersects filters and never includes high or protected rolls",()=>{
+  assert.equal(passes(item,["str","cd"]),true);
+  assert.equal(passes(item,["str","cd","vit"]),false);
+  const match=i=>saleMatches(i,"5","4",17);
+  assert.ok(match(item));
+  for(const patch of [{quality:4},{tier:3},{refine:1},{safe:true},{owner:"abc"},{jewels:["r"]},{cards:[4001]},{unid:true},{affixes:[]}]){
+    assert.equal(match({...item,...patch}),false);
+  }
+  for(const [value,badge] of [[.17,""],[.18,"⭐"],[.19,"⭐"],[.2,"👑"]]){
+    const high={...item,affixes:[...item.affixes,{stat:"skill",skill:"other",value}]};
+    assert.equal(rank(high),badge);
+    assert.equal(match(high),false);
+    assert.equal(protectedGear(high),value===.2);
+  }
+});
+test("status warnings use permanent caps",()=>{
+  assert.equal(overflow({critChance:.99,flee:.49}).length,0);
+  assert.equal(overflow({critChance:1,flee:.5,damageReduction:.61}).length,3);
+});
+test("loot frequencies count runs and track sold drops without duplicating a stage",()=>{
+  const store=new Map();
+  globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+  try{
+    store.set("ro.custom.tools.v1.targets",JSON.stringify(["g7","c8"]));
+    const tools=makeTools({gearName:String,card:String});
+    const game={stageId:"test",runCards:[8],runLoot:[{id:7},{id:7}]};
+    assert.deepEqual(tools.finish(game,{id:"a"},true,11),["7","8"]);
+    tools.finish({...game,runCards:[]},{id:"a"},false,0);
+    const value=JSON.parse(store.get("ro.custom.tools.v1.runs.a")).test;
+    assert.deepEqual(value,{n:2,win:1,hits:{g7:2,c8:1},gear:4,card:1,points:11});
+  }finally{delete globalThis.localStorage}
+});
