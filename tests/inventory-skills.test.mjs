@@ -146,3 +146,17 @@ test("bag facets match any selected value and use only the requested skill's raw
   assert.ok(matchesRoll({},"",new Set()));
   for(const n of [10,20]) assert.ok(matchesRoll({affixes:[{stat:"basic",value:n/100}]},"basic",rolls));
 });
+
+test("multiple skills give one sale row per item and ordered matching skill groups",()=>{
+  const gear=(...pairs)=>({affixes:pairs.map(([skill,value])=>({stat:"skill",skill,value}))});
+  const rules={affixes:item=>item.affixes.map(a=>({skill:a.skill,dmg:a.value}))};
+  const both=gear(["a",.17],["b",.20]), one=gear(["a",.20],["b",.12]);
+  const other=gear(["a",.12],["c",.20]), skills=["a","b"], rolls=new Set([17,20]);
+  const index=indexInventory([both,one,other],new Map(),rules,new Set(),rolls);
+  const result=inventoryPages(index,skills,true,"plain");
+  assert.deepEqual(result.matches,[both,one]);
+  assert.deepEqual(result.pages.flat().map(g=>g.items),[[one,both],[both]]);
+  assert.deepEqual(inventoryPages(index,skills,false,"plain").pages[0][0].items,[both,one]);
+  assert.ok(!matchesRoll(other,skills,rolls));
+  assert.ok(matchesRoll(both,skills,rolls));
+});

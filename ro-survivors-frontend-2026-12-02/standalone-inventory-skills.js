@@ -29,7 +29,7 @@ export function matchesRoll(item, skill, selected) {
   if (item.unid || skill === NONE) return false;
   return !!item.affixes?.some(a => {
     const id = a.stat === "basic" ? BASIC : a.stat === "skill" ? a.skill : null;
-    return id && (!skill || skill === ANY || skill === id) &&
+    return id && includesSkill(skill,id) &&
       selected.has(Math.round(a.value * 1000) / 10);
   });
 }
@@ -74,11 +74,15 @@ export function itemBonuses(item, rules) {
   return values;
 }
 
-export function indexInventory(items, catalogue, rules, excluded = new Set()) {
+export function indexInventory(items, catalogue, rules, excluded = new Set(), rolls = new Set()) {
   const bonuses = new Map(), buckets = new Map(), boosted = [], plain = [];
   const included = [];
   for (const item of items) {
     const values = itemBonuses(item, rules);
+    if (rolls.size) {
+      for (const id of values.keys()) if (!matchesRoll(item,id,rolls)) values.delete(id);
+      if (!values.size) continue;
+    }
     bonuses.set(item, values);
     if (excluded.size && [...values.keys()].some(id => excluded.has(id))) continue;
     included.push(item);
@@ -100,7 +104,15 @@ export function indexInventory(items, catalogue, rules, excluded = new Set()) {
   return { items: included, bonuses, buckets, boosted, plain, groups };
 }
 
+function includesSkill(filter,id) {
+  return !filter || filter === ANY || (Array.isArray(filter) ? filter.includes(id) : filter === id);
+}
+function bestBonus(values,filter) {
+  if (!Array.isArray(filter)) return values.get(filter);
+  return Math.max(0,...filter.map(id=>values.get(id) ?? 0));
+}
 function filtered(index, filter) {
+  if (Array.isArray(filter)) return index.items.filter(item=>filter.some(id=>index.bonuses.get(item).has(id)));
   if (filter === NONE) return index.plain;
   if (filter === ANY) return index.boosted;
   return filter ? index.buckets.get(filter) ?? [] : index.items;
@@ -111,7 +123,7 @@ const badgeUnits = value => Math.round(value * 1000);
 
 export function inventoryPages(index, filter, grouped, plainName) {
   const bySkill = (items, id) => [...items].sort((a, b) =>
-    badgeUnits(index.bonuses.get(b).get(id)) - badgeUnits(index.bonuses.get(a).get(id)));
+    badgeUnits(bestBonus(index.bonuses.get(b),id)) - badgeUnits(bestBonus(index.bonuses.get(a),id)));
   const matchingItems = filtered(index, filter);
   const selectedSkill = filter && filter !== ANY && filter !== NONE;
   const matches = selectedSkill ? bySkill(matchingItems, filter) : matchingItems;
@@ -123,8 +135,8 @@ export function inventoryPages(index, filter, grouped, plainName) {
     return { matches, pages };
   }
   const groups = index.groups
-    .filter(group => !filter || filter === ANY || group.id === filter)
-    .map(group => ({ ...group, items: selectedSkill ? matches : bySkill(group.items, group.id) }));
+    .filter(group => includesSkill(filter,group.id))
+    .map(group => ({ ...group, items: selectedSkill && !Array.isArray(filter) ? matches : bySkill(group.items, group.id) }));
   if ((!filter || filter === NONE) && index.plain.length) groups.push({ id: "", name: plainName, items: index.plain });
   const pages = [];
   let page = [], cells = 0;
@@ -192,6 +204,12 @@ function action(cls, text, click, label) {
 
 export function createInventorySkills({ root, translate, catalogue, rules, redraw, saved={}, allowExclude = false }) {
   const l = labels(translate);
+  const multiSkill = root.id === "cp-inv-skills";
+  const skillDraft = new Set();
+  const applySkills = action("inv-chip active inv-apply-skills","套用",()=>{
+    const ids = [...skillDraft];
+    choose(ids.length > 1 ? ids : ids[0] || "");
+  });
   let filter = saved.skill||"", index, excluding = false,visible=[];
   const excluded = new Set();
   const row = element("div", "inv-sort inv-skill-row");
@@ -211,6 +229,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   search.setAttribute("aria-label", l.search);
   const header = element("div", "inv-skill-searchbar");
   header.append(search, action("inv-chip", l.close, () => close(true)));
+  if (multiSkill) header.append(applySkills);
   const choices = element("div", "inv-skill-choices");
   const list = element("div", "inv-skill-list");
   menu.append(header, choices, list);
@@ -253,12 +272,35 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     redraw();
   }
 
+  function markSkill(button) {
+    const id = button.dataset.skill;
+    const selected = id ? skillDraft.has(id) : !skillDraft.size;
+    button.classList.toggle("active",selected);
+    button.setAttribute("aria-pressed",String(selected));
+  }
+  function updateSkills() {
+    menu.querySelectorAll("button[data-skill]").forEach(markSkill);
+    applySkills.textContent = skillDraft.size ? "套用 ("+skillDraft.size+")" : "套用";
+  }
+  function toggleSkill(id) {
+    if (!id || id === ANY || id === NONE) {
+      skillDraft.clear();
+      if (id) skillDraft.add(id);
+    } else {
+      skillDraft.delete(ANY);
+      skillDraft.delete(NONE);
+      if (skillDraft.has(id)) skillDraft.delete(id);
+      else skillDraft.add(id);
+    }
+    updateSkills();
+  }
   function option(id, name, n, src) {
     const selected = !excluding && filter === id;
-    const btn = action(id === ANY || id === NONE || !id ? "inv-chip" : "inv-skill-option", name, () => choose(id));
+    const btn = action(id === ANY || id === NONE || !id ? "inv-chip" : "inv-skill-option", name, () => multiSkill ? toggleSkill(id) : choose(id));
     btn.dataset.skill = id;
     btn.classList.toggle("active", selected);
     btn.setAttribute("aria-pressed", String(selected));
+    if (multiSkill) markSkill(btn);
     if (src) btn.prepend(icon(src));
     btn.append(element("small", "", n));
     return btn;
@@ -318,7 +360,12 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     if (multiMode) return listAttributes(query);
     choices.hidden = excluding || !!query;
     const sections = new Map();
-    for (const group of index.groups) {
+    const groupsToShow = [...index.groups];
+    if (multiSkill) for (const id of skillDraft) {
+      if (id !== ANY && id !== NONE && !index.buckets.has(id))
+        groupsToShow.push({id,name:id,...catalogue.get(id),items:[]});
+    }
+    for (const group of groupsToShow) {
       const key = group.own ? l.mine : group.job || l.other;
       if (query && ![group.name, key, group.job].some(s => s?.toLocaleLowerCase().includes(query))) continue;
       if (!sections.has(key)) sections.set(key, []);
@@ -328,7 +375,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     if (!sections.size) list.append(element("div", "empty-note", l.empty));
     for (const [key, groups] of sections) {
       const section = element("details");
-      section.open = !!query || groups.some(g => g.id === filter) ||
+      section.open = !!query || groups.some(g => multiSkill ? skillDraft.has(g.id) : g.id === filter) ||
         (!collapsed.has(key) && (key === l.mine || !list.childElementCount));
       const summary = element("summary", "", key);
       const unique = new Set(groups.flatMap(g => g.items));
@@ -376,6 +423,12 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       }
     }
     header.hidden = mode === "roll";
+    applySkills.hidden = !!mode;
+    if (multiSkill && !mode) {
+      skillDraft.clear();
+      for (const id of Array.isArray(filter) ? filter : [filter]) if (id) skillDraft.add(id);
+      updateSkills();
+    }
     excluding = excludeMode;
     search.value = "";
     menu.hidden = false;
@@ -418,10 +471,10 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   function refresh(items, hidden = false) {
     close();
     root.hidden = hidden;
-    index = indexInventory(items, catalogue, rules, excluded);
+    index = indexInventory(items, catalogue, rules, excluded, selectedRolls);
     const matches = filtered(index, filter);
     const info = catalogue.get(filter);
-    picker.textContent = filter === NONE ? l.plain : filter === ANY ? l.boosted : info?.name || filter || l.all;
+    picker.textContent = Array.isArray(filter) ? "技能 ×"+filter.length : filter === NONE ? l.plain : filter === ANY ? l.boosted : info?.name || filter || l.all;
     if (info?.icon) picker.prepend(icon(info.icon));
     picker.classList.toggle("active", !!filter);
     clear.hidden = !filter;
@@ -450,7 +503,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     rollPicker.classList.toggle("active", !!selectedRolls.size);
     clearAttribute.hidden = !selectedAttrs.size;
     clearRoll.hidden = !selectedRolls.size;
-    refresh(items.filter(item=>matchesAnyAttribute(item,selectedAttrs) && matchesRoll(item,filter,selectedRolls)));
+    refresh(items.filter(item=>matchesAnyAttribute(item,selectedAttrs)));
     const { pages, matches } = inventoryPages(index, filter, grouped, l.plain);
     visible=matches;
     grid.classList.toggle("inv-grouped", grouped);
@@ -475,7 +528,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
           grid.append(section);
         }
         target.innerHTML = entries.map(item => {
-          const value = index.bonuses.get(item).get(group?.id || filter);
+          const value = bestBonus(index.bonuses.get(item),group?.id || filter);
           const badge = value > 0 ? "+" + badgeUnits(value) / 10 + "%" : "";
           return cell(item, badge);
         }).join("");
@@ -495,7 +548,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     matches(item) {
       if (!filter) return true;
       const bonuses = index.bonuses.get(item) ?? itemBonuses(item, rules);
-      return filter === NONE ? !bonuses.size : filter === ANY ? !!bonuses.size : bonuses.has(filter);
+      return filter === NONE ? !bonuses.size : filter === ANY ? !!bonuses.size : Array.isArray(filter) ? filter.some(id=>bonuses.has(id)) : bonuses.has(filter);
     },
     get visible(){return visible},
     get preferences(){return {skill:filter,attributes:[...selectedAttrs],rolls:[...selectedRolls]}},
