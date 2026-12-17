@@ -6,6 +6,21 @@ const NONE = "-";
 const PAGE_SIZE = 48;
 const GROUP_LIMIT = 5;
 
+// Basic attack and named skill bonuses already belong to the skill picker.
+const attributes = new Map([
+  ["str","STR"], ["agi","AGI"], ["vit","VIT"], ["int","INT"], ["dex","DEX"], ["luk","LUK"],
+  ["cd","冷卻縮減"], ["flee","迴避"], ["crit","爆擊"], ["pierce","貫穿機率"],
+  ["area","範圍"], ["hp","最大 HP"], ["armor","護甲"], ["spd","移動速度"], ["discovery","尋寶率"],
+  ["dmg","傷害"], ["cast","詠唱速度"], ["regen","HP 回復／秒"], ["pickup","拾取範圍"],
+  ["exp","經驗值"], ["zeny","金幣"]
+]);
+
+export function matchesAttribute(item, attribute) {
+  if (!attribute) return true;
+  return attributes.has(attribute) && !!item.affixes?.some(affix =>
+    affix?.stat === attribute || (attribute === "flee" && affix?.stat === "dodge"));
+}
+
 export function skillCatalogue(jobs, lineage, skillsFor, skillInfo, basicName) {
   const catalogue = new Map();
   const mine = new Set(lineage);
@@ -164,7 +179,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   let filter = "", index, excluding = false;
   const excluded = new Set();
   const row = element("div", "inv-sort inv-skill-row");
-  const picker = action("inv-chip inv-skill-picker", "", () => menu.hidden || excluding ? open() : close(true));
+  const picker = action("inv-chip inv-skill-picker", "", () => menu.hidden || excluding || pickingAttribute ? open() : close(true));
   const clear = action("inv-chip inv-skill-clear", "×", () => choose(""), l.clear);
   const count = element("span", "inv-skill-count");
   count.setAttribute("role", "status");
@@ -191,6 +206,15 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     exclude.setAttribute("aria-controls", menu.id);
     exclude.setAttribute("aria-expanded", "false");
     row.append(exclude);
+  }
+  let attribute = "", pickingAttribute = false, bagItems = [];
+  const attributePicker = action("inv-chip inv-attribute-picker", "全部屬性",
+    () => menu.hidden || !pickingAttribute ? open(false, true) : close(true));
+  const clearAttribute = action("inv-chip inv-attribute-clear", "×", () => chooseAttribute(""), "清除屬性篩選");
+  if (root.id === "cp-inv-skills") {
+    attributePicker.setAttribute("aria-controls", menu.id);
+    attributePicker.setAttribute("aria-expanded", "false");
+    row.append(attributePicker, clearAttribute);
   }
   row.append(count, menu);
   if (allowExclude) row.append(excludedList);
@@ -220,8 +244,32 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   }
 
   const collapsed = new Set();
+  const attributeCounts = new Map();
+  function chooseAttribute(id) {
+    attribute = id;
+    close(true);
+    redraw();
+  }
+  function listAttributes(query) {
+    const options = element("div", "inv-attribute-options");
+    for (const [id, name] of [["", "全部屬性"], ...attributes]) {
+      if (query && !(name + " " + id).toLowerCase().includes(query.replace("回避","迴避"))) continue;
+      const n = attributeCounts.get(id);
+      const button = action("inv-chip", name, () => chooseAttribute(id));
+      button.dataset.attribute = id;
+      button.classList.toggle("active", attribute === id);
+      button.setAttribute("aria-pressed", String(attribute === id));
+      button.append(element("small", "", String(n)));
+      button.disabled = !!id && !n && attribute !== id;
+      options.append(button);
+    }
+    choices.hidden = true;
+    list.replaceChildren(options.childElementCount ? options : element("div", "empty-note", "找不到相符的屬性"));
+    list.scrollTop = 0;
+  }
   function listSkills() {
     const query = search.value.trim().toLocaleLowerCase();
+    if (pickingAttribute) return listAttributes(query);
     choices.hidden = excluding || !!query;
     const sections = new Map();
     for (const group of index.groups) {
@@ -259,26 +307,37 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   function close(focus = false) {
     menu.hidden = true;
     picker.setAttribute("aria-expanded", "false");
+    attributePicker.setAttribute("aria-expanded", "false");
     exclude.setAttribute("aria-expanded", "false");
     exclude.classList.remove("active");
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("focusin", outside, true);
-    if (focus) (excluding ? exclude : picker).focus({ preventScroll: true });
+    if (focus) (pickingAttribute ? attributePicker : excluding ? exclude : picker).focus({ preventScroll: true });
   }
 
-  function open(excludeMode = false) {
+  function open(excludeMode = false, attributeMode = false) {
+    pickingAttribute = attributeMode;
+    if (attributeMode) {
+      // Count against the skill selection before applying the current attribute.
+      const candidates = filter ? filtered(indexInventory(bagItems, catalogue, rules), filter) : bagItems;
+      attributeCounts.set("", candidates.length);
+      for (const id of attributes.keys()) {
+        attributeCounts.set(id, candidates.filter(item => matchesAttribute(item, id)).length);
+      }
+    }
     excluding = excludeMode;
     search.value = "";
     menu.hidden = false;
-    picker.setAttribute("aria-expanded", String(!excluding));
+    picker.setAttribute("aria-expanded", String(!excluding && !pickingAttribute));
+    attributePicker.setAttribute("aria-expanded", String(pickingAttribute));
     exclude.setAttribute("aria-expanded", String(excluding));
     exclude.classList.toggle("active", excluding);
-    search.placeholder = excluding ? l.exclude : l.search;
+    search.placeholder = pickingAttribute ? "搜尋屬性" : excluding ? l.exclude : l.search;
     search.setAttribute("aria-label", search.placeholder);
     choices.replaceChildren(option("", l.all, index.items.length), option(ANY, l.boosted, index.boosted.length),
       option(NONE, l.plain, index.plain.length));
     listSkills();
-    const selected = list.querySelector(".inv-skill-option.active");
+    const selected = list.querySelector(".inv-skill-option.active, [data-attribute].active");
     if (selected) {
       const bottom = selected.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
       if (bottom > 0) list.scrollTop = bottom + 4;
@@ -298,7 +357,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       close(true);
     } else if (event.target === search && ["Enter", "ArrowDown"].includes(event.key)) {
       event.preventDefault();
-      const first = list.querySelector("details[open] button");
+      const first = list.querySelector("details[open] button, [data-attribute]:enabled");
       if (event.key === "Enter") first?.click();
       else first?.focus();
     }
@@ -332,7 +391,11 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   }
 
   function renderBag({ items, grouped, grid, pager, scope, cell, afterRender }) {
-    refresh(items);
+    bagItems = items;
+    attributePicker.textContent = attributes.get(attribute) || "全部屬性";
+    attributePicker.classList.toggle("active", !!attribute);
+    clearAttribute.hidden = !attribute;
+    refresh(attribute ? items.filter(item => matchesAttribute(item, attribute)) : items);
     const { pages } = inventoryPages(index, filter, grouped, l.plain);
     grid.classList.toggle("inv-grouped", grouped);
     pager.showPages(pages.length, scope, page => {
@@ -379,6 +442,6 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       return filter === NONE ? !bonuses.size : filter === ANY ? !!bonuses.size : bonuses.has(filter);
     },
     get active() { return !!filter; },
-    get scope() { return [filter, ...excluded].join("/"); },
+    get scope() { return [filter, attribute, ...excluded].join("/"); },
   };
 }

@@ -1,7 +1,7 @@
 /* Use the native inventory chips, item cells and palette. */
 .gear-skills [hidden] { display: none !important; }
 .gear-skills .inv-skill-row { position: relative; margin: 0 0 8px; }
-.gear-skills .inv-skill-picker {
+.gear-skills :is(.inv-skill-picker,.inv-attribute-picker) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -9,15 +9,22 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.gear-skills .inv-skill-picker::after {
+.gear-skills :is(.inv-skill-picker,.inv-attribute-picker)::after {
   content: "";
   margin-left: auto;
   border: 4px solid transparent;
   border-bottom: 0;
   border-top: 5px solid currentColor;
 }
-.gear-skills .inv-skill-picker[aria-expanded=true]::after { transform: rotate(180deg); }
-.gear-skills .inv-skill-clear { padding: 1px 6px; font-size: 15px; }
+.gear-skills :is(.inv-skill-picker,.inv-attribute-picker)[aria-expanded=true]::after { transform: rotate(180deg); }
+.gear-skills :is(.inv-skill-clear,.inv-attribute-clear) { padding: 1px 6px; font-size: 15px; }
+.gear-skills .inv-attribute-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 6px;
+  gap: 5px;
+}
+.gear-skills .inv-attribute-options button { padding: 5px 2px; min-height: 38px; white-space: normal; }
 .gear-skills .inv-skill-count {
   margin-left: auto;
   color: #5a6a92;

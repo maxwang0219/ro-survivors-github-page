@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { matchesAttribute } from "../ro-survivors-frontend-2026-12-02/standalone-inventory-skills.js";
+
+test("equipment attributes use rolled affixes only, including legacy dodge", () => {
+  const item = {affixes:[{stat:"skill",skill:"bash"}, {stat:"vit"}, {stat:"cd"}, {stat:"dodge"}],
+    jewels:["g.str.4"], bonuses:[{stat:"armor"}], cards:[4115]};
+  for (const stat of ["", "vit", "cd", "flee"]) assert.ok(matchesAttribute(item, stat));
+  for (const stat of ["str", "armor", "skill", "bash"]) assert.ok(!matchesAttribute(item, stat));
+  assert.equal(matchesAttribute({}, "vit"), false);
+  for (const stat of "str agi vit int dex luk cd flee crit pierce area hp armor spd discovery dmg cast regen pickup exp zeny".split(" "))
+    assert.ok(matchesAttribute({affixes:[{stat}]}, stat));
+});
 import { indexInventory, inventoryPages, itemBonuses, skillCatalogue } from "../ro-survivors-frontend-2026-12-02/standalone-inventory-skills.js";
 
 const jobs = [{id:"mage", name:"魔法師"}, {id:"thief", name:"盜賊"}, {id:"assassin", name:"刺客"}];
