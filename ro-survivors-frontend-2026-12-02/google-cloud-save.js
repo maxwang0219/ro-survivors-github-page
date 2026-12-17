@@ -208,7 +208,12 @@ export async function installCloud(config, game, makeClient = createClient) {
     if (local) notice("本機 · " + summary(local));
     notice(cloud ? "雲端 · " + summary(cloud) + " · " + date(remote.history[0].at) : "雲端尚無存檔");
     if (blocked()) notice("本機寫入曾失敗，已暫停上傳。請先下載雲端備份，再選用完整進度。","save-warning");
-    if (cloud) action("下載雲端備份檔", () => {
+    if (cloud && game.officialFile) {
+      const official = game.officialFile(cloud);
+      action("下載官方版 JSON · " + official.size, official.download);
+      notice("官方版檔名含 official。只略過已結束爬塔的舊背包副本，不會更改雲端進度。");
+    }
+    if (cloud) action("下載自訂版完整雲端備份 · " + (new Blob([remote.payload]).size / 1000000).toFixed(2) + " MB", () => {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([remote.payload], {type:"application/json"}));
       link.download = "ro-survivors-cloud-v" + remote.revision + ".json";

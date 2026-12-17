@@ -152,7 +152,7 @@ function replaceProgress(storage, previous, data) {
 }
 
 function prepareDownload(save, prefix) {
-  const blob = new Blob([JSON.stringify(save, null, prefix === "official" ? 0 : 2)], {type: "application/json"});
+  const blob = new Blob([JSON.stringify(save)], {type: "application/json"});
   const url = URL.createObjectURL(blob);
   const date = save.exportedAt.replace(/[:.]/g, "-");
   const link = document.createElement("a");
@@ -277,6 +277,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     }, 1000);
     import("./google-cloud-save.js").then(({installCloud}) => installCloud(cloudConfig, {
       actions, openPanel, isSelecting, checkedSave,
+      officialFile,
       stamp: () => Object.keys(localStorage).filter(isProgressKey).sort()
         .map(key => [key, localStorage.getItem(key)]),
       read: () => checkedSave(JSON.stringify(makeSave(readProgress(localStorage)))),
@@ -452,15 +453,26 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     showMessage(exportTitle(), translate("No se pudo exportar la partida.", "The save could not be exported.", "無法匯出存檔。", "Não foi possível exportar o save.", "セーブを書き出せませんでした。"));
   }
 
+  function fileSize(text) {
+    return (new Blob([text]).size / 1000000).toFixed(2) + " MB";
+  }
+
+  function officialFile(save) {
+    const text = JSON.stringify(officialExport(save));
+    const copy = checkedSave(text);
+    return {size:fileSize(text), download:() => exportSave(copy, "official")};
+  }
+
   function preview(save, exporting, restoring = false) {
     const characters = save.data[charactersKey];
     const runs = characters.filter(character => save.data[runPrefix + character.id]).length;
+    const official = exporting ? officialFile(save) : null;
     const confirm = exporting ? {
-      label: translate("Descargar JSON", "Download JSON", "下載 JSON", "Baixar JSON", "JSON をダウンロード"),
+      label: "下載官方版 JSON",
       primary: true,
       run: () => {
         try {
-          exportSave(save);
+          official.download();
         } catch (error) {
           exportError(error);
         }
@@ -490,16 +502,16 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       const button = document.createElement("button");
       button.type = "button";
       button.className = "ro-btn";
-      button.textContent = "下載官方版 JSON";
+      button.textContent = "下載自訂版完整備份 · " + fileSize(JSON.stringify(save));
       button.onclick = () => {
         try {
-          exportSave(checkedSave(JSON.stringify(officialExport(save))), "official");
+          exportSave(save);
         } catch (error) { exportError(error); }
       };
       const note = document.createElement("p");
       note.className = "save-note";
-      note.textContent = "只略過已結束爬塔的舊背包副本。保留共用背包、爬塔成績及可續玩進度。完整備份請選「下載 JSON」。";
-      body.append(button, note);
+      note.textContent = "匯入官方版請按下方「下載官方版 JSON」（" + official.size + "），檔名含 official。僅略過已結束爬塔的舊背包副本。";
+      body.append(note, button);
     }
     const count = document.createElement("p");
     const counts = [
