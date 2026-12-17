@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { advancedAppearance, advancedOutfit } from "../ro-survivors-frontend-2026-12-02/standalone-advanced-outfits.js";
+import { advancedAppearance, advancedOutfit, outfitPalette } from "../ro-survivors-frontend-2026-12-02/standalone-advanced-outfits.js";
 import { glastAdvancement } from "../ro-survivors-frontend-2026-12-02/standalone-glast-heim-story.js";
 import { validateLook } from "../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js";
 import { validatePartyProfile } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
@@ -114,4 +114,20 @@ test("town and party appearance validation preserve only the approved outfit fla
   const invalid = { ...look, advancedOutfit: "gypsy" };
   assert.equal(validateLook(invalid, allowedJobs).advancedOutfit, undefined);
   assert.equal(validatePartyProfile({ name: "Luna", look: invalid }).look.advancedOutfit, undefined);
+});
+
+test("missing tower dye rows tint cloth without altering fixed colours or original palettes", () => {
+  const {characters:{dyes}}=JSON.parse(readFileSync(new URL("../ro-survivors-frontend-2026-12-02/assets/manifest.json",import.meta.url)));
+  const path="parts/body_assassin_cross_f.json";
+  const data=new Uint8ClampedArray(4096).fill(128);
+  data[1024+64]=32;
+  const copy=data.slice(), palette={height:4,data};
+  const colors=[21,23,24].map(row=>outfitPalette(path,palette,row,dyes));
+  assert.equal(new Set(colors.map(c=>c.slice(64,67).join())).size,3);
+  for(const c of colors) assert.deepEqual(c.slice(68,72),copy.slice(68,72));
+  assert.deepEqual(outfitPalette(path,palette,1,dyes),copy.slice(1024,2048));
+  assert.deepEqual(outfitPalette("parts/head_f.json",palette,21,dyes),copy.slice(3072));
+  assert.deepEqual(data,copy);
+  const robe=outfitPalette("parts/body_high_priest_m.json",{height:1,data},23,dyes);
+  assert.notDeepEqual(robe.slice(208,211),copy.slice(208,211));
 });
