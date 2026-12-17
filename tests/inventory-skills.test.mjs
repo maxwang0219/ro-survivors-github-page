@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchesAttribute } from "../ro-survivors-frontend-2026-12-02/standalone-inventory-skills.js";
+import { matchesAttribute, matchesRoll, matchesAnyAttribute } from "../ro-survivors-frontend-2026-12-02/standalone-inventory-skills.js";
 
 test("equipment attributes use rolled affixes only, including legacy dodge", () => {
   const item = {affixes:[{stat:"skill",skill:"bash"}, {stat:"vit"}, {stat:"cd"}, {stat:"dodge"}],
@@ -131,4 +131,18 @@ test("exclusion of any affix or socket takes precedence over a match on another 
   assert.deepEqual(inventoryPages(bag,"firebolt",false,"none").matches,[kept]);
   assert.deepEqual(inventoryPages(bag,"-",false,"none").matches,[plain]);
   assert.deepEqual(groups(inventoryPages(bag,"-",true,"none")),[""]);
+});
+
+test("bag facets match any selected value and use only the requested skill's raw roll",()=>{
+  const item={affixes:[{stat:"skill",skill:"bash",value:.17},{stat:"skill",skill:"bolt",value:.18},
+    {stat:"cd",value:.20}],refine:7,jewels:["r.bash.1"]};
+  const rolls=new Set([10,17,20]);
+  assert.ok(matchesAnyAttribute(item,new Set(["str","cd"])));
+  assert.ok(!matchesAnyAttribute(item,new Set(["str","vit"])));
+  for(const id of ["","*","bash"]) assert.ok(matchesRoll(item,id,rolls));
+  for(const id of ["-","bolt"]) assert.ok(!matchesRoll(item,id,rolls));
+  assert.ok(!matchesRoll(item,"",new Set([20])));
+  assert.ok(!matchesRoll({...item,unid:true},"",rolls));
+  assert.ok(matchesRoll({},"",new Set()));
+  for(const n of [10,20]) assert.ok(matchesRoll({affixes:[{stat:"basic",value:n/100}]},"basic",rolls));
 });

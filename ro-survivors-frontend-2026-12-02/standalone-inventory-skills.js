@@ -21,6 +21,22 @@ export function matchesAttribute(item, attribute) {
     affix?.stat === attribute || (attribute === "flee" && affix?.stat === "dodge"));
 }
 
+const percentages = new Map(Array.from({length:11}, (_,i)=>[i+10,(i+10)+"%"]));
+
+// Filter the original roll, before refinement or socket bonuses.
+export function matchesRoll(item, skill, selected) {
+  if (!selected.size) return true;
+  if (item.unid || skill === NONE) return false;
+  return !!item.affixes?.some(a => {
+    const id = a.stat === "basic" ? BASIC : a.stat === "skill" ? a.skill : null;
+    return id && (!skill || skill === ANY || skill === id) &&
+      selected.has(Math.round(a.value * 1000) / 10);
+  });
+}
+export function matchesAnyAttribute(item, selected) {
+  return !selected.size || (!item.unid && [...selected].some(id => matchesAttribute(item,id)));
+}
+
 export function skillCatalogue(jobs, lineage, skillsFor, skillInfo, basicName) {
   const catalogue = new Map();
   const mine = new Set(lineage);
@@ -179,7 +195,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   let filter = saved.skill||"", index, excluding = false,visible=[];
   const excluded = new Set();
   const row = element("div", "inv-sort inv-skill-row");
-  const picker = action("inv-chip inv-skill-picker", "", () => menu.hidden || excluding || pickingAttribute ? open() : close(true));
+  const picker = action("inv-chip inv-skill-picker", "", () => menu.hidden || excluding || multiMode ? open() : close(true));
   const clear = action("inv-chip inv-skill-clear", "×", () => choose(""), l.clear);
   const count = element("span", "inv-skill-count");
   count.setAttribute("role", "status");
@@ -207,14 +223,19 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     exclude.setAttribute("aria-expanded", "false");
     row.append(exclude);
   }
-  let attribute = saved.attribute||"", pickingAttribute = false, bagItems = [];
-  const attributePicker = action("inv-chip inv-attribute-picker", "全部屬性",
-    () => menu.hidden || !pickingAttribute ? open(false, true) : close(true));
-  const clearAttribute = action("inv-chip inv-attribute-clear", "×", () => chooseAttribute(""), "清除屬性篩選");
+  const selectedAttrs = new Set((saved.attributes ?? [saved.attribute]).filter(k=>attributes.has(k)));
+  const selectedRolls = new Set((saved.rolls ?? []).filter(k=>percentages.has(k)));
+  let multiMode = false, bagItems = [], draft;
+  const attributePicker = action("inv-chip inv-attribute-picker", "全部屬性", () => toggleMenu("attr"));
+  const rollPicker = action("inv-chip inv-roll-picker", "技能％", () => toggleMenu("roll"));
+  const clearAttribute = action("inv-chip inv-attribute-clear", "×", () => reset(selectedAttrs), "清除屬性篩選");
+  const clearRoll = action("inv-chip inv-roll-clear", "×", () => reset(selectedRolls), "清除技能百分比");
   if (root.id === "cp-inv-skills") {
-    attributePicker.setAttribute("aria-controls", menu.id);
-    attributePicker.setAttribute("aria-expanded", "false");
-    row.append(attributePicker, clearAttribute);
+    for (const p of [attributePicker,rollPicker]) {
+      p.setAttribute("aria-controls", menu.id);
+      p.setAttribute("aria-expanded", "false");
+    }
+    row.append(attributePicker, clearAttribute, rollPicker, clearRoll);
   }
   row.append(count, menu);
   if (allowExclude) row.append(excludedList);
@@ -244,32 +265,57 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   }
 
   const collapsed = new Set();
-  const attributeCounts = new Map();
-  function chooseAttribute(id) {
-    attribute = id;
+  const optionCounts = new Map();
+  function toggleMenu(mode) {
+    if (!menu.hidden && multiMode === mode) close(true);
+    else open(false,mode);
+  }
+  function reset(selection) {
+    selection.clear();
     close(true);
     redraw();
   }
   function listAttributes(query) {
+    const rolls = multiMode === "roll";
     const options = element("div", "inv-attribute-options");
-    for (const [id, name] of [["", "全部屬性"], ...attributes]) {
-      if (query && !(name + " " + id).toLowerCase().includes(query.replace("回避","迴避"))) continue;
-      const n = attributeCounts.get(id);
-      const button = action("inv-chip", name, () => chooseAttribute(id));
-      button.dataset.attribute = id;
-      button.classList.toggle("active", attribute === id);
-      button.setAttribute("aria-pressed", String(attribute === id));
-      button.append(element("small", "", String(n)));
-      button.disabled = !!id && !n && attribute !== id;
+    const update = () => {
+      for (const button of options.children) {
+        const active = button.filterId === "" ? !draft.size : draft.has(button.filterId);
+        button.classList.toggle("active",active);
+        button.setAttribute("aria-pressed",String(active));
+      }
+      apply.textContent = draft.size ? "套用 ("+draft.size+")" : "套用";
+    };
+    const apply = action("inv-chip active inv-multi-apply", "套用", () => {
+      const selection = rolls ? selectedRolls : selectedAttrs;
+      selection.clear();
+      for (const id of draft) selection.add(id);
+      close(true);
+      redraw();
+    });
+    for (const [id,name] of [["",rolls?"不限％":"全部屬性"], ...(rolls?percentages:attributes)]) {
+      if (query && !(name+" "+id).toLowerCase().includes(query.replace("回避","迴避"))) continue;
+      const button = action("inv-chip",name,()=>{
+        if (!id) draft.clear();
+        else if (draft.has(id)) draft.delete(id);
+        else draft.add(id);
+        update();
+      });
+      button.filterId = id;
+      button.dataset[rolls?"roll":"attribute"] = id;
+      button.append(element("small","",optionCounts.get(id)));
       options.append(button);
     }
-    choices.hidden = true;
-    list.replaceChildren(options.childElementCount ? options : element("div", "empty-note", "找不到相符的屬性"));
+    choices.hidden = false;
+    choices.replaceChildren(element("span","",rolls?"技能原始詞綴 · 任一符合":"屬性複選 · 任一符合"),apply);
+    if (rolls) choices.prepend(action("inv-chip",l.close,()=>close(true)));
+    update();
+    list.replaceChildren(options.childElementCount ? options : element("div","empty-note","找不到相符的屬性"));
     list.scrollTop = 0;
   }
   function listSkills() {
     const query = search.value.trim().toLocaleLowerCase();
-    if (pickingAttribute) return listAttributes(query);
+    if (multiMode) return listAttributes(query);
     choices.hidden = excluding || !!query;
     const sections = new Map();
     for (const group of index.groups) {
@@ -308,43 +354,49 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     menu.hidden = true;
     picker.setAttribute("aria-expanded", "false");
     attributePicker.setAttribute("aria-expanded", "false");
+    rollPicker.setAttribute("aria-expanded", "false");
     exclude.setAttribute("aria-expanded", "false");
     exclude.classList.remove("active");
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("focusin", outside, true);
-    if (focus) (pickingAttribute ? attributePicker : excluding ? exclude : picker).focus({ preventScroll: true });
+    if (focus) (multiMode === "roll" ? rollPicker : multiMode ? attributePicker : excluding ? exclude : picker).focus({ preventScroll: true });
   }
 
-  function open(excludeMode = false, attributeMode = false) {
-    pickingAttribute = attributeMode;
-    if (attributeMode) {
-      // Count against the skill selection before applying the current attribute.
-      const candidates = filter ? filtered(indexInventory(bagItems, catalogue, rules), filter) : bagItems;
-      attributeCounts.set("", candidates.length);
-      for (const id of attributes.keys()) {
-        attributeCounts.set(id, candidates.filter(item => matchesAttribute(item, id)).length);
+  function open(excludeMode = false, mode = false) {
+    multiMode = mode;
+    if (mode) {
+      const rolls = mode === "roll";
+      draft = new Set(rolls ? selectedRolls : selectedAttrs);
+      const pool = bagItems.filter(item => rolls ? matchesAnyAttribute(item,selectedAttrs) : matchesRoll(item,filter,selectedRolls));
+      const candidates = filter ? filtered(indexInventory(pool,catalogue,rules),filter) : pool;
+      optionCounts.set("",candidates.length);
+      for (const id of (rolls ? percentages : attributes).keys()) {
+        const single = new Set([id]);
+        optionCounts.set(id,candidates.filter(item => rolls ? matchesRoll(item,filter,single) : matchesAnyAttribute(item,single)).length);
       }
     }
+    header.hidden = mode === "roll";
     excluding = excludeMode;
     search.value = "";
     menu.hidden = false;
-    picker.setAttribute("aria-expanded", String(!excluding && !pickingAttribute));
-    attributePicker.setAttribute("aria-expanded", String(pickingAttribute));
+    picker.setAttribute("aria-expanded", String(!excluding && !multiMode));
+    attributePicker.setAttribute("aria-expanded", String(mode === "attr"));
+    rollPicker.setAttribute("aria-expanded",String(mode === "roll"));
     exclude.setAttribute("aria-expanded", String(excluding));
     exclude.classList.toggle("active", excluding);
-    search.placeholder = pickingAttribute ? "搜尋屬性" : excluding ? l.exclude : l.search;
+    search.placeholder = multiMode ? "搜尋屬性" : excluding ? l.exclude : l.search;
     search.setAttribute("aria-label", search.placeholder);
     choices.replaceChildren(option("", l.all, index.items.length), option(ANY, l.boosted, index.boosted.length),
       option(NONE, l.plain, index.plain.length));
     listSkills();
-    const selected = list.querySelector(".inv-skill-option.active, [data-attribute].active");
+    const selected = list.querySelector(".inv-skill-option.active, [data-attribute].active, [data-roll].active");
     if (selected) {
       const bottom = selected.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
       if (bottom > 0) list.scrollTop = bottom + 4;
     }
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("focusin", outside, true);
-    if (matchMedia("(pointer:fine)").matches) search.focus({ preventScroll: true });
+    if (!header.hidden && matchMedia("(pointer:fine)").matches) search.focus({ preventScroll: true });
     menu.scrollIntoView({ block: "nearest" });
   }
 
@@ -392,10 +444,13 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
 
   function renderBag({ items, grouped, grid, pager, scope, cell, afterRender }) {
     bagItems = items;
-    attributePicker.textContent = attributes.get(attribute) || "全部屬性";
-    attributePicker.classList.toggle("active", !!attribute);
-    clearAttribute.hidden = !attribute;
-    refresh(attribute ? items.filter(item => matchesAttribute(item, attribute)) : items);
+    attributePicker.textContent = selectedAttrs.size>1 ? "屬性 ×"+selectedAttrs.size : attributes.get([...selectedAttrs][0]) || "全部屬性";
+    rollPicker.textContent = selectedRolls.size>2 ? "技能％ ×"+selectedRolls.size : [...selectedRolls].sort((a,b)=>a-b).map(n=>n+"%").join("、") || "技能％";
+    attributePicker.classList.toggle("active", !!selectedAttrs.size);
+    rollPicker.classList.toggle("active", !!selectedRolls.size);
+    clearAttribute.hidden = !selectedAttrs.size;
+    clearRoll.hidden = !selectedRolls.size;
+    refresh(items.filter(item=>matchesAnyAttribute(item,selectedAttrs) && matchesRoll(item,filter,selectedRolls)));
     const { pages, matches } = inventoryPages(index, filter, grouped, l.plain);
     visible=matches;
     grid.classList.toggle("inv-grouped", grouped);
@@ -443,8 +498,8 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       return filter === NONE ? !bonuses.size : filter === ANY ? !!bonuses.size : bonuses.has(filter);
     },
     get visible(){return visible},
-    get preferences(){return {skill:filter,attribute}},
+    get preferences(){return {skill:filter,attributes:[...selectedAttrs],rolls:[...selectedRolls]}},
     get active() { return !!filter; },
-    get scope() { return [filter, attribute, ...excluded].join("/"); },
+    get scope() { return [filter, [...selectedAttrs], [...selectedRolls], ...excluded].join("/"); },
   };
 }
