@@ -470,7 +470,10 @@ function HI(a) {
   if (character && hasGlastAdvancement(character)) return Oa[3];
   return awakenJobCap$(character, Oa[_e(job).rank ?? 1]);
 }function jobRankOffset(a){let t=0;for(let s=1;s<a;s++)t+=Oa[s]??0;return t}function stageJobRank(a){var t;return(((t=We.find(s=>s.id===a||s.story===a))==null?void 0:t.tier)??1)>=3?2:1}const Jm=new WeakMap;function Lw(a){let e;try{e=ds.getItem(a)}catch{return null}const raw=decodeLocal(a,e);try{return raw?JSON.parse(raw):null}catch{return null}}function jw(a,e){
-  try { ds.setItem(a, encodeLocal(a, JSON.stringify(e))); } catch { return; }
+  try { ds.setItem(a, encodeLocal(a, JSON.stringify(e))); } catch {
+    if (a === Cw || a === Ir) window.dispatchEvent(new Event("ro-save-write-failed"));
+    return;
+  }
   // Character and shared inventory writes include settlement, upgrades and crafting.
   if (a === Cw || a === Ir) notifyCloudCheckpoint();
 }function Tn(){const a=Lw(xa(Cw));return Array.isArray(a)?a.filter(e=>e&&e.id&&e.look):[]}function Pt(){var t;const a=Lw(xa(Ir));if(a){const s={inventory:a.inventory??[],cards:a.cards??{},kafra:a.kafra??0,materials:a.materials??{},unlocks:a.unlocks??[]};return a.jewels&&(s.jewels=a.jewels),a.dust!==void 0&&(s.dust=a.dust),a.prizeEnd&&(s.prizeEnd=a.prizeEnd),PL(a.prizeEnd),s}const e={inventory:[],cards:{},kafra:0,materials:{},unlocks:[]};if(xa(Ir)!==Ir)return e;for(const s of Tn()){for(const n of s.inventory??[])e.inventory.push((t=Ae[n.itemId])!=null&&t.starter?{...n,owner:s.id}:n);for(const[n,o]of Object.entries(s.cards??{}))e.cards[Number(n)]=(e.cards[Number(n)]??0)+o}return jw(xa(Ir),e),sd(Tn()),e}function Yo(a){KI(a.inventory),jw(xa(Ir),a),Qm=new Map;for(const e of a.inventory)e.owner||Qm.set(e.uid,e.itemId);Pw=Qr()}const su=new Set;function GI(a){su.add(a)}let Qm=null,Pw=-1,cx=0;const UI=3;function KI(a){var r;if(cx>=UI||!en())return void su.clear();let e=Pw===Qr()?Qm:null;if(!e){const l=(r=Lw(xa(Ir)))==null?void 0:r.inventory;e=new Map;for(const c of l??[])c.owner||e.set(c.uid,c.itemId)}if(!e.size)return void su.clear();const t=new Set;for(const l of a)t.add(l.uid);let s=0;const n=[];for(const[l,c]of e)!t.has(l)&&!su.has(l)&&(s++,n.length<6&&n.push(`falta ${c} ${l}`));if(su.clear(),!s)return;cx++;const o=String(new Error().stack??"").split(`

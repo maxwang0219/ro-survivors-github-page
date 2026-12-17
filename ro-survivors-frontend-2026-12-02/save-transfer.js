@@ -263,8 +263,21 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   if (cloudConfig.url && cloudConfig.publishableKey) {
+    // Upgrade an existing large stash in one atomic write, only if unchanged.
+    setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(accountKey);
+        if (!raw || raw.length < 250000 || !Array.isArray(JSON.parse(raw).inventory)) return;
+        const packed = encodeLocal(accountKey, raw);
+        if (packed.length < raw.length && localStorage.getItem(accountKey) === raw) {
+          localStorage.setItem(accountKey, packed);
+        }
+      } catch { /* The unmodified original remains available. */ }
+    }, 1000);
     import("./google-cloud-save.js").then(({installCloud}) => installCloud(cloudConfig, {
       actions, openPanel, isSelecting, checkedSave,
+      stamp: () => Object.keys(localStorage).filter(isProgressKey).sort()
+        .map(key => [key, localStorage.getItem(key)]),
       read: () => checkedSave(JSON.stringify(makeSave(readProgress(localStorage)))),
       async apply(save, unchanged) {
         if (!isSelecting() || writing || !unchanged()) throw Error("進度已變更，請重新比對。");

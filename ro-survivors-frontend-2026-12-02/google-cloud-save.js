@@ -27,6 +27,24 @@ export async function installCloud(config, game, makeClient = createClient) {
   const status = message => { trigger.textContent = message; };
   status("雲端存檔");
   let busy = false, panel, generation = 0;
+  let failed = false, verified;
+  const blocked = () => failed || localStorage.getItem(key + ".failed") === "1";
+  window.addEventListener("ro-save-write-failed", () => {
+    generation++;
+    const firstFailure = !failed;
+    failed = true;
+    localStorage.removeItem(key);
+    try { localStorage.setItem(key + ".failed", "1"); } catch {}
+    status("存檔失敗");
+    if (firstFailure) alert("本機進度未完整寫入，已暫停上傳。請勿清除網站資料，回到選角畫面比對雲端備份。");
+  });
+  window.addEventListener("ro-local-save-replaced", () => {
+    generation++;
+    failed = false;
+    localStorage.removeItem(key + ".failed");
+    localStorage.removeItem(key);
+    status("請比對");
+  });
   const paused = () => !navigator.onLine || document.hidden;
   const shown = () => panel?.isConnected && game.isSelecting() &&
     document.querySelector("#npc-dialog")?.classList.contains("hidden") === false;
@@ -93,6 +111,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       (manual ? shown() : idle()) && original === content(game.read());
   }
   async function upload(user, local, revision, safe) {
+    if (blocked() || !characters(local).length) throw Error("Unsafe local save");
     const hash = await fingerprint(local);
     if (!safe()) throw Error("Changed");
     const result = await rpc(user, {known:revision, upload:JSON.stringify(local)});
@@ -102,22 +121,40 @@ export async function installCloud(config, game, makeClient = createClient) {
   async function download(user, remote, revision, safe) {
     const hash = await fingerprint(remote);
     await game.apply(remote,safe);
+    failed = false;
+    localStorage.removeItem(key + ".failed");
     remember(user,revision,hash);
   }
   async function sync() {
+    if (blocked()) return status("存檔失敗");
     if (!idle() || !localStorage.getItem(key)) return;
     if (paused()) return status("離線存檔");
     const user = await session();
     if (!user) return status("請登入");
     const base = baseline(user);
     if (!base) return status("請比對");
-    const local = game.read(), safe = guard(local,false);
-    const hash = await fingerprint(local);
+    // An unchanged device only needs to ask for the server revision. Check
+    // the actual stored strings so changes in other tabs are never skipped.
+    const stamp = game.stamp?.();
+    const unchanged = () => {
+      const now = game.stamp();
+      return now.length === stamp.length && stamp.every(([k,v],i) => now[i][0] === k && now[i][1] === v);
+    };
+    const before = localStorage.getItem(key);
+    const cached = stamp && verified?.base === before && verified.stamp.length === stamp.length &&
+      stamp.every(([k,v],i) => verified.stamp[i][0] === k && verified.stamp[i][1] === v);
     status("同步中");
     const remote = await rpc(user,{known:base.revision});
+    if (!idle() || before !== localStorage.getItem(key) || (stamp && !unchanged())) return status("請比對");
+    if (cached && remote.revision === base.revision) return status("已同步");
+    const local = game.read(), safe = guard(local,false);
+    const hash = await fingerprint(local);
     if (!safe()) return;
     const choice = direction(base,hash,remote.revision,characters(local).length > 0);
-    if (choice === "same") return status("已同步");
+    if (choice === "same") {
+      if (stamp) verified = {base:before, stamp};
+      return status("已同步");
+    }
     if (choice === "upload") return upload(user,local,remote.revision,safe);
     if (choice === "download" || choice === "conflict") {
       const saved = game.checkedSave(remote.payload);
@@ -160,13 +197,28 @@ export async function installCloud(config, game, makeClient = createClient) {
       status("雲端存檔");
       await open();
     });
-    const local = game.read(), safe = guard(local,true);
+    const token = generation;
+    let local;
+    try { local = game.read(); }
+    catch { notice("無法讀取本機進度，請先另存雲端備份。已停止此次同步。","save-warning"); }
+    const safe = local ? guard(local,true) : () => token === generation && shown();
     const remote = await rpc(user);
     if (!safe()) throw Error("Changed");
     const cloud = remote.revision ? game.checkedSave(remote.payload) : null;
-    notice("本機 · " + summary(local));
+    if (local) notice("本機 · " + summary(local));
     notice(cloud ? "雲端 · " + summary(cloud) + " · " + date(remote.history[0].at) : "雲端尚無存檔");
-    const same = cloud && await fingerprint(local) === await fingerprint(cloud);
+    if (blocked()) notice("本機寫入曾失敗，已暫停上傳。請先下載雲端備份，再選用完整進度。","save-warning");
+    if (cloud) action("下載雲端備份檔", () => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([remote.payload], {type:"application/json"}));
+      link.download = "ro-survivors-cloud-v" + remote.revision + ".json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    });
+    if (!local) return;
+    const same = cloud && !blocked() && await fingerprint(local) === await fingerprint(cloud);
     if (!safe()) throw Error("Changed");
     const base = baseline(user);
     if (same && base?.revision === remote.revision && base.hash === await fingerprint(local)) {
@@ -181,7 +233,7 @@ export async function installCloud(config, game, makeClient = createClient) {
         await open();
       });
       else {
-        if (characters(local).length || cloud) action("使用本機進度",async () => {
+        if (characters(local).length && !blocked()) action("使用本機進度",async () => {
           if (!confirm("將本機進度上傳，取代雲端所有角色與共用資料？\n" + summary(local))) return;
           await upload(user,local,remote.revision,safe);
           await open();
