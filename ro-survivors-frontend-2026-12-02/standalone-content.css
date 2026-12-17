@@ -556,3 +556,30 @@ body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
   margin-bottom: 4px;
 }
 .go-skill-icons { display: flex; flex-wrap: wrap; gap: 4px; }
+
+#cp-prim .prim-effect {
+  white-space: pre-line;
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: #43577e;
+  padding: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+#cp-prim .prim-row { height: auto; row-gap: 2px; }
+
+#cp-derived .prim-note {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #edf3ff;
+  color: #405679;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.5;
+}
+@media (min-width: 900px) {
+  #cp-tab-stats .status-layout > :first-child { grid-template-columns: 39% minmax(0, 1fr); }
+}
