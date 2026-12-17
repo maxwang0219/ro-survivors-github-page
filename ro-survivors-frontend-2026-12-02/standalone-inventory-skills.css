@@ -202,6 +202,16 @@
 #bag-sale button[hidden], #bag-sale[hidden] { display:none }
 #bag-sale button { margin:0; padding:5px 10px }
 #bag-sale span { flex:1 1 90px }
+#cp-inventory .item-cell[role="checkbox"] {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#cp-inventory .item-cell[role="checkbox"] > * {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
 #cp-inventory .bag-blocked { opacity:.42 }
 #cp-inventory .bag-picked { outline:3px solid #18734c; outline-offset:-2px }
 #cp-inventory .bag-picked::after { content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:white; background:#086e48a8; border-radius:inherit; font:bold 22px system-ui; z-index:4 }

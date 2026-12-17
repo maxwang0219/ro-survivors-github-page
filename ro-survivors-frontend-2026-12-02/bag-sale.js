@@ -7,11 +7,71 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
     <button type="button" class="ro-btn small primary" hidden>確認出售</button>`;
   const [mode, status, submit] = bar.children;
   const selected = new Map();
+  let swipe = null;
   let active = false, busy = false, scope, cells = [], items = new Map(), worn = new Map();
   const total = rows => rows.reduce((sum, item) => sum + price(item), 0);
   const points = value => value.toLocaleString("zh-TW") + " 卡普拉點數";
   const allowed = item => item && !item.safe && !worn.has(item.uid) && (!item.owner || item.owner === character);
   const row = item => `<div>${label(item)} · T${item.tier ?? 1} · +${item.refine || 0}　${points(price(item))}</div>`;
+
+  // Lock to the starting row and test the entire path between pointer events.
+  // Fast swipes can cross several items without a move event over each one.
+  function startSwipe(event) {
+    if (!active || busy || !event.isPrimary || event.button !== 0) return;
+    const cell = event.currentTarget;
+    cell.setPointerCapture(event.pointerId);
+    swipe = { pointer: event.pointerId, cell, x: event.clientX, y: event.clientY };
+  }
+
+  function moveSwipe(event) {
+    const drag = swipe;
+    if (!active || busy || !drag || drag.pointer !== event.pointerId || drag.vertical) return;
+    const x = event.clientX;
+    if (!drag.row) {
+      const dx = Math.abs(x - drag.x), dy = Math.abs(event.clientY - drag.y);
+      if (Math.max(dx, dy) < 9) return;
+      if (dy >= dx) {
+        drag.vertical = true;
+        return;
+      }
+      const start = drag.cell.getBoundingClientRect();
+      const center = start.top + start.height / 2;
+      drag.row = Array.from(cells, cell => ({id: cell.dataset.uid, rect: cell.getBoundingClientRect()}))
+        .filter(({rect}) => rect.top <= center && rect.bottom >= center);
+      drag.before = new Map(selected);
+      drag.visited = new Set();
+    }
+    const left = Math.min(x, drag.x), right = Math.max(x, drag.x);
+    const path = x < drag.x ? drag.row.slice().reverse() : drag.row;
+    drag.x = x;
+    let changed = false;
+    for (const {id, rect} of path) {
+      if (rect.right < left || rect.left > right || drag.visited.has(id)) continue;
+      const item = items.get(id);
+      if (!allowed(item)) continue;
+      drag.visited.add(id);
+      drag.remove ??= selected.has(id);
+      if (drag.remove === selected.has(id)) {
+        if (drag.remove) selected.delete(id);
+        else selected.set(id, item);
+        changed = true;
+      }
+    }
+    if (changed) render();
+  }
+
+  function endSwipe(event) {
+    if (swipe?.pointer !== event.pointerId) return;
+    if (event.type === "pointerup") moveSwipe(event);
+    else if (swipe.before) {
+      selected.clear();
+      for (const [id, item] of swipe.before) selected.set(id, item);
+      render();
+    }
+    // Ignore the compatibility click following a drag, but keep ordinary taps.
+    if (swipe.row || swipe.vertical) swipe.cell.dataset.swiped = "true";
+    swipe = null;
+  }
 
   function render(note = "") {
     const rows = [...selected.values()];
@@ -20,11 +80,11 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
     mode.disabled = busy;
     submit.hidden = !active;
     submit.disabled = busy || !rows.length;
-    status.textContent = note || (active ? rows.length ? `已選 ${rows.length} 件 · ${points(total(rows))}` : "點選裝備，可複選" : "");
+    status.textContent = note || (active ? rows.length ? `已選 ${rows.length} 件 · ${points(total(rows))}` : "點選或橫滑勾選" : "");
     if (active) {
       const item = rows[rows.length - 1];
       detail.innerHTML = `<div class="box-title">最新勾選的裝備</div>
-        <div class="muted">穿戴中或受保護的裝備不能出售。切換篩選或排序會清空勾選。</div>
+        <div class="muted">從已勾選的裝備橫滑可取消勾選。穿戴中或受保護的裝備會跳過。切換篩選或排序會清空勾選。</div>
         <div class="bag-inspect">${item ? `<article>
           ${describe(item)}
           ${item.jewels?.some(Boolean) ? '<div class="warn-note">出售時寶石會消失</div>' : ""}
@@ -52,6 +112,7 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
   function reset() {
     if (!active) return false;
     active = false;
+    swipe = null;
     selected.clear();
     render();
     return true;
@@ -114,13 +175,26 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
       bar.hidden = materials;
     },
     bind(nodes, inventory) {
+      swipe = null;
       cells = nodes;
+      for (const cell of cells) {
+        cell.onpointerdown = event => {
+          delete cell.dataset.swiped;
+          startSwipe(event);
+        };
+        cell.onpointermove = moveSwipe;
+        cell.onpointerup = cell.onpointercancel = cell.onlostpointercapture = endSwipe;
+      }
       if (active) worn = equipped();
       items = new Map(inventory.map(item => [item.uid, item]));
       render();
     },
     toggle(cell) {
       if (!active) return false;
+      if (cell.dataset.swiped) {
+        delete cell.dataset.swiped;
+        return true;
+      }
       if (busy) return true;
       const id = cell.dataset.uid, item = items.get(id);
       if (!allowed(item)) render("已穿戴或受保護，無法出售");
