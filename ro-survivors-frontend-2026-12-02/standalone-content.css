@@ -583,3 +583,24 @@ body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
 @media (min-width: 900px) {
   #cp-tab-stats .status-layout > :first-child { grid-template-columns: 39% minmax(0, 1fr); }
 }
+
+#cp-stats .stat-chip:has(small) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 4px 6px;
+  padding: 7px 9px;
+}
+#cp-stats .stat-chip:has(small) > span { white-space: normal; color: #304d85; font-weight: 700; }
+#cp-stats .stat-chip small {
+  grid-column: 1 / -1;
+  color: #43577e;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  #cp-stats .stat-chip:has(small) { grid-template-columns: 1fr; }
+  #cp-stats .stat-chip:has(small) > b { white-space: normal; }
+}
