@@ -198,3 +198,11 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
+#bag-sale:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-block:4px; font-size:13px; color:#234478; font-weight:700 }
+#bag-sale button[hidden], #bag-sale[hidden] { display:none }
+#bag-sale button { margin:0; padding:5px 10px }
+#bag-sale span { flex:1 1 90px }
+#cp-inventory .bag-blocked { opacity:.42 }
+#cp-inventory .bag-picked { outline:3px solid #18734c; outline-offset:-2px }
+#cp-inventory .bag-picked::after { content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:white; background:#086e48a8; border-radius:inherit; font:bold 22px system-ui; z-index:4 }
+.bag-review { max-height:24vh; overflow:auto; margin:6px 0; font-size:14px }
