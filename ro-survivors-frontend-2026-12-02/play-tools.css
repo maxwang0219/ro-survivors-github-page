@@ -32,3 +32,15 @@
 #pt-top{position:absolute;right:14px;bottom:10px;z-index:5;min-width:34px;min-height:34px;font-size:18px;box-shadow:0 1px 6px #22345622}
 #pt-stage-tools{max-height:76px;overflow:auto;touch-action:pan-y}
 .pt-modal section{padding-bottom:26px}
+
+/* Fill the same bounds for small and large sprites in the character pet tab. */
+#cp-pets .pet-cell img.pet-pic {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+}
+#cp-pet-detail .pet-portrait img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+}
