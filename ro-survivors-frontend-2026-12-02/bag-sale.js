@@ -22,24 +22,20 @@ export function createBagSale({price, stash, equipped, character, confirmSale, l
     submit.disabled = busy || !rows.length;
     status.textContent = note || (active ? rows.length ? `已選 ${rows.length} 件 · ${points(total(rows))}` : "點選裝備，可複選" : "");
     if (active) {
-      const recent = rows.slice().reverse();
-      detail.innerHTML = `<div class="box-title">勾選裝備 · ${rows.length} 件</div>
+      const item = rows[rows.length - 1];
+      detail.innerHTML = `<div class="box-title">最新勾選的裝備</div>
         <div class="muted">穿戴中或受保護的裝備不能出售。切換篩選或排序會清空勾選。</div>
-        <div class="bag-inspect">${recent.map(item => `<article>
+        <div class="bag-inspect">${item ? `<article>
           ${describe(item)}
           ${item.jewels?.some(Boolean) ? '<div class="warn-note">出售時寶石會消失</div>' : ""}
           <footer><strong>${points(price(item))}</strong>
           <button type="button" class="inv-chip" ${busy ? "disabled" : ""}>取消勾選</button></footer>
-        </article>`).join("")}</div>`;
-      detail.querySelectorAll(".bag-inspect button").forEach((button, index) => {
-        button.onclick = () => {
-          if (busy) return;
-          const offset = button.closest(".bag-inspect").scrollTop;
-          selected.delete(recent[index].uid);
-          render();
-          detail.querySelector(".bag-inspect").scrollTop = offset;
-        };
-      });
+        </article>` : ""}</div>`;
+      if (item) detail.querySelector(".bag-inspect button").onclick = () => {
+        if (busy) return;
+        selected.delete(item.uid);
+        render();
+      };
       detail.scrollTop = 0;
     }
     for (const cell of cells) {
