@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {rewardGear,rewardJewels} from "../ro-survivors-frontend-2026-12-02/reward-order.js";
+import {rewardGear,rewardJewels,autoSalePrice} from "../ro-survivors-frontend-2026-12-02/reward-order.js";
 
 test("reward equipment uses tier, quality, localized skill and bonus without moving original indices",()=>{
   const item=(skill,value,tier=4,quality=4)=>({tier,quality,affixes:[{stat:"skill",skill,value}]});
@@ -22,4 +22,21 @@ test("jewels group colors by skill inside each quality and keep duplicates",()=>
   const original=structuredClone(jewels);
   assert.deepEqual(rewardJewels(jewels,id=>id,id=>id),[4,5,2,3,1,0].map(i=>original[i]));
   assert.deepEqual(jewels,original);
+});
+
+test("auto-sale credits the normal price only below the skill threshold", () => {
+  const skill = value => ({stat:"skill",skill:"bash",value});
+  const sale = (affixes, extra={}) => autoSalePrice({affixes,...extra}, () => 123);
+  assert.equal(sale([skill(.16)]),123);
+  assert.equal(sale([skill(.169)]),123);
+  assert.equal(sale([skill(.16),skill(.12)]),123);
+  for (const value of [.17,.18,.16+.01,undefined,NaN,-1,0]) assert.equal(sale([skill(value)]),0);
+  assert.equal(sale([skill(.12),skill(.17)]),0);
+  assert.equal(sale([{stat:"basic",value:.10}]),0);
+  assert.equal(sale([{stat:"str",value:.10}]),0);
+  assert.equal(sale([]),0);
+  for(const extra of [{safe:true},{owner:"a"},{unid:true},{cards:[4001]},{refine:1}]) {
+    assert.equal(sale([skill(.12)],extra),0);
+  }
+  assert.equal(autoSalePrice({affixes:[skill(.1)]},()=>0),0);
 });

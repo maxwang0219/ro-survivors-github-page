@@ -30,3 +30,14 @@ export function rewardJewels(jewels, skillName, statName) {
     compare(a.item.color, b.item.color) || compare(a.item.util || "", b.item.util || ""))
     .map(entry => entry.item);
 }
+
+// Only evaluate a newly rolled gear instance, never a character's existing bag.
+export function autoSalePrice(item, priceOf) {
+  if (item.unid || item.safe || item.owner || item.refine || item.cards?.some(Boolean)
+      || !Array.isArray(item.affixes)) return 0;
+  const skills = item.affixes.filter(a => a?.stat === "skill");
+  if (!skills.length || !skills.every(a => a.skill && Number.isFinite(a.value)
+      && a.value > 0 && a.value < 0.17 - Number.EPSILON)) return 0;
+  const points = priceOf(item);
+  return Number.isSafeInteger(points) && points > 0 ? points : 0;
+}
