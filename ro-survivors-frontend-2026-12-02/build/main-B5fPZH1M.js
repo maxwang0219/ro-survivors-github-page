@@ -3619,7 +3619,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     });
   }
   const bagChecks = Se("cp-bag-checks");
-  bagChecks.innerHTML = jn ? "" : `<label class="inv-mine"><input type="checkbox" id="cp-only-mine"${M0?" checked":""}> ${d("Solo mi job")}</label><label class="inv-mine${Z||ae?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z||ae?"":" disabled"}> ${d("Solo lo nuevo")} <small>${Z}</small></label>`;
+  bagChecks.innerHTML = jn ? "" : `<label class="inv-mine"><input type="checkbox" id="cp-only-mine"${M0?" checked":""}> ${d("Solo mi job")}</label><label class="inv-mine${Z||ae?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z||ae?"":" disabled"}> ${d("Solo lo nuevo")}</label>`;
   const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+[...TG, { id: "skill" }].map(xe=>`<button type="button" class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}" aria-pressed="${xe.id===zd}">${xe.id==="skill"?inventorySkills.sortLabel:d(xe.name)}</button>`).join(""));if (!jn) {
     const label = document.createElement("label");
     label.className = "inv-mine";
