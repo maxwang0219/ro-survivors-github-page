@@ -241,7 +241,12 @@ try {
     let rejected = false;try {await t.qB([[key,1]]);} catch {rejected=true;}
     if (!rejected || JSON.stringify(t.Pt()) !== before) throw Error('Fitted jewel was broken');
     t.saveLocalJewelSocket(c.id,gear.uid,0,null);
-    if(t.Pt().jewels[key] || t.Pt().inventory.find(i=>i.uid===gear.uid).jewels[0])throw Error('Removing a fitted gem should destroy it, following the existing rule');
+    const recovered = t.Pt();
+    if(recovered.jewels[key] !== 1 || recovered.inventory.find(i=>i.uid===gear.uid).jewels[0] ||
+       recovered.dust !== 400 || recovered.kafra !== 9000) throw Error('Removing a gem must return it intact and free');
+    rejected=false;
+    try {t.saveLocalJewelSocket(c.id,gear.uid,0,null,key);} catch {rejected=true;}
+    if(!rejected || JSON.stringify(t.Pt()) !== JSON.stringify(recovered)) throw Error('Duplicate jewel removal');
     const looseKey=await t.PB('g.str'),dustBefore=t.Pt().dust;
     const gained = await t.qB([[looseKey,1]]);
     if (t.Pt().dust !== dustBefore+gained) throw Error('Incorrect break transaction');
