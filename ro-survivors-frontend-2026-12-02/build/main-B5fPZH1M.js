@@ -3115,6 +3115,7 @@ const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",
     </div></div>`},
   bagRules = gearSkillOptions(t),
   bagSale = createBagSale({
+    describe: item => gl(item, "", t),
     price: Kd, stash: Pt, equipped: Zm, character: a, confirmSale: ga,
     label(item) {
       const skills = [...itemBonuses(item, bagRules.rules)].map(([id, value]) =>

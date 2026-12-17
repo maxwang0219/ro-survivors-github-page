@@ -206,3 +206,17 @@
 #cp-inventory .bag-picked { outline:3px solid #18734c; outline-offset:-2px }
 #cp-inventory .bag-picked::after { content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:white; background:#086e48a8; border-radius:inherit; font:bold 22px system-ui; z-index:4 }
 .bag-review { max-height:24vh; overflow:auto; margin:6px 0; font-size:14px }
+#cp-inv-detail .bag-inspect {
+  max-height: 60dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: #243656;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.bag-inspect article { margin-top: 8px; padding: 10px; background: #f5f8ff; border: 1px solid #cfdbef; border-radius: 12px }
+.bag-inspect .tip-item { display: flex; gap: 8px; align-items: center }
+.bag-inspect .tip-icon { width: 38px; height: 38px; object-fit: contain; image-rendering: pixelated }
+.bag-inspect .base-stats { font-weight: 700; margin-top: 4px }
+.bag-inspect footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px; color: #234478; border-top: 1px solid #d3def1; padding-top: 6px; margin-top: 6px }
+.bag-inspect .warn-note { color: #ab4210 }
