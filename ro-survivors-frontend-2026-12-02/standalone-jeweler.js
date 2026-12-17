@@ -108,18 +108,23 @@ export function createStandaloneJeweler({
     }
   };
 
-  return {
-    craft(spec, characterId) {
-      return transact((stash, loose) => {
-        if (typeof spec !== "string") fail("invalid");
-        const recipe = checkedJewel(`${spec}.0`);
-        // The save parser also accepts retired gems. Only current recipes may
-        // be crafted; legacy jewels can still be broken into dust.
-        if (!canCraftJewel(recipe, characterId)) fail("invalid");
-        const dust = checkedAmount(stash.dust ?? 0);
-        const kafra = checkedAmount(stash.kafra ?? 0);
-        if (dust < craftDust || kafra < craftKafra) fail("missing");
+  function craftBatch(spec, characterId, count) {
+    if (!Number.isInteger(count) || count < 1 || count > 10) fail("invalid");
+    return transact((stash, loose) => {
+      if (typeof spec !== "string") fail("invalid");
+      const recipe = checkedJewel(`${spec}.0`);
+      // The save parser also accepts retired gems. Only current recipes may
+      // be crafted; legacy jewels can still be broken into dust.
+      if (!canCraftJewel(recipe, characterId)) fail("invalid");
+      const dust = checkedAmount(stash.dust ?? 0);
+      const kafra = checkedAmount(stash.kafra ?? 0);
+      const dustCost = checkedAmount(craftDust * count);
+      const kafraCost = checkedAmount(craftKafra * count);
+      if (dust < dustCost || kafra < kafraCost) fail("missing");
 
+      const jewels = { ...loose };
+      const result = [];
+      for (let index = 0; index < count; index++) {
         const roll = random();
         if (!Number.isFinite(roll) || roll < 0 || roll >= 1) fail("invalid");
         const target = roll * totalWeight;
@@ -130,17 +135,20 @@ export function createStandaloneJeweler({
         }
         const key = jewelKey({ ...recipe, quality });
         checkedJewel(key);
-        const quantity = checkedSum(checkedAmount(loose[key] ?? 0), 1);
-        return {
-          next: {
-            ...stash,
-            dust: dust - craftDust,
-            kafra: kafra - craftKafra,
-            jewels: { ...loose, [key]: quantity },
-          },
-          result: key,
-        };
-      });
+        jewels[key] = checkedSum(checkedAmount(jewels[key] ?? 0), 1);
+        result.push(key);
+      }
+      return {
+        next: { ...stash, dust: dust - dustCost, kafra: kafra - kafraCost, jewels },
+        result,
+      };
+    });
+  }
+
+  return {
+    craftBatch,
+    craft(spec, characterId) {
+      return craftBatch(spec, characterId, 1)[0];
     },
 
     breakJewels(selections) {

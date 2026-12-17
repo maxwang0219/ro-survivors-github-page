@@ -52,6 +52,36 @@ test("crafting charges both exact costs, grants the jewel and preserves fitted j
   assert.equal(f.writes(), 1);
 });
 
+test("a batch rolls each quality and saves the entire purchase once", () => {
+  let rolls = 0;
+  const f = fixture({ jewels: { "g.str.0": 2 } }, { random: () => rolls++ % 2 ? .99 : 0 });
+  assert.equal(f.jeweler.craftBatch("g.str", "hero", 10).length, 10);
+  assert.equal(rolls, 10);
+  assert.deepEqual(f.read().jewels, { "g.str.0": 7, "g.str.4": 5 });
+  assert.equal(f.read().kafra, 0);
+  assert.equal(f.read().dust, 0);
+  assert.equal(f.writes(), 1);
+});
+
+test("invalid quantities, insufficient funds and failed rolls never save a partial batch", () => {
+  for (const count of [0, -1, 1.5, "2", 11, NaN]) {
+    const f = fixture();
+    assert.throws(() => f.jeweler.craftBatch("g.str", "hero", count), { code: "invalid" });
+    assert.equal(f.writes(), 0);
+  }
+  for (const initial of [{ dust: 999 }, { kafra: 9999 }]) {
+    const f = fixture(initial);
+    assert.throws(() => f.jeweler.craftBatch("g.str", "hero", 10), { code: "missing" });
+    assert.equal(f.writes(), 0);
+  }
+  let rolls = 0;
+  const f = fixture({}, { random: () => ++rolls === 3 ? NaN : .5 });
+  const before = structuredClone(f.read());
+  assert.throws(() => f.jeweler.craftBatch("g.str", "hero", 3), { code: "invalid" });
+  assert.deepEqual(f.read(), before);
+  assert.equal(f.writes(), 0);
+});
+
 test("quality uses the published weighted boundaries", () => {
   for (const [roll, expected] of [
     [0, 0], [0.349999, 0], [0.35, 1], [0.649999, 1],

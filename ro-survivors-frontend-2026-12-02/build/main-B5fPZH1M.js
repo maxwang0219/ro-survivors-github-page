@@ -3746,7 +3746,7 @@ const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;
   Yo({...stash,jewels});
 }
 function QU(a,e){let t=st(a),s=!0,n="";
-  let selectedJewelJob;
+  let selectedJewelJob, craftCount = 1;
   const local=isStandaloneGame();
   const o=new Map;let i="g",r="",l="haste",c=null,u=null,h=!1,m=null;const f=()=>Pt().jewels??{},g=local||en(),y=()=>{const G=Pt();Dt("jw-wallet").innerHTML=`<span>${d("Gem dust")}: <b>${Dl(G.dust??0)}</b></span><span>${d("Puntos Kafra")}: <b>${Dl(Ho())}</b></span>`},p=()=>{if(s){if(t=st(a)??t,Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>{
   G.classList.toggle("active",G.dataset.tab===Nl);
@@ -3776,13 +3776,30 @@ function QU(a,e){let t=st(a),s=!0,n="";
           `<button class="inv-chip${l === util ? " active" : ""}" data-util="${util}" aria-pressed="${l === util}">${Yt(P5(util))}</button>`
         ).join("")}</div>`;
       }
-    } else _=`<div class="empty-note">${d("Tu job no tiene gemas de skill.")}</div>`;const F=T(),V=F?na(`${F}.0`):null,J=A5.map((fe,De)=>{const he=V?{...V,quality:De}:null;return`<div class="jw-odd"><span style="color:${JA(De)}">${Yt(Ue[De].name)}</span><b>${Qe(fe,1)}%</b><small>${he?Yt(yi(he)):""}</small></div>`}).join(""),oe=(Pt().dust??0)>=Tr,Ie=Ho()>=Ar,rt=c?na(c):null;Dt("jw-content").innerHTML=`
+    } else _=`<div class="empty-note">${d("Tu job no tiene gemas de skill.")}</div>`;const F=T(),V=F?na(`${F}.0`):null,J=A5.map((fe,De)=>{const he=V?{...V,quality:De}:null;return`<div class="jw-odd"><span style="color:${JA(De)}">${Yt(Ue[De].name)}</span><b>${Qe(fe,1)}%</b><small>${he?Yt(yi(he)):""}</small></div>`}).join(""),oe=(Pt().dust??0)>=Tr*craftCount,Ie=Ho()>=Ar*craftCount;
+    if (local) {
+      const choices = Array.from({length:10}, (_, index) => index + 1);
+      Dt("jw-total").innerHTML = `<label>製作數量 <select class="inv-chip" id="jw-count" ${br || u ? "disabled" : ""}>
+        ${choices.map(value => `<option value="${value}" ${value === craftCount ? "selected" : ""}>${value} 顆</option>`).join("")}
+      </select></label>`;
+      Dt("jw-count").onchange = event => {
+        const value = Number(event.target.value);
+        if (br || u || !choices.includes(value)) return;
+        craftCount = value;
+        c = null;
+        n = "";
+        p();
+      };
+    }
+    const results = new Map();
+    for (const key of c ?? []) results.set(key, (results.get(key) ?? 0) + 1);
+    Dt("jw-content").innerHTML=`
       <div class="jw-step">${d("Tipo de gema")}</div>
       <div class="jw-colors">${A}</div>
       ${_}
       ${V?`<div class="jw-preview">${Xp(V)}<div><b>${Yt(Yn(V))}</b><small>${d("La calidad sale al craftearla:")}</small></div></div><div class="jw-odds">${J}</div>`:""}
-      <div class="jw-cost"><span class="${oe?"":"jw-short"}">${d("{n} de gem dust",{n:Tr})}</span> + <span class="${Ie?"":"jw-short"}">${d("{n} Puntos Kafra",{n:Dl(Ar)})}</span></div>
-      ${u?C(u):rt?L(rt):""}
+      <div class="jw-cost"><span class="${oe?"":"jw-short"}">${d("{n} de gem dust",{n:Dl(Tr*craftCount)})}</span> + <span class="${Ie?"":"jw-short"}">${d("{n} Puntos Kafra",{n:Dl(Ar*craftCount)})}</span></div>
+      ${u?C(u):[...results].map(([key, amount]) => L(na(key), amount)).join("")}
       ${n}`;
     Dt("jw-content").querySelectorAll("[data-jewel-job]").forEach(button => {
       button.onclick = () => {
@@ -3792,7 +3809,21 @@ function QU(a,e){let t=st(a),s=!0,n="";
         p();
       };
     });
-    const ht=Dt("jw-go");ht.textContent=d("Craftear"),ht.disabled=!F||!oe||!Ie||br,Dt("jw-content").querySelectorAll("[data-col]").forEach(fe=>fe.onclick=()=>(i=fe.dataset.col,r="",c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-what]").forEach(fe=>fe.onclick=()=>(r=fe.dataset.what,c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-util]").forEach(fe=>fe.onclick=()=>(l=fe.dataset.util,c=null,n="",p()))},C=G=>`<div class="jw-preview jw-forge" style="--jc:${_s[G].css}"><div class="item-cell jw-cell"><img src="${pu(G)}" alt=""></div><div><b>${d("Creando la gema…")}</b></div></div>`,L=G=>{const O=h?" jw-reveal":"";return h=!1,`<div class="jw-preview jw-got${O}" style="--qc:${G.quality?ia(G.quality):"#9aa8c8"}">${Xp(G)}<div><span>${d("¡Has creado {what}!",{what:vr(G)})}</span><small>${Yt(Ue[G.quality].name)} · ${Yt(yi(G))}</small></div></div>`},T=()=>{if(!r)return null;const G=i==="y"?`y.${r}.${l}`:`${i}.${r}`;return na(`${G}.0`)?G:null},q=()=>{const G=T();if(!G||br)return;const O=performance.now();u=i,c=null,n="",p(),b(async()=>{var A;try{const _=await PB(G,a),F=YU-(performance.now()-O);F>0&&await new Promise(J=>setTimeout(J,F)),c=_,h=!0;const V=((A=na(_))==null?void 0:A.quality)??0;H.ui(V>=3?"ef_angelus":"bs_refinesuccess",.5)}finally{u=null}})},j=()=>t.inventory.filter(G=>Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]).sort((G,O)=>Number(Jn(t,O.uid))-Number(Jn(t,G.uid))||ua.findIndex(A=>A.gear===Ae[G.itemId].slot)-ua.findIndex(A=>A.gear===Ae[O.itemId].slot)||Xo(O,t.job,t)-Xo(G,t.job,t)),N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const O=G.map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
+    const ht=Dt("jw-go");ht.textContent=d("Craftear")+(craftCount>1?" × "+craftCount:""),ht.disabled=!F||!oe||!Ie||br||!!u,Dt("jw-content").querySelectorAll("[data-col]").forEach(fe=>fe.onclick=()=>(i=fe.dataset.col,r="",c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-what]").forEach(fe=>fe.onclick=()=>(r=fe.dataset.what,c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-util]").forEach(fe=>fe.onclick=()=>(l=fe.dataset.util,c=null,n="",p()))},C=G=>`<div class="jw-preview jw-forge" style="--jc:${_s[G].css}"><div class="item-cell jw-cell"><img src="${pu(G)}" alt=""></div><div><b>${d("Creando la gema…")}</b></div></div>`,L=(G,amount)=>{const O=h?" jw-reveal":"";return h=!1,`<div class="jw-preview jw-got${O}" style="--qc:${G.quality?ia(G.quality):"#9aa8c8"}">${Xp(G)}<div><span>${d("¡Has creado {what}!",{what:vr(G)+(c.length>1?" × "+amount:"")})}</span><small>${Yt(Ue[G.quality].name)} · ${Yt(yi(G))}</small></div></div>`},T=()=>{if(!r)return null;const G=i==="y"?`y.${r}.${l}`:`${i}.${r}`;return na(`${G}.0`)?G:null},q=()=>{
+    const spec = T(), count = craftCount;
+    if (!spec || br || u || (Pt().dust ?? 0) < Tr * count || Ho() < Ar * count) return;
+    const started = performance.now();
+    u=i; c=null; n=""; p();
+    b(async()=>{
+      try {
+        const keys = count === 1 ? [await PB(spec,a)] : standaloneJeweler.craftBatch(spec,a,count);
+        const delay = YU - (performance.now() - started);
+        if (delay > 0) await new Promise(resolve => setTimeout(resolve,delay));
+        if (T() === spec) { c=keys; h=true; }
+        H.ui(keys.some(key => na(key)?.quality >= 3) ? "ef_angelus" : "bs_refinesuccess", .5);
+      } finally { u=null; }
+    });
+  },j=()=>t.inventory.filter(G=>Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]).sort((G,O)=>Number(Jn(t,O.uid))-Number(Jn(t,G.uid))||ua.findIndex(A=>A.gear===Ae[G.itemId].slot)-ua.findIndex(A=>A.gear===Ae[O.itemId].slot)||Xo(O,t.job,t)-Xo(G,t.job,t)),N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const O=G.map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
           <div class="ico"><img src="${Ee(J.itemId)}"></div>
           <div class="cand-info"><b style="color:${J.quality?ia(J.quality):"inherit"}">${Yt(ea(J))}</b><small>${Yt(Jn(t,J.uid)?d("Equipado"):d(ne))}</small></div>
           <div class="cand-side">${oe}</div>
