@@ -3461,6 +3461,7 @@ function playerTools(){
 function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandalonePvpBuild(a);
   const prefs=readPref("bag."+a),tools=playerTools();
   prefs.multi??=[];
+  let qualityMask=Number.isInteger(prefs.qualityMask)&&prefs.qualityMask>0&&prefs.qualityMask<63?prefs.qualityMask:0;
   S0=prefs.category||"all";pi=prefs.tier||0;M0=!!prefs.job;t$=!!prefs.newOnly;onlyMySkills=!!prefs.mine;zd=prefs.sort||"gs";
   const inventoryPages = createItemPages(Se("cp-inventory"), S);
   const equipmentPages = createItemPages(Se("cp-eq-list"), S, 24);
@@ -3578,7 +3579,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   J=rt("inv",()=>{const stash=Pt();Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),P=t.inventory.filter(xe=>Lo(t,xe)&&Ae[xe.itemId]&&passes(xe,prefs.multi)),jobItems=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,
   skillIds=onlyMySkills ? inventorySkillsFor(t) : null,
   X=skillIds ? jobItems.filter(item=>item.affixes?.some(affix=>affix?.stat==="skill" && skillIds.has(affix.skill))) : jobItems,
-  Z=X.reduce((xe,At)=>At.isNew?xe+1:xe,0),ae=t$&&(Z>0||onlyMySkills),pe=new Map;let de=0;for(const xe of X){const At=En(xe);pe.set(xe.uid,At),de|=1<<At}const le=[];for(let xe=1;xe<31;xe++)de&1<<xe&&le.push(xe);pi&&!(de&1<<pi)&&(pi=0);const Ge=ae?X.filter(xe=>xe.isNew):X,Pe=pi?Ge.filter(xe=>pe.get(xe.uid)===pi):Ge,Ye=k0.find(xe=>xe.id===S0)??k0[0];
+  Z=X.reduce((xe,At)=>At.isNew?xe+1:xe,0),ae=t$&&(Z>0||onlyMySkills),pe=new Map;let de=0;for(const xe of X){const At=En(xe);pe.set(xe.uid,At),de|=1<<At}const le=[];for(let xe=1;xe<31;xe++)de&1<<xe&&le.push(xe);pi&&!(de&1<<pi)&&(pi=0);const newMatches=ae?X.filter(xe=>xe.isNew):X,Ge=qualityMask?newMatches.filter(item=>qualityMask&(1<<(item.quality??0))):newMatches,Pe=pi?Ge.filter(xe=>pe.get(xe.uid)===pi):Ge,Ye=k0.find(xe=>xe.id===S0)??k0[0];
   const matchesCategory = (category, item) => {
     const definition = Ae[item.itemId];
     return !category.slots || category.slots.includes(definition.slot)
@@ -3637,6 +3638,27 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     label.append(checkbox, S("Solo mis habilidades","My skills only","僅限我的技能組","Só minhas habilidades","自分のスキルのみ"));
     bagChecks.append(label);
   }
+  const qualityRow=Se("cp-inv-quality");
+  qualityRow.classList.toggle("hidden",jn);
+  if(!jn){
+    const labels=["普通","優良","稀有","史詩","傳說","聖物"];
+    qualityRow.innerHTML='<span class="inv-sort-label">品質</span>'+["全部",...labels].map((label,index)=>{
+      const bit=index?1<<(index-1):0;
+      const selected=bit?!!(qualityMask&bit):!qualityMask;
+      return '<button type="button" class="inv-chip'+(selected?' active':'')+'" data-quality="'+(index-1)+'" aria-pressed="'+selected+'">'+label+'</button>';
+    }).join("");
+    qualityRow.querySelectorAll("button").forEach(button=>{
+      button.onclick=()=>{
+        const level=Number(button.dataset.quality);
+        qualityMask=level<0?0:qualityMask^(1<<level);
+        if(qualityMask===63)qualityMask=0;
+        prefs.qualityMask=qualityMask;
+        _=null;
+        J();
+        qualityRow.querySelector('[data-quality="'+level+'"]')?.focus({preventScroll:true});
+      };
+    });
+  }
   const Pn=Se("cp-inv-tier"),vl=!jn&&le.length>1;if(Pn.classList.toggle("hidden",!vl),vl){let xe=`<span class="inv-sort-label">${d("Tier")}</span><button class="inv-chip${pi?"":" active"}" data-t="0">${d("Todo")}</button>`;for(const At of le){let Ma=0;for(const ri of Ge)pe.get(ri.uid)===At&&Ma++;xe+=`<button class="inv-chip${pi===At?" active":""}" data-t="${At}"${Ma?"":" disabled"}>T${At} <small>${Ma}</small></button>`}Pn.innerHTML=xe,Pn.querySelectorAll("[data-t]").forEach(At=>{At.onclick=()=>{pi=Number(At.dataset.t),J()}})}if(!jn){mt.querySelectorAll("[data-s]").forEach(At=>{At.onclick=()=>{zd=At.dataset.s,J()}});const xe=document.getElementById("cp-only-new");xe.onchange=()=>{t$=xe.checked,J()}}
   Object.assign(prefs,{category:S0,head:headSlot,tier:pi,job:M0,newOnly:t$,mine:onlyMySkills,sort:zd,...inventorySkills.preferences});
   writePref("bag."+a,prefs);
@@ -3658,7 +3680,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       if(!current||JSON.stringify(current.equipped)!==JSON.stringify(t.equipped)){alert("角色已變動，請重新開啟背包。");return false}
       t.equipped=gear;n();Ja();return true;
     }});
-  const scope = [a,prefs.multi.join(","),S0, headSlot, pi, M0, t$, onlyMySkills, zd, inventorySkills.scope].join("/");
+  const scope = [a,prefs.multi.join(","),S0, headSlot, qualityMask, pi, M0, t$, onlyMySkills, zd, inventorySkills.scope].join("/");
   bagSale.prepare(scope, jn);
   if (jn) {
     inventorySkills.hide();
