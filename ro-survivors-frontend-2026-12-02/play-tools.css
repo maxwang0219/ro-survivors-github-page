@@ -124,3 +124,6 @@
 #leiji-resume p{margin:0 0 4px;color:#455a81}
 #leiji-resume .inv-chip{min-height:44px;font-size:15px;touch-action:manipulation}
 #leiji-resume [data-end]{color:#963844}
+
+#leiji-time{position:fixed;left:calc(10px + env(safe-area-inset-left));pointer-events:none;z-index:99998;white-space:pre;padding:5px 9px;color:#fff;background:#132c52d9;border:1px solid #bfd7ff99;border-radius:10px;font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums}
+.lj-total{white-space:pre-line;font-variant-numeric:tabular-nums;background:#e9f1ff;border:1px solid #b4c9ee;padding:8px;border-radius:10px;color:#214a86;font-size:14px;line-height:1.6;margin-bottom:8px;text-align:center}

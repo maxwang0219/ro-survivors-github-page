@@ -1,8 +1,75 @@
+// Durations are active wall time in ms. Never persist a running clock.
+export function duration(ms) {
+  const sec=Math.floor(ms/1000);
+  return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60]
+    .map(v=>String(v).padStart(2,'0')).join(':');
+}
+function cleanTiming(value) {
+  const {total=0,current=0,count=0}=value||{};
+  if(!Number.isFinite(total)||!Number.isFinite(current)||total<0||current<0||
+     !Number.isInteger(count)||count<0||count>200) return {total:0,current:0,count:0};
+  return {total,current,count};
+}
+export function timeText(timing) {
+  const {total,current,count}=timing;
+  return '平均每場 '+(count?duration(total/count):'--:--:--')+' · 總掛機 '+duration(total+current);
+}
+function clock(game,initial,button) {
+  const timing=cleanTiming(initial);
+  const display=document.createElement('div');
+  display.id='leiji-time';
+  document.body.append(display);
+  let last=performance.now(),running=false;
+  function sample(){
+    const now=performance.now();
+    if(running) timing.current+=Math.max(0,now-last);
+    last=now;
+    running=!document.hidden && game.state!=='paused' && game.state!=='over';
+    const text=timeText(timing).replace(' · ','\n');
+    if(display.textContent!==text)display.textContent=text;
+  }
+  function draw(){
+    sample();
+    if(button.getBoundingClientRect) display.style.top=(button.getBoundingClientRect().bottom+3)+'px';
+  }
+  draw();
+  const timer=setInterval(draw,250);
+  document.addEventListener('visibilitychange',sample);
+  return {sample,timing,dispose(){
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange',sample);
+    display.remove();
+  }};
+}
+function resultKey(id){return 'leiji.lastTime.v1.'+id}
+function recordRound(session) {
+  const tracker=session.clock;
+  if(!tracker)return;
+  tracker.sample();
+  tracker.dispose();
+  delete session.clock;
+  const t=session.timing;
+  t.total+=t.current;
+  t.current=0;
+  t.count++;
+  const final=session.round>=session.plan.rounds;
+  const text=(final?'練功完成':'練功進度')+' '+session.round+'／'+session.plan.rounds+' 場'+
+    (t.count<session.round?'（從接續後計時）':'')+'\n'+timeText(t);
+  const stats=document.getElementById('go-stats');
+  if(stats){
+    const banner=document.createElement('div');
+    banner.className='pt-banner lj-total';
+    banner.textContent=text;
+    stats.prepend(banner);
+  }
+  if(final)try{localStorage.setItem(resultKey(session.id),text)}catch{}
+}
 // Only save serializable run data, never UI elements, wake locks or timers.
 export function checkpoint(session) {
   if (!session) return undefined;
   const {id,round,plan,difficulty}=session;
-  return {version:1,id,round,plan,difficulty};
+  session.clock?.sample();
+  return {version:1,id,round,plan,difficulty,...(session.timing?{timing:cleanTiming(session.timing)}:{})};
 }
 
 export function readTraining(id,save) {
@@ -24,12 +91,13 @@ export function resumeMenu(session,stage,time,resume,settle) {
   const between=time==null;
   dialog.innerHTML=`
     <header><strong>◆ 雷基 · 練功進度</strong><button class="inv-chip" data-close>返回城內</button></header>
-    <section><strong></strong><p></p>
+    <section><strong></strong><small data-time></small><p></p>
       <button class="inv-chip active" data-continue>繼續自動練功（${round}／${plan.rounds}）</button>
       <button class="inv-chip" data-reset>重新設定練功</button>
       <button class="inv-chip" data-end>結束本次練功</button>
     </section>`;
   const get=selector=>dialog.querySelector(selector);
+  get('[data-time]').textContent=session.timing?timeText(session.timing):'接續後開始計時';
   get('section strong').textContent=stage+' · 已完成 '+(round-1)+' 場';
   get('p').textContent=between?'上一場已結算，接著開始第 '+round+' 場。':
     '第 '+round+' 場已進行 '+Math.floor(time/60)+' 分 '+Math.floor(time%60)+' 秒。';
@@ -67,7 +135,7 @@ export function configure({id, stages, chestGroups, skills, fixed, max, basic, o
   dialog.innerHTML = `
     <header><strong>◆ 雷基 · 自動練功</strong><button class="inv-chip" data-close>取消</button></header>
     <section>
-      <label>單人關卡<select></select></label>
+      <div class="lj-total" data-last hidden></div><label>單人關卡<select></select></label>
       <h4>連續練功</h4><div data-rounds role="group" aria-label="連打場數"></div>
       <small data-osiris></small>
       <label class="lj-awake lj-revive"><input type="checkbox">免費復活用完後，自動使用卡普拉點數</label><small data-revive></small>
@@ -84,6 +152,14 @@ export function configure({id, stages, chestGroups, skills, fixed, max, basic, o
     </section>
     <footer><button class="inv-chip active">下一步 · 設定難度</button></footer>`;
   const get = selector => dialog.querySelector(selector);
+  try {
+    const last=localStorage.getItem(resultKey(id));
+    if(last){
+      const previous=get('[data-last]');
+      previous.hidden=false;
+      previous.textContent='上次'+last;
+    }
+  } catch {}
   const stage = get('select');
   const revive=get('.lj-revive input');
   get('[data-osiris]').textContent=osirisEquipped
@@ -440,13 +516,15 @@ export function attach(game,session) {
   button.onpointerdown=e=>e.stopPropagation();
   button.onclick=()=>{const save=game.training?.saveManual;stop(game);save?.()};
   document.body.append(button);
-  game.training={...session,button,releaseScreen:session.plan.awake?keepScreenOn(button):null};
+  const tracker=clock(game,session.timing,button);
+  game.training={...session,clock:tracker,timing:tracker.timing,button,releaseScreen:session.plan.awake?keepScreenOn(button):null};
 }
 
 export function stop(game,advancing=false) {
   const session=game?.training;
   if (!session) return;
   if(!advancing)session.cancelQueue?.();
+  session.clock?.dispose();
   clearInterval(session.timer);
   session.releaseScreen?.();
   session.button.remove();
@@ -456,6 +534,7 @@ export function stop(game,advancing=false) {
 export function finish(game,next) {
   const session=game.training;
   if (!session || session.timer) return;
+  recordRound(session);
   if (session.round>=session.plan.rounds) return stop(game);
   session.queueNext?.();
   let remaining=5;
@@ -467,6 +546,6 @@ export function finish(game,next) {
     if (document.hidden) return;
     if (--remaining>0) return show();
     stop(game,true);
-    next({id:session.id,plan:session.plan,difficulty:session.difficulty,round:session.round+1});
+    next({...checkpoint(session),round:session.round+1});
   },1000);
 }

@@ -236,3 +236,16 @@ test("countdown saves the next round and manual stop cancels it",()=>{
   stop(g);
   assert.equal(queued,false);
 });
+
+test("training clock averages settled rounds only, survives resume, and supports long sessions",async()=>{
+  const {duration,timeText,readTraining,checkpoint}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  assert.equal(duration(100*3600000+61000),"100:01:01");
+  assert.equal(timeText({total:0,current:15000,count:0}),"平均每場 --:--:-- · 總掛機 00:00:15");
+  const session={id:"x",round:3,difficulty:{pace:3},plan:{stage:"field",rounds:10,skills:[],targets:[]},
+    timing:{total:360000,current:30000,count:2}};
+  const data=JSON.parse(JSON.stringify(checkpoint(session)));
+  const resumed=readTraining("x",{stage:"field",leiji:data});
+  assert.equal(timeText(resumed.timing),"平均每場 00:03:00 · 總掛機 00:06:30");
+  data.timing.total=-1;
+  assert.equal(readTraining("x",{stage:"field",leiji:data}).timing.total,0);
+});

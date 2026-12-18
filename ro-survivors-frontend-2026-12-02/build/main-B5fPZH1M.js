@@ -9546,7 +9546,7 @@ function offerTraining(id){
 function attachTraining(game,session){
   leiji.attach(game,session);
   game.training.cancelQueue=()=>trainingQueue(session.id,null);
-  game.training.queueNext=()=>trainingQueue(session.id,{...session,round:session.round+1});
+  game.training.queueNext=()=>trainingQueue(session.id,{...leiji.checkpoint(game.training),round:session.round+1});
   game.training.saveManual=()=>{if(W===game&&!Js)Ts()};
 }
 function trainingMaps(hero){
@@ -10136,4 +10136,4 @@ function cW(a){return d({auth:"Tu sesión ha caducado: vuelve a entrar en tu cue
     gi("pause")?ve("pause"):gt("pause");
     return;
   }
-  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?"離開戰鬥並返回噴泉廣場":"離開戰鬥並返回南門");document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){W.state="paused";const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.southGateReturn?W.story?"結束遠征並返回南門":"儲存並返回南門":d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(W.state="playing",ve("pause"))}}LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};
+  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?"離開戰鬥並返回噴泉廣場":"離開戰鬥並返回南門");document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){W.state="paused";W.training?.clock?.sample();const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.southGateReturn?W.story?"結束遠征並返回南門":"儲存並返回南門":d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(W.state="playing",W.training?.clock?.sample(),ve("pause"))}}LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};
