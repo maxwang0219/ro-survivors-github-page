@@ -1,4 +1,4 @@
-export const version="2026.12.18 · 進階版 1";
+export const version="2026.12.18 · 進階版 2";
 const dbName="ro.local.archive.v1";
 export async function archive(mode,key,value){
   const db=await new Promise((resolve,reject)=>{
@@ -53,4 +53,48 @@ export function monitor(client){
     }catch{message="此瀏覽器暫時無法偵測其他裝置。";show()}
   }
   return {reset,start,get text(){return message}}
+}
+export function inspectProgress(save){
+  const data=save.data,heroes=data["ro-survivors.characters.v1"]||[],account=data["ro-survivors.account.v1"]||{};
+  const items=account.inventory??heroes.flatMap(c=>c.inventory||[]);
+  const ids=new Map(),errors=new Set(),warn=new Set(),people=new Map();
+  for(const i of items){
+    if(ids.has(i.uid))errors.add("重複裝備識別碼");
+    ids.set(i.uid,i);
+  }
+  for(const c of heroes){
+    if(c.id&&people.has(c.id))errors.add("重複角色識別碼");
+    people.set(c.id,c);
+    const used=new Set();
+    for(const uid of Object.values(c.equipped||{})){
+      if(!uid)continue;
+      if(!ids.has(uid))warn.add("穿戴欄有未找到的裝備");
+      if(used.has(uid))warn.add("穿戴欄重複引用裝備");
+      used.add(uid)
+    }
+  }
+  for(const pool of [account.cards,account.jewels,account.materials])
+    if(Object.values(pool||{}).some(n=>!Number.isSafeInteger(n)||n<0))errors.add("庫存數量異常");
+  return {ids,people,account,errors:[...errors],warn:[...warn]}
+}
+export function compareProgress(a,b){
+  const out=["本機 → 備份"];
+  for(const id of new Set([...a.people.keys(),...b.people.keys()])){
+    const x=a.people.get(id),y=b.people.get(id);
+    const level=c=>c?"Lv."+c.level+" / Job "+(c.jobLevel||1):"無角色";
+    if(!x||!y||level(x)!==level(y)||x.name!==y.name||JSON.stringify(x.equipped)!==JSON.stringify(y.equipped))
+      out.push((x||y).name+" · "+level(x)+" → "+level(y)+(x&&y&&JSON.stringify(x.equipped)!==JSON.stringify(y.equipped)?" · 穿戴不同":""))
+  }
+  const count=(x,y)=>[...x.keys()].filter(k=>!y.has(k)).length;
+  const changed=[...a.ids].filter(([k,v])=>b.ids.has(k)&&JSON.stringify(v)!==JSON.stringify(b.ids.get(k))).length;
+  out.push("裝備 "+a.ids.size+" → "+b.ids.size+" · 僅本機 "+count(a.ids,b.ids)+" · 僅備份 "+count(b.ids,a.ids)+" · 內容不同 "+changed);
+  out.push("卡普拉 "+(a.account.kafra||0)+" → "+(b.account.kafra||0));
+  for(const [k,name] of [["cards","卡片"],["jewels","寶石"],["materials","材料"]]){
+    const x=a.account[k]||{},y=b.account[k]||{},sum=p=>Object.values(p).reduce((n,v)=>n+v,0);
+    const diff=Object.keys({...x,...y}).filter(id=>x[id]!==y[id]);
+    out.push(name+"庫存 "+sum(x)+" → "+sum(y)+" · "+diff.length+" 種有差異");
+    for(const id of diff.slice(0,6))out.push("　#"+id+"　"+(x[id]||0)+" → "+(y[id]||0));
+    if(diff.length>6)out.push("　另有 "+(diff.length-6)+" 種")
+  }
+  return out.join("\n")
 }

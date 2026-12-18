@@ -1,4 +1,4 @@
-import {archive,monitor} from "./local-archive.js";
+import {archive,monitor,inspectProgress,compareProgress} from "./local-archive.js";
 import {createClient} from "./vendor/cloud-supabase.js";
 import {cloudConfig as privateCloud} from "./cloud-config.js";
 import {direction, fingerprint, backupInterval, intervals, progress, regression, checkedCloud, encodeCloud} from "./cloud-state.js";
@@ -90,7 +90,12 @@ export async function installCloud(config, game, makeClient = createClient) {
     try{return await checkedCloud(payload,game.checkedSave)}
     catch(e){throw invalid("備份完整性檢查未通過。請改用其他版本。")}
   }
+  function checkIssues(save){
+    const a=inspectProgress(save);
+    if(a.errors.length)throw invalid("已暫停同步，請檢查存檔："+a.errors.join("、"))
+  }
   async function prepare(save){
+    checkIssues(save);
     try{return await encodeCloud(save,game.checkedSave,deviceType())}
     catch(e){throw invalid("暫停上傳："+e.message)}
   }
@@ -238,6 +243,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     remember(user,result.revision,hash,local,result.history?.[0]?.at??new Date().toISOString(),completed);
   }
   async function download(user, remote, revision, safe, at) {
+    checkIssues(remote);
     const hash=await fingerprint(remote);
     if(!safe()||(await session())?.id!==user.id||!safe())throw conflict();
     const token=generation;
@@ -350,7 +356,16 @@ export async function installCloud(config, game, makeClient = createClient) {
       notice("上次成功備份 v"+remote.revision+" · "+date(remote.history[0].at)+" · 來源 "+src+" · "+storageSize(new Blob([remote.payload]).size)+" · 已保留 "+remote.history.length+" 版");
     }
     if(local)notice("配裝、技能、掛機排程、販售門檻與統計隨進度同步。畫面及鎖定偏好留在此裝置。");
+    for(const [name,save] of [["本機",local],["雲端",cloud]]){
+      if(!save)continue;
+      const a=inspectProgress(save),issues=[...a.errors,...a.warn];
+      notice(name+"完整性檢查 · "+(issues.join("、")||"角色、裝備識別碼與庫存正常"),issues.length?"save-warning":"save-note")
+    }
     if(local&&cloud){
+      const detail=document.createElement("details"),title=document.createElement("summary"),diff=document.createElement("div");
+      detail.className="pt-block";title.textContent="比較本機與雲端進度";diff.style.whiteSpace="pre-wrap";
+      detail.append(title,diff);panel.append(detail);
+      detail.ontoggle=()=>{if(detail.open&&!diff.textContent)diff.textContent=compareProgress(inspectProgress(local),inspectProgress(cloud))};
       const info=v=>v.customV1?.length??0;
       notice("自訂資料 · 本機 "+info(local)+" 組 ／ 雲端 "+info(cloud)+" 組");
       if(JSON.stringify(local.customV1)!==JSON.stringify(cloud.customV1))notice("自訂資料有差異。使用雲端進度會先備份本機，再取代相同項目。未包含的設定保留，統計不重複加總。","save-warning");
@@ -443,7 +458,7 @@ export async function installCloud(config, game, makeClient = createClient) {
           await open();
         });
         if (cloud) action("使用雲端進度",async () => {
-          if (!confirm("先備份本機，再套用雲端角色、共用資料、配裝、排程與統計？\n" + summary(cloud))) return;
+          if (!confirm("先備份本機，再套用雲端角色、共用資料、配裝、排程與統計？\n" + summary(cloud)+(local?"\n"+compareProgress(inspectProgress(local),inspectProgress(cloud)):""))) return;
           const latest = await rpc(user,{known:remote.revision});
           if (latest.revision !== remote.revision) throw Error("Changed");
           await download(user,cloud,remote.revision,safe,remote.history[0].at);
@@ -458,7 +473,7 @@ export async function installCloud(config, game, makeClient = createClient) {
         const row = await rpc(user,{restore_version:entry.revision});
         if (!safe() || row.revision !== remote.revision) throw Error("Changed");
         const save = await verifiedSave(row.payload);
-        if (!confirm("將這份歷史進度還原到雲端與本機？本機會先備份。\n" + date(entry.at) + "\n" + summary(save))) return;
+        if (!confirm("將這份歷史進度還原到雲端與本機？本機會先備份。\n" + date(entry.at) + "\n" + summary(save)+(local?"\n"+compareProgress(inspectProgress(local),inspectProgress(save)):""))) return;
         if (!safe()) throw Error("Changed");
         const {payload}=await prepare(save);
         if(!safe()||(await session())?.id!==user.id||!safe())throw conflict();

@@ -40,3 +40,39 @@ test("presence sends only online status and drops stale callbacks",async()=>{
   sync();assert.match(p.text,/未偵測/);
   p.reset();sync();assert.ok(removed);assert.equal(p.text,"未連線");
 });
+
+import {smartScore,lootReview,wishHit} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {inspectProgress,compareProgress} from "../ro-survivors-frontend-2026-12-02/local-archive.js";
+import {withProfile} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
+test("compare unsocketed job scores and keep high rolls and wishes",()=>{
+  const i={uid:"worn",itemId:2,cards:[123],affixes:[{stat:"skill",skill:"a",value:.19}]};
+  const hero={inventory:[i],equipped:{body:"worn"},id:"hero"};
+  const skills=new Set(["a"]);
+  const api={skills:()=>skills,gear:{2:{}},slots:()=>["body"],usable:()=>true,score:x=>x.cards[0]?100:0};
+  const review=lootReview(hero,api);
+  const drop={...i,uid:"new",cards:[null],affixes:[{stat:"skill",skill:"a",value:.18},{stat:"cd",value:.05}]};
+  assert.ok(smartScore(drop,0,skills)>smartScore(i,0,skills));
+  assert.equal(review(drop,true),"upgrade");
+  assert.equal(review({...drop,affixes:drop.affixes.slice(0,1)},true),"");
+  assert.ok(wishHit(drop,{id:2,attr:"cd",skill:"a",min:18}));
+  assert.ok(!wishHit(drop,{id:2,attr:"cd",skill:"b",min:18}));
+  assert.deepEqual(i.cards,[123]);
+});
+test("queued card goals advance and stop on the last drop",()=>{
+  const plan={stage:"first",rounds:10,remaining:[{key:"c1",id:"first"},{key:"c2",id:"second"}],byStage:{second:{strategy:"safe"}}};
+  const session={round:1,button:{remove(){}},plan};
+  const game={_m7Q:session,runCards:[1],runLoot:[]};
+  finish(game,()=>assert.fail());
+  clearInterval(session.timer);delete session.timer;
+  assert.equal(session.plan.stage,"second");assert.equal(session.plan.strategy,"safe");
+  game.runCards=[2];session.round++;
+  finish(game,()=>assert.fail());assert.equal(game._m7Q,undefined);
+});
+test("device comparison reports differences and duplicate IDs",()=>{
+  const save=n=>({data:{"ro-survivors.characters.v1":[{id:"test",level:n}],"ro-survivors.account.v1":{cards:{5:n},inventory:Array(n).fill({uid:"i"})}}});
+  const a=inspectProgress(save(1)),b=inspectProgress(save(2));
+  assert.equal(a.errors.length,0);assert.equal(b.errors.length,1);
+  assert.match(compareProgress(a,b),/#5　1 → 2/);
+  const profile=withProfile(save(1),{getItem:k=>k.endsWith("compare.test")?"false":k.endsWith("wishes.test")?'[{"id":1,"attr":"","skill":"a","min":15}]':null});
+  assert.equal(profile.customV1.length,2)
+});

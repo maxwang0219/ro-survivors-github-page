@@ -1,10 +1,10 @@
 // Only these records can cross devices. Never accept storage keys from the network.
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
-const names={combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
+const names={wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
 const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets"};
 const deviceFields=["oled","viewMode","guard","quiet","lite","awake"];
-const fields=["rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","profiles","minutes","losses","quantity","until"];
+const fields=["hunts","rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","profiles","minutes","losses","quantity","until"];
 const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const validId=x=>typeof x==="string"&&/^[\w-]{1,40}$/.test(x);
 const scalar=x=>typeof x==="string"||Number.isSafeInteger(x);
@@ -19,6 +19,8 @@ export function isProfileKey(k){
   return Object.values(globals).includes(k)||Object.values(names).some(p=>k.startsWith(p)&&validId(k.slice(p.length)));
 }
 function valid(type,v){
+  if(type==="compare")return typeof v==="boolean";
+  if(type==="wishes")return Array.isArray(v)&&v.length<=30&&v.every(w=>record(w)&&count(w.id)&&typeof w.skill==="string"&&typeof w.attr==="string"&&count(w.min)&&w.min<=20);
   if(type==="favorites")return Array.isArray(v)&&v.every(scalar);
   if(type==="labels")return record(v)&&Object.entries(v).every(([k,x])=>/^\d+$/.test(k)&&typeof x==="string"&&x.length<=32);
   if(type==="rules")return record(v)&&record(v.slots)&&Object.values(v.slots).every(x=>x===0||count(x)&&x>=15&&x<=20)&&
@@ -31,6 +33,7 @@ function valid(type,v){
   if(type==="plan"){
     if(v.profiles&&(!record(v.profiles)||!Object.values(v.profiles).every(p=>record(p)&&Object.keys(p).every(k=>["skills","focus","deity","chest","strategy","targets"].includes(k))&&valid("plan",p))))return false;
     if(![v.minutes,v.losses,v.quantity].every(n=>n==null||count(n))||v.strategy!=null&&!["safe","crowd","boss"].includes(v.strategy)||v.until!=null&&typeof v.until!=="string")return false;
+    if(v.hunts&&(!Array.isArray(v.hunts)||v.hunts.length>20||!v.hunts.every(q=>record(q)&&validId(q.id)&&/^c[0-9]+$/.test(q.key))))return false;
     const route=v.route??[];
     return Object.keys(v).every(k=>fields.includes(k))&&Array.isArray(route)&&
       route.every(x=>record(x)&&scalar(x.id)&&count(x.n)&&x.n>0)&&route.reduce((n,x)=>n+x.n,0)<=200&&
