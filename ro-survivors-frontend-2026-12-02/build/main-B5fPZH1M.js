@@ -3881,7 +3881,9 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       ${d("Equipar")} · ${inventorySlotName(slot, X)}<small>${detail}</small>
     </button>`;
   }).join("");
-  I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
+  const canSocket=isStandaloneGame()&&!P.owner&&!P.unid&&ub(P.tier,P.quality)>0;
+  const canDispose=!Z&&!ae&&!P.safe;
+  I.innerHTML=`<div class="box-title inv-detail-heading">${d("Detalle")}<span>${tt&&rG()?`<button class="ro-btn small" id="cp-chatlink">${d("Al chat")}</button>`:""}<button class="ro-btn small" id="cp-safe">${d(P.safe?"Quitar protección":"Proteger")}</button></span></div><div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
       <div class="eq-name"><b style="color:${c(P)}">${ot(l(P))}</b>${y(m(P))}</div>
       <span class="muted">${b(P)}${pe}${X.rare?` · ★ ${d("raro")}`:""}${X.starter?` · ${d("equipo inicial")}`:""}${X.season?` · ${d("Festival")}`:""}</span>${wv(P)}${kv(X)}
       ${X.jobs?`<div class="muted">${X.jobs.map(Ce=>_e(Ce).name).join(", ")}</div>`:""}
@@ -3889,9 +3891,27 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       ${P.cards.length?`${x(P,Z?"":"cp-inv-sockets")}<div class="muted">${de.length?`${d("Cartas")}: ${de.join(", ")}`:d("{n} huecos para cartas libres",{n:P.cards.length})}</div>`:`<div class="muted">${d("Sin huecos para cartas.")}</div>`}
       ${le}
       ${P.safe?`<div class="safe-note">${d("Protegido: el vendedor no lo compra y no se puede tirar.")}</div>`:""}
-      ${targetSlots.length > 1 ? `<div class="btn-row inv-equip-options">${equipButtons}</div>` : ""}
-      <div class="btn-row inv-item-actions">${targetSlots.length === 1 ? equipButtons : ""}${tt&&rG()?`<button class="ro-btn small" id="cp-chatlink">${d("Al chat")}</button>`:""}${P.cards.length&&!Z?`<button class="ro-btn small" id="cp-inv-cards">${d("Cartas")}</button>`:""}<button class="ro-btn small" id="cp-safe">${d(P.safe?"Quitar protección":"Proteger")}</button>${Z||ae||P.safe?"":`<button type="button" class="ro-btn small" id="cp-sell-one" ${bagSale.canSellOne(P)?"":"disabled"}>販售</button>`}${Z||P.safe?"":`<button class="ro-btn small" id="cp-discard">${d("Tirar")}</button>`}</div>
-    </div></div>`;
+    </div></div>
+    <div class="inv-item-actions">
+      <button type="button" class="ro-btn small" id="cp-inv-cards" ${P.cards.length&&!Z?"":"disabled"}>${d("Cartas")}</button>
+      <button type="button" class="ro-btn small" id="cp-inv-jewels" ${canSocket?"":"disabled"}>${S("Gemas","Jewels","寶石","Gemas","宝石")}</button>
+      <button type="button" class="ro-btn small" ${canDispose?'id="cp-discard"':"disabled"}>${d("Tirar")}</button>
+      <button type="button" class="ro-btn small inv-sale" ${canDispose?'id="cp-sell-one"':""} ${canDispose&&bagSale.canSellOne(P)?"":"disabled"}>販售</button>
+    </div>
+    ${targetSlots.length ? `<div class="inv-equip-options">${equipButtons}</div>` : ""}`;
+  const gemButton=I.querySelector("#cp-inv-jewels");
+  if(canSocket)gemButton.onclick=()=>{
+    if(br||_!==P.uid||bagSale.active())return;
+    const offsets=[];
+    for(let node=I;node;node=node.parentElement)if(node.scrollTop)offsets.push([node,node.scrollTop]);
+    ve("charpanel");
+    QU(a,()=>{
+      t=st(a);if(!t)return e.onBack();
+      gt("charpanel");_=P.uid;Ja();
+      for(const [node,top] of offsets)node.scrollTop=top;
+      I.querySelector("#cp-inv-jewels")?.focus({preventScroll:true});
+    },P.uid);
+  };
   tools.comparison(I,t,P,targetSlots);
   I.querySelectorAll("[data-equip-slot]").forEach(button => {
     button.onclick = () => B(P.uid, button.dataset.equipSlot);
@@ -3900,8 +3920,8 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     if(saleButton.disabled){
       const note=document.createElement("div");
       note.className="safe-note";
-      note.textContent=P.jewels?.some(key=>key&&na(key)?.quality===4)?"鑲有傳說寶石，請先至珠寶匠拔除再販售。":P.refine>0?"已精煉的裝備無法販售。":P.tier===4&&P.quality===5&&rollRank(P)==="👑"?"T4 聖物皇冠裝備無法販售。":"這件裝備目前無法販售。";
-      saleButton.parentElement.after(note);
+      note.textContent=P.jewels?.some(key=>key&&na(key)?.quality===4)?"鑲有傳說寶石，請先點「寶石」拔除再販售。":P.refine>0?"已精煉的裝備無法販售。":P.tier===4&&P.quality===5&&rollRank(P)==="👑"?"T4 聖物皇冠裝備無法販售。":"這件裝備目前無法販售。";
+      (I.querySelector(".inv-equip-options")||saleButton.parentElement).after(note);
     }else saleButton.onclick=()=>bagSale.sellOne(P);
   }const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};let oe=null;const ht=rt("cards",()=>{Se("pt-guide").onclick=()=>tools.guide(t,"建議");const I=Object.entries(t.cards).map(([Pe,Je])=>({id:Number(Pe),n:Je})).filter(({id:Pe,n:Je})=>Je>0&&Zt[Pe]),P=(Pe,Je)=>!Pe.slot||Zt[Je].compound===Pe.slot,X=x0.find(Pe=>Pe.id===e$)??x0[0];Se("cp-card-filters").innerHTML=x0.map(Pe=>{const Je=I.filter(Ye=>P(Pe,Ye.id)).length;return`<button class="inv-chip${Pe.id===X.id?" active":""}" data-f="${Pe.id}"${Je||Pe.id==="all"?"":" disabled"}>${d(Pe.name)} <small>${Je}</small></button>`}).join(""),Se("cp-card-filters").querySelectorAll(".inv-chip").forEach(Pe=>{Pe.onclick=()=>{e$=Pe.dataset.f,ht()}});const Z=I.filter(Pe=>P(X,Pe.id)).sort((Pe,Je)=>Wl(Je.id,t.job)-Wl(Pe.id,t.job)),ae=Se("cp-cards");I.length?Z.length?(ae.innerHTML=Z.map(({id:Pe,n:Je})=>`<div class="item-cell card-cell${oe===Pe?" sel":""}" data-card="${Pe}"><img src="${menuCard(Pe)}"><span class="qty">${Je}</span></div>`).join(""),ae.querySelectorAll(".item-cell").forEach(Pe=>{Pe.onclick=()=>{oe=Number(Pe.dataset.card),ht()}})):ae.innerHTML=`<div class="empty-note">${d("Nada de este tipo.")}</div>`:ae.innerHTML=`<div class="empty-note">${d("Sin cartas. Cada monstruo puede soltar la suya.")}</div>`;const pe=Se("cp-card-detail"),de=oe!==null?Zt[oe]:void 0,le=oe!==null?t.cards[oe]??0:0,Ge=oe!==null?t.inventory.filter(Pe=>Lo(t,Pe)).reduce((Pe,Je)=>Pe+Je.cards.filter(Ye=>Ye===oe).length,0):0;if(!de||oe===null||!le&&!Ge){oe=null,pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona una carta para ver lo que da.")}</div>`;return}pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="card-art" src="${menuCard(oe)}"><div class="eq-info">
       <div class="eq-name"><b>${ot(jt(oe))}</b>${y(Wl(oe,t.job))}</div>
@@ -4446,7 +4466,10 @@ const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;
   const inventory = stash.inventory.map(entry => entry === item ? {...entry, jewels:fitted} : entry);
   Yo({...stash,inventory,jewels});
 }
-function QU(a,e){let t=st(a),s=!0,n="";
+function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
+  const direct=focusUid!==null,previousTab=Nl;
+  if(direct)Nl="set";
+  Dt("jeweler").classList.toggle("jw-direct",direct);
   let selectedJewelJob, craftCount = 1, $wQ9Z;
   const removeLabel = () => S("Extraer gema","Remove jewel","拔除寶石","Remover gema","宝石を外す");
   const local=isStandaloneGame();
@@ -4527,7 +4550,7 @@ function QU(a,e){let t=st(a),s=!0,n="";
         H.ui(keys.some(key => na(key)?.quality >= 3) ? "ef_angelus" : "bs_refinesuccess", .5);
       } finally { u=null; }
     });
-  },j=()=>t.inventory.filter(G=>Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]).sort((G,O)=>Number(Jn(t,O.uid))-Number(Jn(t,G.uid))||ua.findIndex(A=>A.gear===Ae[G.itemId].slot)-ua.findIndex(A=>A.gear===Ae[O.itemId].slot)||Xo(O,t.job,t)-Xo(G,t.job,t)),N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const O=G.map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
+  },j=()=>t.inventory.filter(G=>Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]).sort((G,O)=>Number(Jn(t,O.uid))-Number(Jn(t,G.uid))||ua.findIndex(A=>A.gear===Ae[G.itemId].slot)-ua.findIndex(A=>A.gear===Ae[O.itemId].slot)||Xo(O,t.job,t)-Xo(G,t.job,t)),N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=direct?j().filter(item=>item.uid===focusUid):j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const O=G.map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
           <div class="ico"><img src="${Ee(J.itemId)}"></div>
           <div class="cand-info"><b style="color:${J.quality?ia(J.quality):"inherit"}">${Yt(ea(J))}</b><small>${Yt(Jn(t,J.uid)?d("Equipado"):d(ne))}</small></div>
           <div class="cand-side">${oe}</div>
@@ -4557,7 +4580,7 @@ function QU(a,e){let t=st(a),s=!0,n="";
       H.ui(local?"bs_refinesuccess":"bs_refinefailed",.4);
       n=local?`<div class="ref-result">${returned} · ${info}</div>`:"";
     }));
-  },z=G=>{G.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&Y()},Y=()=>{if($wQ1Z===p)$wQ1Z=null;s=!1,window.removeEventListener("keydown",z),ve("jeweler"),e()};Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>G.onclick=()=>(Nl=G.dataset.tab,n="",p())),Dt("jw-go").onclick=()=>{br||(Nl==="break"?E():Nl==="craft"&&q())},$wQ1Z=p,Dt("jw-close").onclick=Y,window.addEventListener("keydown",z),gt("jeweler"),p()}const e9=196;function QA(){return structuredClone(Vc())}function q1(a){const e=[];for(let t=0;t<a.length;t+=3)for(let s=0;s<a[t+2];s++)e.push(a[t],a[t+1]);return e}function t9(a,e,t,s,n){const o=s.char;hm(lq()),s.tune&&Object.assign(Vc(),structuredClone(s.tune)),sw(s.seed);const i=new Is(a,Oc(o),e,yg({...o,pet:void 0}),t,"endless");i.seed=s.seed;const r=pt.endless;i.charExp=new Iw(o,{jobCap:r.jobCap,jobExp:r.jobExp,count:1}),i.look={look:o.look,equip:Qs(o),promotion:o.promotion,awakened:awakened$(o)},i.setDifficulty({...An}),i.deterministic=!0;const l=Xn(o);i.endlessUps=l.ups,i.recomputeStats(),i.grantSkills(l.skills);const c=Math.max(1,Wc(o)),u=Math.min(Math.max(1,s.wave),c);return i.endless=new Xz(i,u,c,n,s.preset??null),i}var a9={commit:"7e733d390"};const s9=[.5,1,2,4,8,16],n9=48;function ZA(a){let e=0;for(let t=2;t<a.length;t+=3)e+=a[t];return e}const Yp=a=>{const e=Math.floor(a*Is.STEP);return`${Math.floor(e/60)}:${String(e%60).padStart(2,"0")}`};class o9{constructor(e,t,s,n){w(this,"playing",!1);w(this,"speed",1);w(this,"total");w(this,"acc",0);w(this,"el");w(this,"desync",-1);w(this,"checked",0);w(this,"ended",!1);w(this,"onKey",e=>{var t,s;e.key===" "?(e.preventDefault(),this.toggle()):e.key==="ArrowRight"?this.seek((((t=this.game())==null?void 0:t.ticks)??0)+600*this.speed):e.key==="ArrowLeft"&&this.seek((((s=this.game())==null?void 0:s.ticks)??0)-600*this.speed)});w(this,"shown","");this.data=e,this.game=t,this.restart=s,this.fastForward=n,this.total=ZA(e.runs),this.el=document.createElement("div"),this.el.id="demo-bar";const o=new Date(e.started).toLocaleString();this.el.innerHTML=`
+  },z=G=>{G.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&Y()},Y=()=>{if($wQ1Z===p)$wQ1Z=null;s=!1,window.removeEventListener("keydown",z),ve("jeweler");if(direct){Nl=previousTab;Dt("jeweler").classList.remove("jw-direct")}e()};Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>G.onclick=()=>(Nl=G.dataset.tab,n="",p())),Dt("jw-go").onclick=()=>{br||(Nl==="break"?E():Nl==="craft"&&q())},$wQ1Z=p,Dt("jw-close").onclick=Y,window.addEventListener("keydown",z),gt("jeweler"),p()}const e9=196;function QA(){return structuredClone(Vc())}function q1(a){const e=[];for(let t=0;t<a.length;t+=3)for(let s=0;s<a[t+2];s++)e.push(a[t],a[t+1]);return e}function t9(a,e,t,s,n){const o=s.char;hm(lq()),s.tune&&Object.assign(Vc(),structuredClone(s.tune)),sw(s.seed);const i=new Is(a,Oc(o),e,yg({...o,pet:void 0}),t,"endless");i.seed=s.seed;const r=pt.endless;i.charExp=new Iw(o,{jobCap:r.jobCap,jobExp:r.jobExp,count:1}),i.look={look:o.look,equip:Qs(o),promotion:o.promotion,awakened:awakened$(o)},i.setDifficulty({...An}),i.deterministic=!0;const l=Xn(o);i.endlessUps=l.ups,i.recomputeStats(),i.grantSkills(l.skills);const c=Math.max(1,Wc(o)),u=Math.min(Math.max(1,s.wave),c);return i.endless=new Xz(i,u,c,n,s.preset??null),i}var a9={commit:"7e733d390"};const s9=[.5,1,2,4,8,16],n9=48;function ZA(a){let e=0;for(let t=2;t<a.length;t+=3)e+=a[t];return e}const Yp=a=>{const e=Math.floor(a*Is.STEP);return`${Math.floor(e/60)}:${String(e%60).padStart(2,"0")}`};class o9{constructor(e,t,s,n){w(this,"playing",!1);w(this,"speed",1);w(this,"total");w(this,"acc",0);w(this,"el");w(this,"desync",-1);w(this,"checked",0);w(this,"ended",!1);w(this,"onKey",e=>{var t,s;e.key===" "?(e.preventDefault(),this.toggle()):e.key==="ArrowRight"?this.seek((((t=this.game())==null?void 0:t.ticks)??0)+600*this.speed):e.key==="ArrowLeft"&&this.seek((((s=this.game())==null?void 0:s.ticks)??0)-600*this.speed)});w(this,"shown","");this.data=e,this.game=t,this.restart=s,this.fastForward=n,this.total=ZA(e.runs),this.el=document.createElement("div"),this.el.id="demo-bar";const o=new Date(e.started).toLocaleString();this.el.innerHTML=`
       <div class="demo-info">
         <b>${d("Demo")} #${e.id}</b>
         <span>${Hs(e.name??e.char.name??"?")}${e.job?` · ${Hs(e.job)}`:""}${e.account?` · ${Hs(e.account)}`:""}</span>

@@ -294,15 +294,7 @@
   #bag-sale button { padding-inline:6px }
 }
 
-#cp-inv-detail .inv-item-actions:has(#cp-sell-one) {
-  display:flex; flex-wrap:wrap; gap:4px;
-}
-#cp-inv-detail .inv-item-actions:has(#cp-sell-one) > button {
-  flex:1 0 auto; padding-inline:5px; white-space:nowrap; min-width:0;
-}
-#cp-inv-detail #cp-sell-one {color:#195a44;background:linear-gradient(#f5fff9,#c9ebdc);border-color:#7db9a4}
-.phone-ui #cp-inv-detail .inv-item-actions > button {min-height:40px}
-#cp-inv-detail #cp-sell-one:disabled {opacity:.55;cursor:not-allowed}
+#cp-inv-detail .inv-sale {color:#195a44;background:linear-gradient(#f5fff9,#c9ebdc);border-color:#7db9a4}
 
 #cp-inv-quality:not(.hidden) {
   display:flex; flex-wrap:wrap; align-items:center; gap:4px;
@@ -329,3 +321,23 @@
 
 #cp-inv-skills .inv-all-jobs {display:block;width:calc(100% - 12px);margin:6px;min-height:38px}
 #cp-inv-skills .inv-job-group summary {cursor:pointer;min-height:38px;box-sizing:border-box;line-height:24px}
+
+#cp-inv-detail .inv-detail-heading,
+#cp-inv-detail .inv-detail-heading > span {display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+#cp-inv-detail #cp-safe {min-height:34px;padding:4px 10px}
+#cp-inv-detail .inv-item-actions,
+#cp-inv-detail .inv-equip-options {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:9px;width:100%;
+}
+#cp-inv-detail .inv-item-actions > button {
+  min-width:0;min-height:44px;padding:5px 1px;line-height:1.2;overflow-wrap:anywhere;
+}
+#cp-inv-detail .inv-item-actions > button:disabled {opacity:.5;cursor:not-allowed}
+#cp-inv-detail #cp-discard {color:#9a3540}
+#cp-inv-detail .inv-equip-options {grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));margin-top:6px}
+#cp-inv-detail .inv-equip-options > button {min-height:50px;font-size:16px;width:100%;min-width:0}
+#jeweler.jw-direct .jw-top,#jeweler.jw-direct .smith-side {display:none}
+#jeweler.jw-direct .jw-set {display:block}
+#jeweler.jw-direct .smith-detail {width:100%;max-width:none;box-sizing:border-box}
+#jeweler.jw-direct #jw-close {min-height:44px;flex:1}
+#jeweler.jw-direct .btn-row .spacer {display:none}
