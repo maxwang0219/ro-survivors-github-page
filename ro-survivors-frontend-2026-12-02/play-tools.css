@@ -109,3 +109,24 @@
 .sr-body :is(th,td){padding:5px 6px;text-align:right;border-bottom:1px solid #e1eaf8;white-space:nowrap}
 .sr-body :is(th,td):first-child{text-align:left}
 .sr-body th{color:#31579b}
+
+.ec-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
+.ec-modes .inv-chip{min-height:44px}
+.ec-panel [hidden]{display:none!important}
+.ec-toolbar{position:fixed;z-index:100000;left:calc(10px + env(safe-area-inset-left));top:calc(236px + env(safe-area-inset-top));display:flex;gap:4px}
+.ec-panel button{font:700 14px system-ui;color:#fff;background:#13325bed;border:1px solid #a9c6ea;border-radius:14px;padding:8px 12px;min-height:44px;min-width:48px;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ec-overview,.ec-guard{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+.ec-overview{z-index:99994;background:#050a10;color:#b0c4dd;font:500 15px/1.7 system-ui;font-variant-numeric:tabular-nums;white-space:pre-line;text-align:center;gap:6px;padding-top:100px}
+.ec-card{display:grid;justify-items:center;gap:7px;padding:20px;border-radius:20px;background:#091422;border:1px solid #213249}
+.ec-card small{font-size:13px;color:#70cdaf;letter-spacing:.08em}
+.ec-data{padding-top:10px;border-top:1px solid #233547;width:100%}
+.ec-overview b{font-size:23px;color:#deebff}
+@media(max-height:720px){.ec-card{gap:3px;padding:12px}.ec-overview{padding-top:185px}}
+@media(min-width:620px) and (min-height:511px){.ec-toolbar{top:calc(108px + env(safe-area-inset-top));left:calc(182px + env(safe-area-inset-left))}}
+.ec-overview progress{width:min(68vw,330px);height:12px;accent-color:#5ac198}
+.ec-guard{z-index:100005;background:#03122712;justify-content:flex-end;padding-bottom:calc(22px + env(safe-area-inset-bottom));-webkit-touch-callout:none}
+.ec-guard button{position:relative;touch-action:none;overflow:hidden;min-width:185px;min-height:50px;border-radius:25px;box-shadow:0 2px 12px #0005}
+.ec-press::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:#82e3c4;animation:ec-fill 1.2s linear forwards;transform-origin:left}
+@keyframes ec-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(max-width:370px){.ec-panel button{font-size:13px}}
+@media(max-height:510px) and (orientation:landscape){.ec-overview{padding:0 0 40px 110px;font-size:13px;gap:2px}.ec-overview b{font-size:18px}.ec-overview progress{width:200px}.ec-toolbar{top:auto;bottom:calc(8px + env(safe-area-inset-bottom))}.ec-guard{padding-bottom:calc(6px + env(safe-area-inset-bottom))}}

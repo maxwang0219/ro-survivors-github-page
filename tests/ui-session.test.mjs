@@ -329,3 +329,38 @@ test("stage queue, goal and history survive a resume without double counting",as
   assert.equal(b.recent[0].sales,200);assert.equal(b.recent[0].cost,25);
   assert.equal(b.recent[0].cards[4001].hits,1);assert.equal(b.recent[0].cards[4001].qty,2);
 });
+
+test("display limits redraws without slowing simulation, then restores input and rendering",async t=>{
+  const {z10:attach}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const oldWindow=globalThis.window,oldDocument=globalThis.document;
+  const doc=new EventTarget(),win=new EventTarget(),nodes=[];
+  doc.createElement=()=>{const n=Object.assign(new EventTarget(),{
+    classList:{toggle(){},remove(){}},style:{},dataset:{},append(){},setAttribute(){},remove(){this.removed=true}
+  });nodes.push(n);return n};
+  doc.body={append(){}};doc.getElementById=()=>null;
+  globalThis.window=win;globalThis.document=doc;
+  t.after(()=>{globalThis.window=oldWindow;globalThis.document=oldDocument});
+  for(const [viewMode,expected] of [[0,120],[1,20],[2,2]]){
+    let drawn=0;
+    const render=()=>drawn++,app={stage:{},renderer:{render}};
+    const g={app,state:"playing",keys:new Set(),stats:{maxHp:10},hp:8};
+    attach(g,{round:1,plan:{rounds:2,viewMode,guard:true}});
+    try{
+      assert.equal(g._m7Q.button.disabled,true);
+      let frames=0;
+      for(let i=0;i<120;i++){
+        if(g._m7Q.frame(1000+i*1000/120))frames++;
+        app.renderer.render({container:app.stage});
+      }
+      assert.equal(frames,expected);assert.equal(drawn,expected);
+      app.renderer.render({container:{}});
+      assert.equal(drawn,expected+1);
+      g.state="paused";assert.equal(g._m7Q.frame(1999),true);
+      g.state="over";finish(g,()=>{});
+      assert.equal(g._m7Q.button.disabled,true);
+      assert.equal(app.renderer.render,render);
+    }finally{stop(g)}
+    assert.equal(g._m7Q,undefined);
+    assert.ok(nodes.filter(n=>n.className==="ec-panel").every(n=>n.removed));
+  }
+});
