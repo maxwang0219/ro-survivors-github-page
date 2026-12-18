@@ -268,10 +268,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     const cancel=action("inv-chip",l.close,()=>close(true));
     function showJobs(){
       choices.replaceChildren(cancel,element("span","","選擇職業"));
-      const ids=[...new Set([weapons.current(),"",...jobs.keys()])];
-      group.replaceChildren();
-      for(const id of ids){
-        if(id&&!jobs.has(id))continue;
+      function jobChip(id){
         const b=action("inv-chip",jobs.get(id)||"全部職業",()=>{
           if(id!==draftJob)draft.clear();
           draftJob=id;
@@ -280,7 +277,23 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
         b.dataset.weaponJob=id;
         b.classList.toggle("active",id===draftJob);
         b.setAttribute("aria-pressed",String(id===draftJob));
-        group.append(b);
+        return b;
+      }
+      const all=jobChip("");
+      all.classList.add("inv-all-jobs");
+      list.replaceChildren(all);
+      const current=draftJob||weapons.current();
+      for(const first of [true,false]){
+        const ids=[...jobs.keys()].filter(id=>weapons.firstJobs.has(id)===first);
+        if(!ids.length)continue;
+        const section=element("details","inv-job-group");
+        section.open=ids.includes(current);
+        const heading=element("summary","",first?"一轉職業":"二轉職業");
+        heading.append(element("small","",ids.length+" 種"));
+        const grid=element("div","inv-attribute-options inv-weapon-options");
+        for(const id of ids)grid.append(jobChip(id));
+        section.append(heading,grid);
+        list.append(section);
       }
       list.scrollTop=0;
     }

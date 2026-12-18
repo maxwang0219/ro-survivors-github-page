@@ -3567,6 +3567,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   inventorySkills = createInventorySkills({
     weapons:{
       current:()=>t.job==="bard"&&t.look.gender==="f"?"dancer":t.job,
+      firstJobs:new Set(Wt.map(job=>job.id)),
       jobs:()=>[...Wt,...za].filter(I1).flatMap(job=>job.nameF?[[job.id,La(job,"m")],["dancer",La(job,"f")]]:[[job.id,La(job,t.look.gender)]]),
       type:item=>Ae[item.itemId]?.slot==="weapon"?(Ae[item.itemId].wtype||"other"):null,
       label:type=>type==="other"?"其他":type==="카타르"?"拳刃":Hm(type),

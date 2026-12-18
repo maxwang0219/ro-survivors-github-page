@@ -326,3 +326,6 @@
 
 #cp-inv-skills .inv-weapon-picker {min-width:0}
 #cp-inv-skills .inv-weapon-options button {display:flex;align-items:center;justify-content:center;gap:4px}
+
+#cp-inv-skills .inv-all-jobs {display:block;width:calc(100% - 12px);margin:6px;min-height:38px}
+#cp-inv-skills .inv-job-group summary {cursor:pointer;min-height:38px;box-sizing:border-box;line-height:24px}
