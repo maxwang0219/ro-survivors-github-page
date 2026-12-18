@@ -146,3 +146,21 @@ test("unavailable targets and failed rerolls cannot loop",()=>{
   h.rerollChest=()=>[];
   assert.equal(chest(h,[miss]),miss);
 });
+
+test("training counts through 99 to 200 and stops at each chosen limit",t=>{
+  t.mock.timers.enable({apis:["setInterval"]});
+  globalThis.document={hidden:false};
+  t.after(()=>{delete globalThis.document});
+  for(const rounds of [10,50,75,100,150,200]){
+    let session={round:1,plan:{rounds}};
+    for(let round=1;round<=rounds;round++){
+      assert.equal(session.round,round);
+      const g={training:{...session,button:{remove(){}}}};
+      session=null;
+      finish(g,next=>{session=next});
+      t.mock.timers.tick(5000);
+      assert.equal(g.training,undefined);
+    }
+    assert.equal(session,null);
+  }
+});

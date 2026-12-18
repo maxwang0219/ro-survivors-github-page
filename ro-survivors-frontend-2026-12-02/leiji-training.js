@@ -10,8 +10,8 @@ export function configure({id, stages, chestGroups, skills, fixed, max, basic, o
   dialog.innerHTML = `
     <header><strong>◆ 雷基 · 自動練功</strong><button class="inv-chip" data-close>取消</button></header>
     <section>
-      <div class="lj-row"><label>單人關卡<select></select></label>
-      <label>連打場數<input type="number" inputmode="numeric" min="1" max="99" required></label></div>
+      <label>單人關卡<select></select></label>
+      <h4>連續練功</h4><div data-rounds role="group" aria-label="連打場數"></div>
       <small data-osiris></small>
       <label class="lj-awake lj-revive"><input type="checkbox">免費復活用完後，自動使用卡普拉點數</label><small data-revive></small>
       <h4>技能模組 <span></span></h4>
@@ -27,7 +27,7 @@ export function configure({id, stages, chestGroups, skills, fixed, max, basic, o
     </section>
     <footer><button class="inv-chip active">下一步 · 設定難度</button></footer>`;
   const get = selector => dialog.querySelector(selector);
-  const stage = get('select'), rounds = get('input[type=number]');
+  const stage = get('select');
   const revive=get('.lj-revive input');
   get('[data-osiris]').textContent=osirisEquipped
     ? '已裝備俄塞里斯卡片 · 優先使用卡片及其他免費復活。'
@@ -43,11 +43,10 @@ export function configure({id, stages, chestGroups, skills, fixed, max, basic, o
   if (awake.disabled) get('[data-power]').textContent='此瀏覽器不支援保持亮屏，請留意自動鎖定。';
   for (const item of stages) stage.add(new Option(item.name,item.id));
   if (stages.some(x=>x.id===saved.stage)) stage.value=saved.stage;
-  rounds.value = saved.rounds || 1;
   const chosen = new Set(fixed);
   for (const item of skills) if (chosen.size < max && Array.isArray(saved.skills) && saved.skills.includes(item.id)) chosen.add(item.id);
   const order = Array.isArray(saved.skills) ? saved.skills : [];
-  const plan = {skills:[...chosen].sort((a,b)=>order.indexOf(a)-order.indexOf(b)),
+  const plan = {rounds:saved.rounds,skills:[...chosen].sort((a,b)=>order.indexOf(a)-order.indexOf(b)),
     focus:saved.focus, deity:saved.deity, chest:saved.chest};
   function chip(group, text, active, disabled, click) {
     const button = document.createElement('button');
@@ -67,6 +66,7 @@ export function configure({id, stages, chestGroups, skills, fixed, max, basic, o
       options(field,list);
     });
   }
+  options('rounds',[10,50,75,100,150,200].map(id=>({id,name:id+' 場'})));
   function render() {
     const group=get('[data-skills]');
     group.replaceChildren();
@@ -138,8 +138,7 @@ export function configure({id, stages, chestGroups, skills, fixed, max, basic, o
   get('[data-close]').onclick=()=>dialog.close();
   dialog.onclose=()=>dialog.remove();
   get('footer button').onclick=()=>{
-    if (!rounds.reportValidity()) return;
-    Object.assign(plan,{autoRevive:revive.checked,awake:awake.checked,rounds:rounds.valueAsNumber,stage:stage.value});
+    Object.assign(plan,{autoRevive:revive.checked,awake:awake.checked,stage:stage.value});
     try { localStorage.setItem(key,JSON.stringify({...plan,targets:plan.targets.map(x=>x.id)})); } catch {}
     dialog.close();
     start(plan);
