@@ -164,3 +164,49 @@ test("training counts through 99 to 200 and stops at each chosen limit",t=>{
     assert.equal(session,null);
   }
 });
+
+function travel({enemy=false,wall=false,rate=3}={}) {
+  const p={x:0,y:0};
+  const gem={x:240,y:0,kind:'gem_blue'};
+  const clear=(x,y)=>!wall || x<64 || x>110 || y>98;
+  const game={player:p,pickups:[gem],enemies:enemy?[{x:135,y:0}]:[],walk:{
+    lineClear(a,b,c,d){
+      for(let i=1;i<=25;i++) if(!clear(a+(c-a)*i/25,b+(d-b)*i/25))return false;
+      return true;
+    },
+    nearestWalkable:(x,y)=>[x,y],
+    pathTo:()=>[{x:55,y:112},{x:125,y:112},gem]
+  }};
+  let last=[1,0],turns=0;
+  for(let frame=0;frame<180;frame++){
+    for(let tick=0;tick<rate;tick++){
+      game.time=(frame*rate+tick)/60;
+      const [x,y]=move(game);
+      assert.ok(Math.abs(Math.hypot(x,y)-1)<1e-6);
+      if(x*last[0]+y*last[1]<0)turns++;
+      last=[x,y];
+      if(clear(p.x+x*4,p.y+y*4)){p.x+=x*4;p.y+=y*4}
+      if(enemy)assert.ok(Math.hypot(p.x-135,p.y)>45);
+      if(Math.hypot(p.x-gem.x,p.y)<34)return {turns,time:game.time};
+    }
+  }
+  assert.fail("never reached pickup");
+}
+test("3x goes around a wall on the same simulation clock as 1x",()=>{
+  assert.deepEqual(travel({wall:true}),travel({wall:true,rate:1}));
+});
+test("enemy between hero and gem does not cause back-and-forth steering",()=>{
+  assert.equal(travel({enemy:true}).turns,0);
+});
+test("stalled movement changes course and ignores the stuck target",()=>{
+  const g={player:{x:0,y:0},enemies:[],pickups:[{kind:"gem_blue",x:240,y:0}]};
+  for(let i=0;i<60;i++){g.time=i/60;move(g)}
+  assert.ok(Math.abs(move(g)[1])>.7);
+});
+test("an unreachable pickup is not continually repathed",()=>{
+  let attempts=0;
+  const g={player:{x:0,y:0},enemies:[],pickups:[{kind:"gem_blue",x:240,y:0}],
+    walk:{lineClear:(a,b,x)=>x<120,nearestWalkable:(x,y)=>[x,y],pathTo(){attempts++;return null}}};
+  for(let i=0;i<120;i++){g.time=i/60;move(g)}
+  assert.equal(attempts,1);
+});

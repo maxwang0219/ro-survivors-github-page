@@ -231,27 +231,118 @@ export function chest(game, choices) {
   }).sort((a,b)=>score(b)-score(a))[0] || null;
 }
 
-export function move(game) {
-  const p=game.player;
-  let nearest=Infinity, dx=0, dy=0;
-  for (const item of game.pickups) {
-    if (item.dead || item.magnet || !(item.kind.startsWith('gem') || item.kind==='zeny' ||
-        (item.kind==='meat' && game.hp<game.stats.maxHp*.7))) continue;
-    const x=item.x-p.x,y=item.y-p.y,dist=x*x+y*y;
-    if (dist<nearest) { nearest=dist; dx=x; dy=y; }
-  }
-  const length=Math.hypot(dx,dy);
-  if (length) { dx/=length; dy/=length; }
-  else { dx=Math.cos(game.time*.6); dy=Math.sin(game.time*.6); }
-  for (const enemy of game.enemies) {
-    if (enemy.dead) continue;
-    const x=p.x-enemy.x,y=p.y-enemy.y,r=x*x+y*y;
-    if (r>0 && r<10000) { dx+=x*86/r; dy+=y*86/r; }
-  }
-  const norm=Math.hypot(dx,dy)||1;
-  return [dx/norm,dy/norm];
+// Use simulation time so steering and recovery behave alike at all playback speeds.
+const navigation=new WeakMap();
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function reachable(game,x,y) {
+  const b=game.bounds,p=game.player;
+  return (!b || (x>=b.x0 && x<=b.x1 && y>=b.y0 && y<=b.y1)) &&
+    (!game.walk || game.walk.lineClear(p.x,p.y,x,y));
 }
-
+function scout(game,nav,now) {
+  const p=game.player;
+  let best=Infinity,goal=null;
+  for (const item of game.pickups) {
+    if (item.dead || item.magnet || nav.skip.get(item)>now) continue;
+    const heal=item.kind==='meat' && game.hp<game.stats.maxHp*.7;
+    if (!heal && !item.kind.startsWith('gem') && item.kind!=='zeny') continue;
+    const d=distance(p,item);
+    if (d<6 || d>650) continue;
+    const score=d*(heal ? .28:item.kind==='zeny' ? .92:.8)*(item===nav.goal ? .6:1);
+    if (score<best) {best=score;goal=item}
+  }
+  nav.near=[];
+  for (const e of game.enemies) {
+    if (e.dead || e.removed) continue;
+    const d=distance(p,e);
+    if (d<220) nav.near.push(e);
+    if (d>880 || nav.skip.get(e)>now) continue;
+    const score=(Math.max(125,d)*1.15+55)*(e===nav.goal ? .65:1);
+    if (score<best) {best=score;goal=e}
+  }
+  if (nav.near.length>12) {
+    nav.near.sort((a,b)=>distance(p,a)-distance(p,b));
+    nav.near.length=12;
+  }
+  if (nav.goal!==goal) nav.path=null;
+  nav.goal=goal;
+  nav.scan=now+.15;
+}
+function avoidGoal(nav,now) {
+  if(nav.goal) nav.skip.set(nav.goal,now+2.5);
+  nav.goal=null;
+  nav.path=null;
+  nav.escape=now+.55;
+  nav.steer=now;
+  nav.scan=nav.escape;
+}
+// Look to either side of the desired direction, preferring smooth turns and clear space.
+const turns=[0,.38,-.38,.78,-.78,1.18,-1.18,1.57,-1.57,2,-2,2.55,-2.55,Math.PI];
+export function move(game) {
+  const p=game.player,now=game.time??0;
+  let nav=navigation.get(game);
+  if (!nav || now<nav.last || now-nav.last>.45 || distance(p,nav)>420) {
+    nav={x:p.x,y:p.y,last:now,check:now+.7,scan:now,skip:new WeakMap(),near:[],escape:-1};
+    navigation.set(game,nav);
+  }
+  const dt=Math.max(0,now-(nav.decision??now));
+  nav.last=now;
+  if(now>=nav.check){
+    if(distance(p,nav)<22) avoidGoal(nav,now);
+    nav.x=p.x;nav.y=p.y;nav.check=now+.7;
+  }
+  // Reuse steering for a few simulation ticks, unless we are about to hit a wall.
+  if(now<nav.steer && nav.heading!=null && reachable(game,p.x+Math.cos(nav.heading)*9,p.y+Math.sin(nav.heading)*9))
+    return [Math.cos(nav.heading),Math.sin(nav.heading)];
+  nav.decision=now;
+  nav.steer=now+.055;
+  if(now>=nav.scan || nav.goal?.dead || nav.goal?.magnet) scout(game,nav,now);
+  const goal=nav.goal;
+  let angle=nav.heading??0;
+  if(goal && !reachable(game,goal.x,goal.y)){
+    if(!nav.path || now>=nav.replan){
+      const walk=game.walk;
+      const end=walk?.nearestWalkable(goal.x,goal.y);
+      nav.path=end && walk.pathTo(p.x,p.y,...end);
+      nav.replan=now+1;
+    }
+    const path=nav.path;
+    while(path?.length>1 && (distance(p,path[0])<9 || reachable(game,path[1].x,path[1].y))) path.shift();
+    if (!path?.length || distance(p,path[0])<6) avoidGoal(nav,now);
+    else angle=Math.atan2(path[0].y-p.y,path[0].x-p.x);
+  }else if(goal){
+    nav.path=null;
+    angle=Math.atan2(goal.y-p.y,goal.x-p.x);
+    // Approach isolated enemies on an arc, then circle at attack distance.
+    if(nav.near.includes(goal)){
+      angle+=Math.max(0,Math.min(2.65,(238-distance(p,goal))*.014));
+    }
+  }else angle+=dt*.52;
+  if(now<nav.escape) angle=nav.away??(nav.away=angle+1.65);
+  else nav.away=null;
+  let best=-Infinity,heading=angle;
+  for(const turn of turns){
+    const a=angle+turn,x=Math.cos(a),y=Math.sin(a);
+    if(!reachable(game,p.x+x*10,p.y+y*10)) continue;
+    let score=2*Math.cos(turn)+.85*Math.cos(a-(nav.heading??angle));
+    if(!reachable(game,p.x+x*44,p.y+y*44)) score-=nav.path?.length ? .5:2.5;
+    for(const enemy of nav.near){
+      if(enemy.dead || enemy.removed) continue;
+      const ex=enemy.x-p.x,ey=enemy.y-p.y;
+      const ahead=Math.max(0,Math.min(105,ex*x+ey*y));
+      const clearance=Math.hypot(ex-x*ahead,ey-y*ahead);
+      if(clearance<90) score-=3*(1-clearance/90);
+    }
+    if(score>best){best=score;heading=a}
+  }
+  if(nav.heading!=null){
+    const delta=Math.atan2(Math.sin(heading-nav.heading),Math.cos(heading-nav.heading));
+    const smooth=nav.heading+Math.max(-.58,Math.min(.58,delta));
+    if(reachable(game,p.x+Math.cos(smooth)*16,p.y+Math.sin(smooth)*16)) heading=smooth;
+  }
+  nav.heading=heading;
+  return [Math.cos(heading),Math.sin(heading)];
+}
 function keepScreenOn(button) {
   let active=true, lock, pending=false;
   const mark=on=>button.dataset.awake=on?'on':'off';
