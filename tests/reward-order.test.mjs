@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {collectGroundLoot,rewardGear,rewardJewels,autoSalePrice} from "../ro-survivors-frontend-2026-12-02/reward-order.js";
+import {collectGroundLoot,rewardGear,rewardJewels,autoSalePrice,hasHighSkillRoll} from "../ro-survivors-frontend-2026-12-02/reward-order.js";
 
 test("reward equipment uses tier, quality, localized skill and bonus without moving original indices",()=>{
   const item=(skill,value,tier=4,quality=4)=>({tier,quality,affixes:[{stat:"skill",skill,value}]});
@@ -64,4 +64,19 @@ test("shared and special settlement modes keep their own pickup rules",()=>{
     assert.deepEqual(collectGroundLoot({localStageLoot:true,pickups:[drop],runLoot:[],...flags}),{gear:0,cards:0});
     assert.ok(!drop.dead);
   }
+});
+
+test("settlement and T4 display agree at every selectable threshold",()=>{
+  const roll=value=>({stat:"skill",skill:"bash",value:value/100});
+  for(let threshold=15;threshold<=20;threshold++){
+    for(let n=10;n<=20;n++){
+      const item={affixes:[roll(10),roll(n)]};
+      assert.equal(autoSalePrice(item,()=>125,threshold),n<threshold?125:0);
+      assert.equal(hasHighSkillRoll(item,threshold),n>=threshold);
+      assert.equal(autoSalePrice({...item,safe:true},()=>125,threshold),0);
+      assert.equal(autoSalePrice({...item,unid:true},()=>125,threshold),0);
+    }
+  }
+  for(const invalid of [14,21,19.5,"20",null,NaN])
+    assert.equal(autoSalePrice({affixes:[roll(10)]},()=>125,invalid),0);
 });

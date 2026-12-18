@@ -29,6 +29,46 @@ function popup(title){
   const body=el("section",box);box.onclose=()=>box.remove();box.showModal();
   return {body,close:()=>box.close()};
 }
+const saleLevels=[15,16,17,18,19,20];
+export function saleThreshold(){
+  const value=readPref("stageSale",19);
+  return saleLevels.includes(value)?value:19;
+}
+function stageSaleSettings(body){
+  const block=el("div",body,null,"pt-block");
+  el("b",block,"關卡自動出售 · 保留技能下限");
+  const row=el("div",block,null,"pt-wrap");
+  row.style.display="grid";
+  row.style.gridTemplateColumns="repeat(3,minmax(0,1fr))";
+  row.setAttribute("role","group");
+  row.setAttribute("aria-label","保留技能下限");
+  let saved=saleThreshold(),draft=saved;
+  const buttons=saleLevels.map(level=>btn(row,level+"%",()=>{draft=level;render()}));
+  const message=note(block,"");
+  message.setAttribute("aria-live","polite");
+  const actions=el("div",block,null,"pt-wrap");
+  const save=btn(actions,"儲存門檻",()=>{
+    if(!writePref("stageSale",draft)){
+      message.textContent="儲存失敗，請檢查本機可用空間。";
+      return;
+    }
+    saved=draft;
+    render("已儲存。");
+  },true);
+  btn(actions,"恢復預設",()=>{draft=19;render()});
+  note(block,"只影響本機各角色新取得的關卡裝備。無技能、未鑑定及受保護裝備不自動出售。");
+  function render(prefix=""){
+    buttons.forEach((b,i)=>{
+      const on=saleLevels[i]===draft;
+      b.classList.toggle("active",on);
+      b.setAttribute("aria-pressed",String(on));
+    });
+    save.disabled=draft===saved;
+    message.textContent=prefix+(save.disabled?"目前":"尚未儲存，目前 "+saved+"%。變更後")+"保留 "+draft+"% 以上，最高技能低於 "+draft+"% 自動出售。";
+  }
+  render();
+}
+
 const attrs={str:"STR",vit:"VIT",agi:"AGI",int:"INT",dex:"DEX",luk:"LUK",cd:"冷卻",flee:"迴避",crit:"爆擊",area:"範圍",pierce:"貫穿",armor:"護甲",discovery:"尋寶",spd:"移速",hp:"HP",basic:"普攻"};
 const fixed={str:1,agi:1,int:1,vit:1,dex:1,luk:1,cd:.01,flee:.01,crit:.01,area:.01,pierce:.01,armor:.4,discovery:.03,spd:.01,hp:5,basic:.05};
 const skillRolls=i=>i?.unid?[]:(i?.affixes??[]).filter(a=>a.stat==="skill"&&a.skill);
@@ -143,6 +183,7 @@ export function makeTools(api){
   }
   function inventory({hero,options,grid,apply,sell,save,visible}){
     const {body,close}=popup("背包工具");
+    stageSaleSettings(body);
     const chosen=new Set(options.multi);
     el("b",body,"詞綴交集 · 需全部符合");
     const row=el("div",body,null,"pt-wrap");
