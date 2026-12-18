@@ -108,7 +108,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
         <div class="muted">全選包含目前篩選的所有頁面。橫滑可勾選或取消。穿戴中或受保護的裝備會跳過。切換篩選或排序會清空勾選。</div>
         <div class="bag-inspect">${item ? `<article>
           ${describe(item)}
-          ${item.jewels?.some(Boolean) ? '<div class="warn-note">出售時寶石會消失</div>' : ""}
+          ${item.jewels?.some(Boolean) ? '<div class="warn-note">出售時寶石會退回寶石袋</div>' : ""}
           <footer><strong>${points(price(item))}</strong>
           <button type="button" class="inv-chip" ${busy ? "disabled" : ""}>取消勾選</button></footer>
         </article>` : ""}</div>`;
@@ -164,7 +164,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     confirmSale("出售裝備", `確定出售 <b>${rows.length} 件</b>裝備，獲得 <b>${points(amount)}</b>？` +
       `<div class="bag-review">${rows.map(row).join("")}</div>` +
       (rare ? `<div class="warn-note">包含 ${rare} 件史詩或更高品質裝備。</div>` : "") +
-      (gems ? `<div class="warn-note">${gems} 件裝備上的寶石將消失。</div>` : "") +
+      (gems ? `<div class="warn-note">${gems} 件裝備上的寶石會完整退回寶石袋。</div>` : "") +
       "已插入的卡片會退回。出售後無法復原。", "確認出售", async () => {
         if (busy || !bar.contains(mode)) return;
         if (single ? active : !active || snapshot !== signature([...selected.values()])) return;
@@ -241,7 +241,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
       }
       if (busy) return true;
       const id = cell.dataset.uid, item = items.get(id);
-      if (!allowed(item)) render("穿戴、鎖定、技能滿值、精煉或鑲寶石裝備受保護");
+      if (!allowed(item)) render("穿戴、鎖定、T4 聖物皇冠、精煉或鑲傳說寶石的裝備受保護");
       else {
         if (selected.has(id)) selected.delete(id);
         else selected.set(id, item);

@@ -36,8 +36,14 @@ export function rank(item){
   const v=Math.max(0,...skillRolls(item).map(x=>x.value));
   return v>=.20?"👑":v>=.18?"⭐":"";
 }
+function protectedJewel(key){
+  if(!key)return false;
+  // Unknown socket data stays protected. The last segment is the quality.
+  return typeof key!=="string" || !/^(?:[rgob]\.[^.]+|y\.[^.]+\.[^.]+)\.[0-3]$/.test(key);
+}
 export function protectedGear(item){
-  return !!(item.safe || item.refine>0 || item.jewels?.some(Boolean) || rank(item)==="👑");
+  return !!(item.safe || item.refine>0 || item.jewels?.some(protectedJewel) ||
+    (item.tier===4 && item.quality===5 && rank(item)==="👑"));
 }
 export function passes(item,filters){
   return !filters.length||(!item.unid&&filters.every(k=>item.affixes?.some(x=>x.stat===k||(k==="flee"&&x.stat==="dodge"))));
@@ -76,7 +82,7 @@ export function makeTools(api){
   function comparison(p,c,item,slots){
     const panel=el("div",p,null,"pt-comparison");
     ratings(panel,item);
-    if(protectedGear(item)&&!item.safe)note(panel,"自動保護中 · 滿技能、精煉或鑲寶石裝備不可出售");
+    if(protectedGear(item)&&!item.safe)note(panel,"自動保護中 · T4 聖物皇冠、精煉或鑲傳說寶石的裝備不可出售");
     if(!slots.length||item.unid)return;
     for(const slot of slots){
       const copy={...c,equipped:{...c.equipped}};
@@ -151,14 +157,14 @@ export function makeTools(api){
     btn(controls,"回頂端",()=>{close();grid.scrollTop=0;grid.closest(".inv-box").scrollTop=0;grid.closest(".panel-body").scrollTop=0});
     const size=select(body,"圖示大小",[[36,"小"],[46,"中"],[56,"大"]],options.size||46);
     size.onchange=()=>{options.size=+size.value;apply()};
-    note(body,"長按可鎖定或解鎖，詳情左右滑可換件。👑 技能滿值 20%　⭐ 18～19%。");
+    note(body,"長按可鎖定或解鎖，詳情左右滑可換件。👑 技能達 20%（僅 T4 聖物享皇冠保護）　⭐ 18～19%。");
     const block=el("div",body,null,"pt-block");
     el("b",block,"快速勾選出售 · 目前篩選的所有頁");
     const picks=el("div",block,null,"pt-wrap");
     const q=select(picks,"品質",[["","全部"],...api.qualities.map((v,i)=>[i,v.name])]);
     const tier=select(picks,"階級",[["","全部"],...[1,2,3,4].map(v=>[v,"T"+v])]);
     const cut=select(picks,"技能低於",[["","不限"],...Array.from({length:20},(_,i)=>[i+1,(i+1)+"%"])],17);
-    note(block,"自動保護滿技能、精煉、鑲寶石裝備。快速勾選另排除插卡、專屬與未鑑定裝備。");
+    note(block,"自動保護 T4 聖物皇冠、精煉及鑲傳說寶石的裝備。其他寶石出售時退回。快速勾選另排除插卡、專屬與未鑑定裝備。");
     const pick=btn(block,"",()=>{const rows=eligible();if(rows.length){close();sell(rows)}},true);
     const eligible=()=>{const worn=api.worn();return visible().filter(i=>!worn.has(i.uid)&&saleMatches(i,q.value,tier.value,+cut.value))};
     function count(){let n=eligible().length;pick.textContent="勾選 "+n+" 件，前往確認";pick.disabled=!n}

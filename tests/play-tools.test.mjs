@@ -51,3 +51,18 @@ test("status sources split equipment, talents, socket bonuses and pets without c
   assert.deepEqual(rows("Flee"),[["精煉","+45%"],["寵物","+5%"]]);
   assert.deepEqual(hero,before);
 });
+test("crown protection is limited to T4 relics and legendary sockets lock any quality",()=>{
+  const full={...item,affixes:[{stat:"skill",skill:"bash",value:.2}]};
+  const gold={...full,quality:4};
+  assert.equal(protectedGear(full),true);
+  assert.equal(protectedGear(gold),false);
+  assert.equal(saleMatches(gold,"4","4",0),true);
+  assert.equal(protectedGear({...full,tier:3}),false);
+  assert.equal(protectedGear({...gold,refine:1}),true);
+  assert.equal(protectedGear({...gold,safe:true}),true);
+  for(const q of [0,1,2,3,4]){
+    for(const key of ["r.firebolt.","y.fire_wall.area."]){
+      assert.equal(protectedGear({...gold,jewels:[null,"r.firebolt.0",key+q]}),q===4);
+    }
+  }
+});
