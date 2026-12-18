@@ -93,37 +93,4 @@
   #cp-tab-stats #cp-radar {margin:0;padding-bottom:4px}
 }
 
-#leiji-plan [data-rounds]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#leiji-plan [data-rounds] button{min-height:44px;width:100%}
-#leiji-plan :is(input,select){display:block;box-sizing:border-box;width:100%;border:1px solid #adbee3;border-radius:9px;padding:8px 5px;color:#193b77;background:white;font-size:16px}
-#leiji-plan h4{margin:12px 0 6px;color:#3057a6}
-#leiji-plan h4 span{float:right}
-#leiji-plan .inv-chip{min-height:34px;font-size:14px;cursor:pointer}
-#leiji-plan small,#leiji-plan p{display:block;margin:6px 0;color:#52658a;font-size:13px}
-#leiji-plan section{box-sizing:border-box;max-height:calc(84dvh - 115px)}
-#leiji-plan footer{padding:9px 14px;border-top:1px solid #cad8ee}
-#leiji-plan footer button{width:100%;font-size:16px;min-height:40px}
-#leiji-stop{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(108px + env(safe-area-inset-top));z-index:99999;pointer-events:auto;touch-action:manipulation;border:1px solid #c2ddff;border-radius:18px;background:#163970ec;color:white;font:bold 13px system-ui;padding:8px 12px;box-shadow:0 2px 5px #0a24434d}
-
-#leiji-plan .lj-awake{display:flex;align-items:center;gap:8px;min-height:44px;color:#3057a6;font-weight:600}
-#leiji-plan .lj-awake input{width:21px;height:21px;accent-color:#3057a6}
-#leiji-stop[data-awake="off"]::after{content:"未能保持亮屏";display:block;color:#ffe5a4;font-size:12px}
-@media (pointer:coarse),(max-width:900px){
-  #leiji-plan[open]{display:flex;flex-direction:column;max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);width:min(540px,calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 20px))}
-  #leiji-plan section{min-height:0;max-height:none;overflow-y:auto}
-  #leiji-plan header,#leiji-plan footer{flex:none;padding:6px 12px}
-  #leiji-plan .inv-chip,#leiji-plan select,#leiji-stop{min-height:44px;touch-action:manipulation}
-}
-
-#leiji-plan details{margin:5px 0;border:1px solid #c4d4ee;border-radius:10px;background:white}
-#leiji-plan summary{cursor:pointer;min-height:44px;padding:10px;box-sizing:border-box;color:#254e97;font-weight:600;touch-action:manipulation}
-#leiji-plan details .pt-wrap{padding:0 8px 10px}
-#leiji-plan [data-selected]{margin:7px 0;font-size:14px;color:#355987}
-
-#leiji-resume section{box-sizing:border-box;display:grid;gap:10px}
-#leiji-resume p{margin:0 0 4px;color:#455a81}
-#leiji-resume .inv-chip{min-height:44px;font-size:15px;touch-action:manipulation}
-#leiji-resume [data-end]{color:#963844}
-
-#leiji-time{position:fixed;left:calc(10px + env(safe-area-inset-left));pointer-events:none;z-index:99998;white-space:pre;padding:5px 9px;color:#fff;background:#132c52d9;border:1px solid #bfd7ff99;border-radius:10px;font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums}
-.lj-total{white-space:pre-line;font-variant-numeric:tabular-nums;background:#e9f1ff;border:1px solid #b4c9ee;padding:8px;border-radius:10px;color:#214a86;font-size:14px;line-height:1.6;margin-bottom:8px;text-align:center}
+#\6c eiji-plan [data-rounds]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#\6c eiji-plan [data-rounds] button{min-height:44px;width:100%}#\6c eiji-plan :is(input,select){display:block;box-sizing:border-box;width:100%;border:1px solid #adbee3;border-radius:9px;padding:8px 5px;color:#193b77;background:#fff;font-size:16px}#\6c eiji-plan h4{margin:12px 0 6px;color:#3057a6}#\6c eiji-plan h4 span{float:right}#\6c eiji-plan .inv-chip{min-height:34px;font-size:14px;cursor:pointer}#\6c eiji-plan small,#\6c eiji-plan p{display:block;margin:6px 0;color:#52658a;font-size:13px}#\6c eiji-plan section{box-sizing:border-box;max-height:calc(84dvh - 115px)}#\6c eiji-plan footer{padding:9px 14px;border-top:1px solid #cad8ee}#\6c eiji-plan footer button{width:100%;font-size:16px;min-height:40px}#\6c eiji-stop{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(108px + env(safe-area-inset-top));z-index:99999;pointer-events:auto;touch-action:manipulation;border:1px solid #c2ddff;border-radius:18px;background:#163970ec;color:#fff;font:700 13px system-ui;padding:8px 12px;box-shadow:0 2px 5px #0a24434d}#\6c eiji-plan .lj-awake{display:flex;align-items:center;gap:8px;min-height:44px;color:#3057a6;font-weight:600}#\6c eiji-plan .lj-awake input{width:21px;height:21px;accent-color:#3057a6}#\6c eiji-stop[data-awake=off]:after{content:"\672a\80fd\4fdd\6301\4eae\5c4f";display:block;color:#ffe5a4;font-size:12px}@media(pointer:coarse),(max-width:900px){#\6c eiji-plan[open]{display:flex;flex-direction:column;max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);width:min(540px,calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 20px))}#\6c eiji-plan section{min-height:0;max-height:none;overflow-y:auto}#\6c eiji-plan header,#\6c eiji-plan footer{flex:none;padding:6px 12px}#\6c eiji-plan .inv-chip,#\6c eiji-plan select,#\6c eiji-stop{min-height:44px;touch-action:manipulation}}#\6c eiji-plan details{margin:5px 0;border:1px solid #c4d4ee;border-radius:10px;background:#fff}#\6c eiji-plan summary{cursor:pointer;min-height:44px;padding:10px;box-sizing:border-box;color:#254e97;font-weight:600;touch-action:manipulation}#\6c eiji-plan details .pt-wrap{padding:0 8px 10px}#\6c eiji-plan [data-selected]{margin:7px 0;font-size:14px;color:#355987}#\6c eiji-resume section{box-sizing:border-box;display:grid;gap:10px}#\6c eiji-resume p{margin:0 0 4px;color:#455a81}#\6c eiji-resume .inv-chip{min-height:44px;font-size:15px;touch-action:manipulation}#\6c eiji-resume [data-end]{color:#963844}#\6c eiji-time{position:fixed;left:calc(10px + env(safe-area-inset-left));pointer-events:none;z-index:99998;white-space:pre;padding:5px 9px;color:#fff;background:#132c52d9;border:1px solid #bfd7ff99;border-radius:10px;font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums}.lj-total{white-space:pre-line;font-variant-numeric:tabular-nums;background:#e9f1ff;border:1px solid #b4c9ee;padding:8px;border-radius:10px;color:#214a86;font-size:14px;line-height:1.6;margin-bottom:8px;text-align:center}

@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {pick,chest,move,finish,stop} from "../ro-survivors-frontend-2026-12-02/leiji-training.js";
+import {z7 as pick,z8 as chest,z9 as move,z11 as stop,z12 as finish} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
 
 function battle(draws=[]) {
   return {
-    training:{plan:{skills:["a","b"],focus:"b",deity:"a",chest:"quality"}},
+    _m7Q:{plan:{skills:["a","b"],focus:"b",deity:"a",chest:"quality"}},
     level:5,slots:[],maxSkills:2,perksLeft:{reroll:draws.length,focus:1},focused:new Set(),
     freshChoices(){return ["a","b"].filter(id=>!this.slots.includes(id)).map(id=>({id,isNew:true}))},
     rerollDeck(){this.perksLeft.reroll--;return draws.shift()},
@@ -45,9 +45,9 @@ test("chest priorities and refusing conflicting replacements",()=>{
   g.runItems={slots:new Map([["hat",{item:"cap"}]])};
   const x={slot:"hat",item:"cap",quality:2,refine:1},y={slot:"shoes",item:"boots",quality:4};
   assert.equal(chest(g,[x,y]),y);
-  g.training.plan.chest="refine";
+  g._m7Q.plan.chest="refine";
   assert.equal(chest(g,[x,y]),x);
-  g.training.plan.chest="slot";
+  g._m7Q.plan.chest="slot";
   assert.equal(chest(g,[x,y]),y);
   assert.equal(chest(g,[{slot:"hat",item:"other"}]),null);
 });
@@ -57,17 +57,17 @@ test("auto movement walks toward uncollected experience",()=>{
 test("final round ends training, manual stop cancels pending replay",()=>{
   for (const round of [3,2]){
     const g=battle();
-    g.training.round=round;
-    g.training.plan.rounds=3;
-    g.training.button={remove(){}};
+    g._m7Q.round=round;
+    g._m7Q.plan.rounds=3;
+    g._m7Q.button={remove(){}};
     finish(g,()=>assert.fail("unexpected replay"));
-    if (round===2) {assert.ok(g.training.timer);stop(g)}
-    assert.equal(g.training,undefined);
+    if (round===2) {assert.ok(g._m7Q.timer);stop(g)}
+    assert.equal(g._m7Q,undefined);
   }
 });
 
 test("release screen when hidden, reacquire on return, release on stop",async t=>{
-  const {attach}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  const {z10:attach}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
   const doc=new EventTarget();
   doc.createElement=()=>({dataset:{},remove(){}});
   doc.body={append(){}};
@@ -80,7 +80,7 @@ test("release screen when hidden, reacquire on return, release on stop",async t=
   const g={};
   attach(g,{round:1,plan:{awake:true,rounds:2}});
   await Promise.resolve();
-  assert.equal(g.training.button.dataset.awake,"on");
+  assert.equal(g._m7Q.button.dataset.awake,"on");
   doc.hidden=true;
   doc.dispatchEvent(new Event("visibilitychange"));
   assert.equal(releases,1);
@@ -95,7 +95,7 @@ test("release screen when hidden, reacquire on return, release on stop",async t=
 
 function chestGame() {
   const g=battle();
-  g.training.plan.targets=[{id:"p_cd",slot:"potion"},{id:"e_hp",slot:"elixir"}];
+  g._m7Q.plan.targets=[{id:"p_cd",slot:"potion"},{id:"e_hp",slot:"elixir"}];
   g.perksLeft={reroll_card:1,reroll:1};
   g.runItems={slots:new Map(),slotItems(slot){return slot==="potion"?["p_cd","p_hp"]:["e_hp"]}};
   g.deityLearned=()=>[];
@@ -155,11 +155,11 @@ test("training counts through 99 to 200 and stops at each chosen limit",t=>{
     let session={round:1,plan:{rounds}};
     for(let round=1;round<=rounds;round++){
       assert.equal(session.round,round);
-      const g={training:{...session,button:{remove(){}}}};
+      const g={_m7Q:{...session,button:{remove(){}}}};
       session=null;
       finish(g,next=>{session=next});
       t.mock.timers.tick(5000);
-      assert.equal(g.training,undefined);
+      assert.equal(g._m7Q,undefined);
     }
     assert.equal(session,null);
   }
@@ -212,25 +212,25 @@ test("an unreachable pickup is not continually repathed",()=>{
 });
 
 test("paused training round-trips without controls or timers and stays character-specific",async()=>{
-  const {checkpoint,readTraining}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  const {z3:checkpoint,z4:readTraining}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
   const plan={stage:"prontera",skills:["a"],focus:"a",deity:"a",targets:[{slot:"potion",id:"p_cd"}],rounds:100,autoRevive:true,awake:true};
   const session={id:"hero",plan,round:35,difficulty:{pace:3}};
   const button={};
   button.self=button;
-  const save=JSON.parse(JSON.stringify({stage:plan.stage,leiji:checkpoint({...session,button,timer:button})}));
+  const save=JSON.parse(JSON.stringify({stage:plan.stage,\u006c\u0065\u0069\u006a\u0069:checkpoint({...session,button,timer:button})}));
   assert.deepEqual(readTraining("hero",save),{...session,version:1});
   assert.equal(readTraining("other",save),null);
   assert.equal(readTraining("hero",{...save,stage:"geffen"}),null);
   assert.equal(readTraining("hero",{stage:"prontera"}),null);
-  save.leiji.round=101;
+  save.\u006c\u0065\u0069\u006a\u0069.round=101;
   assert.equal(readTraining("hero",save),null);
   assert.equal(checkpoint(null),undefined);
 });
 test("countdown saves the next round and manual stop cancels it",()=>{
   const g=battle();
   let queued=false;
-  Object.assign(g.training,{round:3,button:{remove(){}},queueNext(){queued=true},cancelQueue(){queued=false}});
-  g.training.plan.rounds=10;
+  Object.assign(g._m7Q,{round:3,button:{remove(){}},queueNext(){queued=true},cancelQueue(){queued=false}});
+  g._m7Q.plan.rounds=10;
   finish(g,()=>assert.fail("unwanted restart"));
   assert.equal(queued,true);
   stop(g);
@@ -238,38 +238,38 @@ test("countdown saves the next round and manual stop cancels it",()=>{
 });
 
 test("training clock averages settled rounds only, survives resume, and supports long sessions",async()=>{
-  const {duration,timeText,readTraining,checkpoint}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  const {z0:duration,z1:timeText,z4:readTraining,z3:checkpoint}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
   assert.equal(duration(100*3600000+61000),"100:01:01");
-  assert.equal(timeText({total:0,current:15000,count:0}),"平均每場 --:--:-- · 總掛機 00:00:15");
+  assert.equal(timeText({total:0,current:15000,count:0}),"平均每場 --:--:-- · 總\u639b\u6a5f 00:00:15");
   const session={id:"x",round:3,difficulty:{pace:3},plan:{stage:"field",rounds:10,skills:[],targets:[]},
     timing:{total:360000,current:30000,count:2}};
   const data=JSON.parse(JSON.stringify(checkpoint(session)));
-  const resumed=readTraining("x",{stage:"field",leiji:data});
-  assert.equal(timeText(resumed.timing),"平均每場 00:03:00 · 總掛機 00:06:30");
+  const resumed=readTraining("x",{stage:"field",\u006c\u0065\u0069\u006a\u0069:data});
+  assert.equal(timeText(resumed.timing),"平均每場 00:03:00 · 總\u639b\u6a5f 00:06:30");
   data.timing.total=-1;
-  assert.equal(readTraining("x",{stage:"field",leiji:data}).timing.total,0);
+  assert.equal(readTraining("x",{stage:"field",\u006c\u0065\u0069\u006a\u0069:data}).timing.total,0);
 });
 
 test("training counts only equipment received, across a resumed session and final report",async t=>{
-  const {countKept,checkpoint,readTraining}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  const {z2:countKept,z3:checkpoint,z4:readTraining}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
   const session={id:"hero",round:1,plan:{stage:"field",rounds:2,targets:[],skills:[]},difficulty:{},timing:{total:1000,current:0,count:1}};
   const loot=["weapon","armor","head_top","head_low","material","acc"].map(id=>({id}));
   const receipt=indices=>new Map(indices.map(i=>[i,"uid"+i]));
   countKept(session,loot,receipt([0,2,3,4,5]),id=>id);
   const saved=JSON.parse(JSON.stringify({...checkpoint(session),round:2}));
-  const resumed=readTraining("hero",{stage:"field",leiji:saved});
+  const resumed=readTraining("hero",{stage:"field",\u006c\u0065\u0069\u006a\u0069:saved});
   assert.deepEqual(resumed.kept,{weapon:1,head:2,armor:0,shield:0,garment:0,shoes:0,acc:1});
   let stored,displayed;
   const oldDoc=globalThis.document,oldStore=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
   try{
     globalThis.document={getElementById:()=>({prepend(node){displayed=node.textContent}}),createElement:()=>({})};
     Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{setItem(k,v){stored=v}}});
-    const g={runLoot:loot,training:{...resumed,button:{remove(){}},clock:{sample(){},dispose(){}}}};
+    const g={runLoot:loot,_m7Q:{...resumed,button:{remove(){}},clock:{sample(){},dispose(){}}}};
     finish(g,()=>assert.fail(),receipt([5]),id=>id);
     assert.equal(stored,displayed);
     assert.match(stored,/保留裝備共 5 件/);
     assert.match(stored.replace(/\s/g,' '),/頭部 2.*護甲 0.*飾品 2/);
-    assert.match(stored,/平均每場.*總掛機/);
+    assert.match(stored,/平均每場.*總\u639b\u6a5f/);
   }finally{
     globalThis.document=oldDoc;
     if(oldStore)Object.defineProperty(globalThis,"localStorage",oldStore);
