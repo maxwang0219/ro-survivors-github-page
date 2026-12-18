@@ -149,3 +149,8 @@
   color: #234478;
   font-size: 14px;
 }
+
+.save-panel .cloud-intervals { display:grid; grid-template-columns:repeat(auto-fit,minmax(65px,1fr)); gap:6px; }
+.save-panel .cloud-intervals button {min-height:44px;padding:6px;font:inherit;touch-action:manipulation}
+.save-panel .cloud-intervals button[aria-pressed="true"] {background:#315db6;color:white}
+.cloud-round-report {background:#e9f1ff;color:#25467d;border-radius:10px;padding:8px;font-size:14px;line-height:1.5;margin:6px 0}
