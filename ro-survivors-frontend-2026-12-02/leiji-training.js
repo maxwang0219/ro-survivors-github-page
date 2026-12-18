@@ -1,5 +1,5 @@
 // Solo sessions live only for the lifetime of the current page.
-export function configure({id, stages, skills, fixed, max, basic, osirisEquipped, reviveCost, revives, balance, start}) {
+export function configure({id, stages, chestGroups, skills, fixed, max, basic, osirisEquipped, reviveCost, revives, balance, start}) {
   if (document.querySelector('#leiji-plan')) return;
   const key = 'leiji.plan.v1.' + id;
   let saved = {};
@@ -20,7 +20,7 @@ export function configure({id, stages, skills, fixed, max, basic, osirisEquipped
       <h4>技能格滿後優先強化</h4><div class="pt-wrap" data-focus></div>
       <h4>Lv.20 神祇</h4><div class="pt-wrap" data-deity></div>
       <small>依本局實際選項挑選。指定神祇技能尚未習得時，優先選已強化最多的可用技能。</small>
-      <h4>自動拾取寶箱</h4><div class="pt-wrap" data-chest></div>
+      <h4>寶箱優先道具</h4><small>點開分類，每欄可指定一件，依選取順序優先拿取或精煉。再次點選可取消。</small><div data-targets></div><small>未命中時先單次重抽相同欄位，再全部重抽。重抽次數與技能共用。</small><div class="pt-wrap" data-selected></div><div class="pt-wrap" data-chest></div>
       <small>本局金幣足夠時自動開箱，保留已裝備的不同道具。</small>
       <label class="lj-awake"><input type="checkbox">練功時保持螢幕亮起</label><small data-power>僅限前景使用，會增加耗電。若系統拒絕，停止鍵下方會提示。</small>
       <p>每場立即升級，請保持遊戲在前景。勝敗都算一場。按「停止」可接手本局並取消連打。</p>
@@ -85,13 +85,62 @@ export function configure({id, stages, skills, fixed, max, basic, osirisEquipped
     options('deity',[auto,...(basic?[basic]:[]),...skills.filter(x=>x.deity && (plan.skills.length<max || selected.includes(x)))]);
   }
   render();
+  const targets=get('[data-targets]');
+  const catalog=chestGroups.flatMap(g=>g.items);
+  // The Chinese translation uses the same label for area and reach.
+  for (const x of catalog) {
+    if (x.id==='p_reach') x.name='範圍藥水（射程）';
+    if (x.id==='p_area') x.name='範圍藥水（作用範圍）';
+    if (x.id==='b_reach') x.name='範圍祝福（射程）';
+    if (x.id==='b_area') x.name='範圍祝福（作用範圍）';
+  }
+  plan.targets=[];
+  for (const id of Array.isArray(saved.targets)?saved.targets:[]) {
+    const item=catalog.find(x=>x.id===id);
+    if (item && !plan.targets.some(t=>t.slot===item.slot)) plan.targets.push(item);
+  }
+  const entries=chestGroups.filter(g=>g.items.length).map(group=>{
+    const details=document.createElement('details');
+    const title=document.createElement('summary');
+    const row=document.createElement('div');
+    row.className='pt-wrap';
+    details.append(title,row);
+    targets.append(details);
+    return {group,title,row};
+  });
+  function drawTargets() {
+    const summary=get('[data-selected]');
+    summary.replaceChildren();
+    if (!plan.targets.length) summary.textContent='未指定道具，沿用下方選取方式。';
+    else {
+      summary.textContent='未抽到指定道具時隨機選取。';
+      chip(summary,'清除全部',false,false,()=>{plan.targets=[];drawTargets()});
+    }
+    get('[data-chest]').hidden=!!plan.targets.length;
+    get('[data-chest]').style.display=plan.targets.length?'none':'';
+    for(const {group,title,row} of entries){
+      const index=plan.targets.findIndex(x=>x.slot===group.id);
+      const active=plan.targets[index];
+      title.textContent=group.name+' · '+(active?(index+1)+' '+active.name:'未指定');
+      row.replaceChildren();
+      for(const item of group.items){
+        chip(row,item.name,item===active,false,()=>{
+          if (item===active) plan.targets.splice(index,1);
+          else if (index>=0) plan.targets[index]=item;
+          else plan.targets.push(item);
+          drawTargets();
+        });
+      }
+    }
+  }
+  drawTargets();
   options('chest',[{id:'quality',name:'品質優先'},{id:'refine',name:'精煉優先'},{id:'slot',name:'補空位優先'}]);
   get('[data-close]').onclick=()=>dialog.close();
   dialog.onclose=()=>dialog.remove();
   get('footer button').onclick=()=>{
     if (!rounds.reportValidity()) return;
     Object.assign(plan,{autoRevive:revive.checked,awake:awake.checked,rounds:rounds.valueAsNumber,stage:stage.value});
-    try { localStorage.setItem(key,JSON.stringify(plan)); } catch {}
+    try { localStorage.setItem(key,JSON.stringify({...plan,targets:plan.targets.map(x=>x.id)})); } catch {}
     dialog.close();
     start(plan);
   };
@@ -141,6 +190,39 @@ export function pick(game, cards) {
 }
 
 export function chest(game, choices) {
+  const targets=game.training.plan.targets;
+  if (targets?.length) {
+    const opts=game.chestOpts();
+    const learned=game.deityLearned();
+    // An occupied slot can only refine its own item. Never chase a blocked roll.
+    const possible=targets.filter(t=>game.runItems.slotItems(t.slot,learned,opts).includes(t.id));
+    const safe=x=>!game.runItems.slots.has(x.slot) || game.runItems.slots.get(x.slot).item===x.item;
+    let hand=choices.slice();
+    const perks=game.perksLeft;
+    while(hand.length){
+      for (const t of possible) {
+        const hit=hand.find(x=>x.item===t.id && safe(x));
+        if(hit) return hit;
+      }
+      if(!possible.length) break;
+      let changed=false;
+      if(perks.reroll_card>0){
+        for(const t of possible){
+          const index=hand.findIndex(x=>x.slot===t.slot && game.canRerollChestCard(x));
+          if(index<0) continue;
+          const next=game.rerollChestCard(hand[index]);
+          if(next){hand[index]=next;changed=true;break}
+        }
+      }
+      if(changed) continue;
+      if(!(perks.reroll>0)) break;
+      const next=game.rerollChest(hand);
+      if(!next?.length) break;
+      hand=next;
+    }
+    const pool=hand.filter(safe);
+    return pool[Math.floor(Math.random()*pool.length)] || null;
+  }
   const mode=game.training.plan.chest;
   const score=x=> (mode==='refine' && x.refine>0 || mode==='slot' && !game.runItems.slots.has(x.slot) ? 10000 : 0)
       + (x.quality||0)*100+(x.refine||0);

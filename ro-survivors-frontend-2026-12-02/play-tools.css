@@ -113,3 +113,8 @@
   #leiji-plan header,#leiji-plan footer{flex:none;padding:6px 12px}
   #leiji-plan .inv-chip,#leiji-plan :is(select,input[type=number]),#leiji-stop{min-height:44px;touch-action:manipulation}
 }
+
+#leiji-plan details{margin:5px 0;border:1px solid #c4d4ee;border-radius:10px;background:white}
+#leiji-plan summary{cursor:pointer;min-height:44px;padding:10px;box-sizing:border-box;color:#254e97;font-weight:600;touch-action:manipulation}
+#leiji-plan details .pt-wrap{padding:0 8px 10px}
+#leiji-plan [data-selected]{margin:7px 0;font-size:14px;color:#355987}

@@ -9528,7 +9528,8 @@ function openLeijiTraining(id){
   const attack=bj(loadout.weapon?.wtype);
   const basic=Tj(attack)?{id:attack,name:"普通攻擊"}:null;
   const osirisEquipped=zo(hero).some(({slot,inst})=>(slot==="acc1"||slot==="acc2")&&inst.cards?.includes(4144));
-  leiji.configure({id,stages,skills,fixed,max,basic,osirisEquipped,reviveCost:standaloneRevivePrice(hero),revives:_I().revive||0,balance:Ho(),start:plan=>{
+  const chestGroups=Hi.filter(x=>x.id!=="skill").map(({id,name})=>({id,name,items:Object.values(Rs).filter(x=>x.slot===id).map(({id,name,slot})=>({id,name,slot}))}));
+  leiji.configure({id,stages,chestGroups,skills,fixed,max,basic,osirisEquipped,reviveCost:standaloneRevivePrice(hero),revives:_I().revive||0,balance:Ho(),start:plan=>{
     if(ce?.inParty()||Ah(id))return;
     K1(hero,plan.stage,(fresh,save,difficulty,stage)=>{
       if(save||!difficulty||stage!==plan.stage||ce?.inParty()||Ah(id))return;

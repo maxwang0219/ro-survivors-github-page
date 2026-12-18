@@ -92,3 +92,57 @@ test("release screen when hidden, reacquire on return, release on stop",async t=
   assert.equal(requests,2);
   assert.equal(releases,2);
 });
+
+function chestGame() {
+  const g=battle();
+  g.training.plan.targets=[{id:"p_cd",slot:"potion"},{id:"e_hp",slot:"elixir"}];
+  g.perksLeft={reroll_card:1,reroll:1};
+  g.runItems={slots:new Map(),slotItems(slot){return slot==="potion"?["p_cd","p_hp"]:["e_hp"]}};
+  g.deityLearned=()=>[];
+  g.chestOpts=()=>({});
+  g.canRerollChestCard=()=>true;
+  g.rerollChestCard=()=>{g.perksLeft.reroll_card--;return {slot:"potion",item:"p_hp"}};
+  g.rerollChest=()=>{g.perksLeft.reroll--;return [{slot:"elixir",item:"e_hp"}]};
+  return g;
+}
+const potion={slot:"potion",item:"p_cd"},miss={slot:"potion",item:"p_regen"};
+test("ordered chest priorities include refinements and do not waste rerolls",()=>{
+  const g=chestGame();
+  g.runItems.slots.set("potion",potion);
+  assert.equal(chest(g,[{slot:"elixir",item:"e_hp"},potion]),potion);
+  assert.deepEqual(g.perksLeft,{reroll:1,reroll_card:1});
+});
+test("single reroll before full reroll; stop at first hit",()=>{
+  const g=chestGame();
+  assert.equal(chest(g,[miss]).item,"e_hp");
+  assert.deepEqual(g.perksLeft,{reroll:0,reroll_card:0});
+  const h=chestGame();
+  h.rerollChestCard=()=>{h.perksLeft.reroll_card--;return potion};
+  assert.equal(chest(h,[miss]),potion);
+  assert.equal(h.perksLeft.reroll,1);
+});
+test("full reroll can reveal a slot for a single reroll",()=>{
+  const g=chestGame();
+  g.rerollChest=()=>{g.perksLeft.reroll--;return [miss]};
+  assert.equal(chest(g,[{slot:"dish",item:"food"}]).item,"p_hp");
+  assert.deepEqual(g.perksLeft,{reroll:0,reroll_card:0});
+});
+test("no eligible reroll uses a random current option without replacing gear",t=>{
+  const g=chestGame();
+  g.perksLeft={reroll:0,reroll_card:0};
+  const dish={slot:"dish",item:"food"};
+  t.mock.method(Math,"random",()=>0.99);
+  assert.equal(chest(g,[miss,dish]),dish);
+  g.runItems.slots.set("dish",{item:"other"});
+  assert.equal(chest(g,[miss,dish]),miss);
+});
+test("unavailable targets and failed rerolls cannot loop",()=>{
+  const g=chestGame();
+  g.runItems.slotItems=()=>[];
+  assert.equal(chest(g,[miss]),miss);
+  assert.equal(g.perksLeft.reroll,1);
+  const h=chestGame();
+  h.rerollChestCard=()=>null;
+  h.rerollChest=()=>[];
+  assert.equal(chest(h,[miss]),miss);
+});
