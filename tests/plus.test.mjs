@@ -76,3 +76,14 @@ test("device comparison reports differences and duplicate IDs",()=>{
   const profile=withProfile(save(1),{getItem:k=>k.endsWith("compare.test")?"false":k.endsWith("wishes.test")?'[{"id":1,"attr":"","skill":"a","min":15}]':null});
   assert.equal(profile.customV1.length,2)
 });
+
+import {todayTotals} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+test("daily desk totals count kept gear only once per metric and roll over locally",()=>{
+  const i={tier:4,quality:5,affixes:[{stat:"skill",skill:"hit",value:.2}]};
+  const x=todayTotals(null,"2026-12-18",{kept:[i],win:true,sales:22,seconds:35,mini:1,mvp:2,cards:3,idleMs:5500});
+  const y=todayTotals(x,x.day,{kept:[],seconds:15,win:false});
+  assert.deepEqual([y.rounds,y.wins,y.seconds,y.mini,y.mvp,y.perfect,y.relics,y.idleMs,y.sales],[2,1,50,1,2,1,1,5500,22]);
+  assert.equal(todayTotals(y,"2026-12-19").rounds,0);
+  const save={data:{"ro-survivors.characters.v1":[{id:"hero"}]}};
+  assert.deepEqual(withProfile(save,{getItem:k=>k.endsWith("today.hero")?JSON.stringify(y):null}).customV1,[["today","hero",y]]);
+});

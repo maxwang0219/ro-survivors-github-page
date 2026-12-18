@@ -1,6 +1,6 @@
 // Only these records can cross devices. Never accept storage keys from the network.
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
-const names={wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
+const names={today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
 const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets"};
 const deviceFields=["oled","viewMode","guard","quiet","lite","awake"];
@@ -19,6 +19,7 @@ export function isProfileKey(k){
   return Object.values(globals).includes(k)||Object.values(names).some(p=>k.startsWith(p)&&validId(k.slice(p.length)));
 }
 function valid(type,v){
+  if(type==="today")return record(v)&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(v.day)&&["rounds","wins","seconds","idleMs","sales","relics","perfect","cards","mini","mvp"].every(k=>count(v[k]));
   if(type==="compare")return typeof v==="boolean";
   if(type==="wishes")return Array.isArray(v)&&v.length<=30&&v.every(w=>record(w)&&count(w.id)&&typeof w.skill==="string"&&typeof w.attr==="string"&&count(w.min)&&w.min<=20);
   if(type==="favorites")return Array.isArray(v)&&v.every(scalar);

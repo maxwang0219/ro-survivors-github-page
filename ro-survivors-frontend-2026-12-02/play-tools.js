@@ -311,7 +311,7 @@ export function makeTools(api){
         close();study(c,applyTalent)
       });
       if(old){
-        btn(row,"套用",()=>{if(confirm("使用「"+label+"」取代目前配點？")&&applyTalent(old))close()},true);
+        if(applyTalent)btn(row,"套用",()=>{if(confirm("使用「"+label+"」取代目前配點？")&&applyTalent(old))close()},true);
         note(block,old.skills.join("、")||"未學習技能")
       }
     }
@@ -532,7 +532,8 @@ export function makeTools(api){
     for(const name of ["查掉落","缺卡","建議","追蹤","刷寶統計"])btn(controls,name,()=>{tab=name;selectedSlot="";showOwned=false;search.value="";paint()});
     search.oninput=paint;paint();
   }
-  function finish(game,hero,win,points){
+  function finish(game,hero,win,points,received){
+    try{logDay(game,hero,win,points,received,api)}catch(err){console.warn("今日統計未更新",err)}
     try{realRun(game,hero,win,api)}catch{}
     const data=readPref("runs."+hero.id),id=game.stageId;
     const r=data[id]??={n:0,win:0,hits:{},gear:0,card:0,points:0};
@@ -561,7 +562,7 @@ export function makeTools(api){
     if(stats.querySelector(".pt-up"))note(stats.querySelector(".go-loot"),"↑ 可替換部位的裝備分數提升，雙手武器未扣副手。");
     if(replay){const b=btn($("btn-restart").parentElement,"再戰同一關",()=>{b.disabled=true;replay()},true);b.id="pt-replay"}
   }
-  return {inventory,comparison,guide,plans,finish,summary,review:hero=>lootReview(hero,api)};
+  return {desk:(c,commands)=>adventureDesk(c,api,{...commands,study:()=>study(c,null),cards:()=>guide(c,"建議")}),inventory,comparison,guide,plans,finish,summary,review:hero=>lootReview(hero,api)};
 }
 
 export function gestures(grid,detail,active,lock,step){
@@ -920,7 +921,7 @@ async function deviceInfo(){
   const {body}=popup("版本資訊及裝置狀態");
   const {version}=await import("./local-archive.js");
   el("b",body,"自訂版 "+version);
-  note(body,"本版 · 智慧保留與評分、裝備願望、配裝和木樁比較、缺卡排程、自動省電、存檔檢查與差異。");
+  note(body,"本版 · 冒險者管理中心、智慧保留與評分、裝備願望、配裝和木樁比較、缺卡排程、自動省電、存檔檢查與差異。");
   note(body,"前版 · 背包寶石快捷操作、戰鬥中斷恢復、自訂配置跨裝置同步。");
   note(body,"收藏與保留優先。↑ 代表該部位有較高分裝備，未計算換裝造成的副手變化。");
   const line=note(body,"測量畫面更新速度…");
@@ -1059,4 +1060,71 @@ function bench(out,hero,next,api){
     }catch(e){status.textContent=e.message}
     finally{button.disabled=pick.disabled=false}
   })
+}
+
+// Use the device's calendar day, including games that finish after midnight.
+const calendarDay=(now=new Date())=>[now.getFullYear(),now.getMonth()+1,now.getDate()].join("-");
+export function todayTotals(previous,day,run){
+  const row=previous?.day===day?{...previous}:{day,rounds:0,wins:0,seconds:0,idleMs:0,sales:0,relics:0,perfect:0,mini:0,mvp:0,cards:0};
+  if(!run)return row;
+  row.rounds++;row.wins+=Number(!!run.win);
+  for(const k of ["seconds","idleMs","sales","mini","mvp","cards"])if(Number.isFinite(run[k])&&run[k]>0)row[k]+=Math.round(run[k]);
+  for(const i of run.kept){
+    if(i.tier===4&&i.quality===5)row.relics++;
+    if(skillRolls(i).some(a=>a.value>=.20-1e-9))row.perfect++;
+  }
+  return row
+}
+function logDay(game,c,win,sales,received,api){
+  const k="today."+c.id,counts={mini:0,mvp:0};
+  for(const id of game.runCards){
+    const rank=api.cardRank?.(+id);
+    if(rank===2)counts.mvp++;else if(rank===1)counts.mini++
+  }
+  const kept=game.runLoot.filter((i,n)=>received?.has(n)&&api.gear[i.id]?.slot);
+  const run={...counts,kept,win,sales,seconds:game.time,idleMs:api.activeTime?.(game),cards:game.runCards.length};
+  if(!writePref(k,todayTotals(readPref(k),calendarDay(),run)))console.warn("今日統計未儲存")
+}
+function duration(seconds){
+  const n=Math.round(seconds);
+  return (n>=3600?Math.floor(n/3600)+"時":"")+Math.floor(n%3600/60)+"分"+String(n%60).padStart(2,"0")+"秒"
+}
+function adventureDesk(hero,api,commands){
+  const {body,close}=popup("冒險者管理中心");
+  body.classList.add("adv-center");
+  const today=todayTotals(readPref("today."+hero.id),calendarDay());
+  const worn=hero.inventory.filter(i=>api.equipped(hero,i.uid));
+  const owned=new Set(hero.inventory.flatMap(i=>i.cards||[]));
+  const catalog=[...api.cardSources().keys()].filter(id=>api.cards[id]);
+  const found=catalog.filter(id=>owned.has(id)||hero.cards?.[id]>0).length;
+  const summary=el("div",body,null,"adv-summary");
+  el("b",summary,hero.name+" · Base Lv "+hero.level+" ／ Job Lv "+hero.jobLevel);
+  el("div",summary,"穿戴 T4 聖物 "+worn.filter(i=>i.tier===4&&i.quality===5).length+"／"+worn.length+" 件　·　關卡卡片 "+found+"／"+catalog.length+" 種");
+  el("b",body,"今日冒險 · "+new Date().toLocaleDateString("zh-TW"));
+  const stats=el("div",body,null,"adv-totals");
+  for(const [label,value] of [
+    ["通關／結算",today.wins+"／"+today.rounds+" 場"],["平均遊戲時間",today.rounds?duration(today.seconds/today.rounds):"—"],
+    ["掛機時間",duration(today.idleMs/1000)],["自售收入",fmt(today.sales)+" 點"],
+    ["保留 T4 聖物",today.relics+" 件"],["保留 20% 技能裝",today.perfect+" 件"],
+    ["小王卡片",today.mini+" 張"],["MVP 卡片",today.mvp+" 張"]
+  ]){
+    const box=el("div",stats);el("span",box,label);el("b",box,value)
+  }
+  note(body,"自更新後按本機日期及角色統計單人結算。掛機時間以實際經過時間計算，裝備可同時符合兩項。");
+  const actions=el("div",body,null,"adv-actions");
+  btn(actions,"裝備分析",()=>capacity(hero,api));
+  btn(actions,"刷寶統計",()=>analytics(hero,api));
+  btn(actions,"角色養成",commands.study);
+  if(commands.queue)btn(actions,"掛機管理",()=>{close();commands.queue()});
+  btn(actions,"卡片圖鑑",commands.cards);
+  btn(actions,"系統資訊",deviceInfo);
+  const trigger=$("google-cloud-save");
+  if(trigger){
+    btn(actions,"存檔管理",()=>{
+      if(!confirm("離開普隆德拉，回到選角畫面開啟存檔管理？"))return;
+      close();commands.saves()
+    });
+    if(trigger.textContent&&trigger.textContent!=="雲端存檔")note(body,"雲端存檔 · "+trigger.textContent)
+  }
+  return body.closest("dialog")
 }
