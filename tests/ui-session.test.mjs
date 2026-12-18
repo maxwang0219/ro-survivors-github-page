@@ -276,3 +276,25 @@ test("training counts only equipment received, across a resumed session and fina
     else delete globalThis.localStorage;
   }
 });
+
+test("route prefers gear, affordable chest, then magnet regardless of distance",async()=>{
+  const {z14:pending}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const gear={kind:"loot",x:780,y:0}, box={kind:"chest",x:0,y:120}, magnet={kind:"magnet",x:-50,y:0};
+  const g={player:{x:0,y:0},time:0,enemies:[],pickups:[magnet,box,gear,{kind:"gem_blue",x:25,y:0}],zeny:10,chestCost:()=>10};
+  assert.equal(pending(g,true),0);
+  assert.ok(move(g)[0]>.95);
+  gear.magnet=true;
+  assert.equal(pending(g,true),0);
+  gear.dead=true;
+  assert.equal(pending(g,true),1);
+  assert.ok(move({...g})[1]>.95);
+  assert.equal(pending(g,false),2);
+  assert.ok(move({...g,zeny:0})[0]<-.95);
+  box.dead=true;
+  assert.ok(move({...g})[0]<-.95);
+  const moving={...g};
+  assert.ok(move(moving)[0]<-.95);
+  gear.dead=false;gear.magnet=false;
+  for(let tick=1;tick<=10;tick++){moving.time=tick*.06;move(moving)}
+  assert.ok(move(moving)[0]>.95);
+});
