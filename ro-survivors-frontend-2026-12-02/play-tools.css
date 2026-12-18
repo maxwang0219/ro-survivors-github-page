@@ -130,3 +130,24 @@
 @keyframes ec-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media(max-width:370px){.ec-panel button{font-size:13px}}
 @media(max-height:510px) and (orientation:landscape){.ec-overview{padding:0 0 40px 110px;font-size:13px;gap:2px}.ec-overview b{font-size:18px}.ec-overview progress{width:200px}.ec-toolbar{top:auto;bottom:calc(8px + env(safe-area-inset-bottom))}.ec-guard{padding-bottom:calc(6px + env(safe-area-inset-bottom))}}
+
+.plus-option,.plus-grid label,.plus-filter label,.pt-modal .plus-grid select {display:flex;align-items:center;gap:6px;min-height:40px}
+.pt-modal .plus-option input{width:20px;height:20px;accent-color:#355aa5}
+.plus-grid,.plus-filter {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:6px;margin:6px 0}
+.plus-grid label {justify-content:space-between}
+.plus-search,.plus-filter select,.pt-modal .plus-grid select,.plus-archive {font-size:16px;border:1px solid #a8b9dd;border-radius:9px;background:#fff;color:#203768;padding:7px;min-width:0}
+.plus-filter{grid-template-columns:minmax(0,1fr) auto}
+.plus-filter input{min-width:0;width:100%;box-sizing:border-box}
+.plus-filter select{max-width:118px}
+#cp-cards [hidden],#jw-content [hidden]{display:none!important}
+.plus-archive summary {color:#29579e;font-weight:bold;padding:8px;cursor:pointer}
+.plus-archive .ro-btn{margin:4px;max-width:95%;white-space:normal;overflow-wrap:anywhere}
+.plus-tip{position:fixed;z-index:99999;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(85vw,410px);border-radius:12px;padding:12px;color:white;background:#20375c;pointer-events:none}
+#cp-inv-detail .plus-star{font-size:19px;color:#b92a52;min-height:36px}
+#cp-inventory .plus-heart:before,#cp-inventory .plus-up:before{position:absolute;z-index:3;top:0;left:0;content:"♥";color:white;background:#bd3455;border-radius:5px;font-size:12px;padding:1px 2px}
+#cp-inventory .plus-up:not(.plus-heart):before{content:"↑";background:#16624a}
+#cp-inventory .item-cell{content-visibility:auto;contain-intrinsic-size:40px}
+@media(max-width:700px),(pointer:coarse){
+ #cp-inv-detail .plus-dock{position:sticky;bottom:0;z-index:4;padding:2px 0 6px;background:#fff;box-shadow:0 -5px 8px #2331550c}
+ #cp-inv-detail .plus-dock .inv-item-actions{margin-top:4px}
+}

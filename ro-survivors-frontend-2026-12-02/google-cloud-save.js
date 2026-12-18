@@ -1,3 +1,4 @@
+import {archive,monitor} from "./local-archive.js";
 import {createClient} from "./vendor/cloud-supabase.js";
 import {cloudConfig as privateCloud} from "./cloud-config.js";
 import {direction, fingerprint, backupInterval, intervals, progress, regression, checkedCloud, encodeCloud} from "./cloud-state.js";
@@ -36,6 +37,7 @@ export async function installCloud(config, game, makeClient = createClient) {
   const client = makeClient(config.url, config.publishableKey, {auth: {
     flowType: "pkce", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true,
   }});
+  const peers=monitor(client);
   const key = "ro.cloud.v1." + config.url;
   const trigger = document.createElement("button");
   trigger.setAttribute("aria-live", "polite");
@@ -313,6 +315,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       return;
     }
     notice(user.email);
+    const presence=document.createElement("p");presence.id="plus-peers";presence.className="save-note";presence.textContent=peers.text;panel.append(presence);
     settings();
     action("重新比對",open);
     action("停止同步並登出", async () => {
@@ -359,6 +362,46 @@ export async function installCloud(config, game, makeClient = createClient) {
       notice(cloud.cloudHash?"雲端備份完整性檢查通過。":"舊版備份已檢查格式，尚無校驗碼。");
     }
     if (blocked()) notice("本機寫入曾失敗，已暫停上傳。請先下載雲端備份，再選用完整進度。","save-warning");
+    const labelsKey="ro.custom.tools.v1.versionNames";
+    const labels=JSON.parse(localStorage.getItem(labelsKey)||"{}");
+    const nameOf=rev=>"v"+rev+(labels[rev]?" · "+labels[rev]:"");
+    const pinPrefix=user.id+"|";
+    const menu=document.createElement("details");menu.className="plus-archive";
+    const heading=document.createElement("summary");heading.textContent="版本命名與重要存檔";menu.append(heading);panel.append(menu);
+    function option(label,fn){action(label,fn);menu.append(panel.lastElementChild)}
+    function exportPin(text){
+      const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));
+      a.download="ro-personal-"+Date.now()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    }
+    const explain=document.createElement("p");explain.className="save-note";
+    explain.textContent="名稱會隨下次同步保存。重要版本固定在此瀏覽器，不參與輪替。清除網站資料會移除封存，請另下載 JSON。";menu.append(explain);
+    for(const entry of remote.history){
+      const rev=entry.revision;
+      option("命名 "+nameOf(rev),async()=>{
+        if(!safe())throw conflict();
+        const name=prompt("輸入版本名稱（最多 32 字）",labels[rev]||"");
+        if(name==null)return;
+        const next={...labels,[rev]:name.trim().slice(0,32)};
+        for(const k of Object.keys(next))if(+k<remote.revision-12)delete next[k];
+        localStorage.setItem(labelsKey,JSON.stringify(next));status("請比對");await open()
+      });
+      option("封存 "+nameOf(rev),async()=>{
+        const row=rev===remote.revision?remote:await rpc(user,{restore_version:rev});
+        if(!safe()||row.revision!==remote.revision)throw conflict();
+        await verifiedSave(row.payload);
+        const title=prompt("重要存檔名稱",nameOf(rev));
+        if(!title?.trim())return;
+        const key=pinPrefix+Date.now()+" · "+title.trim().slice(0,42);
+        await archive("put",key,row.payload);await open();
+      });
+    }
+    try{
+      const keys=(await archive("keys")).filter(k=>k.startsWith(pinPrefix)).reverse();
+      for(const k of keys)option("下載封存 · "+k.slice(pinPrefix.length+16),async()=>{
+        if((await session())?.id!==user.id)throw conflict();
+        const text=await archive("get",k);await verifiedSave(text);exportPin(text)
+      });
+    }catch{explain.textContent="目前無法使用本機封存，請直接下載完整備份。"}
     if (cloud && game.officialFile) {
       const official = game.officialFile(cloud);
       action("下載官方版 JSON · " + official.size, official.download);
@@ -411,7 +454,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     }
     if (remote.history.length > 1) notice("雲端歷史 · 含最新版本共保留最近 5 版，還原前會檢查完整性。");
     for (const entry of remote.history.slice(1)) {
-      action("預覽 v"+entry.revision+" · " + date(entry.at),async () => {
+      action("預覽 "+nameOf(entry.revision)+" · " + date(entry.at),async () => {
         const row = await rpc(user,{restore_version:entry.revision});
         if (!safe() || row.revision !== remote.revision) throw Error("Changed");
         const save = await verifiedSave(row.payload);
@@ -434,13 +477,13 @@ export async function installCloud(config, game, makeClient = createClient) {
     const epoch=++accessEpoch;
     clearTimeout(retryTimer);
     clearTimeout(expiryTimer);
-    if(!who?.id || identity!==who.id)setOwnerVerified(false);
+    if(!who?.id || identity!==who.id){peers.reset();setOwnerVerified(false)}
     identity=who?.id??null;
     if(!identity)return;
     const expiry=auth.expires_at*1000;
     if(!Number.isFinite(expiry)||expiry<=Date.now())return setOwnerVerified(false);
     expiryTimer=setTimeout(()=>{
-      if(epoch===accessEpoch){accessEpoch++;setOwnerVerified(false)}
+      if(epoch===accessEpoch){accessEpoch++;peers.reset();setOwnerVerified(false)}
     },expiry-Date.now());
     async function verify(){
       if(epoch!==accessEpoch)return;
@@ -449,10 +492,10 @@ export async function installCloud(config, game, makeClient = createClient) {
         let revision=0;
         try{revision=baseline(who)?.revision??0}catch{}
         await rpc(who,{known:revision});
-        if(epoch===accessEpoch && Date.now()<expiry)setOwnerVerified(true);
+        if(epoch===accessEpoch && Date.now()<expiry){setOwnerVerified(true);void peers.start(who.id)}
       }catch(error){
         if(epoch!==accessEpoch)return;
-        if(error?.code==="42501" || error?.code==="PGRST301")setOwnerVerified(false);
+        if(error?.code==="42501" || error?.code==="PGRST301"){peers.reset();setOwnerVerified(false)}
         else retryTimer=setTimeout(verify,30000);
       }
     }

@@ -1,10 +1,10 @@
 // Only these records can cross devices. Never accept storage keys from the network.
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
-const names={sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
+const names={combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
-const globals={sale:tools+"stageSale",targets:tools+"targets"};
-const deviceFields=["viewMode","guard","quiet","lite","awake"];
-const fields=["rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut"];
+const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets"};
+const deviceFields=["oled","viewMode","guard","quiet","lite","awake"];
+const fields=["rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","profiles","minutes","losses","quantity","until"];
 const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const validId=x=>typeof x==="string"&&/^[\w-]{1,40}$/.test(x);
 const scalar=x=>typeof x==="string"||Number.isSafeInteger(x);
@@ -19,11 +19,18 @@ export function isProfileKey(k){
   return Object.values(globals).includes(k)||Object.values(names).some(p=>k.startsWith(p)&&validId(k.slice(p.length)));
 }
 function valid(type,v){
+  if(type==="favorites")return Array.isArray(v)&&v.every(scalar);
+  if(type==="labels")return record(v)&&Object.entries(v).every(([k,x])=>/^\d+$/.test(k)&&typeof x==="string"&&x.length<=32);
+  if(type==="rules")return record(v)&&record(v.slots)&&Object.values(v.slots).every(x=>x===0||count(x)&&x>=15&&x<=20)&&
+    [v.items,v.skills,v.pair].every(a=>Array.isArray(a)&&a.every(scalar))&&[0,1,2].includes(v.pair.length)&&(v.minRoll===undefined||[0,15,16,17,18,19,20].includes(v.minRoll))&&typeof v.perfect==="boolean"&&typeof v.foreign==="boolean";
+  if(type==="combat")return Array.isArray(v)&&v.length<=10&&v.every(x=>record(x)&&Number.isFinite(x.dps)&&Array.isArray(x.sums)&&x.sums.every(r=>Array.isArray(r)&&typeof r[0]==="string"&&Number.isFinite(r[1])));
   if(type==="sale")return count(v)&&v>=15&&v<=20;
   if(type==="targets")return Array.isArray(v)&&v.every(scalar);
   if(type==="last")return typeof v==="string";
   if(!record(v))return false;
   if(type==="plan"){
+    if(v.profiles&&(!record(v.profiles)||!Object.values(v.profiles).every(p=>record(p)&&Object.keys(p).every(k=>["skills","focus","deity","chest","strategy","targets"].includes(k))&&valid("plan",p))))return false;
+    if(![v.minutes,v.losses,v.quantity].every(n=>n==null||count(n))||v.strategy!=null&&!["safe","crowd","boss"].includes(v.strategy)||v.until!=null&&typeof v.until!=="string")return false;
     const route=v.route??[];
     return Object.keys(v).every(k=>fields.includes(k))&&Array.isArray(route)&&
       route.every(x=>record(x)&&scalar(x.id)&&count(x.n)&&x.n>0)&&route.reduce((n,x)=>n+x.n,0)<=200&&

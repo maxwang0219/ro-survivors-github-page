@@ -160,12 +160,13 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     const signature = list => JSON.stringify(list.map(item => [item.uid, item]));
     const snapshot = signature(rows), amount = total(rows), remote = online();
     const gems = rows.filter(item => item.jewels?.some(Boolean)).length;
+    const count=k=>rows.reduce((n,i)=>n+(i[k]||[]).filter(Boolean).length,0);
     const rare = rows.filter(item => item.quality >= 3).length;
     confirmSale("出售裝備", `確定出售 <b>${rows.length} 件</b>裝備，獲得 <b>${points(amount)}</b>？` +
       `<div class="bag-review">${rows.map(row).join("")}</div>` +
       (rare ? `<div class="warn-note">包含 ${rare} 件史詩或更高品質裝備。</div>` : "") +
       (gems ? `<div class="warn-note">${gems} 件裝備上的寶石會完整退回寶石袋。</div>` : "") +
-      "已插入的卡片會退回。出售後無法復原。", "確認出售", async () => {
+      ("將退回 "+count("cards")+" 張卡片"+(remote?"":"、"+count("jewels")+" 顆寶石")+"。確認後立即出售。"), "確認出售", async () => {
         if (busy || !bar.contains(mode)) return;
         if (single ? active : !active || snapshot !== signature([...selected.values()])) return;
         const stock = stash().inventory.filter(item => ids.has(item.uid));

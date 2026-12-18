@@ -82,7 +82,7 @@ function protectedJewel(key){
   return typeof key!=="string" || !/^(?:[rgob]\.[^.]+|y\.[^.]+\.[^.]+)\.[0-3]$/.test(key);
 }
 export function protectedGear(item){
-  return !!(item.safe || item.refine>0 || item.jewels?.some(protectedJewel) ||
+  return !!(favorite(item.uid)||matchesKeep(item)||item.safe || item.refine>0 || item.jewels?.some(protectedJewel) ||
     (item.tier===4 && item.quality===5 && rank(item)==="👑"));
 }
 export function passes(item,filters){
@@ -180,7 +180,8 @@ export function makeTools(api){
   function comparison(p,c,item,slots){
     const panel=el("div",p,null,"pt-comparison");
     ratings(panel,item);
-    if(protectedGear(item)&&!item.safe)note(panel,"自動保護中 · T4 聖物皇冠、精煉或鑲傳說寶石的裝備不可出售");
+    if(!item.unid&&(slots.length||api.equipped(c,item.uid)))btn(panel,"卡片／寶石替換試算",()=>simulateFit(c,item,slots,api));
+    if(protectedGear(item)&&!item.safe)note(panel,"保護中 · 收藏、保留規則、T4 聖物皇冠、精煉或傳說寶石");
     if(!slots.length||item.unid)return;
     for(const slot of slots){
       const copy={...c,equipped:{...c.equipped}};
@@ -337,6 +338,14 @@ export function makeTools(api){
   }
   function inventory({hero,options,grid,apply,sell,save,visible,receipt,buyBack,applyTalent}){
     const {body,close}=popup("背包工具");
+    const top=el("div",body,null,"pt-wrap");
+    btn(top,options.loved?"♥ 顯示全部":"♡ 只看收藏",()=>{options.loved=!options.loved;close();apply()},options.loved);
+    btn(top,"各部位門檻及保留",()=>{limits(api)});
+    btn(top,"背包分析",()=>capacity(hero,api));
+    btn(top,"配裝試算",()=>buildLab(hero,api));
+    btn(top,"實戰紀錄及收益",()=>analytics(hero,api));
+    btn(top,"版本及裝置",()=>deviceInfo());
+
     if(receipt){
       const undo=el("div",body,null,"pt-block");
       btn(undo,"買回上筆 "+receipt.items.length+" 件 · "+fmt(receipt.cost)+" 點",()=>{
@@ -360,7 +369,7 @@ export function makeTools(api){
     btn(controls,"回頂端",()=>{close();grid.scrollTop=0;grid.closest(".inv-box").scrollTop=0;grid.closest(".panel-body").scrollTop=0});
     const size=select(body,"圖示大小",[[36,"小"],[46,"中"],[56,"大"]],options.size||46);
     size.onchange=()=>{options.size=+size.value;apply()};
-    note(body,"長按可鎖定或解鎖，詳情左右滑可換件。👑 技能達 20%（僅 T4 聖物享皇冠保護）　⭐ 19%。");
+    note(body,"長按開啟裝備選單，詳情左右滑可換件。👑 技能達 20%（僅 T4 聖物享皇冠保護）　⭐ 19%。");
     const block=el("div",body,null,"pt-block");
     el("b",block,"快速勾選出售 · 目前篩選的所有頁");
     const keepRow=el("div",block,null,"pt-wrap");
@@ -520,6 +529,7 @@ export function makeTools(api){
     search.oninput=paint;paint();
   }
   function finish(game,hero,win,points){
+    try{realRun(game,hero,win,api)}catch{}
     const data=readPref("runs."+hero.id),id=game.stageId;
     const r=data[id]??={n:0,win:0,hits:{},gear:0,card:0,points:0};
     r.n++;r.win+=Number(!!win);r.gear+=game.runLoot.length;r.card+=game.runCards.length;r.points+=points;
@@ -561,7 +571,7 @@ export function gestures(grid,detail,active,lock,step){
     start=[e.clientX,e.clientY];
     hold=setTimeout(()=>{
       if(!cell.isConnected||active())return;
-      cell.dataset.held="1";lock(cell.dataset.uid);clear();
+      cell.dataset.held="1";lock(cell.dataset.uid);setTimeout(()=>delete cell.dataset.held,450);clear();
     },550);
   };
   grid.onpointermove=e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>9)clear()};
@@ -663,4 +673,244 @@ export function renderStatusEffects(strip,values,hero,api){
   }
   const info=el("p",strip,"來源依序計算，含遞減與上限。多項共同產生的效果計入後加入的來源。總值依遊戲顯示位數取整。","pt-note");
   sync();
+}
+
+// Enhanced inventory and stage analytics
+const favoriteKey="favorites";
+let stars,policy;
+function favorites(){return stars??=new Set(readPref(favoriteKey,[]))}
+export function policies(){return policy??=readPref("saleRules",{})}
+if(typeof window!=="undefined")for(const event of ["storage","ro-save-replaced","ro-local-save-replaced","ro-prefs-applied"])window.addEventListener?.(event,()=>{stars=policy=null});
+export function matchesKeep(i,r=policies()){
+  const aff=i.affixes||[];
+  return !!(r.items?.includes(i.itemId)||aff.some(a=>a.stat==="skill"&&r.skills?.includes(a.skill))||
+    (r.pair?.length&&passes(i,r.pair)&&(!r.minRoll||skillRolls(i).some(x=>x.value>=r.minRoll/100))));
+}
+export function saleRule(i,slot,foreign,skills,base,r=policies()){
+  const v=skillRolls(i);
+  if(matchesKeep(i,r)||i.jewels?.some(Boolean)||i.safe||i.owner||i.unid||i.refine||i.cards?.some(Boolean)||
+    r.perfect&&v.some(x=>x.value>=.2&&skills.has(x.skill))||i.tier===4&&i.quality===5&&rank(i)==="👑")return 0;
+  if(r.foreign&&foreign&&v.length&&v.every(x=>x.skill&&x.value>0&&x.value<=.2))return -1;
+  return r.slots?.[slot]||base;
+}
+export function transfers(from,to,slots,can){
+  const moved={cards:[],jewels:[]};
+  for(const key of Object.keys(moved)){
+    const left=from[key]||[],right=to[key]||[],holes=key==="cards"?right.length:slots;
+    const empty=Array.from({length:holes},(_,j)=>j).filter(j=>right[j]==null);
+    left.forEach((v,i)=>{if(v!=null&&empty.length&&can(key,v))moved[key].push({v,i,j:empty.shift()})});
+  }
+  return moved
+}
+export function transferDialog(from,to,slots,can,label,commit){
+  const moves=transfers(from,to,slots,can);
+  if(!moves.cards.length&&!moves.jewels.length)return false;
+  const {body,close}=popup("更換裝備"),checks={};
+  note(body,label("item",from)+" → "+label("item",to));
+  for(const k of ["cards","jewels"]){
+    checks[k]=toggle(body,k==="cards"?"轉移卡片":"轉移寶石",false);
+    checks[k].disabled=!moves[k].length;
+    note(body,moves[k].map(x=>label(k,x.v)+" → 第 "+(x.j+1)+" 孔").join("、")||"沒有可轉移的項目");
+  }
+  note(body,"只填入空孔。未選取、位置不符或沒有空孔的項目會留在舊裝備。");
+  btn(body,"確認更換",()=>{close();commit(moves,checks.cards.checked,checks.jewels.checked)},true);
+  return true
+}
+function toggle(p,text,value){
+  const label=el("label",p,null,"plus-option"),box=el("input",label);box.type="checkbox";box.checked=!!value;el("span",label,text);return box
+}
+const parts={weapon:"武器",head:"頭部",armor:"護甲",shield:"盾牌／副手",garment:"披肩",shoes:"鞋子",acc:"飾品"};
+export function groupSlot(s){return s?.startsWith("head")?"head":s==="accessory"?"acc":s}
+function filterBox(p,placeholder,paint){
+  const input=el("input",p,null,"plus-search");input.type="search";input.placeholder=placeholder;
+  input.oninput=()=>paint(input.value.trim().toLowerCase());return input
+}
+function multiList(p,title,rows,values){
+  const d=el("details",p,null,"pt-block"),summary=el("summary",d),chosen=new Set(values||[]);
+  const search=filterBox(d,"搜尋名稱或編號",()=>draw()),list=el("div",d,null,"pt-wrap");
+  function draw(){
+    summary.textContent=title+" · "+chosen.size;
+    const q=search.value.trim().toLowerCase();list.replaceChildren();
+    const matched=rows.filter(([id,name])=>(id+" "+name).toLowerCase().includes(q));
+    matched.sort(([a],[b])=>Number(chosen.has(b))-Number(chosen.has(a)));
+    for(const [id,name] of matched.slice(0,60))btn(list,name,()=>{if(chosen.has(id))chosen.delete(id);else chosen.add(id);draw()},chosen.has(id));
+    if(matched.length>60)note(list,"共 "+matched.length+" 項，請輸入名稱縮小範圍。");
+  }
+  draw();return chosen
+}
+function limits(api){
+  const {body,close}=popup("各部位門檻與保留規則"),r=policies(),slots={};
+  note(body,"留白沿用全身門檻。優先保留規則也會阻止手動販售。");
+  const grid=el("div",body,null,"plus-grid");
+  for(const [k,n] of Object.entries(parts))slots[k]=select(grid,n,[[0,"全身"],...saleLevels.map(v=>[v,v+"%"])],r.slots?.[k]||0);
+  const skills=multiList(body,"保留指定技能",Object.keys(api.skillsDB).map(k=>[k,api.skill(k)||k]),r.skills);
+  const items=multiList(body,"保留指定裝備",Object.keys(api.gear).filter(k=>api.gear[k]?.slot).map(k=>[+k,api.gearName(+k)+" #"+k]),r.items);
+  const pair=multiList(body,"保留符合所選屬性的裝備（選 1～2 種，需全部符合）",Object.entries(attrs),r.pair);
+  const minRoll=select(body,"上述屬性的最低技能加成",[[0,"不限"],...saleLevels.map(v=>[v,v+"%"])],r.minRoll||0);
+  const perfect=toggle(body,"保留本職業 20% 技能",r.perfect);
+  const other=toggle(body,"自售其他職業限定的技能裝備，忽略百分比門檻",r.foreign);
+  note(body,"傳說寶石、收藏、精煉、T4 聖物皇冠及手動保護優先。無技能或未鑑定的裝備不自售。");
+  btn(body,"儲存規則",()=>{
+    if(pair.size>2||(!pair.size&&+minRoll.value))return alert("請選一至兩種屬性，或將最低技能加成設為不限。");
+    if(other.checked&&!r.foreign&&!confirm("其他職業限定裝備可能包含高詞綴，確定要自動出售嗎？"))return;
+    const next={slots:Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,+v.value])),skills:[...skills],items:[...items],pair:[...pair],minRoll:+minRoll.value,perfect:perfect.checked,foreign:other.checked};
+    if(!writePref("saleRules",next))return alert("儲存失敗");policy=next;close()
+  },true)
+}
+export function realRun(game,hero,win,api){
+  const sums=[];
+  for(const [key,map] of game.dmgLog||[]){
+    const value=[...map.values()].reduce((a,b)=>a+b,0);
+    if(value>0)sums.push([String(key),value]);
+  }
+  const total=sums.reduce((n,x)=>n+x[1],0),k="combat."+hero.id;
+  const row={at:Date.now(),stage:game.stageId,win,seconds:game.time,dps:total/Math.max(1,game.time),total,sums:sums.sort((a,b)=>b[1]-a[1])};
+  writePref(k,[row,...readPref(k,[])].slice(0,10))
+}
+function analytics(hero,api){
+  const {body}=popup("實戰分析與刷寶效率");
+  const limits={readCaps:true},stats=api.stats(hero,limits),warnings=overflow({...stats,...limits});
+  el("b",body,"素質檢查");note(body,warnings.length?warnings.join("、")+"。可優先換下超額詞綴，再比較輸出及生存。":"目前未偵測到爆擊、迴避、減傷等常駐屬性溢出。");
+  el("b",body,"最近 10 場實戰 · 遊戲內時間");
+  const rows=readPref("combat."+hero.id,[]);
+  if(!rows.length)note(body,"更新後完成關卡即可查看。");
+  rows.forEach((r,i)=>{
+    const d=el("details",body,null,"pt-block");d.open=i===0;
+    el("summary",d,(api.stageName(r.stage)||r.stage)+" · "+fmt(Math.round(r.dps))+" DPS");
+    note(d,new Date(r.at).toLocaleString()+" · "+(r.win?"勝利":"未通關")+" · "+fmt(r.seconds)+" 秒");
+    for(const [k,v] of r.sums)note(d,(api.skillsDB[k]?api.skill(k):k)+" · "+pct(v/r.total)+" · "+fmt(Math.round(v)));
+  });
+  const data=JSON.parse(localStorage.getItem("ro.results.v2."+hero.id)||"{}"),rate=r=>(r.sales-r.cost)*36e5/r.time;
+  el("b",body,"各關卡每小時收益 · 實際掛機時間");
+  const stages=(data.stages||[]).filter(r=>r.time>0).sort((a,b)=>rate(b)-rate(a));
+  if(!stages.length)note(body,"完成自動練功後顯示。");
+  for(const r of stages)note(body,r.label+" · "+r.rounds+" 場 · 淨收入 "+fmt(rate(r))+" 點／時 · 保留 "+fmt(r.kept*36e5/r.time)+" 件／時 · 卡片 "+fmt(r.cardCount*36e5/r.time)+" 張／時");
+}
+export function favorite(uid){return favorites().has(uid)}
+function flipStar(uid){
+  const next=new Set(favorites());if(next.has(uid))next.delete(uid);else next.add(uid);
+  if(writePref(favoriteKey,[...next]))stars=next;else alert("收藏未儲存")
+}
+export function quick(item,focus,lock,refresh){
+  const {body,close}=popup("裝備快捷操作");
+  btn(body,"查看裝備",()=>{close();focus()});
+  btn(body,favorite(item.uid)?"取消收藏":"加入收藏",()=>{flipStar(item.uid);close();refresh()});
+  btn(body,item.safe?"解除保護":"保護裝備",()=>{close();lock()});
+}
+export function markFavorite(parent,item,refresh){
+  const b=btn(parent,favorite(item.uid)?"♥":"♡",()=>{flipStar(item.uid);refresh()});b.classList.add("plus-star");b.setAttribute("aria-label","收藏裝備");b.setAttribute("aria-pressed",String(favorite(item.uid)));
+}
+function buildLab(c,api){
+  const {body}=popup("配裝試算 · 不更動背包");
+  const selectSkill=select(body,"優先技能",[["","綜合分數"],...[...api.skills(c)].map(k=>[k,api.skill(k)])],"");
+  note(body,"依指定技能加成優先，同值比較裝備分數。排除其他角色穿戴及未鑑定物品，雙手與副手會分別試算。");
+  const out=el("div",body);
+  const score=i=>[skillRolls(i).reduce((a,b)=>a+(b.skill===selectSkill.value?Math.round(b.value*10000):0),0),api.score(i,c)];
+  function draw(){
+    out.replaceChildren();
+    const own=new Set(Object.values(c.equipped)),worn=api.worn(),bySlot=new Map();
+    for(const i of c.inventory){
+      const d=api.gear[i.itemId];
+      if(!d||!api.usable(c,d)||i.unid||i.owner&&i.owner!==c.id||worn.has(i.uid)&&!own.has(i.uid))continue;
+      const v=score(i);
+      for(const k of api.slots(d,c.job)){
+        if(!bySlot.has(k))bySlot.set(k,[]);
+        bySlot.get(k).push({i,v});
+      }
+    }
+    const candidates=[];
+    for(const handed of [true,false])for(const reverse of [false,true]){
+      const test={...c,equipped:{}},total=[0,0];
+      const keys=[...bySlot.keys()];if(reverse)keys.reverse();
+      for(const k of keys){
+        if(handed&&k==="shield")continue;
+        for(const {i,v} of bySlot.get(k).sort((a,b)=>b.v[0]-a.v[0]||b.v[1]-a.v[1])){
+          if(k==="weapon"&&api.twoHand(i)!==handed)continue;
+          if(api.equip(test,i.uid,k)){total[0]+=v[0];total[1]+=v[1];break}
+        }
+      }
+      candidates.push({test,total})
+    }
+    const {test,total}=candidates.sort((a,b)=>b.total[0]-a.total[0]||b.total[1]-a.total[1])[0];
+    el("b",out,"建議配裝 · "+fmt(total[1])+" 分"+(selectSkill.value?" · 技能 +"+fmt(total[0]/100)+"%":""));
+    for(const [k,uid] of Object.entries(test.equipped)){
+      const i=c.inventory.find(x=>x.uid===uid);
+      note(out,api.slot(api.gear[i.itemId].slot)+" · "+api.name(i)+" · "+fmt(score(i)[1])+" 分"+(uid===c.equipped[k]?"（已穿戴）":""));
+    }
+    delta(out,c,test,api)
+  }
+  selectSkill.onchange=draw;draw()
+}
+function delta(parent,c,copy,api){
+  const a=api.stats(c),b=api.stats(copy),box=el("div",parent,null,"pt-table");
+  const line=(label,x,y,f)=>{if(x===y||!Number.isFinite(x)||!Number.isFinite(y))return;el("span",box,label);el("span",box,f(x)+" → "+f(y));el("b",box,(y>x?"+":"")+f(y-x),y>x?"pt-good":"pt-bad")};
+  for(const [k,label] of Object.entries(statRows))line(label,a[k],b[k],asPct.includes(k)?pct:fmt);
+  const m=api.mods(c),n=api.mods(copy);
+  for(const id of new Set([...Object.keys(m),...Object.keys(n)]))line(api.skill(id),m[id]?.dmg||0,n[id]?.dmg||0,pct);
+  if(!box.children.length)note(parent,"主要面板數值相同。觸發與特殊效果請參考詞綴。");
+  for(const text of overflow(b))note(parent,text)
+}
+function simulateFit(hero,item,slots,api){
+  const {body}=popup("卡片／寶石試算");
+  note(body,"只比較穿戴這件裝備時的數值，沒有消耗或移動道具。");
+  const slot=Object.keys(hero.equipped).find(k=>hero.equipped[k]===item.uid);
+  const c={...hero,equipped:{...hero.equipped}};
+  if(!slot&&!api.equip(c,item.uid,slots[0]))return note(body,"此裝備目前無法穿戴。");
+  const clone={...item,cards:[...item.cards],jewels:Array.from({length:api.holes(item)},(_,i)=>item.jewels?.[i]??null)};
+  const copy={...c,inventory:c.inventory.map(i=>i===item?clone:i)};
+  for(const k of ["cards","jewels"]){
+    const isCard=k==="cards",pool=isCard?hero.cards:api.gems();
+    const choices=Object.keys(pool||{}).filter(id=>pool[id]>0&&(isCard?api.fitsCard(item,+id):api.fitsGem(item,id)));
+    clone[k].forEach((v,i)=>{
+      const entries=[["","空孔"],...[...new Set([...(v?[String(v)]:[]),...choices])].map(id=>[id,isCard?api.card(+id):api.gemLabel(id)])];
+      const b=select(body,(isCard?"卡片":"寶石")+" "+(i+1),entries,v??"");
+      b.onchange=()=>{const next=b.value?(isCard?+b.value:b.value):null;
+        if(next&&clone[k].filter((x,j)=>i!==j&&x===next).length>=((pool[next]||0)+(item[k]||[]).filter(x=>x===next).length)){b.value=clone[k][i]??"";return alert("持有數量不足")}
+        clone[k][i]=next;result.replaceChildren();delta(result,c,copy,api)};
+    })
+  }
+  const result=el("div",body);note(result,"選擇替換項目後顯示差異。")
+}
+export function filterRows(host,selector,entries,kind){
+  if(!host)return;
+  if(!entries.length){if(kind==="card")document.getElementById("cp-card-filters")?.previousElementSibling?.closest(".plus-filter")?.remove();return}
+  const panel=el("div",null,null,"plus-filter");
+  const box=filterBox(panel,kind==="card"?"搜尋卡片名稱或效果":"搜尋技能、寶石或屬性",draw);
+  const level=kind==="card"?select(panel,"數量",[[1,"全部"],[2,"2 張以上"],[5,"5 張以上"],[10,"10 張以上"]],1):
+    select(panel,"品質",[["","全部"],...[...new Set(entries.map(x=>x.grade))].map(x=>[x,x])],"");
+  const rows=[...host.querySelectorAll(selector)];
+  const text=entries.map(o=>o.text.toLowerCase());
+  function draw(){rows.forEach((row,i)=>{row.hidden=!(text[i]?.includes(box.value.trim().toLowerCase())&&(kind==="card"?entries[i].qty>=+level.value:!level.value||entries[i].grade===level.value))})}
+  level.onchange=draw;
+  const before=kind==="card"?document.getElementById("cp-card-filters"):host;
+  const old=before.parentElement.querySelector(":scope > .plus-filter");if(old){box.value=old.querySelector("input").value;level.value=old.querySelector("select").value;old.remove()}before.before(panel);draw();
+}
+function capacity(hero,api){
+  const {body}=popup("背包分析"),groups=new Map(),repeats=new Map();
+  for(const i of hero.inventory){
+    const slot=groupSlot(api.gear[i.itemId]?.slot);if(!slot)continue;
+    const label=parts[slot]||api.slot(slot),r=groups.get(label)||Array(6).fill(0);r[i.quality||0]++;groups.set(label,r);
+    const key=[i.itemId,i.tier,i.quality,...(i.affixes||[]).map(x=>x.skill||x.stat).sort()].join("/");
+    repeats.set(key,(repeats.get(key)||0)+1);
+  }
+  note(body,hero.inventory.length+" 件 · 同品項、階級、品質及詞綴種類重複 "+[...repeats.values()].reduce((a,b)=>a+b-1,0)+" 件");
+  for(const [name,r] of groups){el("b",body,name+" · "+r.reduce((a,b)=>a+b,0));note(body,r.map((n,i)=>n?["普通","優良","稀有","史詩","傳說","聖物"][i]+" "+n:"").filter(Boolean).join("　"))}
+}
+
+async function deviceInfo(){
+  const {body}=popup("版本資訊及裝置狀態");
+  const {version}=await import("./local-archive.js");
+  el("b",body,"自訂版 "+version);
+  note(body,"本版 · 獨立轉移卡片與寶石、各部位自售、戰鬥策略、實戰紀錄與重要存檔。");
+  note(body,"前版 · 背包寶石快捷操作、戰鬥中斷恢復、自訂配置跨裝置同步。");
+  note(body,"收藏與保留優先。↑ 代表該部位有較高分裝備，未計算換裝造成的副手變化。");
+  const line=note(body,"測量畫面更新速度…");
+  let n=0;const start=performance.now();
+  function sample(now){if(!line.isConnected)return;n++;if(now-start<1200)requestAnimationFrame(sample);else line.textContent="選單更新約 "+Math.round(1000*n/(now-start))+" FPS · "+innerWidth+" × "+innerHeight}
+  requestAnimationFrame(sample);
+  if(navigator.hardwareConcurrency)note(body,"瀏覽器回報 "+navigator.hardwareConcurrency+" 個邏輯核心");
+  try{
+    const v=await navigator.storage.estimate();
+    note(body,"網站儲存用量約 "+fmt(v.usage/1048576)+" MiB ／ 配額 "+fmt(v.quota/1048576)+" MiB");
+  }catch{note(body,"瀏覽器未提供儲存估計值。")}
 }

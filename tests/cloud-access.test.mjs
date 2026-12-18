@@ -7,6 +7,7 @@ const source=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/google-cl
 function access() {
   const jobs=new Set(),changes=[],requests=[];
   const context=vm.createContext({
+    peers:{start(id){assert.equal(id,'allowed')},reset(){}},
     setTimeout(fn,ms){if(!ms)jobs.add(fn);return fn},
     clearTimeout(fn){jobs.delete(fn)},
     rpc(who,args){requests.push([who.id,args.known]);if(who.id!=="allowed")throw {code:"42501"}},

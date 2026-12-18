@@ -1,3 +1,4 @@
+import {registerUpgrade,version as localVersion} from "./local-archive.js";
 import {runPreferences,isProfileKey,withProfile,profileChanges} from "./cloud-profile.js";
 import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
@@ -233,7 +234,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       backupUrl = file.url;
       offerBackup(file.link);
     }
-    replaceProgress(localStorage, previous, save.data,record.reason==="restore"&&save.customV1?profileChanges(save,localStorage):[]);
+    replaceProgress(localStorage, previous, save.data,(record.reason==="restore"||record.reason==="import"&&save.cloudHash)&&save.customV1?profileChanges(save,localStorage):[]);
   }
 
   function openPanel(title) {
@@ -271,6 +272,15 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     }
   }
 
+  const upgradeKey="ro.local.build";
+  const backupBeforeChange=async()=>{
+    const previous=readProgress(localStorage);
+    if(JSON.parse(previous.get(charactersKey)||"[]").length)await saveHistory(snapshot(previous,"upgrade"));
+  };
+  registerUpgrade(backupBeforeChange);
+  try{
+    if(localStorage.getItem(upgradeKey)!==localVersion)backupBeforeChange().then(()=>localStorage.setItem(upgradeKey,localVersion)).catch(()=>console.warn("更新前存檔紀錄未完成"));
+  }catch{}
   if (cloudConfig.url && cloudConfig.publishableKey) {
     // Upgrade an existing large stash in one atomic write, only if unchanged.
     setTimeout(() => {
@@ -297,6 +307,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
           await saveHistory(snapshot(previous, "restore"));
           if (!isSelecting() || !unchanged()) throw Error("進度已變更，請重新比對。");
           replaceProgress(localStorage, previous, runPreferences(save,localStorage).data,profileChanges(save,localStorage));
+          window.dispatchEvent(new Event("ro-prefs-applied"));
           refresh();
         } finally {
           writing = false;
@@ -320,7 +331,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     item.className = "save-history-row";
     const info = document.createElement("div");
     const source = document.createElement("strong");
-    source.textContent = row.reason === "import"
+    source.textContent = row.reason==="upgrade"?"更新前":row.reason === "import"
       ? translate("Antes de importar", "Before import", "匯入前", "Antes da importação", "読み込み前")
       : row.reason === "restore" ? translate("Antes de restaurar", "Before restore", "還原前", "Antes da restauração", "復元前")
       : translate("Manual", "Manual backup", "手動備份", "Backup manual", "手動バックアップ");
@@ -421,6 +432,11 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     let backup, committed = false;
     try {
       const previous = readProgress(localStorage);
+      if(!restoring&&save.customV1){
+        const {checkedCloud}=await import("./cloud-state.js");
+        await checkedCloud(JSON.stringify(save),checkedSave);
+        if(!confirm("完整備份含自訂設定與統計，是否一併還原？取消將停止匯入。"))return;
+      }
       const record = snapshot(previous, restoring ? "restore" : "import");
       dialog(title, "", []);
       document.getElementById("npc-text").textContent = translate("Guardando copia…", "Backing up…", "正在備份目前進度…", "Fazendo backup…", "バックアップ中…");
