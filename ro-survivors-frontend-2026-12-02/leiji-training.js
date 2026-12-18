@@ -1,5 +1,5 @@
 // Solo sessions live only for the lifetime of the current page.
-export function configure({id, stages, skills, fixed, max, basic, start}) {
+export function configure({id, stages, skills, fixed, max, basic, reviveCost, revives, balance, start}) {
   if (document.querySelector('#leiji-plan')) return;
   const key = 'leiji.plan.v1.' + id;
   let saved = {};
@@ -12,6 +12,7 @@ export function configure({id, stages, skills, fixed, max, basic, start}) {
     <section>
       <div class="lj-row"><label>單人關卡<select></select></label>
       <label>連打場數<input type="number" inputmode="numeric" min="1" max="99" required></label></div>
+      <label class="lj-awake lj-revive"><input type="checkbox">死亡時自動使用卡普拉點數復活</label><small data-revive></small>
       <h4>技能模組 <span></span></h4>
       <div class="pt-wrap" data-skills></div>
       <small>★ 為開場技能。指定技能未出現時會消耗本局「全部重抽」，用完後依現有選項挑選。</small>
@@ -21,12 +22,18 @@ export function configure({id, stages, skills, fixed, max, basic, start}) {
       <h4>自動拾取寶箱</h4><div class="pt-wrap" data-chest></div>
       <small>本局金幣足夠時自動開箱，保留已裝備的不同道具。</small>
       <label class="lj-awake"><input type="checkbox">練功時保持螢幕亮起</label><small data-power>僅限前景使用，會增加耗電。若系統拒絕，停止鍵下方會提示。</small>
-      <p>每場立即升級，請保持遊戲在前景。勝敗都算一場，戰敗不復活。按「停止」可接手本局並取消連打。</p>
+      <p>每場立即升級，請保持遊戲在前景。勝敗都算一場。按「停止」可接手本局並取消連打。</p>
     </section>
     <footer><button class="inv-chip active">下一步 · 設定難度</button></footer>`;
   const get = selector => dialog.querySelector(selector);
   const stage = get('select'), rounds = get('input[type=number]');
-  const awake=get('.lj-awake input');
+  const revive=get('.lj-revive input');
+  revive.checked=saved.autoRevive!==false;
+  const fmt=n=>n.toLocaleString("zh-TW");
+  get('[data-revive]').textContent=(revives
+    ? '每場可復活 '+revives+' 次，目前每次 '+fmt(reviveCost)+' 點，餘額 '+fmt(balance)+' 點。費用隨等級調整。'
+    : '復活特權尚未啟用，目前每場可復活 0 次。')+'次數用完或點數不足時，死亡後結算並依場數續打。';
+  const awake=get('.lj-awake:not(.lj-revive) input');
   awake.disabled=!navigator.wakeLock?.request;
   awake.checked=!awake.disabled && saved.awake===true;
   if (awake.disabled) get('[data-power]').textContent='此瀏覽器不支援保持亮屏，請留意自動鎖定。';
@@ -79,7 +86,7 @@ export function configure({id, stages, skills, fixed, max, basic, start}) {
   dialog.onclose=()=>dialog.remove();
   get('footer button').onclick=()=>{
     if (!rounds.reportValidity()) return;
-    Object.assign(plan,{awake:awake.checked,rounds:rounds.valueAsNumber,stage:stage.value});
+    Object.assign(plan,{autoRevive:revive.checked,awake:awake.checked,rounds:rounds.valueAsNumber,stage:stage.value});
     try { localStorage.setItem(key,JSON.stringify(plan)); } catch {}
     dialog.close();
     start(plan);

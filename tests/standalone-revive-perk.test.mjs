@@ -88,6 +88,11 @@ function run(options = {}) {
   };
   vm.createContext(context);
   vm.runInContext(slice("function standaloneRevivePrice(", "function Pc("), context);
+  if (options.training) {
+    game.training = {plan:{autoRevive:options.autoRevive ?? true}};
+    game.player = {dead:options.dead ?? true};
+    game.state = "over";
+  }
   const offered = context.standaloneReviveOffer(options.win ?? false, options.abandon ?? false);
   return { game, calls, listeners, restart, account, context, revive: () => revive, note: () => note, offered };
 }
@@ -206,4 +211,23 @@ test("Revive's texts are translated in every language", () => {
     "死亡後，結算畫面會出現復活按鈕，支付 50 ×（基本等級 + 職業等級）卡普拉點數即可滿血復活並繼續這局。每局一次。",
   ]);
   assert.match(main, /focus:"🎯",revive:"👼",deity:"🌟"/);
+});
+
+test("training pays once and resumes without manual results",()=>{
+  const r=run({training:true,kafra:2500});
+  assert.equal(r.offered,true);
+  assert.equal(r.account.kafra,0);
+  assert.equal(r.game.perksLeft.revive,0);
+  assert.equal(r.game.state,"playing");
+  assert.equal(r.context.standaloneReviveOffer(false,false),false);
+  assert.deepEqual(r.calls.map(x=>x[0]),["pay","perkRevive","save"]);
+});
+test("training lets settlement proceed without charging on unavailable revives",()=>{
+  for(const options of [{win:true},{autoRevive:false},{dead:false},{revive:0},{kafra:2499},{storageFails:true}]){
+    const r=run({training:true,...options});
+    assert.equal(r.offered,false);
+    assert.equal(r.account.kafra,options.kafra??3000);
+    assert.equal(r.game.perksLeft.revive,options.revive??1);
+    assert.equal(r.revive(),null);
+  }
 });
