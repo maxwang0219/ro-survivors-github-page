@@ -346,7 +346,11 @@ export async function installCloud(config, game, makeClient = createClient) {
       const src=["iPad","iPhone","Android","電腦"].includes(cloud.sourceDevice)?cloud.sourceDevice:"舊備份未記錄";
       notice("上次成功備份 v"+remote.revision+" · "+date(remote.history[0].at)+" · 來源 "+src+" · "+storageSize(new Blob([remote.payload]).size)+" · 已保留 "+remote.history.length+" 版");
     }
+    if(local)notice("配裝、技能、掛機排程、販售門檻與統計隨進度同步。畫面及鎖定偏好留在此裝置。");
     if(local&&cloud){
+      const info=v=>v.customV1?.length??0;
+      notice("自訂資料 · 本機 "+info(local)+" 組 ／ 雲端 "+info(cloud)+" 組");
+      if(JSON.stringify(local.customV1)!==JSON.stringify(cloud.customV1))notice("自訂資料有差異。使用雲端進度會先備份本機，再取代相同項目。未包含的設定保留，統計不重複加總。","save-warning");
       const totals=v=>progress(v).reduce((r,c)=>[r[0]+c.runs,r[1]+c.kills],[0,0]);
       const [nr,nk]=totals(local),[cr,ck]=totals(cloud);
       notice("本機／雲端 · 累計場次 "+nr+"／"+cr+" · 擊殺 "+nk.toLocaleString("zh-TW")+"／"+ck.toLocaleString("zh-TW"));
@@ -396,7 +400,7 @@ export async function installCloud(config, game, makeClient = createClient) {
           await open();
         });
         if (cloud) action("使用雲端進度",async () => {
-          if (!confirm("備份並取代本機所有角色與共用資料？\n" + summary(cloud))) return;
+          if (!confirm("先備份本機，再套用雲端角色、共用資料、配裝、排程與統計？\n" + summary(cloud))) return;
           const latest = await rpc(user,{known:remote.revision});
           if (latest.revision !== remote.revision) throw Error("Changed");
           await download(user,cloud,remote.revision,safe,remote.history[0].at);

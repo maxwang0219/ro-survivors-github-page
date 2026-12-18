@@ -1,4 +1,4 @@
-// Custom published edition. Keep UI preferences and local run counters out of portable saves.
+// Custom published edition. Portable exports remain separate from cloud preferences.
 const $=id=>document.getElementById(id);
 const fmt=n=>Number(n).toLocaleString("zh-TW",{maximumFractionDigits:2});
 const pct=n=>fmt(n*100)+"%";
@@ -56,7 +56,7 @@ function stageSaleSettings(body){
     render("已儲存。");
   },true);
   btn(actions,"恢復預設",()=>{draft=19;render()});
-  note(block,"只影響本機各角色新取得的關卡裝備。無技能、未鑑定及受保護裝備不自動出售。");
+  note(block,"門檻隨雲端同步，適用各角色新取得的關卡裝備。無技能、未鑑定及受保護裝備不自動出售。");
   function render(prefix=""){
     buttons.forEach((b,i)=>{
       const on=saleLevels[i]===draft;
@@ -317,7 +317,7 @@ export function makeTools(api){
   }
   function plans(c,save){
     const {body,close}=popup("配裝方案"),k="sets."+c.id,sets=readPref(k);
-    note(body,"本機記住裝備及其卡片、寶石。缺件或材料不足時不套用。舊方案需重新儲存才會記住插槽。");
+    note(body,"配裝包含裝備、卡片及寶石，啟用雲端後隨進度同步。缺件或材料不足時不套用。舊方案需重新儲存才會記住插槽。");
     for(const title of ["清怪","打王","生存","毒刃","拳刃","刷寶"]){
       const block=el("div",body,null,"pt-block"),snapshot=sets[title],stored=snapshot?.gear??snapshot;
       el("b",block,title);
@@ -412,7 +412,7 @@ export function makeTools(api){
       const q=search.value.trim().toLowerCase();
       [...controls.children].forEach(b=>b.classList.toggle("active",b.textContent===tab));
       if(tab==="刷寶統計"){
-        note(panel,"本機自啟用起計算，依完成結算的場次統計，包含失敗。出現率為至少取得一件的場次比例，含自售前掉落。");
+        note(panel,"自啟用起計算，依完成結算的場次統計，包含失敗。出現率為至少取得一件的場次比例，含自售前掉落。");
         for(const p of api.stages){
           const r=data[p.id];if(!r||!p.name.toLowerCase().includes(q))continue;
           const box=el("details",panel,null,"pt-block");el("summary",box,p.name+" · "+r.win+"/"+r.n+" 勝");

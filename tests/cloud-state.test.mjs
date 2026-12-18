@@ -61,3 +61,44 @@ test("large JSON is measured as UTF-8 bytes including cloud metadata",async()=>{
   save.data.note+=save.data.note;
   await assert.rejects(encodeCloud(save,JSON.parse,"iPad"),/16 MiB/);
 });
+
+import {withProfile,profileChanges,checkProfile,runPreferences} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
+const prefix="ro.custom.tools.v1.", name="\u006c\u0065\u0069\u006a\u0069", plan=name+".plan.v1.A";
+const store=values=>({getItem:key=>Object.hasOwn(values,key)?JSON.stringify(values[key]):null});
+test("only saved heroes and allowed settings affect cloud sync, never credentials or display controls",async()=>{
+  const s=sample(),a=await fingerprint(s);
+  const values={[plan]:{rounds:10,route:[{id:"x",n:10}],viewMode:2,guard:true,awake:true,quiet:true,lite:true},
+    [prefix+"skills.A"]:{one:{skills:[]}},[prefix+"sets.A"]:{one:{gear:{}}},[prefix+"stageSale"]:19,
+    [prefix+"runs.A"]:{x:{n:5,hits:{}}},[prefix+"sets.B"]:{secret:{}},token:"secret"};
+  const local=withProfile(s,store(values)),b=await fingerprint(local);
+  assert.equal(local.customV1.length,5);
+  assert.doesNotMatch(JSON.stringify(local),/secret|viewMode|guard|awake|quiet|lite/);
+  assert.equal(direction({hash:a,revision:2},b,2,true),"upload");
+  values[plan].guard=false;
+  assert.equal(await fingerprint(withProfile(s,store(values))),b);
+  values[prefix+"stageSale"]=20;
+  assert.equal(direction({hash:b,revision:2},await fingerprint(withProfile(s,store(values))),3,true),"conflict");
+});
+test("history and totals replace exactly once, retaining destination settings and legacy preferences",async()=>{
+  const results="ro.results.v2.A",book={recent:[{rounds:12}],stages:[{rounds:12}]};
+  const source=withProfile(sample(),store({[plan]:{rounds:10,guard:true},[results]:book}));
+  const {payload}=await encodeCloud(source,JSON.parse,"iPad");
+  const target={[plan]:{rounds:50,viewMode:1,guard:false}};
+  for(let n=0;n<2;n++)for(const [key,raw] of profileChanges(await checkedCloud(payload,JSON.parse),store(target)))target[key]=JSON.parse(raw);
+  assert.deepEqual(target[results],book);
+  assert.deepEqual(target[plan],{rounds:10,viewMode:1,guard:false});
+  assert.deepEqual(profileChanges(sample(),store(target)),[]);
+  await assert.rejects(checkedCloud(payload.replace('"rounds":12','"rounds":13'),JSON.parse));
+});
+test("unknown keys, duplicate records, malformed plans and foreign character IDs are rejected",()=>{
+  for(const rows of [[["token","",{}]],[["sale","",19],["sale","",20]],[["sets","B",{}]],[["plan","A",{viewMode:2}]],[["plan","A",{route:[{id:"x",n:201}]}]]])
+    assert.throws(()=>checkProfile({...sample(),customV1:rows}));
+});
+test("paused runs preserve progress and use the destination display",()=>{
+  const key="ro-survivors.run.v1.A",s=sample();
+  s.data[key]={[name]:{round:7,plan:{stage:"a",viewMode:2,guard:true}}};
+  const cloud=runPreferences(s);
+  assert.deepEqual(cloud.data[key][name].plan,{stage:"a"});
+  assert.deepEqual(runPreferences(cloud,store({[plan]:{viewMode:1}})).data[key][name],{round:7,plan:{stage:"a",viewMode:1}});
+  assert.equal(s.data[key][name].plan.viewMode,2);
+});

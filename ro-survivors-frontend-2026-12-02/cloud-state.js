@@ -1,3 +1,4 @@
+import {checkProfile} from "./cloud-profile.js";
 // A different account or a browser with no baseline must choose a direction first.
 export function direction(base, localHash, remoteRevision, hasCharacters) {
   if (!base) return "choose";
@@ -9,7 +10,8 @@ export function direction(base, localHash, remoteRevision, hasCharacters) {
 
 export async function fingerprint(save) {
   const data = Object.fromEntries(Object.entries(save.data).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0));
-  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  checkProfile(save);
+  const bytes = new TextEncoder().encode(JSON.stringify(save.customV1 ? [data,save.customV1] : data));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
@@ -52,6 +54,7 @@ export function inspectProgress(save) {
 }
 export async function checkedCloud(text,check){
   const save=check(text);
+  if(Object.hasOwn(save,"customV1")&&!save.cloudHash)throw Error("自訂備份缺少校驗碼");
   inspectProgress(save);
   if(Object.hasOwn(save,"cloudHash")&&save.cloudHash!==await fingerprint(save))throw Error("備份校驗碼不符");
   return save;

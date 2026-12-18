@@ -1,3 +1,4 @@
+import {runPreferences,isProfileKey,withProfile,profileChanges} from "./cloud-profile.js";
 import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
 import {showCopyCode, showPasteCode} from "./save-code-ui.js";
@@ -129,8 +130,9 @@ function readSave(text, rules) {
   return save;
 }
 
-function replaceProgress(storage, previous, data) {
+function replaceProgress(storage, previous, data, extras=[]) {
   const next = new Map(Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)]));
+  for(const [k,raw] of extras)next.set(k,raw);
   const changedKeys = new Set([...previous.keys(), ...next.keys()].filter(key => previous.get(key) !== next.get(key)));
   const original = new Map();
   for (const key of changedKeys) {
@@ -231,7 +233,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       backupUrl = file.url;
       offerBackup(file.link);
     }
-    replaceProgress(localStorage, previous, save.data);
+    replaceProgress(localStorage, previous, save.data,record.reason==="restore"&&save.customV1?profileChanges(save,localStorage):[]);
   }
 
   function openPanel(title) {
@@ -249,6 +251,12 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   function snapshot(entries, reason) {
+    const row=progressSnapshot(entries,reason);
+    if(!row.damaged)row.customV1=withProfile({data:{[charactersKey]:JSON.parse(entries.get(charactersKey)??"[]")}},localStorage).customV1;
+    return row;
+  }
+
+  function progressSnapshot(entries, reason) {
     const sorted = new Map([...entries].sort(([a], [b]) => a.localeCompare(b)));
     const savedAt = new Date().toISOString();
     try {
@@ -278,9 +286,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     import("./google-cloud-save.js").then(({installCloud}) => installCloud(cloudConfig, {
       actions, openPanel, isSelecting, checkedSave,
       officialFile,
-      stamp: () => Object.keys(localStorage).filter(isProgressKey).sort()
+      stamp: () => Object.keys(localStorage).filter(k=>isProgressKey(k)||isProfileKey(k)).sort()
         .map(key => [key, localStorage.getItem(key)]),
-      read: () => checkedSave(JSON.stringify(makeSave(readProgress(localStorage)))),
+      read: () => runPreferences(withProfile(checkedSave(JSON.stringify(makeSave(readProgress(localStorage)))),localStorage)),
       async apply(save, unchanged) {
         if (!isSelecting() || writing || !unchanged()) throw Error("進度已變更，請重新比對。");
         writing = true;
@@ -288,7 +296,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
           const previous = readProgress(localStorage);
           await saveHistory(snapshot(previous, "restore"));
           if (!isSelecting() || !unchanged()) throw Error("進度已變更，請重新比對。");
-          replaceProgress(localStorage, previous, save.data);
+          replaceProgress(localStorage, previous, runPreferences(save,localStorage).data,profileChanges(save,localStorage));
           refresh();
         } finally {
           writing = false;
@@ -332,6 +340,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       summary.textContent = translate("Personajes", "Characters", "角色", "Personagens", "キャラクター") +
         " " + chars.length + (top ? ` · ${top.name} Lv.${top.level ?? 1}` : "");
       button.textContent = translate("Vista previa", "Preview", "預覽", "Prévia", "プレビュー");
+      if(row.customV1){save.customV1=row.customV1;summary.textContent+=" · 含自訂設定及統計"}
       button.onclick = () => preview(save, false, true);
     } catch {
       summary.className = "save-warning";
@@ -458,7 +467,8 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   function officialFile(save) {
-    const text = JSON.stringify(officialExport(save));
+    const {customV1,cloudHash,sourceDevice,...portable}=save;
+    const text = JSON.stringify(officialExport(portable));
     const copy = checkedSave(text);
     return {size:fileSize(text), download:() => exportSave(copy, "official")};
   }
