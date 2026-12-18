@@ -293,3 +293,13 @@
   #bag-sale .bag-all { font-size:12px }
   #bag-sale button { padding-inline:6px }
 }
+
+#cp-inv-detail .inv-item-actions:has(#cp-sell-one) {
+  display:flex; flex-wrap:wrap; gap:4px;
+}
+#cp-inv-detail .inv-item-actions:has(#cp-sell-one) > button {
+  flex:1 0 auto; padding-inline:5px; white-space:nowrap; min-width:0;
+}
+#cp-inv-detail #cp-sell-one {color:#195a44;background:linear-gradient(#f5fff9,#c9ebdc);border-color:#7db9a4}
+.phone-ui #cp-inv-detail .inv-item-actions > button {min-height:40px}
+#cp-inv-detail #cp-sell-one:disabled {opacity:.55;cursor:not-allowed}

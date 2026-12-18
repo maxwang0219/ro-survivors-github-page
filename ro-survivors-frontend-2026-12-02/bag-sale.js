@@ -148,7 +148,15 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
   };
   submit.onclick = () => {
     if (!active || busy || !selected.size) return;
-    const rows = [...selected.values()], ids = new Set(selected.keys());
+    review([...selected.values()]);
+  };
+  function canSellOne(item) {
+    if(active || busy || bar.hidden) return false;
+    worn = equipped();
+    return allowed(item);
+  }
+  function review(rows, single = false) {
+    const ids = new Set(rows.map(item => item.uid));
     const signature = list => JSON.stringify(list.map(item => [item.uid, item]));
     const snapshot = signature(rows), amount = total(rows), remote = online();
     const gems = rows.filter(item => item.jewels?.some(Boolean)).length;
@@ -158,7 +166,8 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
       (rare ? `<div class="warn-note">包含 ${rare} 件史詩或更高品質裝備。</div>` : "") +
       (gems ? `<div class="warn-note">${gems} 件裝備上的寶石將消失。</div>` : "") +
       "已插入的卡片會退回。出售後無法復原。", "確認出售", async () => {
-        if (!active || busy || snapshot !== signature([...selected.values()])) return;
+        if (busy || !bar.contains(mode)) return;
+        if (single ? active : !active || snapshot !== signature([...selected.values()])) return;
         const stock = stash().inventory.filter(item => ids.has(item.uid));
         const current = new Map(stock.map(item => [item.uid, item]));
         worn = equipped();
@@ -187,8 +196,10 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
           }
         }
       });
-  };
+  }
   return {
+    canSellOne,
+    sellOne(item) { if (canSellOne(item)) review([item], true); },
     active: () => active, reset,
     pick(rows){
       if(busy||bar.hidden)return;
