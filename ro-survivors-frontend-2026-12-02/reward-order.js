@@ -37,7 +37,7 @@ export function autoSalePrice(item, priceOf) {
       || !Array.isArray(item.affixes)) return 0;
   const skills = item.affixes.filter(a => a?.stat === "skill");
   if (!skills.length || !skills.every(a => a.skill && Number.isFinite(a.value)
-      && a.value > 0 && a.value < 0.17 - Number.EPSILON)) return 0;
+      && a.value > 0 && a.value < 0.19 - Number.EPSILON)) return 0;
   const points = priceOf(item);
   return Number.isSafeInteger(points) && points > 0 ? points : 0;
 }
@@ -58,4 +58,10 @@ export function collectGroundLoot(game) {
   }
   if (changed) game.sweepPickups();
   return {gear:game.runLoot.length-before, cards:game.runCards.length-cardsBefore};
+}
+
+export function hasHighSkillRoll(item) {
+  return !item.unid && Array.isArray(item.affixes) && item.affixes.some(a =>
+    a?.stat === "skill" && a.skill && Number.isFinite(a.value)
+    && a.value >= 0.19 - Number.EPSILON && a.value <= 0.20 + Number.EPSILON);
 }

@@ -30,8 +30,10 @@ test("auto-sale credits the normal price only below the skill threshold", () => 
   assert.equal(sale([skill(.16)]),123);
   assert.equal(sale([skill(.169)]),123);
   assert.equal(sale([skill(.16),skill(.12)]),123);
-  for (const value of [.17,.18,.16+.01,undefined,NaN,-1,0]) assert.equal(sale([skill(value)]),0);
-  assert.equal(sale([skill(.12),skill(.17)]),0);
+  for (const value of [.17,.18,.16+.01,.189]) assert.equal(sale([skill(value)]),123);
+  assert.equal(sale([skill(.17),skill(.18)]),123);
+  for (const value of [.19,.20,.18+.01,undefined,NaN,-1,0]) assert.equal(sale([skill(value)]),0);
+  assert.equal(sale([skill(.12),skill(.19)]),0);
   assert.equal(sale([{stat:"basic",value:.10}]),0);
   assert.equal(sale([{stat:"str",value:.10}]),0);
   assert.equal(sale([]),0);
