@@ -1,4 +1,4 @@
-export const version="2026.12.18 · 進階版 3";
+export const version="2026.12.18 · 進階版 4";
 const dbName="ro.local.archive.v1";
 export async function archive(mode,key,value){
   const db=await new Promise((resolve,reject)=>{
@@ -8,7 +8,12 @@ export async function archive(mode,key,value){
   });
   try{
     return await new Promise((resolve,reject)=>{
-      const tx=db.transaction("saves",mode==="put"?"readwrite":"readonly"),s=tx.objectStore("saves");
+      const tx=db.transaction("saves",mode==="put"||mode==="pair"?"readwrite":"readonly"),s=tx.objectStore("saves");
+      if(mode==="pair"){
+        tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+        try{key.forEach((k,i)=>s.add(value[i],k))}catch(e){tx.abort();reject(e)}
+        return
+      }
       const r=mode==="put"?s.put(value,key):mode==="keys"?s.getAllKeys():s.get(key);
       tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(tx.error);
     })
@@ -97,4 +102,13 @@ export function compareProgress(a,b){
     if(diff.length>6)out.push("　另有 "+(diff.length-6)+" 種")
   }
   return out.join("\n")
+}
+
+// Commit both originals in the same IndexedDB transaction.
+export async function archivePair(prefix,local,cloud,revision){
+  const keys=[prefix+"本機原檔",prefix+"雲端 v"+revision];
+  await archive("pair",keys,[local,cloud]);
+  for(const [i,key] of keys.entries()){
+    if(await archive("get",key)!==[local,cloud][i])throw Error("封存驗證失敗")
+  }
 }

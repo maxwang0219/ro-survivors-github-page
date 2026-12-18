@@ -1,4 +1,4 @@
-import {archive,monitor,inspectProgress,compareProgress} from "./local-archive.js";
+import {archive,archivePair,monitor,inspectProgress,compareProgress} from "./local-archive.js";
 import {createClient} from "./vendor/cloud-supabase.js";
 import {cloudConfig as privateCloud} from "./cloud-config.js";
 import {direction, fingerprint, backupInterval, intervals, progress, regression, checkedCloud, encodeCloud} from "./cloud-state.js";
@@ -173,6 +173,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     b.type = "button";
     b.onclick = () => run(fn, true);
     panel.append(b);
+    return b;
   }
   async function run(fn, manual = false) {
     if (busy) return;
@@ -431,42 +432,68 @@ export async function installCloud(config, game, makeClient = createClient) {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     });
-    if(local&&!damaged){
-    const localHash=await fingerprint(local);
-    const same = cloud && !blocked() && localHash === (cloud.cloudHash??await fingerprint(cloud));
-    if (!safe()) throw Error("Changed");
-    const base = baseline(user);
-    if(!same) status("請比對");
-    if (same && base?.revision === remote.revision && base.hash === localHash) {
-      if(!base.progress)remember(user,remote.revision,base.hash,local,remote.history[0].at);
-      status("已同步");
-      notice("本機與雲端一致。可放心切換裝置。","save-status");
-    } else {
-      notice("選定後會在選角畫面自動同步。進度整份取代，無法合併。讀取前會先備份本機。","save-warning");
-      if (same) action("啟用同步",async () => {
-        const hash = await fingerprint(local);
-        if (!safe()) throw Error("Changed");
-        remember(user,remote.revision,hash,local,remote.history[0].at);
-        await open();
+    const hasLocal=!!local&&characters(local).length>0;
+    const base=baseline(user);
+    const localHash=local&&!damaged?await fingerprint(local):null;
+    const same=!!(local&&cloud&&!blocked()&&localHash===(cloud.cloudHash??await fingerprint(cloud)));
+    if(!safe())throw conflict();
+    const mismatch=cloud&&base&&base.revision!==remote.revision;
+    const localIssues=local?inspectProgress(local).errors:[];
+    const cloudIssues=cloud?inspectProgress(cloud).errors:[];
+    if(same){
+      if(base?.revision===remote.revision&&base.hash===localHash){
+        if(!base.progress)remember(user,remote.revision,base.hash,local,remote.history[0].at);
+        status("已同步");
+        notice("本機與雲端一致。可放心切換裝置。","save-status");
+      }else action("啟用同步",async()=>{
+        await recheck();
+        remember(user,remote.revision,localHash,local,remote.history[0].at);
+        await open()
       });
-      else {
-        const older=cloud&&((base&&base.revision!==remote.revision)||regression(progress(cloud),local));
-        if(older)notice("本機版本落後或有進度衝突，已禁止直接覆蓋雲端。請先匯出本機存檔，再決定是否使用雲端。","save-warning");
-        if (!older&&characters(local).length && !blocked()) action("使用本機進度",async () => {
-          if (!confirm("將本機進度上傳，取代雲端所有角色與共用資料？\n" + summary(local))) return;
-          await upload(user,local,remote.revision,safe);
-          await open();
-        });
-        if (cloud) action("使用雲端進度",async () => {
-          if (!confirm("先備份本機，再套用雲端角色、共用資料、配裝、排程與統計？\n" + summary(cloud)+(local?"\n"+compareProgress(inspectProgress(local),inspectProgress(cloud)):""))) return;
-          const latest = await rpc(user,{known:remote.revision});
-          if (latest.revision !== remote.revision) throw Error("Changed");
-          await download(user,cloud,remote.revision,safe,remote.history[0].at);
-          await open();
-        });
+    }else{
+      status("請比對");
+      if(mismatch)notice("上次同步 v"+base.revision+"，雲端目前 v"+remote.revision+"。版本號不能判斷哪份遊戲進度較多，請比較後手動選擇。","save-warning");
+      if(cloud&&hasLocal)notice("進度會整份取代，無法合併。手動覆蓋前會在此瀏覽器封存雙方，可在「版本命名與重要存檔」下載。","save-warning");
+      if(local&&!hasLocal)notice("本機沒有角色，不能上傳空白進度。");
+      if(localIssues.length||cloudIssues.length)notice("存檔檢查有異常，請先匯出備份再處理。","save-warning");
+    }
+    async function recheck(){
+      if(!safe()||(await session())?.id!==user.id||!safe())throw conflict();
+      const latest=await rpc(user,{known:remote.revision});
+      if(latest.revision!==remote.revision||!safe())throw conflict()
+    }
+    async function protectPair(){
+      await recheck();
+      if(!hasLocal||!cloud)return;
+      const {payload,hash}=await prepare(local);
+      if(hash!==localHash||!safe())throw conflict();
+      try{
+        const now=Date.now(),prefix=pinPrefix+now+" · "+new Date(now).toLocaleString("zh-TW")+" · ";
+        await archivePair(prefix,payload,remote.payload,remote.revision);
+      }catch{
+        throw invalid("雙份封存失敗，未覆蓋進度。請檢查此瀏覽器的儲存空間，勿清除網站資料。")
       }
+      await recheck()
     }
-    }
+    const choose=async useLocal=>{
+      const target=useLocal?"本機進度上傳至雲端":"雲端 v"+remote.revision+" 取代此裝置的進度";
+      if(!safe())throw conflict();
+      const both=hasLocal&&cloud;
+      if(both){
+        const total=s=>progress(s).reduce((n,c)=>n+c.runs,0);
+        const counts="累計場次　本機 "+total(local)+" ／ 雲端 "+total(cloud);
+        const report=compareProgress(inspectProgress(local),inspectProgress(cloud));
+        if(!confirm("請核對差異（1/2）\n"+counts+"\n"+report+"\n\n下一步確認使用"+target))return;
+      }
+      if(!confirm((both?"最後確認（2/2）\n":"確認同步\n")+"使用"+target+"？\n"+summary(useLocal?local:cloud)+(both?"\n會先在此瀏覽器封存兩份存檔。取消可保持原狀。":"")))return;
+      await protectPair();
+      if(useLocal)await upload(user,local,remote.revision,safe);
+      else await download(user,cloud,remote.revision,safe,remote.history[0].at);
+      await open()
+    };
+    const locked=same||!local||damaged||!!localIssues.length||!!cloudIssues.length;
+    action("使用本機進度",()=>choose(true)).disabled=locked||!hasLocal||blocked();
+    action("使用雲端進度",()=>choose(false)).disabled=locked||!cloud;
     if (remote.history.length > 1) notice("雲端歷史 · 含最新版本共保留最近 5 版，還原前會檢查完整性。");
     for (const entry of remote.history.slice(1)) {
       action("預覽 "+nameOf(entry.revision)+" · " + date(entry.at),async () => {
@@ -475,6 +502,10 @@ export async function installCloud(config, game, makeClient = createClient) {
         const save = await verifiedSave(row.payload);
         if (!confirm("將這份歷史進度還原到雲端與本機？本機會先備份。\n" + date(entry.at) + "\n" + summary(save)+(local?"\n"+compareProgress(inspectProgress(local),inspectProgress(save)):""))) return;
         if (!safe()) throw Error("Changed");
+        if(local&&cloud){
+          if(!confirm("確認還原歷史版本？會先在本機封存目前雙方進度，再取代雲端與本機。"))return;
+          await protectPair()
+        }
         const {payload}=await prepare(save);
         if(!safe()||(await session())?.id!==user.id||!safe())throw conflict();
         const result = await rpc(user,{known:remote.revision,upload:payload});
