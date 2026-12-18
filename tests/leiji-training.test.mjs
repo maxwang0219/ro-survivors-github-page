@@ -210,3 +210,29 @@ test("an unreachable pickup is not continually repathed",()=>{
   for(let i=0;i<120;i++){g.time=i/60;move(g)}
   assert.equal(attempts,1);
 });
+
+test("paused training round-trips without controls or timers and stays character-specific",async()=>{
+  const {checkpoint,readTraining}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  const plan={stage:"prontera",skills:["a"],focus:"a",deity:"a",targets:[{slot:"potion",id:"p_cd"}],rounds:100,autoRevive:true,awake:true};
+  const session={id:"hero",plan,round:35,difficulty:{pace:3}};
+  const button={};
+  button.self=button;
+  const save=JSON.parse(JSON.stringify({stage:plan.stage,leiji:checkpoint({...session,button,timer:button})}));
+  assert.deepEqual(readTraining("hero",save),{...session,version:1});
+  assert.equal(readTraining("other",save),null);
+  assert.equal(readTraining("hero",{...save,stage:"geffen"}),null);
+  assert.equal(readTraining("hero",{stage:"prontera"}),null);
+  save.leiji.round=101;
+  assert.equal(readTraining("hero",save),null);
+  assert.equal(checkpoint(null),undefined);
+});
+test("countdown saves the next round and manual stop cancels it",()=>{
+  const g=battle();
+  let queued=false;
+  Object.assign(g.training,{round:3,button:{remove(){}},queueNext(){queued=true},cancelQueue(){queued=false}});
+  g.training.plan.rounds=10;
+  finish(g,()=>assert.fail("unwanted restart"));
+  assert.equal(queued,true);
+  stop(g);
+  assert.equal(queued,false);
+});

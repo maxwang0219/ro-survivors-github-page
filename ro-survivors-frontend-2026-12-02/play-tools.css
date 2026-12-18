@@ -119,3 +119,8 @@
 #leiji-plan summary{cursor:pointer;min-height:44px;padding:10px;box-sizing:border-box;color:#254e97;font-weight:600;touch-action:manipulation}
 #leiji-plan details .pt-wrap{padding:0 8px 10px}
 #leiji-plan [data-selected]{margin:7px 0;font-size:14px;color:#355987}
+
+#leiji-resume section{box-sizing:border-box;display:grid;gap:10px}
+#leiji-resume p{margin:0 0 4px;color:#455a81}
+#leiji-resume .inv-chip{min-height:44px;font-size:15px;touch-action:manipulation}
+#leiji-resume [data-end]{color:#963844}

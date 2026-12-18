@@ -1,4 +1,61 @@
-// Solo sessions live only for the lifetime of the current page.
+// Only save serializable run data, never UI elements, wake locks or timers.
+export function checkpoint(session) {
+  if (!session) return undefined;
+  const {id,round,plan,difficulty}=session;
+  return {version:1,id,round,plan,difficulty};
+}
+
+export function readTraining(id,save) {
+  const data=save?.leiji;
+  const plan=data?.plan;
+  if(data?.version!==1 || data.id!==id || !plan || !plan.stage || plan.stage!==save.stage ||
+    !Number.isInteger(data.round) || !Number.isInteger(plan.rounds) || data.round<1 ||
+    data.round>plan.rounds || plan.rounds>200 || !Array.isArray(plan.skills) ||
+    !Array.isArray(plan.targets) || !data.difficulty) return null;
+  return checkpoint(data);
+}
+
+export function resumeMenu(session,stage,time,resume,settle) {
+  if(document.querySelector('#leiji-resume')) return;
+  const dialog=document.createElement('dialog');
+  dialog.className='pt-modal';
+  dialog.id='leiji-resume';
+  const {round,plan}=session;
+  const between=time==null;
+  dialog.innerHTML=`
+    <header><strong>◆ 雷基 · 練功進度</strong><button class="inv-chip" data-close>返回城內</button></header>
+    <section><strong></strong><p></p>
+      <button class="inv-chip active" data-continue>繼續自動練功（${round}／${plan.rounds}）</button>
+      <button class="inv-chip" data-reset>重新設定練功</button>
+      <button class="inv-chip" data-end>結束本次練功</button>
+    </section>`;
+  const get=selector=>dialog.querySelector(selector);
+  get('section strong').textContent=stage+' · 已完成 '+(round-1)+' 場';
+  get('p').textContent=between?'上一場已結算，接著開始第 '+round+' 場。':
+    '第 '+round+' 場已進行 '+Math.floor(time/60)+' 分 '+Math.floor(time%60)+' 秒。';
+  const close=()=>{dialog.close();dialog.remove()};
+  get('[data-close]').onclick=close;
+  get('[data-continue]').onclick=()=>{close();resume()};
+  function confirm(reset){
+    get('p').textContent=(between?'已完成的場次不會重複結算。':'將結算目前關卡，領取已取得的經驗及戰利品。')+
+      (reset?'重新設定後會從第 1 場開始。':'剩餘連打場數將取消。');
+    get('[data-end]').hidden=true;
+    get('[data-end]').style.display='none';
+    const yes=get('[data-continue]'),no=get('[data-reset]');
+    yes.textContent=reset?'確認重新設定':'確認結束練功';
+    yes.onclick=()=>{close();settle(reset)};
+    no.textContent='取消';
+    no.onclick=()=>{close();resumeMenu(session,stage,time,resume,settle)};
+    no.focus();
+  }
+  get('[data-reset]').onclick=()=>confirm(true);
+  get('[data-end]').onclick=()=>confirm(false);
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+
 export function configure({id, stages, chestGroups, skills, fixed, max, basic, osirisEquipped, reviveCost, revives, balance, start}) {
   if (document.querySelector('#leiji-plan')) return;
   const key = 'leiji.plan.v1.' + id;
@@ -381,14 +438,15 @@ export function attach(game,session) {
   button.id='leiji-stop';
   button.textContent='練功 '+session.round+'/'+session.plan.rounds+' · 停止';
   button.onpointerdown=e=>e.stopPropagation();
-  button.onclick=()=>stop(game);
+  button.onclick=()=>{const save=game.training?.saveManual;stop(game);save?.()};
   document.body.append(button);
   game.training={...session,button,releaseScreen:session.plan.awake?keepScreenOn(button):null};
 }
 
-export function stop(game) {
+export function stop(game,advancing=false) {
   const session=game?.training;
   if (!session) return;
+  if(!advancing)session.cancelQueue?.();
   clearInterval(session.timer);
   session.releaseScreen?.();
   session.button.remove();
@@ -399,6 +457,7 @@ export function finish(game,next) {
   const session=game.training;
   if (!session || session.timer) return;
   if (session.round>=session.plan.rounds) return stop(game);
+  session.queueNext?.();
   let remaining=5;
   function show() {
     session.button.textContent=remaining+' 秒後開始第 '+(session.round+1)+' 場 · 停止';
@@ -407,7 +466,7 @@ export function finish(game,next) {
   session.timer=setInterval(()=>{
     if (document.hidden) return;
     if (--remaining>0) return show();
-    stop(game);
+    stop(game,true);
     next({id:session.id,plan:session.plan,difficulty:session.difficulty,round:session.round+1});
   },1000);
 }
