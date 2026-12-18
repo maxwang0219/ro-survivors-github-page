@@ -249,3 +249,30 @@ test("training clock averages settled rounds only, survives resume, and supports
   data.timing.total=-1;
   assert.equal(readTraining("x",{stage:"field",leiji:data}).timing.total,0);
 });
+
+test("training counts only equipment received, across a resumed session and final report",async t=>{
+  const {countKept,checkpoint,readTraining}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  const session={id:"hero",round:1,plan:{stage:"field",rounds:2,targets:[],skills:[]},difficulty:{},timing:{total:1000,current:0,count:1}};
+  const loot=["weapon","armor","head_top","head_low","material","acc"].map(id=>({id}));
+  const receipt=indices=>new Map(indices.map(i=>[i,"uid"+i]));
+  countKept(session,loot,receipt([0,2,3,4,5]),id=>id);
+  const saved=JSON.parse(JSON.stringify({...checkpoint(session),round:2}));
+  const resumed=readTraining("hero",{stage:"field",leiji:saved});
+  assert.deepEqual(resumed.kept,{weapon:1,head:2,armor:0,shield:0,garment:0,shoes:0,acc:1});
+  let stored,displayed;
+  const oldDoc=globalThis.document,oldStore=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
+  try{
+    globalThis.document={getElementById:()=>({prepend(node){displayed=node.textContent}}),createElement:()=>({})};
+    Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{setItem(k,v){stored=v}}});
+    const g={runLoot:loot,training:{...resumed,button:{remove(){}},clock:{sample(){},dispose(){}}}};
+    finish(g,()=>assert.fail(),receipt([5]),id=>id);
+    assert.equal(stored,displayed);
+    assert.match(stored,/保留裝備共 5 件/);
+    assert.match(stored.replace(/\s/g,' '),/頭部 2.*護甲 0.*飾品 2/);
+    assert.match(stored,/平均每場.*總掛機/);
+  }finally{
+    globalThis.document=oldDoc;
+    if(oldStore)Object.defineProperty(globalThis,"localStorage",oldStore);
+    else delete globalThis.localStorage;
+  }
+});

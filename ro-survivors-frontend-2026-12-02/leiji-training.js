@@ -42,6 +42,32 @@ function clock(game,initial,button) {
   }};
 }
 function resultKey(id){return 'leiji.lastTime.v1.'+id}
+const gearLabels={weapon:'武器',head:'頭部',armor:'護甲',shield:'盾牌／副手',garment:'披肩',shoes:'鞋子',acc:'飾品'};
+function cleanGear(data){
+  return Object.fromEntries(Object.keys(gearLabels).map(key=>{
+    const n=data?.[key];
+    return [key,Number.isSafeInteger(n)&&n>0?n:0];
+  }));
+}
+export function countKept(session,loot,received,slotFor){
+  const counts=cleanGear(session.kept);
+  // Only the settlement receipt contains items actually added to the bag.
+  for(const index of received?.keys()??[]){
+    const item=loot?.[index];
+    if(!item)continue;
+    const slot=slotFor(item.id);
+    const key=['head_top','head_mid','head_low'].includes(slot)?'head':slot;
+    if(Object.hasOwn(counts,key))counts[key]++;
+  }
+  session.kept=counts;
+  session.keptFrom??=session.round;
+}
+function keptText(session){
+  const sum=Object.values(session.kept).reduce((n,v)=>n+v,0);
+  const start=session.keptFrom>1?'（第 '+session.keptFrom+' 場起）':'';
+  const parts=Object.entries(gearLabels).map(([k,v])=>v+'\u00a0'+session.kept[k]);
+  return ['保留裝備共 '+sum+' 件'+start,parts.slice(0,3).join(' · '),parts.slice(3).join(' · ')].join('\n');
+}
 function recordRound(session) {
   const tracker=session.clock;
   if(!tracker)return;
@@ -54,7 +80,7 @@ function recordRound(session) {
   t.count++;
   const final=session.round>=session.plan.rounds;
   const text=(final?'練功完成':'練功進度')+' '+session.round+'／'+session.plan.rounds+' 場'+
-    (t.count<session.round?'（從接續後計時）':'')+'\n'+timeText(t);
+    (t.count<session.round?'（從接續後計時）':'')+'\n'+timeText(t)+(final?'\n'+keptText(session):'');
   const stats=document.getElementById('go-stats');
   if(stats){
     const banner=document.createElement('div');
@@ -69,7 +95,7 @@ export function checkpoint(session) {
   if (!session) return undefined;
   const {id,round,plan,difficulty}=session;
   session.clock?.sample();
-  return {version:1,id,round,plan,difficulty,...(session.timing?{timing:cleanTiming(session.timing)}:{})};
+  return {version:1,id,round,plan,difficulty,...(session.kept?{kept:cleanGear(session.kept),keptFrom:Number.isInteger(session.keptFrom)&&session.keptFrom>=1&&session.keptFrom<=round?session.keptFrom:1}:{}),...(session.timing?{timing:cleanTiming(session.timing)}:{})};
 }
 
 export function readTraining(id,save) {
@@ -531,9 +557,10 @@ export function stop(game,advancing=false) {
   delete game.training;
 }
 
-export function finish(game,next) {
+export function finish(game,next,received,slotFor) {
   const session=game.training;
   if (!session || session.timer) return;
+  countKept(session,game.runLoot,received,slotFor);
   recordRound(session);
   if (session.round>=session.plan.rounds) return stop(game);
   session.queueNext?.();
