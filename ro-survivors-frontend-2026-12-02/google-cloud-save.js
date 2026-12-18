@@ -1,4 +1,5 @@
 import {createClient} from "./vendor/cloud-supabase.js";
+import {cloudConfig as privateCloud} from "./cloud-config.js";
 import {direction, fingerprint} from "./cloud-state.js";
 
 const deviceType = () => /iPad/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1)
@@ -14,6 +15,21 @@ function summary(save) {
 const date = at => new Date(at).toLocaleString("zh-TW");
 const content = save => JSON.stringify(save.data);
 
+// Only the private Google account accepted by ro_sync may use owner controls.
+// Never infer ownership from a local save, a display name or a cached sync stamp.
+const ownerProject=privateCloud.url;
+let ownerVerified=false;
+const ownerObservers=new Set();
+export function watchCloudOwner(callback){
+  ownerObservers.add(callback);
+  callback(ownerVerified);
+  return ()=>ownerObservers.delete(callback);
+}
+function setOwnerVerified(value){
+  if(ownerVerified===value)return;
+  ownerVerified=value;
+  for(const callback of ownerObservers)callback(value);
+}
 export async function installCloud(config, game, makeClient = createClient) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.url) ||
       !config.publishableKey.startsWith("sb_publishable_")) throw Error("Invalid public settings");
@@ -279,7 +295,39 @@ export async function installCloud(config, game, makeClient = createClient) {
 
   trigger.onclick = () => run(open,true);
   const tick = () => run(sync);
-  client.auth.onAuthStateChange((event) => {
+  let identity=null, accessEpoch=0, expiryTimer, retryTimer;
+  function updateAccess(event,auth){
+    const who=event==="SIGNED_OUT"?null:auth?.user;
+    const epoch=++accessEpoch;
+    clearTimeout(retryTimer);
+    clearTimeout(expiryTimer);
+    if(!who?.id || identity!==who.id)setOwnerVerified(false);
+    identity=who?.id??null;
+    if(!identity)return;
+    const expiry=auth.expires_at*1000;
+    if(!Number.isFinite(expiry)||expiry<=Date.now())return setOwnerVerified(false);
+    expiryTimer=setTimeout(()=>{
+      if(epoch===accessEpoch){accessEpoch++;setOwnerVerified(false)}
+    },expiry-Date.now());
+    async function verify(){
+      if(epoch!==accessEpoch)return;
+      try{
+        // Read only. A matching revision avoids downloading the backup again.
+        let revision=0;
+        try{revision=baseline(who)?.revision??0}catch{}
+        await rpc(who,{known:revision});
+        if(epoch===accessEpoch && Date.now()<expiry)setOwnerVerified(true);
+      }catch(error){
+        if(epoch!==accessEpoch)return;
+        if(error?.code==="42501" || error?.code==="PGRST301")setOwnerVerified(false);
+        else retryTimer=setTimeout(verify,30000);
+      }
+    }
+    // Supabase auth callbacks run under a lock. Do network work after they return.
+    retryTimer=setTimeout(verify,0);
+  }
+  client.auth.onAuthStateChange((event,auth) => {
+    if(makeClient===createClient && config===privateCloud && config.url===ownerProject)updateAccess(event,auth);
     if (event === "SIGNED_OUT") { generation++; localStorage.removeItem(key); status("雲端存檔"); }
   });
   const url = new URL(location.href);

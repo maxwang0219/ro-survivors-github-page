@@ -9466,15 +9466,44 @@ function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-d
   const lobby=ce, custom=isStandaloneGame();
   const oldSpot=[259,257], festival=[377,135];
   const spacing=Math.round(Math.hypot(festival[0]-oldSpot[0],festival[1]-oldSpot[1]));
-  const dungeon=custom?[festival[0],festival[1]-spacing]:oldSpot;
+  const dungeon=[festival[0],festival[1]-spacing];
+  let eventNpc, loadingKnight=false;
+  function refreshPrivateNpc(){
+    if(ce!==lobby)return;
+    const visible=custom&&trainingOwner;
+    const npc=lobby.npcs.find(n=>n.id==="leiji");
+    if(!visible&&npc){
+      if(lobby.near===npc){
+        lobby.near=null;
+        lobby.prompt.classList.add("hidden");
+        lobby.prompt.textContent="";
+      }
+      if(lobby.talkTo===npc){lobby.talkTo=null;lobby.movePath=null}
+      lobby.npcs.splice(lobby.npcs.indexOf(npc),1);
+      lobby.labelSize.delete(npc.label);
+      npc.label.remove();
+      npc.view.destroy({children:true});
+    }
+    if(eventNpc){
+      const [x,y]=lobby.spot(...(visible?dungeon:oldSpot));
+      eventNpc.x=eventNpc.avatar.x=eventNpc.view.x=x;
+      eventNpc.y=eventNpc.avatar.y=eventNpc.view.y=y;
+    }
+    if(!visible||npc||loadingKnight)return;
+    loadingKnight=true;
+    Ta("knight",{gender:"m",hair:1,hairColor:0,cloth:1},{}).then(parts=>{
+      if(ce===lobby&&trainingOwner)lobby.addAvatarNpc("leiji",_e("knight"),parts,"雷基","與雷基交談",...oldSpot,0,
+        ()=>{if(ce===lobby&&trainingOwner)openLeijiTraining(a)});
+    }).catch(error=>console.warn("NPC appearance failed",error)).finally(()=>{loadingKnight=false});
+  }
+  lobby.refreshPrivateNpc=refreshPrivateNpc;
   Ta(eV,aV,sV).then(parts=>{
-    if(ce===lobby)lobby.addAvatarNpc("event",_e(tV),parts,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),...dungeon,0,()=>zV(a));
+    if(ce!==lobby)return;
+    lobby.addAvatarNpc("event",_e(tV),parts,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),...(custom&&trainingOwner?dungeon:oldSpot),0,()=>zV(a));
+    eventNpc=lobby.npcs.find(n=>n.id==="event");
   }).catch(()=>{});
-  if(custom)Ta("knight",{gender:"m",hair:1,hairColor:0,cloth:1},{}).then(parts=>{
-    if(ce===lobby)lobby.addAvatarNpc("leiji",_e("knight"),parts,"雷基","與雷基交談",...oldSpot,0,
-      ()=>openLeijiTraining(a));
-  }).catch(error=>console.warn("雷基外觀載入失敗",error));
-}document.getElementById("lobby-char").onclick=()=>A3(a),(isStandaloneGame()&&pendingTraining(a)?offerTraining(a):Ah(a)&&j3(e,null)),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
+  refreshPrivateNpc();
+}document.getElementById("lobby-char").onclick=()=>A3(a),checkLobbyRun(e,a),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
   const townEntry = document.getElementById("lobby-town");
   townEntry.hidden = !isStandaloneGame();
   townEntry.onclick = () => {
@@ -9503,7 +9532,23 @@ function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-d
   }
 }async function tc(a){const e=st(a);!e||!ce||(ce.setAvatar(await Ta(Cn(e),characterSpriteLook(e),Qs(e)),Yf(e),WA(e)),ce.setPet(Zn(e)&&oo(Zn(e))))}function Yf(a){
   const {gender,hair,hairColor,cloth,advancedOutfit} = characterSpriteLook(a);
-  return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},equip:Qs(a),...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}function Ws(){leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.guildWar)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:kI(Ht.id,{...W.snapshot(),...Jx(),leiji:leiji.checkpoint(W.training)})}function trainingQueue(id,next){
+  return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},equip:Qs(a),...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}function Ws(){leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.guildWar)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:kI(Ht.id,{...W.snapshot(),...Jx(),leiji:leiji.checkpoint(W.training)})}let trainingOwner=false;
+import("../google-cloud-save.js").then(({watchCloudOwner})=>watchCloudOwner(allowed=>{
+  trainingOwner=allowed;
+  if(!allowed){
+    for(const el of document.querySelectorAll("#leiji-plan,#leiji-resume,.lj-total"))el.remove();
+    const title=document.getElementById("npc-name");
+    if(title?.textContent==="雷基"||document.querySelector("#npc-text [data-training-private]")){
+      ve("npc-dialog");
+      title.textContent="";
+      Te("npc-text").replaceChildren();
+      Te("npc-options").replaceChildren();
+    }
+    if(W?.training)leiji.stop(W,true);
+  }
+  ce?.refreshPrivateNpc?.();
+})).catch(()=>{});
+function trainingQueue(id,next){
   const key=xa("leiji.next.v1."+id);
   try{
     if(next===null)ds.removeItem(key);
@@ -9515,17 +9560,23 @@ function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-d
   }catch{}
   return null;
 }
+function checkLobbyRun(hero,id){
+  const saved=Ah(id);
+  if(isStandaloneGame()&&trainingOwner&&(saved?leiji.readTraining(id,saved):trainingQueue(id)))return offerTraining(id);
+  if(saved&&!saved.leiji)j3(hero,null);
+}
 function pendingTraining(id){
   const save=Ah(id);
   return save?leiji.readTraining(id,save):trainingQueue(id);
 }
 function offerTraining(id){
+  if(!trainingOwner)return;
   const save=Ah(id),session=pendingTraining(id);
   if(!session)return;
   const stage=session.plan.stage;
   function current(){
     const live=pendingTraining(id);
-    return !ce?.inParty()&&live&&live.round===session.round&&live.plan.stage===stage&&
+    return trainingOwner&&!ce?.inParty()&&live&&live.round===session.round&&live.plan.stage===stage&&
       JSON.stringify(Ah(id))===JSON.stringify(save);
   }
   leiji.resumeMenu(session,Th(stage),save?.time,()=>{
@@ -9556,8 +9607,9 @@ function trainingMaps(hero){
       p.id!=="endless"&&!isGlastStoryRun(hero,p.id)&&!(p.id===ANT_NEST_STAGE&&worldBossRunArmed());
   }).map(i=>We[i]);
 }
-function trainingNotice(message){qe("雷基",message,[{label:"知道了",primary:true}])}
+function trainingNotice(message){if(trainingOwner)qe("雷基",message,[{label:"知道了",primary:true}])}
 function openLeijiTraining(id){
+  if(!trainingOwner)return;
   const hero=st(id);
   if(!hero||!isStandaloneGame()||ce?.inParty())return trainingNotice("請先離開隊伍再開始單人練功。");
   if(pendingTraining(id))return offerTraining(id);
@@ -9577,22 +9629,23 @@ function openLeijiTraining(id){
   const osirisEquipped=zo(hero).some(({slot,inst})=>(slot==="acc1"||slot==="acc2")&&inst.cards?.includes(4144));
   const chestGroups=Hi.filter(x=>x.id!=="skill").map(({id,name})=>({id,name,items:Object.values(Rs).filter(x=>x.slot===id).map(({id,name,slot})=>({id,name,slot}))}));
   leiji.configure({id,stages,chestGroups,skills,fixed,max,basic,osirisEquipped,reviveCost:standaloneRevivePrice(hero),revives:_I().revive||0,balance:Ho(),start:plan=>{
-    if(ce?.inParty()||Ah(id))return;
+    if(!trainingOwner||ce?.inParty()||Ah(id))return;
     K1(hero,plan.stage,(fresh,save,difficulty,stage)=>{
-      if(save||!difficulty||stage!==plan.stage||ce?.inParty()||Ah(id))return;
+      if(!trainingOwner||save||!difficulty||stage!==plan.stage||ce?.inParty()||Ah(id))return;
       Ws();
       launchTraining({id,plan,round:1,difficulty:{...difficulty,bank:0}});
     });
     const bank=document.querySelector("#npc-text [data-bank]");
-    if(bank){bank.closest(".diff-bank").hidden=true;bank.closest(".diff-bank").style.display="none";document.querySelector('#npc-text [data-out="bank"]').textContent="雷基會立即選擇技能與寶箱道具。"}
+    if(bank){bank.dataset.trainingPrivate="";bank.closest(".diff-bank").hidden=true;bank.closest(".diff-bank").style.display="none";document.querySelector('#npc-text [data-out="bank"]').textContent="雷基會立即選擇技能與寶箱道具。"}
   }});
 }
 async function launchTraining(session){
+  if(!trainingOwner)return os(session.id);
   const hero=st(session.id),stage=session.plan.stage;
   if(!hero||Ah(session.id)||bb(hero)||!trainingMaps(hero).some(x=>x.id===stage))return os(session.id);
   try{
     await Zi(hero,undefined,{...session.difficulty},stage);
-    if(W&&Ht?.id===session.id&&W.stageId===stage&&!W.standaloneParty&&!W.serverDrops){attachTraining(W,session);if(Ts())trainingQueue(session.id,null)}
+    if(trainingOwner&&W&&Ht?.id===session.id&&W.stageId===stage&&!W.standaloneParty&&!W.serverDrops){attachTraining(W,session);if(Ts())trainingQueue(session.id,null)}
   }catch(error){console.warn("Training launch failed",error);os(session.id)}
 }
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
@@ -9930,7 +9983,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
     };
   }
   W.charExp=new Iw(a,{jobCap:m.jobCap,jobRank:stageJobRank(s),jobExp:m.jobExp,count:m.story?1:t.count,charExp:m.charExp}),W.look={look:characterSpriteLook(a),equip:Qs(a),promotion:a.promotion,awakened:awakened$(a)},W.recomputeStats();
-    if (glastExpedition && hasGlastAdvancement(a)) W.charExp.jobCap = Wi(a);}if(OR(s,a.job),W.perksLeft=c?{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0}:_I(),W.perksMax={...W.perksLeft},W.jobLabel=Ju(a),yt=new J6(W,a.name,M),n?Ot=createStandaloneCoop(W,a,n):!c&&!a.dev&&a.id!=="dev"&&Uc()&&(mu=new HG(Ac(),()=>({name:a.name,look:Yf(a),stage:s,secs:(W==null?void 0:W.time)??0}))),c||W.setDifficulty(showBiolabStory?{...An,easy:1}:m.story?An:t),!c&&!m.story?oW(e?.difficulty?.pace??W.difficulty.pace??1):W1(),W.storyRewards=()=>R3(a,s),(e&&standalone&&!n&&!c&&!W.serverDrops&&leiji.readTraining(a.id,e)&&attachTraining(W,leiji.readTraining(a.id,e))),e?W.restore(e):W.openingDue=!c&&!m.story&&!W.script.arena,showGlastStory && (W.glastStory = new GlastHeimStory(W, { snapshot: e, character: a, assets: glastActors })),
+    if (glastExpedition && hasGlastAdvancement(a)) W.charExp.jobCap = Wi(a);}if(OR(s,a.job),W.perksLeft=c?{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0}:_I(),W.perksMax={...W.perksLeft},W.jobLabel=Ju(a),yt=new J6(W,a.name,M),n?Ot=createStandaloneCoop(W,a,n):!c&&!a.dev&&a.id!=="dev"&&Uc()&&(mu=new HG(Ac(),()=>({name:a.name,look:Yf(a),stage:s,secs:(W==null?void 0:W.time)??0}))),c||W.setDifficulty(showBiolabStory?{...An,easy:1}:m.story?An:t),!c&&!m.story?oW(e?.difficulty?.pace??W.difficulty.pace??1):W1(),W.storyRewards=()=>R3(a,s),(e&&trainingOwner&&standalone&&!n&&!c&&!W.serverDrops&&leiji.readTraining(a.id,e)&&attachTraining(W,leiji.readTraining(a.id,e))),e?W.restore(e):W.openingDue=!c&&!m.story&&!W.script.arena,showGlastStory && (W.glastStory = new GlastHeimStory(W, { snapshot: e, character: a, assets: glastActors })),
     showBiolabStory && (W.story = new BiolabStory(W, { ...labActors, palace })),
     e&&W.serverDrops&&(W.runLoot=[],W.runCards=[],W.runEggs=[]),e&&Ot&&W.dropHostedWorld(),e&&W.dropCap&&!W.onDrop&&(W.onDrop=Qx),i&&(W.replayMoves=i.moves??q1(i.runs??[]),W.endless&&(W.endless.scripted=i.picks??[]),W.endless&&i.autoPicks&&(W.endless.autoPicks=!0)),i&&!ec){const T=performance.now();for(let N=0;W.ticks<i.ticks&&N<i.ticks*2;N++)W.tick(Is.STEP);const q=W.stateHash(),j=i.checks.findIndex((N,D)=>W.checks[D]!==N);bE={ok:q===i.hash,hash:q,expected:i.hash,ticks:W.ticks,ms:Math.round(performance.now()-T),firstBadCheck:j<0?-1:(j+1)*$1},console.info("[replay]",bE)}
   if (standalone && !i) {
