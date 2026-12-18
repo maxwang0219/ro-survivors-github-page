@@ -20,11 +20,16 @@ export function configure({id, stages, skills, fixed, max, basic, start}) {
       <small>依本局實際選項挑選。指定神祇技能尚未習得時，優先選已強化最多的可用技能。</small>
       <h4>自動拾取寶箱</h4><div class="pt-wrap" data-chest></div>
       <small>本局金幣足夠時自動開箱，保留已裝備的不同道具。</small>
+      <label class="lj-awake"><input type="checkbox">練功時保持螢幕亮起</label><small data-power>僅限前景使用，會增加耗電。若系統拒絕，停止鍵下方會提示。</small>
       <p>每場立即升級，請保持遊戲在前景。勝敗都算一場，戰敗不復活。按「停止」可接手本局並取消連打。</p>
     </section>
     <footer><button class="inv-chip active">下一步 · 設定難度</button></footer>`;
   const get = selector => dialog.querySelector(selector);
-  const stage = get('select'), rounds = get('input');
+  const stage = get('select'), rounds = get('input[type=number]');
+  const awake=get('.lj-awake input');
+  awake.disabled=!navigator.wakeLock?.request;
+  awake.checked=!awake.disabled && saved.awake===true;
+  if (awake.disabled) get('[data-power]').textContent='此瀏覽器不支援保持亮屏，請留意自動鎖定。';
   for (const item of stages) stage.add(new Option(item.name,item.id));
   if (stages.some(x=>x.id===saved.stage)) stage.value=saved.stage;
   rounds.value = saved.rounds || 1;
@@ -74,7 +79,7 @@ export function configure({id, stages, skills, fixed, max, basic, start}) {
   dialog.onclose=()=>dialog.remove();
   get('footer button').onclick=()=>{
     if (!rounds.reportValidity()) return;
-    Object.assign(plan,{rounds:rounds.valueAsNumber,stage:stage.value});
+    Object.assign(plan,{awake:awake.checked,rounds:rounds.valueAsNumber,stage:stage.value});
     try { localStorage.setItem(key,JSON.stringify(plan)); } catch {}
     dialog.close();
     start(plan);
@@ -155,6 +160,39 @@ export function move(game) {
   return [dx/norm,dy/norm];
 }
 
+function keepScreenOn(button) {
+  let active=true, lock, pending=false;
+  const mark=on=>button.dataset.awake=on?'on':'off';
+  const release=()=>{
+    const old=lock;
+    lock=null;
+    mark(false);
+    if (old) old.release().catch(()=>{});
+  };
+  async function refresh() {
+    if (document.hidden || !active) return release();
+    if (pending || lock) return;
+    pending=true;
+    try {
+      const current=await navigator.wakeLock.request('screen');
+      if (!active || document.hidden) { await current.release(); return; }
+      lock=current;
+      mark(!current.released);
+      current.addEventListener('release',()=>{
+        if (current===lock) { lock=null; mark(false); }
+      },{once:true});
+    } catch { mark(false); }
+    finally { pending=false; }
+  }
+  document.addEventListener('visibilitychange',refresh);
+  refresh();
+  return ()=>{
+    active=false;
+    document.removeEventListener('visibilitychange',refresh);
+    release();
+  };
+}
+
 export function attach(game,session) {
   const button=document.createElement('button');
   button.id='leiji-stop';
@@ -162,13 +200,14 @@ export function attach(game,session) {
   button.onpointerdown=e=>e.stopPropagation();
   button.onclick=()=>stop(game);
   document.body.append(button);
-  game.training={...session,button};
+  game.training={...session,button,releaseScreen:session.plan.awake?keepScreenOn(button):null};
 }
 
 export function stop(game) {
   const session=game?.training;
   if (!session) return;
   clearInterval(session.timer);
+  session.releaseScreen?.();
   session.button.remove();
   delete game.training;
 }
@@ -186,6 +225,6 @@ export function finish(game,next) {
     if (document.hidden) return;
     if (--remaining>0) return show();
     stop(game);
-    next({...session,round:session.round+1,timer:null});
+    next({id:session.id,plan:session.plan,difficulty:session.difficulty,round:session.round+1});
   },1000);
 }

@@ -65,3 +65,30 @@ test("final round ends training, manual stop cancels pending replay",()=>{
     assert.equal(g.training,undefined);
   }
 });
+
+test("release screen when hidden, reacquire on return, release on stop",async t=>{
+  const {attach}=await import("../ro-survivors-frontend-2026-12-02/leiji-training.js");
+  const doc=new EventTarget();
+  doc.createElement=()=>({dataset:{},remove(){}});
+  doc.body={append(){}};
+  let requests=0,releases=0;
+  globalThis.document=doc; t.after(()=>{delete globalThis.document;delete navigator.wakeLock});
+  navigator.wakeLock={async request(){
+    requests++;
+    return Object.assign(new EventTarget(),{async release(){releases++}});
+  }};
+  const g={};
+  attach(g,{round:1,plan:{awake:true,rounds:2}});
+  await Promise.resolve();
+  assert.equal(g.training.button.dataset.awake,"on");
+  doc.hidden=true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(releases,1);
+  doc.hidden=false;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  await Promise.resolve();
+  stop(g);
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(requests,2);
+  assert.equal(releases,2);
+});
