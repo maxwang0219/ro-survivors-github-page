@@ -46,7 +46,7 @@ export function skillCatalogue(jobs, lineage, skillsFor, skillInfo, basicName) {
     for (const id of skillsFor(job.id)) {
       if (id === BASIC || catalogue.has(id)) continue;
       const info = skillInfo(id);
-      if (info) catalogue.set(id, { id, ...info, job: job.name, own: mine.has(job.id) });
+      if (info) catalogue.set(id, { id, ...info, jobId: job.id, job: job.name, own: mine.has(job.id) });
     }
   }
   catalogue.set(BASIC, { id: BASIC, name: basicName, own: false });
@@ -164,6 +164,8 @@ function labels(tr) {
     all: tr("Todas las habilidades", "All skills", "全部技能", "Todas as habilidades", "全スキル"),
     boosted: tr("Con bonificación", "With skill bonuses", "有技能加成", "Com bônus", "スキル強化あり"),
     plain: tr("Sin bonificación de habilidad", "No skill bonuses", "無技能加成", "Sem bônus de habilidade", "スキル強化なし"),
+    first: tr("Primera clase", "First jobs", "一轉職業", "Primeira classe", "一次職"),
+    second: tr("Segunda clase", "Second jobs", "二轉職業", "Segunda classe", "二次職"),
     mine: tr("Mis habilidades", "My skill set", "我的技能組", "Minhas habilidades", "自分のスキル"),
     other: tr("Otras", "Other", "其他", "Outras", "その他"),
     search: tr("Buscar habilidad", "Search skills", "搜尋技能名稱", "Buscar habilidade", "スキル名を検索"),
@@ -448,30 +450,49 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     if (multiMode==="weapon") return listWeapons();
     if (multiMode) return listAttributes(query);
     choices.hidden = excluding || !!query;
-    const sections = new Map();
+    const byTier = multiSkill && weapons?.firstJobs;
+    const sections = byTier ? new Map([[l.first, []], [l.second, []]]) : new Map();
     const groupsToShow = [...index.groups];
     if (multiSkill) for (const id of skillDraft) {
       if (id !== ANY && id !== NONE && !index.buckets.has(id))
         groupsToShow.push({id,name:id,...catalogue.get(id),items:[]});
     }
     for (const group of groupsToShow) {
-      const key = group.own ? l.mine : group.job || l.other;
-      if (query && ![group.name, key, group.job].some(s => s?.toLocaleLowerCase().includes(query))) continue;
+      const key = byTier
+        ? (!group.jobId ? l.other : byTier.has(group.jobId) ? l.first : l.second)
+        : group.own ? l.mine : group.job || l.other;
+      if (query && ![group.name, key, group.job, group.own && l.mine || ""].some(s => s?.toLocaleLowerCase().includes(query))) continue;
       if (!sections.has(key)) sections.set(key, []);
       sections.get(key).push(group);
     }
+    for (const [key, groups] of sections) if (!groups.length) sections.delete(key);
     list.replaceChildren();
     if (!sections.size) list.append(element("div", "empty-note", l.empty));
     for (const [key, groups] of sections) {
       const section = element("details");
+      if (byTier) section.className = "inv-job-group";
+      const preferred = byTier && (byTier.has(weapons.current()) ? l.first : l.second);
       section.open = !!query || groups.some(g => multiSkill ? skillDraft.has(g.id) : g.id === filter) ||
-        (!collapsed.has(key) && (key === l.mine || !list.childElementCount));
+        (!collapsed.has(key) && (byTier && sections.has(preferred) ? key === preferred : key === l.mine || !list.childElementCount));
       const summary = element("summary", "", key);
       const unique = new Set(groups.flatMap(g => g.items));
       summary.append(element("small", "", l.count(unique.size)));
-      const options = element("div", "inv-skill-options");
-      for (const g of groups) options.append(option(g.id, g.name, g.items.length, g.icon));
-      section.append(summary, options);
+      section.append(summary);
+      const grids = new Map();
+      for (const g of groups) {
+        const job = byTier && g.jobId;
+        if (!grids.has(job)) {
+          if (job) {
+            const title = element("div", "inv-skill-heading", g.job);
+            if (g.own) title.append(element("span", "inv-skill-own", l.mine));
+            section.append(title);
+          }
+          const options = element("div", "inv-skill-options");
+          grids.set(job, options);
+          section.append(options);
+        }
+        grids.get(job).append(option(g.id, g.name, g.items.length, g.icon));
+      }
       section.ontoggle = () => {
         if (query || !section.isConnected) return;
         if (section.open) collapsed.delete(key);
