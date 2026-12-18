@@ -10,7 +10,7 @@ test("quick selection intersects filters and never includes high or protected ro
   for(const patch of [{quality:4},{tier:3},{refine:1},{safe:true},{owner:"abc"},{jewels:["r"]},{cards:[4001]},{unid:true},{affixes:[]}]){
     assert.equal(match({...item,...patch}),false);
   }
-  for(const [value,badge] of [[.17,""],[.18,"⭐"],[.19,"⭐"],[.2,"👑"]]){
+  for(const [value,badge] of [[.17,""],[.18,""],[.19,"⭐"],[.2,"👑"]]){
     const high={...item,affixes:[...item.affixes,{stat:"skill",skill:"other",value}]};
     assert.equal(rank(high),badge);
     assert.equal(match(high),false);
@@ -65,4 +65,23 @@ test("crown protection is limited to T4 relics and legendary sockets lock any qu
       assert.equal(protectedGear({...gold,jewels:[null,"r.firebolt.0",key+q]}),q===4);
     }
   }
+});
+
+test("duplicate selection ranks skill before score and skips sockets, locked and reserved items",async()=>{
+  const {duplicates}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+  const items=[.17,.19,.18,.17,.18,.15].map((value,uid)=>({...item,uid:String(uid),itemId:2311,cards:[null],affixes:[{stat:"skill",skill:"bash",value}]}));
+  items[3].safe=true;items[4].jewels=["g.str.1"];
+  const rows=duplicates(items,1,new Set(["5"]),i=>i.uid==="0"?100:0);
+  assert.deepEqual(rows.map(i=>i.uid),["2","0"]);
+});
+test("switching sockets conserves gems and cards and rejects incomplete requests",async()=>{
+  const {fitPlan}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+  const gear={armor:"a"},i={uid:"a",itemId:2311,cards:[1],jewels:["g.str.1"]};
+  const stash={inventory:[i],cards:{2:1},jewels:{"g.vit.2":1}},rules={holes:()=>1,card:()=>true,gem:()=>true};
+  const request=[{...i,cards:[2],jewels:["g.vit.2"]}];
+  const result=fitPlan(stash,gear,request,rules);
+  assert.deepEqual(result.cards,{1:1});assert.deepEqual(result.jewels,{"g.str.1":1});
+  assert.deepEqual(fitPlan(result,gear,[i],rules),stash);
+  assert.throws(()=>fitPlan({...stash,jewels:{}},gear,request,rules));
+  assert.deepEqual(stash.inventory[0].cards,[1]);
 });

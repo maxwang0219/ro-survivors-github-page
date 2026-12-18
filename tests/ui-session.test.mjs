@@ -298,3 +298,34 @@ test("route prefers gear, affordable chest, then magnet regardless of distance",
   for(let tick=1;tick<=10;tick++){moving.time=tick*.06;move(moving)}
   assert.ok(move(moving)[0]>.95);
 });
+
+test("urgent food, MVP and clustered enemies guide movement",()=>{
+  const g={player:{x:0,y:0},hp:25,stats:{maxHp:100},pickups:[{kind:"meat",x:-180,y:0},{kind:"loot",x:100,y:0}],enemies:[]};
+  assert.ok(move(g)[0]<-.9);
+  const crowd=Array.from({length:10},()=>({x:0,y:400}));
+  const lone={x:-260,y:0};
+  assert.ok(move({...g,pickups:[],enemies:[lone,...crowd]})[1]>.9);
+  assert.ok(move({...g,pickups:[],enemies:[...crowd,{x:990,y:0,def:{boss:"mvp"}}]})[0]>.9);
+});
+test("stage queue, goal and history survive a resume without double counting",async t=>{
+  const {z3:checkpoint}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const oldDoc=globalThis.document,oldStore=Object.getOwnPropertyDescriptor(globalThis,"localStorage"),store=new Map();
+  globalThis.document={getElementById:()=>null};
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
+  t.after(()=>{globalThis.document=oldDoc;if(oldStore)Object.defineProperty(globalThis,"localStorage",oldStore);else delete globalThis.localStorage});
+  const plan={route:[{id:"A",n:1},{id:"B",n:2}],stage:"A",rounds:3,goal:"c4001",skills:[],targets:[]};
+  const base={id:"abc",round:1,plan,difficulty:{},timing:{current:2000,total:0,count:0},paid:1,spend:25};
+  const run=(data,cards)=>{
+    const g={_m7Q:{...data,button:{remove(){}},clock:{sample(){},dispose(){}}},runCards:cards,kills:5,bossKills:1};
+    finish(g,()=>{},new Map(),()=>null,{label:data.plan.stage,card:id=>({name:String(id),rank:2}),sale:{sold:new Set([1]),points:100}});
+    if(g._m7Q?.timer)clearInterval(g._m7Q.timer);
+    return g._m7Q
+  };
+  const snap=JSON.parse(JSON.stringify(checkpoint(run(base,[]))));
+  assert.equal(snap.plan.stage,"B");assert.equal(snap.report.cost,25);
+  assert.equal(run({...snap,round:2},[4001,4001]),undefined);
+  const b=JSON.parse(store.get("ro.results.v2.abc"));
+  assert.equal(b.recent.length,1);assert.equal(b.stages.length,2);
+  assert.equal(b.recent[0].sales,200);assert.equal(b.recent[0].cost,25);
+  assert.equal(b.recent[0].cards[4001].hits,1);assert.equal(b.recent[0].cards[4001].qty,2);
+});

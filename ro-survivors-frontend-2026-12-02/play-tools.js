@@ -74,7 +74,7 @@ const fixed={str:1,agi:1,int:1,vit:1,dex:1,luk:1,cd:.01,flee:.01,crit:.01,area:.
 const skillRolls=i=>i?.unid?[]:(i?.affixes??[]).filter(a=>a.stat==="skill"&&a.skill);
 export function rank(item){
   const v=Math.max(0,...skillRolls(item).map(x=>x.value));
-  return v>=.20?"👑":v>=.18?"⭐":"";
+  return v>=.20?"👑":v>=.19?"⭐":"";
 }
 function protectedJewel(key){
   if(!key)return false;
@@ -104,6 +104,64 @@ const statRows={atk:"近戰 ATK",atkRanged:"遠程 ATK",matk:"MATK",maxHp:"HP",d
 const asPct=["critChance","critMult","doubleChance","flee","damageReduction","damageMult","bossEliteMult","areaMult","discovery","speedMult"];
 export function overflow(stats){
   return Object.entries({critChance:["爆擊",1],doubleChance:["雙重詠唱",1],damageReduction:["常駐減傷",.6],flee:["常駐迴避",.5],stunChance:["擊暈",1]}).flatMap(([k,[n,v]])=>stats[k]>=v?[n+" 已達 "+pct(v)+(stats[k]>v?"，超出 "+pct(stats[k]-v):"")]:[]);
+}
+export function duplicates(items,keep,blocked,score){
+  if(!Number.isInteger(keep)||keep<1||keep>5)return [];
+  const groups=new Map();
+  for(const item of new Map(items.map(i=>[i.uid,i])).values()){
+    if(!item.uid||item.unid||item.owner||!skillRolls(item).length||item.affixes.some(a=>!Number.isFinite(a.value)))continue;
+    const key=JSON.stringify([item.itemId,item.tier,item.quality,item.cards?.length,
+      item.affixes.map(a=>[a.stat,a.skill||""]).sort()]);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(item);
+  }
+  const result=[];
+  for(const rows of groups.values()){
+    if(rows.length<=keep)continue;
+    const best=i=>Math.max(...skillRolls(i).map(a=>a.value));
+    rows.sort((a,b)=>best(b)-best(a)||score(b)-score(a));
+    for(const i of rows.slice(keep))if(!blocked.has(i.uid)&&saleMatches(i,"","",0)&&!i.jewels?.some(Boolean))result.push(i);
+  }
+  return result;
+}
+export function planSnapshot(c){
+  const fitted=[];
+  for(const uid of Object.values(c.equipped).filter(Boolean)){
+    const i=c.inventory.find(x=>x.uid===uid);
+    if(!i)throw Error("配裝缺件");
+    fitted.push({uid,itemId:i.itemId,cards:[...i.cards],jewels:[...(i.jewels||[])]});
+  }
+  return {gear:{...c.equipped},fitted};
+}
+export function fitPlan(stash,gear,fitted,rules){
+  const inventory=stash.inventory.slice(),cards={...stash.cards},jewels={...stash.jewels};
+  const need=new Set(Object.values(gear).filter(Boolean));
+  function change(pool,key,amount){
+    if(key==null)return;
+    const n=(pool[key]??0)+amount;
+    if(!Number.isSafeInteger(n)||n<0)throw Error("卡片或寶石不足，請確認是否裝在其他裝備上。");
+    if(n)pool[key]=n;else delete pool[key];
+  }
+  for(const row of fitted){
+    const idx=inventory.findIndex(i=>i.uid===row.uid),i=inventory[idx];
+    if(!i||!need.delete(row.uid)||i.itemId!==row.itemId||i.unid||row.cards.length!==i.cards.length||
+       row.jewels.length>rules.holes(i))throw Error("裝備或插槽已變更。");
+    for(const key of i.cards)change(cards,key,1);
+    for(const key of i.jewels||[])change(jewels,key,1);
+    inventory[idx]={...i,cards:[...row.cards],jewels:[...row.jewels]};
+  }
+  if(need.size)throw Error("套組不完整。");
+  for(const row of fitted){
+    for(const key of row.cards){
+      if(key!=null&&!rules.card(row.itemId,key))throw Error("卡片位置不符。");
+      change(cards,key,-1);
+    }
+    for(const key of row.jewels){
+      if(key!=null&&!rules.gem(row.itemId,key))throw Error("寶石位置不符。");
+      change(jewels,key,-1);
+    }
+  }
+  return {...stash,inventory,cards,jewels};
 }
 export function makeTools(api){
   function ratings(p,item){
@@ -161,28 +219,132 @@ export function makeTools(api){
       s.onchange=update;update();
     }
   }
+  function study(c,applyTalent){
+    const {body,close}=popup("角色養成");
+    const ids=api.allowed(c);
+    const limits={readCaps:true},stats=api.stats(c,limits),mods=api.mods(c);
+    const alertLines=overflow({...stats,...limits});
+    el("b",body,"裝備分析 · 目前配置");
+    const power=Math.max(stats.powerMelee||0,stats.powerMagic||0,stats.powerRanged||0);
+    const output=100*power*stats.damageMult/api.haste(stats.haste);
+    const tiles=el("div",body,null,"sr-grid");
+    for(const [k,v] of [["清怪輸出指數",output*(stats.areaMult||1)],["頭目輸出指數",output*(stats.bossEliteMult||1)],["有效生命估算",stats.maxHp/(1-stats.damageReduction)/(1-stats.flee)],["裝備分數",c.inventory.filter(i=>Object.values(c.equipped).includes(i.uid)).reduce((s,i)=>s+api.score(i,c),0)]]){
+      el("strong",el("div",tiles,k),fmt(v));
+    }
+    note(body,"指數按最高攻擊倍率、傷害、冷卻及範圍或頭目倍率估算。有效生命只計減傷與迴避。");
+    for(const text of alertLines)el("div",body,text,"pt-bad");
+    if(!alertLines.length)note(body,"目前未偵測到常駐效果溢出。");
+    btn(body,"背包卡片推薦",()=>{close();guide(c,"建議","",undefined,true)});
+    const savedGear=readPref("sets."+c.id),savedTalents=readPref("skills."+c.id);
+    const compare=el("details",body,null,"sr-fold");
+    el("summary",compare,"毒刃／拳刃 · 套組比較");
+    note(compare,"以同名配裝與天賦估算。尚未儲存的部分沿用目前設定，未套用到角色。");
+    const cols=el("div",compare,null,"sr-grid");
+    for(const name of ["毒刃","拳刃"]){
+      const col=el("div",cols);
+      el("strong",col,name);
+      try{
+        const hero=api.preview(c,savedGear[name],savedTalents[name]);
+        const s=api.stats(hero),mods=api.mods(hero);
+        const scores=api.allowed(hero).map(id=>{
+          const skill=api.skillsDB[id],tags=skill.tags||[],bonus=mods[id]||{};
+          let cd;try{cd=skill.create().cooldown()}catch{}
+          if(!(cd>0)||["buff","control","orbit"].includes(skill.type))return null;
+          const mult=tags.includes("magic")||tags.includes("magical")?s.powerMagic:tags.includes("ranged")?s.powerRanged:s.powerMelee;
+          return {name:api.skill(id),dps:100*mult*s.damageMult*(1+(bonus.dmg||0))/(cd*api.haste(s.haste)*Math.max(.01,1-(bonus.cd||0)))}
+        }).filter(Boolean).sort((a,b)=>b.dps-a.dps);
+        const chosen=scores.find(x=>(name==="毒刃"?/毒刃/:/無影之牙|音速投擲|拳刃/).test(x.name));
+        el("div",col,(savedGear[name]?"已存配裝":"目前配裝")+" · "+(savedTalents[name]?"已存配點":"目前配點"));
+        el("div",col,chosen?chosen.name+" 預估 "+fmt(chosen.dps)+" DPS":"未解鎖對應技能或武器不符");
+        el("div",col,"HP "+fmt(s.maxHp)+" · 迴避 "+pct(s.flee));
+      }catch(e){note(col,e.message)}
+    }
+    const duel=el("div",body,null,"pt-block");
+    el("b",duel,"技能比較與木樁試打");
+    if(ids.length){
+      const options=ids.map(id=>[id,api.skill(id)]);
+      const first=select(duel,"技能 A",options,ids.includes("venom_knife")?"venom_knife":ids[0]);
+      const second=select(duel,"技能 B",options,ids.find(id=>id!==first.value&&/音速|無影|拳刃/.test(api.skill(id)))||ids.find(id=>id!==first.value)||first.value);
+      const table=note(duel,"");
+      function estimate(id){
+        const def=api.skillsDB[id],tags=def.tags||[],mod=mods[id]||{};
+        let cd;try{cd=def.create().cooldown()}catch{}
+        if(!(cd>0)||["buff","control","orbit"].includes(def.type))return "不適用";
+        const scale=tags.includes("magic")||tags.includes("magical")?stats.powerMagic:tags.includes("ranged")?stats.powerRanged:stats.powerMelee;
+        return fmt(100*scale*stats.damageMult*(1+(mod.dmg||0))/(cd*api.haste(stats.haste)*Math.max(.01,1-(mod.cd||0))));
+      }
+      const draw=()=>table.textContent="預估 DPS　A "+estimate(first.value)+" ／ B "+estimate(second.value);
+      first.onchange=second.onchange=draw;draw();
+      note(duel,"估算以基傷 100、單段命中為基準。試打使用目前裝備與天賦，分別測試初階技能對固定波利木樁的輸出，不發獎勵。");
+      const bar=el("div",duel,null,"pt-wrap"),out=el("div",duel),status=note(duel,"");
+      for(const sec of [30,60])btn(bar,sec+" 秒試打",async()=>{
+        const controls=[first,second,...bar.children];
+        controls.forEach(b=>b.disabled=true);out.replaceChildren();
+        try{
+          for(const id of new Set([first.value,second.value])){
+            status.textContent="準備試打…";
+            const result=await api.simulate(c,id,sec,(time,damage)=>{
+              status.textContent=api.skill(id)+" · "+fmt(time)+" / "+sec+" 秒 · "+fmt(damage)+" 傷害";
+              return body.isConnected;
+            });
+            if(!result)return;
+            el("p",out,api.skill(id)+" · "+result.hits+" 次命中 · "+fmt(result.dps)+" DPS","pt-good");
+          }
+          status.textContent="試打完成，含實際命中及觸發效果。";
+        }catch(e){status.textContent="無法試打："+e.message}
+        finally{controls.forEach(b=>b.disabled=false)}
+      });
+    }else note(duel,"請先裝備武器並學習攻擊技能。");
+    const key="skills."+c.id,sets=readPref(key);
+    const block=el("div",body,null,"pt-block");
+    el("b",block,"技能與天賦配置");
+    note(block,"只套用相同職業及專精的配點。更換專精請先至職業頁重置。");
+    for(const label of ["清怪","打王","毒刃","拳刃","自訂"]){
+      const row=el("div",block,null,"pt-wrap");el("b",row,label);
+      const old=sets[label];
+      btn(row,"儲存",()=>{
+        if(old&&!confirm("覆蓋「"+label+"」？"))return;
+        const {job,advancedJob,spec,secondarySpec,talents}=c;
+        sets[label]={job,advancedJob,spec,secondarySpec,talents:{...talents},skills:ids.map(id=>api.skill(id))};
+        if(!writePref(key,sets))return alert("無法儲存配置");
+        close();study(c,applyTalent)
+      });
+      if(old){
+        btn(row,"套用",()=>{if(confirm("使用「"+label+"」取代目前配點？")&&applyTalent(old))close()},true);
+        note(block,old.skills.join("、")||"未學習技能")
+      }
+    }
+  }
   function plans(c,save){
     const {body,close}=popup("配裝方案"),k="sets."+c.id,sets=readPref(k);
-    note(body,"本機記住裝備，不變更天賦或卡片。缺件或其他角色穿戴中時，不會部分套用。");
-    for(const title of ["清怪","打王","生存"]){
-      const block=el("div",body,null,"pt-block"),stored=sets[title];
+    note(body,"本機記住裝備及其卡片、寶石。缺件或材料不足時不套用。舊方案需重新儲存才會記住插槽。");
+    for(const title of ["清怪","打王","生存","毒刃","拳刃","刷寶"]){
+      const block=el("div",body,null,"pt-block"),snapshot=sets[title],stored=snapshot?.gear??snapshot;
       el("b",block,title);
       note(block,stored?Object.values(stored).filter(Boolean).map(id=>{const i=c.inventory.find(x=>x.uid===id);return i?api.name(i):"缺件"}).join("、")||"空裝":"尚未儲存");
       btn(block,"儲存目前配裝",()=>{
         if(stored&&!confirm("覆蓋「"+title+"」配裝？"))return;
-        sets[title]={...c.equipped};if(!writePref(k,sets))return alert("本機空間不足");
+        sets[title]=planSnapshot(c);if(!writePref(k,sets))return alert("本機空間不足");
         close();plans(c,save);
       });
       if(stored)btn(block,"套用",()=>{
         const tmp={...c,equipped:{}};
         for(const [slot,uid] of Object.entries(stored))if(uid&&!api.equip(tmp,uid,slot))return alert("裝備缺少、已被穿戴或不符合職業。");
         if(Object.entries(stored).some(([s,u])=>u&&tmp.equipped[s]!==u))return alert("裝備位置衝突");
-        if(save(tmp.equipped))close();
+        if(save(tmp.equipped,snapshot.fitted))close();
       },true);
     }
   }
-  function inventory({hero,options,grid,apply,sell,save,visible}){
+  function inventory({hero,options,grid,apply,sell,save,visible,receipt,buyBack,applyTalent}){
     const {body,close}=popup("背包工具");
+    if(receipt){
+      const undo=el("div",body,null,"pt-block");
+      btn(undo,"買回上筆 "+receipt.items.length+" 件 · "+fmt(receipt.cost)+" 點",()=>{
+        if(confirm("原價整批買回？已退回的卡片及寶石保留在背包。")&&buyBack(receipt))close();
+      });
+      note(undo,"僅限本次開啟遊戲，背包異動後失效。");
+    }
+    btn(body,"角色養成 · 木樁試打",()=>{close();study(hero,applyTalent)});
     stageSaleSettings(body);
     const chosen=new Set(options.multi);
     el("b",body,"詞綴交集 · 需全部符合");
@@ -198,9 +360,19 @@ export function makeTools(api){
     btn(controls,"回頂端",()=>{close();grid.scrollTop=0;grid.closest(".inv-box").scrollTop=0;grid.closest(".panel-body").scrollTop=0});
     const size=select(body,"圖示大小",[[36,"小"],[46,"中"],[56,"大"]],options.size||46);
     size.onchange=()=>{options.size=+size.value;apply()};
-    note(body,"長按可鎖定或解鎖，詳情左右滑可換件。👑 技能達 20%（僅 T4 聖物享皇冠保護）　⭐ 18～19%。");
+    note(body,"長按可鎖定或解鎖，詳情左右滑可換件。👑 技能達 20%（僅 T4 聖物享皇冠保護）　⭐ 19%。");
     const block=el("div",body,null,"pt-block");
     el("b",block,"快速勾選出售 · 目前篩選的所有頁");
+    const keepRow=el("div",block,null,"pt-wrap");
+    const keep=select(keepRow,"每組保留",[1,2,3,4,5].map(n=>[n,n+" 件"]),1);
+    btn(keepRow,"勾選重複裝備",()=>{
+      const skip=new Set(api.worn());
+      for(const set of Object.values(readPref("sets."+hero.id)))for(const uid of Object.values(set.gear??set))skip.add(uid);
+      const rows=duplicates(visible(),+keep.value,skip,i=>api.score(i,hero));
+      if(!rows.length)return alert("目前篩選沒有可出售的重複裝備。");
+      close();sell(rows);
+    });
+    note(block,"相同裝備、階級、品質、卡槽數及詞綴種類為一組。先保留技能最高者，同值比分數。排除已穿戴、受保護、本角色套組及有鑲嵌的裝備。只勾選，確認後才出售。");
     const picks=el("div",block,null,"pt-wrap");
     const q=select(picks,"品質",[["","全部"],...api.qualities.map((v,i)=>[i,v.name])]);
     const tier=select(picks,"階級",[["","全部"],...[1,2,3,4].map(v=>[v,"T"+v])]);
@@ -211,7 +383,7 @@ export function makeTools(api){
     function count(){let n=eligible().length;pick.textContent="勾選 "+n+" 件，前往確認";pick.disabled=!n}
     q.onchange=tier.onchange=cut.onchange=count;count();
   }
-  function guide(c,tab="查掉落",query="",jump){
+  function guide(c,tab="查掉落",query="",jump,bagOnly=false){
     const {body,close}=popup(tab==="建議"||tab==="缺卡"?"卡片建議 · 圖鑑":"關卡手冊");
     const controls=el("div",body,null,"pt-wrap"),search=el("input",body);
     search.placeholder="搜尋名稱、編號、技能或關卡";search.value=query;
@@ -254,6 +426,7 @@ export function makeTools(api){
       let filtered=(cardMode?cards:rows).filter(x=>(x.name+" "+x.id+" "+x.effects+" "+x.where+" "+(x.type?api.slot(x.slot):"")).toLowerCase().includes(q));
       if(cardMode){
         const missing=tab==="缺卡";
+        if(tab==="建議"&&bagOnly)filtered=filtered.filter(x=>x.loose>0);
         if(missing){
           const bar=el("div",panel,null,"pt-wrap");
           btn(bar,"只看缺卡",()=>{showOwned=false;paint()},!showOwned);
@@ -272,7 +445,8 @@ export function makeTools(api){
       }
       if(tab==="追蹤")filtered=filtered.filter(x=>targets.has(x.code));
       if(tab==="建議"){
-        note(panel,"各部位依職業與技能關聯排序，包含未取得的卡片。特殊效果請參考卡片說明。");
+        btn(panel,bagOnly?"顯示所有推薦":"只看背包可用",()=>{bagOnly=!bagOnly;paint()});
+        note(panel,"各部位依職業與技能關聯排序。背包模式優先顯示有空槽的裝備，特殊效果請參考卡片說明。");
         const tags=[...api.skills(c)].flatMap(id=>api.skillsDB[id]?.tags||[]);
         const magic=tags.filter(x=>x==="magic").length>tags.filter(x=>x==="physical").length;
         const ranged=tags.filter(x=>x==="ranged").length>tags.filter(x=>x==="melee").length;
@@ -289,6 +463,21 @@ export function makeTools(api){
           if(/HP|護甲|減傷/.test(t))reasons.push("生存");
           x.reason=reasons.join("、")||"其他效果";
           x.score=reasons.length+(/職業|毒系/.test(x.reason)?2:0);
+          if(bagOnly){
+            const worn=new Set(Object.values(c.equipped));
+            const slotItem=c.inventory.find(item=>worn.has(item.uid)&&api.fitsCard(item,x.id)&&item.cards?.includes(null));
+            if(slotItem){
+              const cards=slotItem.cards.slice();cards[cards.indexOf(null)]=x.id;
+              const next=api.stats({...c,inventory:c.inventory.map(i=>i===slotItem?{...i,cards}:i)});
+              const diff=[];
+              for(const [key,label] of Object.entries(statRows)){
+                const delta=next[key]-base[key];
+                if(Number.isFinite(delta)&&Math.abs(delta)>1e-6)diff.push(label+(delta>0?" +":" ")+(asPct.includes(key)?pct(delta):fmt(delta)));
+              }
+              x.score+=10;
+              x.reason+=" · "+api.name(slotItem)+" 有空槽"+(diff.length?" · "+diff.join("、"):"");
+            }
+          }
         }
       }
       if(cardMode){
