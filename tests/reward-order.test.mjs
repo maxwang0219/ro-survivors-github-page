@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {rewardGear,rewardJewels,autoSalePrice} from "../ro-survivors-frontend-2026-12-02/reward-order.js";
+import {collectGroundLoot,rewardGear,rewardJewels,autoSalePrice} from "../ro-survivors-frontend-2026-12-02/reward-order.js";
 
 test("reward equipment uses tier, quality, localized skill and bonus without moving original indices",()=>{
   const item=(skill,value,tier=4,quality=4)=>({tier,quality,affixes:[{stat:"skill",skill,value}]});
@@ -39,4 +39,27 @@ test("auto-sale credits the normal price only below the skill threshold", () => 
     assert.equal(sale([skill(.12)],extra),0);
   }
   assert.equal(autoSalePrice({affixes:[skill(.1)]},()=>0),0);
+});
+
+test("solo settlement collects live gear and cards once, retaining distinct copies and leaving other pickups alone",()=>{
+  const loot={kind:"loot",ref:2311,quality:5,src:"poring"};
+  const card={kind:"card",ref:4001};
+  const rest=["egg","zeny","chest","drop","magnet"].map(kind=>({kind}));
+  const game={localStageLoot:true,runLoot:[{id:99}],runCards:[4001],pickups:[{...card,dead:true},{...card},{...card},{...loot,dead:true},{...loot},{...loot},...rest],
+    collect(drop,options,quiet){assert.equal(quiet,true);if(drop.kind==="card")return this.runCards.push(drop.ref);this.runLoot.push({id:drop.ref,src:drop.src})},
+    sweepPickups(){this.pickups=this.pickups.filter(x=>!x.dead)}};
+  assert.deepEqual(collectGroundLoot(game),{gear:2,cards:2});
+  assert.deepEqual(collectGroundLoot(game),{gear:0,cards:0});
+  assert.deepEqual(game.runCards,[4001,4001,4001]);
+  assert.deepEqual(game.pickups,rest);
+  assert.deepEqual(game.runLoot.map(x=>x.id),[99,2311,2311]);
+  assert.equal(game.runLoot[1].src,"poring");
+});
+test("shared and special settlement modes keep their own pickup rules",()=>{
+  for(const flags of [{localStageLoot:false},{coop:{}},{standaloneParty:true},{serverDrops:true},{serverLoot:true},
+    {endless:{}},{guildWar:{}},{pvp:true},{wbRun:{}},{script:{worldRun:true}}]){
+    const drop={kind:"loot",ref:2311};
+    assert.deepEqual(collectGroundLoot({localStageLoot:true,pickups:[drop],runLoot:[],...flags}),{gear:0,cards:0});
+    assert.ok(!drop.dead);
+  }
 });

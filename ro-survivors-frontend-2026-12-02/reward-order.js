@@ -41,3 +41,21 @@ export function autoSalePrice(item, priceOf) {
   const points = priceOf(item);
   return Number.isSafeInteger(points) && points > 0 ? points : 0;
 }
+
+// Only equipment and cards still on the ground at a solo settlement.
+// Use the normal quiet pickup so tier, affixes and origin match a manual pickup.
+export function collectGroundLoot(game) {
+  if (!game.localStageLoot || game.standaloneParty || game.coop || game.serverDrops ||
+      game.serverLoot || game.endless || game.pvp || game.guildWar || game.wbRun ||
+      game.script?.worldRun) return {gear:0, cards:0};
+  const before = game.runLoot.length, cardsBefore = game.runCards.length;
+  let changed = false;
+  for (const drop of game.pickups) {
+    if (drop.dead || (drop.kind !== "loot" && drop.kind !== "card")) continue;
+    drop.dead = true;
+    changed = true;
+    game.collect(drop, undefined, true);
+  }
+  if (changed) game.sweepPickups();
+  return {gear:game.runLoot.length-before, cards:game.runCards.length-cardsBefore};
+}
