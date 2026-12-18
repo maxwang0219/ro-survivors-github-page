@@ -92,3 +92,14 @@
 @media(max-width:700px) {
   #cp-tab-stats #cp-radar {margin:0;padding-bottom:4px}
 }
+
+#leiji-plan .lj-row{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:10px}
+#leiji-plan :is(input,select){display:block;box-sizing:border-box;width:100%;border:1px solid #adbee3;border-radius:9px;padding:8px 5px;color:#193b77;background:white;font-size:16px}
+#leiji-plan h4{margin:12px 0 6px;color:#3057a6}
+#leiji-plan h4 span{float:right}
+#leiji-plan .inv-chip{min-height:34px;font-size:14px;cursor:pointer}
+#leiji-plan small,#leiji-plan p{display:block;margin:6px 0;color:#52658a;font-size:13px}
+#leiji-plan section{box-sizing:border-box;max-height:calc(84dvh - 115px)}
+#leiji-plan footer{padding:9px 14px;border-top:1px solid #cad8ee}
+#leiji-plan footer button{width:100%;font-size:16px;min-height:40px}
+#leiji-stop{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(108px + env(safe-area-inset-top));z-index:99999;pointer-events:auto;touch-action:manipulation;border:1px solid #c2ddff;border-radius:18px;background:#163970ec;color:white;font:bold 13px system-ui;padding:8px 12px;box-shadow:0 2px 5px #0a24434d}
