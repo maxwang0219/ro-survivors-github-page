@@ -26,9 +26,9 @@ function sample(){
     [stash]:{inventory:[{uid:"f"}],kafra:50,cards:{4001:1},jewels:{"g.str.4":2}}
   }};
 }
-test("the default is five rounds and zero only disables stage uploads",()=>{
+test("the default is ten rounds and zero only disables stage uploads",()=>{
   for(const n of [0,1,3,5,10,20,50])assert.equal(backupInterval(n),n);
-  for(const n of [undefined,null,55,-1,"1"])assert.equal(backupInterval(n),5);
+  for(const n of [undefined,null,55,-1,"1"])assert.equal(backupInterval(n),10);
 });
 test("an older roster, kill or stage counter cannot silently overwrite progress",()=>{
   const last=progress(sample());

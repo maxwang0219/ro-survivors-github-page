@@ -67,7 +67,7 @@ export async function installCloud(config, game, makeClient = createClient) {
   });
   const intervalKey=key+".interval";
   const interval=()=>{
-    try{return backupInterval(JSON.parse(localStorage.getItem(intervalKey)??"5"))}catch{return 5}
+    try{return backupInterval(JSON.parse(localStorage.getItem(intervalKey)))}catch{return backupInterval()}
   };
   const pendingKey=key+".pending";
   function pending(){
