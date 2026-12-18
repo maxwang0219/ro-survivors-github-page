@@ -3565,6 +3565,15 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     coin() { H.ui("ef_coin", .5); },
   }),
   inventorySkills = createInventorySkills({
+    weapons:{
+      current:()=>t.job==="bard"&&t.look.gender==="f"?"dancer":t.job,
+      jobs:()=>[...Wt,...za].filter(I1).flatMap(job=>job.nameF?[[job.id,La(job,"m")],["dancer",La(job,"f")]]:[[job.id,La(job,t.look.gender)]]),
+      type:item=>Ae[item.itemId]?.slot==="weapon"?(Ae[item.itemId].wtype||"other"):null,
+      label:type=>type==="other"?"其他":type==="카타르"?"拳刃":Hm(type),
+      fits:(job,def)=>!job||Ao({job:job==="dancer"?"bard":job,look:{gender:job==="dancer"?"f":job==="bard"?"m":t.look.gender}},def),
+      definition:item=>Ae[item.itemId],
+      catalogue:()=>Object.values(Ae).filter(def=>def.slot==="weapon")
+    },
     ...bagRules, saved:prefs, root: Se("cp-inv-skills"), redraw: () => J(),
   }),
   inventorySlotName = (slot, definition) => {
@@ -3691,7 +3700,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     return;
   }
   inventorySkills.renderBag({
-    items: $t, grouped: zd === "skill", grid: I, pager: inventoryPages, scope,
+    weaponMode: S0==="all" || S0==="weapon" || (S0==="shield" && !!dI[t.job]), items: $t, grouped: zd === "skill", grid: I, pager: inventoryPages, scope,
     cell(item, badge) {
       const def = Ae[item.itemId], classes = ["item-cell"];
       if (Jn(t, item.uid)) classes.push("equipped");

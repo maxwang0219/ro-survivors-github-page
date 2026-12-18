@@ -1,7 +1,7 @@
 /* Use the native inventory chips, item cells and palette. */
 .gear-skills [hidden] { display: none !important; }
 .gear-skills .inv-skill-row { position: relative; margin: 0 0 8px; }
-.gear-skills :is(.inv-skill-picker,.inv-attribute-picker,.inv-roll-picker) {
+.gear-skills :is(.inv-skill-picker,.inv-attribute-picker,.inv-roll-picker,.inv-weapon-picker) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -9,15 +9,15 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.gear-skills :is(.inv-skill-picker,.inv-attribute-picker,.inv-roll-picker)::after {
+.gear-skills :is(.inv-skill-picker,.inv-attribute-picker,.inv-roll-picker,.inv-weapon-picker)::after {
   content: "";
   margin-left: auto;
   border: 4px solid transparent;
   border-bottom: 0;
   border-top: 5px solid currentColor;
 }
-.gear-skills :is(.inv-skill-picker,.inv-attribute-picker,.inv-roll-picker)[aria-expanded=true]::after { transform: rotate(180deg); }
-.gear-skills :is(.inv-skill-clear,.inv-attribute-clear,.inv-roll-clear) { padding: 1px 6px; font-size: 15px; }
+.gear-skills :is(.inv-skill-picker,.inv-attribute-picker,.inv-roll-picker,.inv-weapon-picker)[aria-expanded=true]::after { transform: rotate(180deg); }
+.gear-skills :is(.inv-skill-clear,.inv-attribute-clear,.inv-roll-clear,.inv-weapon-clear) { padding: 1px 6px; font-size: 15px; }
 .gear-skills .inv-attribute-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -323,3 +323,6 @@
   #cp-inv-quality .inv-sort-label {justify-self:start}
   #cp-inv-quality .inv-chip {padding-inline:2px;min-width:0;min-height:34px}
 }
+
+#cp-inv-skills .inv-weapon-picker {min-width:0}
+#cp-inv-skills .inv-weapon-options button {display:flex;align-items:center;justify-content:center;gap:4px}

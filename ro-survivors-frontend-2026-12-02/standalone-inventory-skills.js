@@ -202,7 +202,7 @@ function action(cls, text, click, label) {
   return button;
 }
 
-export function createInventorySkills({ root, translate, catalogue, rules, redraw, saved={}, allowExclude = false }) {
+export function createInventorySkills({ root, translate, catalogue, rules, redraw, weapons, saved={}, allowExclude = false }) {
   const l = labels(translate);
   const multiSkill = root.id === "cp-inv-skills";
   const skillDraft = new Set();
@@ -247,14 +247,89 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   let multiMode = false, bagItems = [], draft;
   const attributePicker = action("inv-chip inv-attribute-picker", "全部屬性", () => toggleMenu("attr"));
   const rollPicker = action("inv-chip inv-roll-picker", "技能％", () => toggleMenu("roll"));
+  const weaponPicker=action("inv-chip inv-weapon-picker","武器種類",()=>toggleMenu("weapon"));
+  const clearWeapon=action("inv-chip inv-weapon-clear","×",()=>applyWeapon("",new Set(),false),"清除武器篩選");
+  const jobs=new Map(weapons?.jobs()??[]);
+  let weaponJob=jobs.has(saved.weaponJob)?saved.weaponJob:"";
+  let weaponTypes=new Set(Array.isArray(saved.weaponTypes)?saved.weaponTypes:[]);
+  let weaponActive=!!saved.weaponActive, draftJob="", weaponPool=[];
+  function applyWeapon(job,types,active=true){
+    weaponActive=active;
+    weaponJob=job;
+    weaponTypes=new Set(types);
+    close(true);
+    redraw();
+  }
+  function listWeapons(){
+    const group=element("div","inv-attribute-options inv-weapon-options");
+    const apply=action("inv-chip active inv-multi-apply","套用",()=>applyWeapon(draftJob,draft));
+    const jobButton=action("inv-chip",(jobs.get(draftJob)||"全部職業")+" ▾",showJobs);
+    jobButton.setAttribute("aria-label","切換職業");
+    const cancel=action("inv-chip",l.close,()=>close(true));
+    function showJobs(){
+      choices.replaceChildren(cancel,element("span","","選擇職業"));
+      const ids=[...new Set([weapons.current(),"",...jobs.keys()])];
+      group.replaceChildren();
+      for(const id of ids){
+        if(id&&!jobs.has(id))continue;
+        const b=action("inv-chip",jobs.get(id)||"全部職業",()=>{
+          if(id!==draftJob)draft.clear();
+          draftJob=id;
+          listWeapons();
+        });
+        b.dataset.weaponJob=id;
+        b.classList.toggle("active",id===draftJob);
+        b.setAttribute("aria-pressed",String(id===draftJob));
+        group.append(b);
+      }
+      list.scrollTop=0;
+    }
+    function update(){
+      for(const b of group.children){
+        const type=b.dataset.weaponType;
+        const on=type?draft.has(type):!draft.size;
+        b.classList.toggle("active",on);
+        b.setAttribute("aria-pressed",String(on));
+      }
+      apply.textContent=draft.size?"套用 ("+draft.size+")":"套用";
+    }
+    const types=new Set(weapons.catalogue().filter(def=>weapons.fits(draftJob,def)).map(def=>def.wtype||"other"));
+    const counts=new Map();
+    const pool=weaponPool.filter(item=>matchesAnyAttribute(item,selectedAttrs)&&matchesRoll(item,filter,selectedRolls));
+    const candidates=filter?filtered(indexInventory(pool,catalogue,rules),filter):pool;
+    for(const item of candidates){
+      const type=weapons.type(item);
+      if(!type||!weapons.fits(draftJob,weapons.definition(item)))continue;
+      counts.set(type,(counts.get(type)||0)+1);
+    }
+    const total=[...counts.values()].reduce((a,b)=>a+b,0);
+    const ordered=[...types].sort((a,b)=>(counts.get(b)||0)-(counts.get(a)||0));
+    for(const type of ["",...ordered]){
+      const b=action("inv-chip",type?weapons.label(type):"全部武器",()=>{
+        if(!type)draft.clear();
+        else if(draft.has(type))draft.delete(type);
+        else draft.add(type);
+        update();
+      });
+      b.dataset.weaponType=type;
+      b.append(element("small","",type?counts.get(type)||0:total));
+      group.append(b);
+    }
+    choices.hidden=false;
+    choices.replaceChildren(cancel,jobButton,apply);
+    list.replaceChildren(group);
+    list.scrollTop=0;
+    update();
+  }
   const clearAttribute = action("inv-chip inv-attribute-clear", "×", () => reset(selectedAttrs), "清除屬性篩選");
   const clearRoll = action("inv-chip inv-roll-clear", "×", () => reset(selectedRolls), "清除技能百分比");
   if (root.id === "cp-inv-skills") {
-    for (const p of [attributePicker,rollPicker]) {
+    for (const p of [attributePicker,rollPicker,weaponPicker]) {
       p.setAttribute("aria-controls", menu.id);
       p.setAttribute("aria-expanded", "false");
     }
     row.append(attributePicker, clearAttribute, rollPicker, clearRoll);
+    if(weapons)row.append(weaponPicker,clearWeapon);
   }
   row.append(count, menu);
   if (allowExclude) row.append(excludedList);
@@ -357,6 +432,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   }
   function listSkills() {
     const query = search.value.trim().toLocaleLowerCase();
+    if (multiMode==="weapon") return listWeapons();
     if (multiMode) return listAttributes(query);
     choices.hidden = excluding || !!query;
     const sections = new Map();
@@ -401,17 +477,21 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     menu.hidden = true;
     picker.setAttribute("aria-expanded", "false");
     attributePicker.setAttribute("aria-expanded", "false");
+    weaponPicker.setAttribute("aria-expanded","false");
     rollPicker.setAttribute("aria-expanded", "false");
     exclude.setAttribute("aria-expanded", "false");
     exclude.classList.remove("active");
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("focusin", outside, true);
-    if (focus) (multiMode === "roll" ? rollPicker : multiMode ? attributePicker : excluding ? exclude : picker).focus({ preventScroll: true });
+    if (focus) (multiMode==="weapon"?weaponPicker:multiMode === "roll" ? rollPicker : multiMode ? attributePicker : excluding ? exclude : picker).focus({ preventScroll: true });
   }
 
   function open(excludeMode = false, mode = false) {
     multiMode = mode;
-    if (mode) {
+    if(mode==="weapon"){
+      draftJob=weaponActive?weaponJob:(jobs.has(weapons.current())?weapons.current():"");
+      draft=new Set(weaponTypes);
+    }else if (mode) {
       const rolls = mode === "roll";
       draft = new Set(rolls ? selectedRolls : selectedAttrs);
       const pool = bagItems.filter(item => rolls ? matchesAnyAttribute(item,selectedAttrs) : matchesRoll(item,filter,selectedRolls));
@@ -422,7 +502,8 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
         optionCounts.set(id,candidates.filter(item => rolls ? matchesRoll(item,filter,single) : matchesAnyAttribute(item,single)).length);
       }
     }
-    header.hidden = mode === "roll";
+    header.hidden = mode === "roll" || mode==="weapon";
+    weaponPicker.setAttribute("aria-expanded",String(mode==="weapon"));
     applySkills.hidden = !!mode;
     if (multiSkill && !mode) {
       skillDraft.clear();
@@ -495,7 +576,16 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     return matches;
   }
 
-  function renderBag({ items, grouped, grid, pager, scope, cell, afterRender }) {
+  function renderBag({ items, weaponMode=false, grouped, grid, pager, scope, cell, afterRender }) {
+    weaponPicker.hidden=!weaponMode;
+    clearWeapon.hidden=!weaponMode||!weaponActive;
+    weaponPicker.classList.toggle("active",weaponActive);
+    weaponPicker.textContent=weaponActive?[(jobs.get(weaponJob)||""),weaponTypes.size===1?weapons.label([...weaponTypes][0]):weaponTypes.size?"武器 ×"+weaponTypes.size:"全部武器"].filter(Boolean).join(" · "):"武器種類";
+    if(weaponMode)weaponPool=items;
+    if(weapons&&weaponMode&&weaponActive)items=items.filter(item=>{
+      const type=weapons.type(item);
+      return type&&(!weaponTypes.size||weaponTypes.has(type))&&weapons.fits(weaponJob,weapons.definition(item));
+    });
     bagItems = items;
     attributePicker.textContent = selectedAttrs.size>1 ? "屬性 ×"+selectedAttrs.size : attributes.get([...selectedAttrs][0]) || "全部屬性";
     rollPicker.textContent = selectedRolls.size>2 ? "技能％ ×"+selectedRolls.size : [...selectedRolls].sort((a,b)=>a-b).map(n=>n+"%").join("、") || "技能％";
@@ -551,8 +641,8 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       return filter === NONE ? !bonuses.size : filter === ANY ? !!bonuses.size : Array.isArray(filter) ? filter.some(id=>bonuses.has(id)) : bonuses.has(filter);
     },
     get visible(){return visible},
-    get preferences(){return {skill:filter,attributes:[...selectedAttrs],rolls:[...selectedRolls]}},
+    get preferences(){return {weaponActive,weaponJob,weaponTypes:[...weaponTypes],skill:filter,attributes:[...selectedAttrs],rolls:[...selectedRolls]}},
     get active() { return !!filter; },
-    get scope() { return [filter, [...selectedAttrs], [...selectedRolls], ...excluded].join("/"); },
+    get scope() { return [weaponActive,weaponJob,[...weaponTypes],filter, [...selectedAttrs], [...selectedRolls], ...excluded].join("/"); },
   };
 }
