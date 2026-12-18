@@ -91,6 +91,8 @@ function run(options = {}) {
   if (options.training) {
     game.training = {plan:{autoRevive:options.autoRevive ?? true}};
     game.player = {dead:options.dead ?? true};
+    game.stats = {revives: options.free ?? 0};
+    game.revivesUsed = options.used ?? 0;
     game.state = "over";
   }
   const offered = context.standaloneReviveOffer(options.win ?? false, options.abandon ?? false);
@@ -230,4 +232,21 @@ test("training lets settlement proceed without charging on unavailable revives",
     assert.equal(r.game.perksLeft.revive,options.revive??1);
     assert.equal(r.revive(),null);
   }
+});
+
+test("training exhausts card and talent charges before Kafra, even with paid revives off",()=>{
+  for(const autoRevive of [false,true]){
+    const r=run({training:true,free:2,used:1,autoRevive});
+    assert.equal(r.offered,true);
+    assert.equal(r.game.revivesUsed,2);
+    assert.equal(r.account.kafra,3000);
+    assert.equal(r.game.perksLeft.revive,1);
+    r.game.state="over";
+    assert.equal(r.context.standaloneReviveOffer(false,false),autoRevive);
+    assert.equal(r.account.kafra,autoRevive?500:3000);
+    assert.equal(r.game.revivesUsed,2);
+  }
+  const noPerk=run({training:true,free:1,revive:0,kafra:0});
+  assert.equal(noPerk.offered,true);
+  assert.equal(noPerk.game.revivesUsed,1);
 });

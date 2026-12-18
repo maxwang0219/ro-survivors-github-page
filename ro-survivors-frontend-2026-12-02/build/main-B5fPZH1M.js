@@ -9527,7 +9527,8 @@ function openLeijiTraining(id){
   const skills=[...new Set([...fixed,...ids])].map(id=>({id,name:Wm(id),deity:we[id].kind==="weapon"&&fu(id)}));
   const attack=bj(loadout.weapon?.wtype);
   const basic=Tj(attack)?{id:attack,name:"普通攻擊"}:null;
-  leiji.configure({id,stages,skills,fixed,max,basic,reviveCost:standaloneRevivePrice(hero),revives:_I().revive||0,balance:Ho(),start:plan=>{
+  const osirisEquipped=zo(hero).some(({slot,inst})=>(slot==="acc1"||slot==="acc2")&&inst.cards?.includes(4144));
+  leiji.configure({id,stages,skills,fixed,max,basic,osirisEquipped,reviveCost:standaloneRevivePrice(hero),revives:_I().revive||0,balance:Ho(),start:plan=>{
     if(ce?.inParty()||Ah(id))return;
     K1(hero,plan.stage,(fresh,save,difficulty,stage)=>{
       if(save||!difficulty||stage!==plan.stage||ce?.inParty()||Ah(id))return;
@@ -9926,19 +9927,26 @@ function payRevive(cost){
   Yo({...account,kafra:balance});
   return Pt().kafra===balance;
 }
-function standaloneReviveOffer(a,e){const g=W;if(e&&g?.training)leiji.stop(g);if(a||e||Js||Ot||Ko||er||en()||!g||!Ht||Ht.id==="dev"||g.reviveDeclined||g.glastStory?.escortTimedOut||g.trapAt===-2||!((g.perksLeft.revive??0)>0))return!1;
+function standaloneReviveOffer(a,e){const g=W;if(e&&g?.training)leiji.stop(g);if(a||e||Js||Ot||Ko||er||en()||!g||!Ht||Ht.id==="dev"||g.reviveDeclined||g.glastStory?.escortTimedOut||g.trapAt===-2)return!1;
   const c=standaloneRevivePrice(Ht);
   if(g.training){
-    if(!g.training.plan.autoRevive||!g.player.dead||g.state!=="over"||g.training.reviving)return false;
+    if(!g.player.dead||g.state!=="over"||g.training.reviving)return false;
     g.training.reviving=true;
     try{
-      if(!payRevive(c))return false;
-      g.perksLeft.revive--;
+      // Normal lethal hits consume the shared card/talent pool in hurtPlayer.
+      // Recheck the live counter for deaths that bypass that path. Never grant a second card charge.
+      if(g.revivesUsed<g.stats?.revives){
+        g.revivesUsed++;
+      }else{
+        if(!g.training.plan.autoRevive||!(g.perksLeft.revive>0)||!payRevive(c))return false;
+        g.perksLeft.revive--;
+      }
       g.perkRevive();
       Ts();
       return true;
     }finally{g.training.reviving=false}
   }
+  if(!(g.perksLeft.revive>0))return false;
   g.state="over",DC(g,!1,null,Ht,()=>{});const f=v=>v.toLocaleString(d("es-ES")),t=Te("btn-restart"),s=document.createElement("button"),p=document.createElement("p");s.className="ro-btn primary",s.id="btn-revive",s.textContent=`👼 ${d("Revivir")} · ${f(c)} ${d("Puntos Kafra")}`,t.className="ro-btn",t.textContent=d("Terminar partida"),t.before(s),p.className="muted go-revive-note",Te("go-stats").append(p);const r=()=>{const k=Ho();s.disabled=k<c,p.innerHTML=d("Tienes {n}",{n:Xc(k,f)})+(k<c?` <span class="error">${d("No tienes Puntos Kafra suficientes.")}</span>`:"")};r();const n=()=>{s.remove(),p.remove(),t.className="ro-btn primary",window.removeEventListener("pagehide",o)},o=()=>{W===g&&!Js&&(n(),g.reviveDeclined=!0,Pc(!1))};window.addEventListener("pagehide",o),s.onclick=()=>{if(W!==g||Js)return;if(!payRevive(c))return r();n(),ve("gameover"),g.perksLeft.revive--,g.perkRevive(),Ts()},t.onclick=o;return!0}function Pc(a,e=!1){var g;if(!W||!Ht)return;if(W.endless)return Js?void 0:dW(a,e);if(standaloneReviveOffer(a,e))return;
   // Keep the run and its transport alive until the last shared pickup has
   // reached netGot. This also precedes abandon(), which closes the link.

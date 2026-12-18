@@ -1,5 +1,5 @@
 // Solo sessions live only for the lifetime of the current page.
-export function configure({id, stages, skills, fixed, max, basic, reviveCost, revives, balance, start}) {
+export function configure({id, stages, skills, fixed, max, basic, osirisEquipped, reviveCost, revives, balance, start}) {
   if (document.querySelector('#leiji-plan')) return;
   const key = 'leiji.plan.v1.' + id;
   let saved = {};
@@ -12,7 +12,8 @@ export function configure({id, stages, skills, fixed, max, basic, reviveCost, re
     <section>
       <div class="lj-row"><label>單人關卡<select></select></label>
       <label>連打場數<input type="number" inputmode="numeric" min="1" max="99" required></label></div>
-      <label class="lj-awake lj-revive"><input type="checkbox">死亡時自動使用卡普拉點數復活</label><small data-revive></small>
+      <small data-osiris></small>
+      <label class="lj-awake lj-revive"><input type="checkbox">免費復活用完後，自動使用卡普拉點數</label><small data-revive></small>
       <h4>技能模組 <span></span></h4>
       <div class="pt-wrap" data-skills></div>
       <small>★ 為開場技能。指定技能未出現時會消耗本局「全部重抽」，用完後依現有選項挑選。</small>
@@ -28,11 +29,14 @@ export function configure({id, stages, skills, fixed, max, basic, reviveCost, re
   const get = selector => dialog.querySelector(selector);
   const stage = get('select'), rounds = get('input[type=number]');
   const revive=get('.lj-revive input');
+  get('[data-osiris]').textContent=osirisEquipped
+    ? '已裝備俄塞里斯卡片 · 優先使用卡片及其他免費復活。'
+    : '未裝備俄塞里斯卡片 · 其他免費復活仍優先使用。';
   revive.checked=saved.autoRevive!==false;
   const fmt=n=>n.toLocaleString("zh-TW");
   get('[data-revive]').textContent=(revives
-    ? '每場可復活 '+revives+' 次，目前每次 '+fmt(reviveCost)+' 點，餘額 '+fmt(balance)+' 點。費用隨等級調整。'
-    : '復活特權尚未啟用，目前每場可復活 0 次。')+'次數用完或點數不足時，死亡後結算並依場數續打。';
+    ? '每場可付費復活 '+revives+' 次，目前每次 '+fmt(reviveCost)+' 點，餘額 '+fmt(balance)+' 點。費用隨等級調整。'
+    : '復活特權尚未啟用，目前無法付費復活。')+'次數用完或點數不足時，死亡後結算並依場數續打。';
   const awake=get('.lj-awake:not(.lj-revive) input');
   awake.disabled=!navigator.wakeLock?.request;
   awake.checked=!awake.disabled && saved.awake===true;
