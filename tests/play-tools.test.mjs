@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {rank, protectedGear, saleMatches, passes, overflow, makeTools} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {statusSources, rank, protectedGear, saleMatches, passes, overflow, makeTools} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
 const item={tier:4,quality:5,affixes:[{stat:"skill",skill:"bash",value:.16},{stat:"str",value:4},{stat:"cd",value:.04}]};
 test("quick selection intersects filters and never includes high or protected rolls",()=>{
   assert.equal(passes(item,["str","cd"]),true);
@@ -33,4 +33,21 @@ test("loot frequencies count runs and track sold drops without duplicating a sta
     const value=JSON.parse(store.get("ro.custom.tools.v1.runs.a")).test;
     assert.deepEqual(value,{n:2,win:1,hits:{g7:2,c8:1},gear:4,card:1,points:11});
   }finally{delete globalThis.localStorage}
+});
+
+test("status sources split equipment, talents, socket bonuses and pets without changing the hero",()=>{
+  const hero={stats:{vit:4},pet:"poring",talents:{hp:5},equipped:{armor:"a"},
+    inventory:[{uid:"a",refine:3,cards:[7],jewels:[11]},{uid:"spare",refine:100}]};
+  const before=structuredClone(hero);
+  const rows=statusSources(hero,{
+    base:()=>({vit:1}),pierce:()=>0,
+    stats:c=>{
+      const a=c.inventory.find(x=>x.uid===c.equipped.armor);
+      return {maxHp:100+(c.stats.vit-1)*2+(a?10+a.refine+(a.cards[0]||0)+(a.jewels[0]||0):0)+
+        (c.talents.hp||0)+(c.pet?13:0),flee:Math.min(.5,(a?.refine||0)*.15+(c.pet ? .3 : 0))};
+    }
+  });
+  assert.deepEqual(rows("HP"),[["基礎與職業","100"],["點數","+6"],["裝備","+10"],["精煉","+3"],["天賦","+5"],["卡片","+7"],["寶石","+11"],["寵物","+13"]]);
+  assert.deepEqual(rows("Flee"),[["精煉","+45%"],["寵物","+5%"]]);
+  assert.deepEqual(hero,before);
 });

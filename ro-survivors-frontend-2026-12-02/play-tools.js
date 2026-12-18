@@ -340,3 +340,91 @@ export function gestures(grid,detail,active,lock,step){
     if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.7)step(dx<0?1:-1);
   };
 }
+
+const statusKeys={
+  HP:"maxHp", "Daño":"damageMult", Celeridad:"haste", Velocidad:"speedMult", DEF:"def", Armadura:"armor",
+  "Daño recibido":"damageReduction", "Crítico":"critChance", "Perforación":"pierceChance", Flee:"flee",
+  "Área":"areaMult", EXP:"expMult", Zeny:"zenyMult", Descubrimiento:"discovery", "Daño crítico":"critMult",
+  "Doble casteo":"doubleChance", "Daño a jefes y élites":"bossEliteMult","Daño a jefes y no-muertos":"bossUndeadMult",
+  "Alcance cuerpo a cuerpo":"reachMult","Daño con poca vida":"lowHpDamage","Regeneración":"regen",
+  "Aturdir al golpear":"stunChance","Robo de vida":"lifesteal","Rapidez de casteo":"castHaste",Revivir:"revives"
+};
+const multipliers=new Set(["damageMult","speedMult","areaMult","expMult","zenyMult","bossEliteMult","bossUndeadMult","reachMult"]);
+const units={maxHp:"",def:"",armor:"",haste:" 點",castHaste:" 點",regen:" HP/s",critMult:" 倍",revives:" 次"};
+
+// Each step uses a fresh, read-only loadout and the same stat computation as the totals.
+export function statusSources(hero,api) {
+  const equipped=new Set(Object.values(hero.equipped));
+  const gear=hero.inventory.filter(i=>equipped.has(i.uid));
+  const empty={...hero,pet:null,talents:{},equipped:{},inventory:[],pvpWeapon:null,pvpShield:null};
+  const plain=gear.map(i=>({...i,cards:[],jewels:[]}));
+  const dressed={...hero,pet:null,talents:{},inventory:plain};
+  const steps=[["基礎與職業",{...empty,stats:api.base()}],["點數",empty],
+    ["裝備",{...dressed,inventory:plain.map(i=>({...i,refine:0}))}],
+    ["精煉",dressed],["天賦",{...dressed,talents:hero.talents}],
+    ["卡片",{...hero,pet:null,inventory:gear.map(i=>({...i,jewels:[]}))}],
+    ["寶石",{...hero,pet:null,inventory:gear}],["寵物",hero]];
+  const results=steps.map(([name,c])=>{
+    const stats=api.stats(c);
+    return [name,{...stats,pierceChance:stats.pierceChance+api.pierce(c)}];
+  });
+  return key=>{
+    const field=statusKeys[key],unit=units[field]??"%";
+    const scale=field==="damageReduction"?-100:unit==="%"||field==="haste"||field==="castHaste"?100:1;
+    const rows=[];
+    let last=0;
+    for(const [name,stats] of results){
+      const value=(stats[field]??0)-(multipliers.has(field)?1:0);
+      const current=Math.round(value*scale*100);
+      const diff=(current-last)/100;
+      if(diff)rows.push([name,(last!==0||name!=="基礎與職業" ? diff>0?"+":"":"")+fmt(diff)+unit]);
+      last=current;
+    }
+    return rows;
+  };
+}
+export function renderStatusEffects(strip,values,hero,api){
+  const opened=new Set([...strip.querySelectorAll("details[open]")].map(e=>e.dataset.key));
+  strip.replaceChildren();
+  const header=el("div",strip,null,"status-heading");
+  el("strong",header,"效果加成");
+  const toggle=btn(header,"全部展開",()=>{const open=!allOpen();for(const item of items)item.open=open;sync()});
+  toggle.setAttribute("aria-controls","cp-effect-list");
+  const list=el("div",strip);list.id="cp-effect-list";
+  const groups=["攻擊與施法","防禦與回復","探索與成長"].map(title=>{
+    const section=el("section",list);el("h3",section,title);return section;
+  });
+  let breakdown;
+  const items=[];
+  const allOpen=()=>items.every(item=>item.open);
+  function sync(){
+    toggle.textContent=allOpen()?"全部收合":"全部展開";
+    toggle.setAttribute("aria-expanded",String(allOpen()));
+    for(const item of items){
+      if(!item.open||item.childElementCount>1)continue;
+      breakdown??=statusSources(hero,api);
+      const key=item.dataset.key;
+      const rows=breakdown(key);
+      const body=el("div",item,null,"effect-body");
+      if(!rows.length)el("div",body,"目前無加成");
+      for(const [source,value] of rows){
+        const line=el("div",body,null,"effect-source");
+        el("span",line,source);el("b",line,value);
+      }
+      const hint=api.hint(key);
+      if(hint)el("small",body,hint);
+    }
+    info.hidden=!items.some(item=>item.open);
+  }
+  for(const [key,value] of values){
+    const group=["HP","DEF","Armadura","Daño recibido","Flee","Regeneración","Revivir","Robo de vida"].includes(key)?1:
+      ["Velocidad","EXP","Zeny","Descubrimiento"].includes(key)?2:0;
+    const item=el("details",groups[group],null,"effect-row");
+    item.dataset.key=key;
+    const summary=el("summary",item);
+    el("span",summary,api.name(key));el("b",summary,value==="-0%"?"0%":value);
+    item.open=opened.has(key);item.ontoggle=sync;items.push(item);
+  }
+  const info=el("p",strip,"來源依序計算，含遞減與上限。多項共同產生的效果計入後加入的來源。總值依遊戲顯示位數取整。","pt-note");
+  sync();
+}
