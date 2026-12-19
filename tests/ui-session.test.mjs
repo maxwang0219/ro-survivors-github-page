@@ -381,3 +381,15 @@ test("weapon focus follows the live basic attack outside occupied slots", () => 
     assert.equal(pick(game, [basic, fresh]), fresh);
   }
 });
+
+test("training events follow the festival hosts' score limits and stay separate from expeditions", async () => {
+  const { z16: events } = await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const stages = ["prontera","louyang","xmas","other"].map(id => ({
+    id, map:id, season:id!=="prontera", gsMin:id==="louyang"?300:0
+  }));
+  assert.deepEqual(events(stages,299,"xmas").map(x=>x.id),["xmas"]);
+  assert.deepEqual(events(stages,300,"xmas").map(x=>x.id),["louyang","xmas"]);
+  assert.ok(events(stages,300,"xmas").every(x=>x.event));
+  assert.equal(events([],500,"xmas").length,0);
+  assert.equal(stages[1].event,undefined);
+});
