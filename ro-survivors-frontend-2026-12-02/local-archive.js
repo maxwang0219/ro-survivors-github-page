@@ -1,4 +1,4 @@
-export const version="2026.12.18 · 進階版 4";
+export const version="2026.12.18 · 進階版 5";
 const dbName="ro.local.archive.v1";
 export async function archive(mode,key,value){
   const db=await new Promise((resolve,reject)=>{

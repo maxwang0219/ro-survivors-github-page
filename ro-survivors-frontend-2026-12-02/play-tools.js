@@ -260,6 +260,7 @@ export function makeTools(api){
         el("div",col,"HP "+fmt(s.maxHp)+" · 迴避 "+pct(s.flee));
       }catch(e){note(col,e.message)}
     }
+    if(api.trial)trialPanel(body,c,api);
     const duel=el("div",body,null,"pt-block");
     el("b",duel,"技能比較與木樁試打");
     if(ids.length){
@@ -921,7 +922,7 @@ async function deviceInfo(){
   const {body}=popup("版本資訊及裝置狀態");
   const {version}=await import("./local-archive.js");
   el("b",body,"自訂版 "+version);
-  note(body,"本版 · 冒險者管理中心、智慧保留與評分、裝備願望、配裝和木樁比較、缺卡排程、自動省電、存檔檢查與差異。");
+  note(body,"本版 · 招式自動試配、冒險者管理中心、智慧保留與評分、裝備願望、配裝和木樁比較、缺卡排程、自動省電、存檔檢查與差異。");
   note(body,"前版 · 背包寶石快捷操作、戰鬥中斷恢復、自訂配置跨裝置同步。");
   note(body,"收藏與保留優先。↑ 代表該部位有較高分裝備，未計算換裝造成的副手變化。");
   const line=note(body,"測量畫面更新速度…");
@@ -1127,4 +1128,245 @@ function adventureDesk(hero,api,commands){
     if(trigger.textContent&&trigger.textContent!=="雲端存檔")note(body,"雲端存檔 · "+trigger.textContent)
   }
   return body.closest("dialog")
+}
+
+// A trial works on isolated character and equipment copies. The only output is a preview.
+export function trialTalents(c,id,rules,weights){
+  const steps=trialSteps(c,id,rules,weights);
+  let step=steps.next();
+  while(!step.done)step=steps.next();
+  return step.value
+}
+function* trialSteps(c,id,rules,weights=new Map()){
+  const nodes=rules.nodes(c),limit=rules.limit(c);
+  const branches=limit===2?[[0,1],[0,2],[1,2]]:limit===1?[[0],[1],[2]]:[[]];
+  const match=t=>t.learn===id||t.start?.skill===id||t.mod?.skill===id||t.mod?.also?.includes(id);
+  const direct=nodes.filter(match),focus=new Set(direct.map(t=>t.job+":"+t.branch));
+  const paths=[...new Set(direct.map(t=>t.path).filter(Boolean))];
+  const plans=[];
+  for(const specs of branches){
+    const seed={...c,spec:specs[0],secondarySpec:specs[1],talents:{}};
+    const allowed=rules.selection(seed);
+    const pool=nodes.filter(t=>t.advanced?Array.isArray(allowed)&&allowed.includes(t.id):!limit||t.job!==c.job||specs.includes(t.branch));
+    const unlock=direct.filter(t=>t.learn===id||t.advanced&&t.mod?.skill===id);
+    if(unlock.length&&!unlock.some(t=>pool.includes(t)))continue;
+    for(const path of paths.length?paths:[null]){
+      const hero={...seed,talents:{}};
+      const priority=new Map();
+      function need(t,n){
+        if(!t||priority.get(t.id)>=n)return;
+        priority.set(t.id,n);
+        for(const key of [t.req,t.req2])if(key)need(pool.find(p=>p.id===key),n+1)
+      }
+      for(const t of pool){
+        if(t.path&&paths.includes(t.path)&&t.path!==path)continue;
+        const own=match(t),same=focus.has(t.job+":"+t.branch);
+        const value=t.learn===id?1000:own?800:t.path&&t.path===path?720:
+          (same?200:0)+(t.stat||t.gearStat?100:0)+(c.talents[t.id]?25:0)+(weights.get(t.id)||0);
+        need(t,value)
+      }
+      const ordered=pool.filter(t=>priority.has(t.id)).sort((a,b)=>priority.get(b.id)-priority.get(a.id)||a.row-b.row);
+      for(const job of new Set(ordered.map(t=>t.job))){
+        const group=ordered.filter(t=>t.job===job);
+        const budget=rules.budget?.(hero,job)??Infinity;
+        for(let spent=0;spent<budget;spent++){
+          if(spent%4===0)yield;
+          const t=group.find(t=>(hero.talents[t.id]||0)<t.maxRank&&rules.can(hero,t,allowed));
+          if(!t)break;
+          hero.talents[t.id]=(hero.talents[t.id]||0)+1
+        }
+      }
+      if(unlock.length&&!unlock.some(t=>hero.talents[t.id]))continue;
+      plans.push(hero)
+    }
+  }
+  return plans
+}
+export function trialSockets(c,chosen,id,api,extra){
+  const worn=new Set(Object.values(c.equipped));
+  const old=new Map(c.inventory.filter(i=>worn.has(i.uid)).map(i=>[i.uid,i]));
+  const used=new Set(),missing=[],pool=new Map(),inventory=[];
+  const put=(key,n)=>{if(key&&n>0)pool.set(key,(pool.get(key)||0)+n)};
+  if(extra)for(const [key,n] of Object.entries(api.gems()))if(api.trial.gemSkill(key)===id)put(key,n);
+  for(const i of old.values())for(const key of i.jewels||[])if(api.trial.gemSkill(key)===id)put(key,1);
+  const selected=new Set(Object.values(chosen.equipped));
+  for(const [slot,uid] of Object.entries(chosen.equipped)){
+    const i=chosen.inventory.find(v=>v.uid===uid);
+    const from=old.get(uid)||(!selected.has(c.equipped[slot])&&old.get(c.equipped[slot]));
+    const cards=Array(i.cards.length).fill(null),jewels=Array(api.holes(i)).fill(null);
+    if(from)used.add(from.uid);
+    for(const card of from?.cards||[]){
+      if(!card)continue;
+      const j=cards.indexOf(null);
+      if(j>=0&&api.fitsCard(i,card))cards[j]=card;
+      else missing.push(api.card(card))
+    }
+    for(const key of from?.jewels||[]){
+      if(!key||api.trial.gemSkill(key)===id)continue;
+      const j=jewels.indexOf(null);
+      if(j>=0&&api.fitsGem(i,key)&&!api.trial.gemSkill(key))jewels[j]=key;
+      else missing.push(api.gemLabel(key))
+    }
+    if(!old.has(uid)){
+      for(const key of i.jewels||[])if(api.trial.gemSkill(key)===id)put(key,1)
+    }
+    inventory.push({...i,cards,jewels})
+  }
+  for(const i of old.values())if(!used.has(i.uid)){
+    for(const k of i.cards.filter(Boolean))missing.push(api.card(k));
+    for(const k of (i.jewels||[]).filter(Boolean))if(api.trial.gemSkill(k)!==id)missing.push(api.gemLabel(k))
+  }
+  for(const i of inventory){
+    const keys=[...pool.keys()].filter(k=>api.fitsGem(i,k)).sort((a,b)=>api.trial.grade(b)-api.trial.grade(a));
+    for(const key of keys){
+      while(pool.get(key)>0&&i.jewels.includes(null)){
+        i.jewels[i.jewels.indexOf(null)]=key;pool.set(key,pool.get(key)-1)
+      }
+    }
+  }
+  for(const i of inventory){
+    if(old.has(i.uid))continue;
+    const src=chosen.inventory.find(x=>x.uid===i.uid);
+    for(const k of src.cards)if(k&&i.cards.includes(null)&&api.fitsCard(i,k))i.cards[i.cards.indexOf(null)]=k;
+    for(const k of src.jewels||[])if(k&&!api.trial.gemSkill(k)&&i.jewels.includes(null)&&api.fitsGem(i,k))i.jewels[i.jewels.indexOf(null)]=k
+  }
+  return {hero:{...chosen,inventory},missing}
+}
+
+export function trialGear(c,id,api){
+  const own=new Set(Object.values(c.equipped)),busy=api.worn(),groups=new Map(),skill=api.skillsDB[id],focus=new Set([id]);
+  for(const i of c.inventory){
+    const d=api.gear[i.itemId];
+    if(!d?.slot||i.unid||i.owner&&i.owner!==c.id||busy.has(i.uid)&&!own.has(i.uid)||!api.usable(c,d))continue;
+    const base=api.score({...i,jewels:[],cards:i.cards.map(()=>null)},c);
+    const score=smartScore(i,base,focus,id),roll=skillRolls(i).filter(a=>a.skill===id).reduce((n,a)=>n+a.value,0);
+    for(const k of api.slots(d,c.job)){
+      if(k==="weapon"&&skill.weapons&&!skill.weapons.includes(d.wtype))continue;
+      if(k==="shield"&&skill.needsShield&&d.slot!=="shield")continue;
+      if(!groups.has(k))groups.set(k,[]);
+      groups.get(k).push({i,score,roll})
+    }
+  }
+  const builds=[];
+  for(const bySkill of [true,false]){
+    for(const list of groups.values())list.sort((a,b)=>(bySkill?b.roll-a.roll:0)||b.score-a.score);
+    for(const two of [true,false]){
+      const hero={...c,equipped:{}};
+      for(const k of ["weapon",...[...groups.keys()].filter(k=>k!=="weapon")]){
+        if(two&&k==="shield")continue;
+        for(const {i} of groups.get(k)||[]){
+          if(k==="weapon"&&!!api.twoHand(i)!==two)continue;
+          if(api.equip(hero,i.uid,k))break
+        }
+      }
+      if((two&&!hero.equipped.weapon)||api.trial.missingWeapon(hero))continue;
+      builds.push(hero)
+    }
+  }
+  return builds
+}
+function trialIndex(c,id,api){
+  const s=api.stats(c),tags=api.skillsDB[id].tags||[],m=api.mods(c)[id]||{};
+  const power=tags.some(x=>x==="magic"||x==="magical")?s.powerMagic:tags.includes("ranged")?s.powerRanged:s.powerMelee;
+  return power*s.damageMult*(1+(m.dmg||0))/(api.haste(s.haste)*Math.max(.05,1-(m.cd||0)))
+}
+function describeTrial(parent,c,plan,api){
+  const {hero,missing}=plan,detail=el("details",parent,null,"sr-fold");
+  const entries=Object.entries(hero.talents),r=api.trial;
+  const specs=[hero.spec,hero.secondarySpec].filter(Number.isInteger).map(k=>r.branch(c.job,k));
+  el("summary",detail,(specs.join("＋")||"天賦")+" · 查看天賦與裝備");
+  const inner=el("div",detail,null,"sr-body");
+  for(const job of new Set(entries.map(([k])=>r.node(k).job))){
+    const list=entries.filter(([k])=>r.node(k).job===job);
+    el("b",inner,r.job(job)+" · "+list.reduce((n,[,v])=>n+v,0)+" 點");
+    note(inner,list.map(([k,v])=>r.node(k).name+" "+v).join("、"))
+  }
+  for(const [k,uid] of Object.entries(hero.equipped)){
+    const i=hero.inventory.find(x=>x.uid===uid);
+    const part=({head_top:"頭上",head_mid:"頭中",head_low:"頭下",acc1:"飾品一",acc2:"飾品二"})[k]||parts[k]||api.slot(api.gear[i.itemId].slot);
+    const title=part+" · "+api.name(i)+(c.equipped[k]===uid?"（原裝）":"");
+    el("b",inner,title);
+    note(inner,skillRolls(i).map(a=>api.skill(a.skill)+" "+pct(a.value)).join("、")||"無技能詞綴");
+    note(inner,"卡片 · "+(i.cards.filter(Boolean).map(k=>api.card(k)).join("、")||"無"));
+    note(inner,"寶石 · "+(i.jewels.filter(Boolean).map(k=>api.gemLabel(k)).join("、")||"無"))
+  }
+  if(missing.length)note(inner,"未帶入（孔位、部位或技能不符） · "+missing.join("、"))
+}
+function trialPanel(parent,c,api){
+  const ids=[...new Set([...api.skills(c),...api.allowed(c)])].filter(k=>api.skillsDB[k]?.create&&api.skillsDB[k].type!=="buff"&&api.trial.available(c,k));
+  if(!ids.length)return;
+  const box=el("div",parent,null,"pt-block");
+  el("b",box,"指定招式 · 自動試配");
+  note(box,"每招獨立試配天賦、專精和背包裝備。優先帶入身上同部位卡片與相容屬性寶石，技能寶石只用符合招式的現有寶石。全程不換裝、不扣點。");
+  const options=ids.map(k=>[k,api.skill(k)]);
+  const a=select(box,"招式 A",options,ids.includes("venom_knife")?"venom_knife":ids[0]);
+  const b=select(box,"招式 B",[["","只測 A"],...options],ids.find(k=>k!==a.value&&/音速|無影/.test(api.skill(k)))||"");
+  const extra=toggle(box,"可用背包未鑲嵌的對應技能寶石",true);
+  note(box,"依技能加成與面板初選，每招最多試打 3 套。固定波利、初階單招、每套 30 秒，不帶寵物出戰。結果受暴擊與觸發機率影響。");
+  const bar=el("div",box,null,"pt-wrap"),status=note(box,""),out=el("div",box);
+  let cancelled=false;
+  const stop=btn(bar,"停止",()=>{cancelled=true;status.textContent="已停止"});stop.hidden=true;
+  const run=btn(bar,"自動試配並試打",async()=>{
+    cancelled=false;stop.hidden=false;run.disabled=a.disabled=b.disabled=extra.disabled=true;out.replaceChildren();
+    const active=()=>!cancelled&&box.isConnected;
+    try{
+      const scores=[];
+      for(const id of new Set([a.value,b.value].filter(Boolean))){
+        const name=api.skill(id),result=el("div",out,null,"pt-block");
+        el("b",result,name);status.textContent=name+" · 篩選裝備與天賦…";
+        await new Promise(r=>requestAnimationFrame(r));if(!active())return;
+        const candidates=[],seen=new Set(),gear=trialGear(c,id,api);
+        const weights=new Map(),seed=gear[0]||c;
+        const probe={...seed,talents:{},inventory:seed.inventory.filter(i=>Object.values(seed.equipped).includes(i.uid))};
+        const base=trialIndex(probe,id,api);
+        for(const t of api.trial.nodes(c)){
+          if(!(t.stat||t.gearStat)||t.advanced)continue;
+          const gain=trialIndex({...probe,talents:{[t.id]:t.maxRank}},id,api)/Math.max(.0001,base)-1;
+          if(gain>0)weights.set(t.id,Math.min(300,100+gain*500/t.maxRank))
+        }
+        const steps=trialSteps(c,id,api.trial,weights);
+        let start=performance.now(),step=steps.next();
+        status.textContent=name+" · 比對專精與配點…";
+        while(!step.done){
+          if(performance.now()-start>14){
+            await new Promise(r=>requestAnimationFrame(r));if(!active())return;
+            start=performance.now()
+          }
+          step=steps.next()
+        }
+        const plans=step.value;
+        if(!api.trial.missingWeapon(c))gear.push(c);
+        for(const next of gear){
+          const fit=trialSockets(c,next,id,api,extra.checked);
+          for(const plan of [...plans,c]){
+            const hero={...fit.hero,talents:{...plan.talents},spec:plan.spec,secondarySpec:plan.secondarySpec};
+            const key=JSON.stringify([hero.equipped,hero.talents,hero.spec,hero.secondarySpec]);
+            if(seen.has(key)||!api.allowed(hero).includes(id))continue;
+            seen.add(key);candidates.push({...fit,hero,index:trialIndex(hero,id,api)})
+          }
+        }
+        candidates.sort((x,y)=>y.index-x.index);
+        const hit=async(hero,label)=>api.simulate(hero,id,30,(sec,dmg)=>{
+          status.textContent=name+" · "+label+" · "+sec+"/30 秒 · "+fmt(dmg)+" 傷害";return active()
+        });
+        let current=null;
+        if(api.allowed(c).includes(id)&&!api.trial.missingWeapon(c)){
+          current=await hit(c,"目前配置");if(!active()||!current)return
+        }
+        note(result,current?"目前配置 · "+fmt(current.dps)+" DPS":"目前配置未解鎖或武器不符");
+        let best=null;
+        for(const [i,fit] of candidates.slice(0,3).entries()){
+          const r=await hit(fit.hero,"候選 "+(i+1)+"/"+Math.min(3,candidates.length));if(!active()||!r)return;
+          if(!best||r.dps>best.dps)best={...fit,...r}
+        }
+        if(!best){note(result,"沒有可用組合，請確認職業、天賦點數或武器。");continue}
+        el("strong",result,"試配最高 "+fmt(best.dps)+" DPS · "+best.hits+" 次命中","pt-good");
+        if(current?.dps)note(result,"相對目前 "+(best.dps>current.dps?"+":"")+pct(best.dps/current.dps-1)+(current.dps>=best.dps?" · 建議保留現裝":""));
+        scores.push({name,dps:best.dps});describeTrial(result,c,best,api)
+      }
+      status.textContent="試打完成，未更動角色。"+(scores.length===2?scores.map(x=>x.name+" "+fmt(x.dps)).join(" ／ ")+" DPS":"");
+    }catch(e){status.textContent="試配中斷 · "+e.message}
+    finally{stop.hidden=true;run.disabled=a.disabled=b.disabled=extra.disabled=false}
+  },true);
+  for(const field of [a,b,extra])field.onchange=()=>{out.replaceChildren();status.textContent=""}
 }

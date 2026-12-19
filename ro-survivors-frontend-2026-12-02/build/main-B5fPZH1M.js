@@ -3525,7 +3525,16 @@ async function studyRun(hero,skill,seconds,progress){
   }
 }
 function playerTools(){
-  return ptInstance??=makeTools({activeTime:game=>{game._m7Q?.clock?.sample();return game._m7Q?.timing?.current||0},cardRank:id=>{
+  return ptInstance??=makeTools({trial:{
+    limit:specializationLimit,selection:Mv,missingWeapon:bb,budget:(hero,job)=>UP(hero.job,hero.jobLevel,hero.talents,job),
+    nodes:c=>Object.values(It).filter(t=>ao(c.job).includes(t.job)),
+    node:k=>It[k],branch:(job,i)=>yc[job]?.[i]?.name||"專精 "+(i+1),job:k=>_e(k).name,
+    can:(hero,t,selection)=>ob(t,hero.job,hero.jobLevel,hero.talents,selection),
+    available:(c,k)=>!k.startsWith("advanced_")||advancedSkillsFor(c).some(x=>x.id===k),
+    grade:k=>na(k)?.quality??-1,
+    gemSkill:k=>{const gem=k&&na(k);if(!gem||!["r","y"].includes(gem.color))return null;
+      return skillJewels.lookup(gem.what)?.skill||gem.what}
+  },activeTime:game=>{game._m7Q?.clock?.sample();return game._m7Q?.timing?.current||0},cardRank:id=>{
     const v=sK().get(id)||[];return v.some(x=>Xe[x.mob]?.boss==="mvp"||x.mob==="maya"||We[x.stage]?.mvp?.id===x.mob&&x.mob)?2:v.some(x=>x.boss||Xe[x.mob]?.boss==="mini")?1:0
   },socketScore:(c,i,k,card)=>card?Wl(k,c.job):nI(k,c.job,Eh(i.itemId),c),stageName:Th,twoHand:i=>!!Vo(Ae[i.itemId]),holes:i=>ub(i.tier,i.quality),gems:()=>Pt().jewels||{},fitsGem:(i,k)=>!!na(k)&&tx(na(k).color,Ae[i.itemId].slot),gemLabel:k=>na(k)?Yn(na(k))+" · "+d(Ue[na(k).quality].name):k,preview:(c,set,row)=>{
     const temp={...c};

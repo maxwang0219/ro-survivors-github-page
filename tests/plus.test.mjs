@@ -87,3 +87,30 @@ test("daily desk totals count kept gear only once per metric and roll over local
   const save={data:{"ro-survivors.characters.v1":[{id:"hero"}]}};
   assert.deepEqual(withProfile(save,{getItem:k=>k.endsWith("today.hero")?JSON.stringify(y):null}).customV1,[["today","hero",y]]);
 });
+
+import {trialSockets,trialTalents} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+test("trial uses compatible worn cards and limited jewels without changing inventory",()=>{
+  const old={uid:"a",itemId:1,cards:[8,9],jewels:["str","other"]};
+  const next={uid:"b",itemId:2,cards:[null],jewels:[]};
+  const c={equipped:{armor:"a"},inventory:[old,next]};
+  const original=JSON.stringify(c);
+  const api={holes:()=>3,fitsCard:()=>true,fitsGem:()=>true,gems:()=>({hit:1}),card:String,gemLabel:String,
+    trial:{gemSkill:k=>k==="str"?null:k,grade:()=>1}};
+  const pick=extra=>trialSockets(c,{...c,equipped:{armor:"b"}},"hit",api,extra);
+  assert.deepEqual(pick(true).hero.inventory[0].cards,[8]);
+  assert.deepEqual(pick(true).hero.inventory[0].jewels,["str","hit",null]);
+  assert.deepEqual(pick(false).hero.inventory[0].jewels,["str",null,null]);
+  assert.deepEqual(pick(true).missing,["9","other"]);
+  assert.equal(JSON.stringify(c),original)
+});
+test("trial respects branch count, prerequisites and available points",()=>{
+  const c={job:"assassin",talents:{},jobLevel:2};
+  const nodes=[{id:"base",job:c.job,branch:2,maxRank:1},{id:"skill",learn:"x",req:"base",job:c.job,branch:2,maxRank:1}];
+  const r={nodes:()=>nodes,limit:()=>2,selection:h=>[h.spec,h.secondarySpec],
+    can:(h,t)=>Object.keys(h.talents).length<h.jobLevel&&(!t.req||h.talents[t.req]>0)};
+  const plans=trialTalents(c,"x",r);
+  assert.equal(plans.length,2);
+  assert.ok(plans.every(p=>p.secondarySpec===2&&p.talents.skill===1&&p.talents.base===1));
+  assert.deepEqual(trialTalents({...c,jobLevel:1},"x",r),[]);
+  assert.deepEqual(c.talents,{})
+});
