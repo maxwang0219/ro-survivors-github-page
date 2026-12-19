@@ -364,3 +364,20 @@ test("display limits redraws without slowing simulation, then restores input and
     assert.ok(nodes.filter(n=>n.className==="ec-panel").every(n=>n.removed));
   }
 });
+
+test("weapon focus follows the live basic attack outside occupied slots", () => {
+  for (const basicAttack of ["dagger", "infused"]) {
+    const game = battle([]);
+    game.basicAttack = basicAttack;
+    game._m7Q.plan.focus = "@basic";
+    game.slots = ["a"];
+    game.maxSkills = 1;
+    game.perksLeft.focus = 0;
+    const basic = { id: basicAttack, isNew: false };
+    assert.equal(pick(game, [{ id: "a", isNew: false }, basic]), basic);
+    game.maxSkills = 2;
+    game._m7Q.plan.skills = ["b"];
+    const fresh = { id: "b", isNew: true };
+    assert.equal(pick(game, [basic, fresh]), fresh);
+  }
+});
