@@ -773,3 +773,38 @@ body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
 #stages .stg-loot:has(.stg-rate) img { max-height:40px; max-width:42px; margin:auto; object-fit:contain; }
 #stages .stg-rate { width:100%; text-align:center; font-size:11px; font-weight:800; line-height:18px; color:#214885; background:#dce8ff; }
 .stg-rate-tip { font-size:12px; line-height:1.5; border-top:1px solid #819ac377; margin-top:6px; padding-top:5px; }
+
+.standalone-collection .sc-item-row .ore-buy:has([data-sc-quantity]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.standalone-collection [data-sc-quantity] {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 64px;
+  min-height: 40px;
+  padding: 3px 4px;
+  font-size: 16px;
+  color: #213764;
+  background-color: #f3f7ff;
+  border: 1px solid #93a8d7;
+  border-radius: 9px;
+}
+.standalone-collection .sc-item-row [data-sc-quantity] + .ro-btn {
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+  .standalone-collection .sc-item-row:has([data-sc-quantity]) .cand-info {
+    grid-column: 2 / -1;
+  }
+  .standalone-collection .sc-item-row--text:has([data-sc-quantity]) .cand-info {
+    grid-column: 1 / -1;
+  }
+  .standalone-collection .sc-item-row .ore-buy:has([data-sc-quantity]) {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}

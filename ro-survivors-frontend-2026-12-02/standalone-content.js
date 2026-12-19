@@ -12,6 +12,7 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
 const CARD_EXCHANGE_ENABLED = true;
 const cardExchangeEnabled = (adapters) => adapters.cardExchangeEnabled ?? CARD_EXCHANGE_ENABLED;
 const CARD_PRICE = 1;
+const MAX_CARD_QUANTITY = 10;
 const extraCardIds = [
   4147, // Baphomet
   4123, // Eddga
@@ -172,20 +173,22 @@ export function createStandaloneCollectionStore(adapters) {
         return { kind: "gear", id, price: offer.price, item };
       });
     },
-    buyCard(characterId, id) {
+    buyCard(characterId, id, quantity = 1) {
       return transaction(() => {
         character(characterId);
         if (!cardExchangeEnabled(adapters)) fail("paused");
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CARD_QUANTITY) fail("invalid");
         const offer = cardOffer(id);
+        const total = offer.price * quantity;
         const current = stash();
         const count = current.cards[id] ?? 0;
-        if (!isAmount(count) || count === Number.MAX_SAFE_INTEGER) fail("overflow");
-        if (current.kafra < offer.price) fail("funds");
+        if (!isAmount(count) || !isAmount(count + quantity) || !isAmount(total)) fail("overflow");
+        if (current.kafra < total) fail("funds");
         sync(saveStash, {
-          ...current, kafra: current.kafra - offer.price,
-          cards: { ...current.cards, [id]: count + 1 },
+          ...current, kafra: current.kafra - total,
+          cards: { ...current.cards, [id]: count + quantity },
         });
-        return { kind: "card", id, price: offer.price };
+        return { kind: "card", id, price: total };
       });
     },
   });
@@ -222,14 +225,28 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
       : id;
   const icon = (kind, id) => kind === "gear" ? adapters.itemIcon?.(id)
     : kind === "card" ? adapters.cardIcon?.(id) : null;
+  const quantities = new Map();
+  const purchaseText = (total) => tr("Comprar", "Buy", "購買", "Comprar", "購入") + " · " + amount(total);
+  const quantityControl = (id, quantity) => {
+    const name = label("card", id) + " · " + tr("Cantidad", "Quantity", "張數", "Quantidade", "枚数");
+    const options = Array.from({ length: MAX_CARD_QUANTITY }, (_, index) => {
+      const n = index + 1;
+      return '<option value="' + n + '"' + (quantity === n ? " selected" : "") + ">" +
+        n + tr("", "", " 張", "", "枚") + "</option>";
+    });
+    return '<select data-sc-quantity="' + id + '" aria-label="' + escapeHTML(name) + '">' + options.join("") + "</select>";
+  };
   const buy = (kind, id) => {
+    const scroll = root()?.querySelector(".ore-list")?.scrollTop;
     if (!active) return;
     try {
       if (kind === "gear") store.buyGear(characterId, id);
-      else if (kind === "card") store.buyCard(characterId, id);
+      else if (kind === "card") store.buyCard(characterId, id, quantities.get(id) ?? 1);
       else return;
       render(tr("Añadido a tu colección.", "Added to your collection.", "已加入收藏。", "Adicionado à sua coleção.", "コレクションに追加しました。"));
     } catch (error) { render(errorText(error), true); }
+    const list = root()?.querySelector(".ore-list");
+    if (list && scroll != null) list.scrollTop = scroll;
   };
   const render = (message = "", error = false) => {
     if (!active) return;
@@ -248,9 +265,13 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
     const note = paused ? errors.paused() : category === "gear" ? tr("Equipo común de tier 1 para este personaje.", "Common tier 1 gear this character can use.", "此角色可使用的普通品質、第 1 階裝備。", "Equipamento comum do tier 1 para este personagem.", "このキャラクターが使えるTier 1のコモン装備です。") : "";
     const rows = entries.map((entry) => {
       const picture = icon(category, entry.id);
-      const disabled = paused || catalog.balance < entry.price;
-      const text = paused ? amount(entry.price) : `${tr("Comprar", "Buy", "購買", "Comprar", "購入")} · ${amount(entry.price)}`;
-      return `<div class="ore-row sc-item-row${picture ? "" : " sc-item-row--text"}">${picture ? `<img src="${escapeHTML(picture)}" alt="">` : ""}<div class="cand-info"><b>${escapeHTML(label(category, entry.id))}</b><small>${escapeHTML(category === "gear" ? "Tier 1" : names.card())}</small></div><div class="ore-buy"><button class="ro-btn small" data-sc-buy="${escapeHTML(entry.id)}"${disabled ? " disabled" : ""}>${escapeHTML(text)}</button></div></div>`;
+      const multi = category === "card" && !paused;
+      const quantity = multi ? quantities.get(entry.id) ?? 1 : 1;
+      const total = entry.price * quantity;
+      const disabled = paused || catalog.balance < total;
+      const text = paused ? amount(total) : purchaseText(total);
+      const selector = multi ? quantityControl(entry.id, quantity) : "";
+      return `<div class="ore-row sc-item-row${picture ? "" : " sc-item-row--text"}">${picture ? `<img src="${escapeHTML(picture)}" alt="">` : ""}<div class="cand-info"><b>${escapeHTML(label(category, entry.id))}</b><small>${escapeHTML(category === "gear" ? "Tier 1" : names.card())}</small></div><div class="ore-buy">${selector}<button class="ro-btn small" data-sc-buy="${escapeHTML(entry.id)}"${disabled ? " disabled" : ""}>${escapeHTML(text)}</button></div></div>`;
     }).join("");
     const empty = tr("Nada para este filtro.", "No matching items.", "沒有符合條件的物品。", "Nenhum item correspondente.", "該当するアイテムがありません。");
     adapters.showDialog(title(), `<div class="standalone-collection"><div class="inv-filters">${tabs}</div>${search}${note ? `<p class="muted">${escapeHTML(note)}</p>` : ""}<div class="ore-list">${rows || `<p>${escapeHTML(empty)}</p>`}</div><p>${escapeHTML(tr("Puntos Kafra", "Kafra Points", "卡普拉點數", "Pontos Kafra", "カプラポイント"))}: <b>${escapeHTML(amount(catalog.balance))}</b></p>${message ? `<p${error ? ' class="error"' : ""}>${escapeHTML(message)}</p>` : ""}</div>`, backOptions());
@@ -260,6 +281,18 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
         if (!Object.hasOwn(names, button.dataset.scCategory)) return;
         category = button.dataset.scCategory;
         render();
+      };
+    });
+    dialog?.querySelectorAll("[data-sc-quantity]").forEach((select) => {
+      const id = Number(select.dataset.scQuantity);
+      const offer = catalog.cards.find(card => card.id === id);
+      const button = select.nextElementSibling;
+      select.onchange = () => {
+        const quantity = Number(select.value);
+        const total = offer.price * quantity;
+        quantities.set(id, quantity);
+        button.textContent = purchaseText(total);
+        button.disabled = catalog.balance < total;
       };
     });
     dialog?.querySelectorAll("[data-sc-buy]").forEach((button) => {

@@ -418,3 +418,25 @@ test("wiki section lists collection-only gear, skipping stage drops, with equipp
   assert.match(html, /All jobs/);
   assert.doesNotMatch(html, /Item &lt;2299&gt;/);
 });
+
+test("card quantities 1–10 each use one transaction for the exact total", () => {
+  for (let n = 1; n <= 10; n++) {
+    const f = fixture({}, { kafra: n });
+    assert.equal(f.store.buyCard("hero", 4003, n).price, n);
+    assert.equal(f.read().cards[4003], 2 + n);
+    assert.equal(f.read().kafra, 0);
+    assert.equal(f.commits(), 1);
+  }
+});
+
+test("bulk purchases reject invalid amounts, overflow and insufficient funds without partial saves", () => {
+  const f = fixture({}, { kafra: 9 });
+  for (const n of [0, -1, 11, 1.5, NaN, Infinity, "2", null])
+    fails(() => f.store.buyCard("hero", 4003, n), "invalid");
+  fails(() => f.store.buyCard("hero", 4003, 10), "funds");
+  assert.equal(f.read().cards[4003], 2);
+  assert.equal(f.read().kafra, 9);
+  f.replace({ ...f.read(), cards: {4003: Number.MAX_SAFE_INTEGER - 1} });
+  fails(() => f.store.buyCard("hero", 4003, 2), "overflow");
+  assert.equal(f.commits(), 0);
+});
