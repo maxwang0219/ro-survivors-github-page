@@ -491,8 +491,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   function officialFile(save) {
-    const {customV1,cloudHash,sourceDevice,...portable}=save;
-    const text = JSON.stringify(officialExport(portable));
+    const text = JSON.stringify(officialExport(save));
     const copy = checkedSave(text);
     return {size:fileSize(text), download:() => exportSave(copy, "official")};
   }
@@ -502,7 +501,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     const runs = characters.filter(character => save.data[runPrefix + character.id]).length;
     const official = exporting ? officialFile(save) : null;
     const confirm = exporting ? {
-      label: "下載官方版 JSON",
+      label: "官方版相容匯出（JSON）",
       primary: true,
       run: () => {
         try {
@@ -544,7 +543,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       };
       const note = document.createElement("p");
       note.className = "save-note";
-      note.textContent = "匯入官方版請按下方「下載官方版 JSON」（" + official.size + "），檔名含 official。僅略過已結束爬塔的舊背包副本。";
+      note.textContent = "匯入官方版請選「官方版相容匯出」（" + official.size + "），檔名含 official。保留角色、共用物品、裝備、卡片及寶石。排除自訂設定、掛機與虛擬隊友，略過已結束爬塔的舊背包副本。暫停中的 ×4、×5 改為 ×3，原存檔不變。";
       body.append(note, button);
     }
     const count = document.createElement("p");
@@ -706,11 +705,11 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     let save, snapshot;
     try {
       snapshot = readProgress(localStorage);
-      save = checkedSave(JSON.stringify(makeSave(snapshot)));
+      save = checkedSave(JSON.stringify(officialExport(makeSave(snapshot))));
     } catch (error) { return exportError(error); }
     const heroes = save.data[charactersKey];
     if (!heroes.length) return alert("這台裝置尚無角色。請先確認自訂版雲端進度。");
-    if (!confirm("複製這台裝置的最新自訂版存檔並進入官方版？\n" +
+    if (!confirm("複製本機最新進度的官方版相容存檔碼並進入官方版？\n" +
       heroes.map(c => c.name + " Lv." + (c.level ?? 1)).join("、") +
       "\n包含全部角色與共用資料，存檔碼未加密，請勿公開。官網仍需手動貼上及確認。")) return;
     transfer.disabled = true;

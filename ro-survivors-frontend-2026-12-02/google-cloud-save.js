@@ -420,8 +420,8 @@ export async function installCloud(config, game, makeClient = createClient) {
     }catch{explain.textContent="目前無法使用本機封存，請直接下載完整備份。"}
     if (cloud && game.officialFile) {
       const official = game.officialFile(cloud);
-      action("下載官方版 JSON · " + official.size, official.download);
-      notice("官方版檔名含 official。只略過已結束爬塔的舊背包副本，不會更改雲端進度。");
+      action("官方版相容匯出（JSON） · " + official.size, official.download);
+      notice("匯出目前選取的雲端版本，檔名含 official。保留角色與物品，排除自訂設定、掛機、虛擬隊友及已結束爬塔的舊背包副本。暫停中的 ×4、×5 改為 ×3，雲端進度不變。");
     }
     if (cloud) action("下載自訂版完整雲端備份 · " + (new Blob([remote.payload]).size / 1000000).toFixed(2) + " MB", () => {
       const link = document.createElement("a");
