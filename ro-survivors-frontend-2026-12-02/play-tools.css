@@ -208,3 +208,13 @@
  #cp-card-detail:has(.card-art){max-height:70vh;max-height:70dvh;overflow-y:auto;touch-action:pan-y}
 }
 @media(max-height:680px){#cp-card-detail .card-art{width:104px}}
+
+#fe-gacha .fe-stock-all{display:block;width:100%;margin:6px 0;min-height:44px;white-space:normal;padding:6px;font-size:14px}
+#fe-gacha .fe-stock-result{font-size:14px;line-height:1.6;color:#243b68;overflow-wrap:anywhere}
+#fe-gacha .fe-stock-result>div:first-child{color:#254eaa;font-weight:800}
+#fe-gacha .gc-ball-btns:has([data-stock]) button{min-height:40px;min-width:44px;padding:4px 7px}
+@media(max-width:420px){
+ #fe-gacha .gc-ball:has([data-stock]){grid-template-columns:30px minmax(0,1fr);gap:4px}
+ #fe-gacha .gc-ball-btns:has([data-stock]){grid-column:1/-1}
+ #fe-gacha .gc-ball-btns:has([data-stock]) button{flex:1}
+}

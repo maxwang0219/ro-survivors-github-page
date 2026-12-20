@@ -585,37 +585,37 @@ function localFestivalInfo(materials){
 }
 const localFestivalCardRates=Object.assign([.01,.02,.02],XMAS_BALL_CARD_RATES);
 function openLocalFestivalBalls(ball,count){
-  const stash=Pt();
-  const materials={...stash.materials};
-  const ballId=Fc[ball];
-  if(!festivalBall(ball)||!Number.isSafeInteger(count)||count<1||count>9||(materials[ballId]??0)<count){
-    throw new Error(d("Ya no tienes lo necesario para hacerlo."));
-  }
-  const owned=Jv();
-  const cosmetics=dx(ball);
-  const cards=oR[ball];
-  const unlocked=[];
   const got=[];
-  for(let i=0;i<count;i++){
-    if(Math.random()<localFestivalCardRates[ball]){
-      const id=cards[Math.floor(Math.random()*cards.length)];
-      stash.cards[id]=(stash.cards[id]??0)+1;
-      got.push({kind:"card",id});
-    }else{
-      const id=cosmetics[Math.floor(Math.random()*cosmetics.length)];
-      const dup=owned.has(id);
-      if(dup)materials[vi[ball]]=(materials[vi[ball]]??0)+1;
-      else{
-        owned.add(id);
-        unlocked.push(id);
+  if(count>9)throw new Error(d("Ya no tienes lo necesario para hacerlo."));
+  const info=drawFestivalStock([[ball,count]],reward=>got.push(reward));
+  return {...info,got};
+}
+function drawFestivalStock(entries,receive){
+  const source=Pt(),stash={...source,cards:{...source.cards}},materials={...source.materials};
+  const owned=new Set(Jv()),unlocked=[];
+  for(const [ball,count] of entries){
+    const ballId=Fc[ball];
+    if(!festivalBall(ball)||!Number.isSafeInteger(count)||count<1||(materials[ballId]??0)<count)
+      throw new Error(d("Ya no tienes lo necesario para hacerlo."));
+    const cosmetics=dx(ball),cards=oR[ball];
+    for(let i=0;i<count;i++){
+      if(Math.random()<localFestivalCardRates[ball]){
+        const id=cards[Math.floor(Math.random()*cards.length)];
+        stash.cards[id]=(stash.cards[id]??0)+1;
+        receive({kind:"card",id});
+      }else{
+        const id=cosmetics[Math.floor(Math.random()*cosmetics.length)];
+        const dup=owned.has(id);
+        if(dup)materials[vi[ball]]=(materials[vi[ball]]??0)+1;
+        else{owned.add(id);unlocked.push(id)}
+        receive({kind:"cosmetic",id,dup});
       }
-      got.push({kind:"cosmetic",id,dup});
     }
+    materials[ballId]-=count;
   }
-  materials[ballId]-=count;
   Yo({...stash,materials});
   if(unlocked.length)jE(unlocked);
-  return {...localFestivalInfo(materials),got};
+  return localFestivalInfo(materials);
 }
 function craftLocalFestivalIncense(ball,count){
   const stash=Pt();
@@ -4913,15 +4913,43 @@ function m9(a,e){if(isStandaloneGame())syncStandaloneTowerDyes();if(!st(a))retur
   }
   const o=Object.values(a.equipped).filter(m=>!!m);a.equipped={};for(const m of ua){const f=(h=e.e)==null?void 0:h[m.id];if(!f)continue;const[g,y]=f,p=a.inventory.find(v=>v.uid===g);if(!p){t.push(d("Ya no tienes {item}.",{item:`<b>${Vn(kt(y))}</b>`}));continue}const b=_w(a,g);if(b){t.push(d("{item} lo lleva {char}.",{item:`<b>${Vn(ea(p))}</b>`,char:`<b>${Vn(b)}</b>`}));continue}X5(a,g,m.id),a.equipped[m.id]!==g&&t.push(d("No puedes ponerte {item}.",{item:`<b>${Vn(ea(p))}</b>`}))}const i=e.c??{},r=new Set(Object.values(a.equipped)),l=o.filter(m=>!r.has(m)),c=m=>{for(const f of l){const g=a.inventory.find(b=>b.uid===f),y=i[f],p=g?g.cards.findIndex((b,v)=>b===m&&(y==null?void 0:y[v])!==m):-1;if(p>=0)return Xu(a,f,p),!0}return!1};for(const[m,f]of Object.entries(i)){const g=a.inventory.find(y=>y.uid===m);if(!(!g||!Array.isArray(f)))for(let y=0;y<g.cards.length;y++)g.cards[y]&&g.cards[y]!==(f[y]??null)&&Xu(a,m,y)}for(const[m,f]of Object.entries(i)){const g=a.inventory.find(y=>y.uid===m);if(!(!g||!Array.isArray(f)))for(let y=0;y<g.cards.length;y++){const p=f[y];if(!p||g.cards[y]===p)continue;let b=vb(a,m,y,p);b&&!a.cards[p]&&c(p)&&(b=vb(a,m,y,p)),b&&t.push(d("Te falta {card}.",{card:`<b>${Vn(jt(p))}</b>`}))}}const u=Cn(a);return Number.isInteger(e.d)&&e.d!==a.look.cloth&&(Km(u,a.look.gender,e.d)&&!Lv(u,a.look,e.d,a.look.cloth)?a.look={...a.look,cloth:e.d}:t.push(d("Ese tinte ya no lo puede llevar: se queda el de ahora."))),e.p?mg(e.p)?a.pet=e.p:t.push(d("Ya no tienes a {pet}.",{pet:`<b>${Vn(Aa(e.p))}</b>`})):delete a.pet,io(a),cq(a.id,e.w??{}),t}function k9(a,e){const t=Array(isStandaloneGame()?STANDALONE_PRESET_SLOTS:I$).fill(null);let s="",n=!0,o=!1;const i=(p,b)=>{const v=ua.map(M=>{var E;return(E=b.e)==null?void 0:E[M.id]}).filter(M=>!!M&&!!Ae[M[1]]).map(([M,E])=>`<img src="${Ee(E)}" alt=""${p.inventory.some($=>$.uid===M)?"":' class="gone"'}>`).join(""),x=da.map((M,E)=>{var $;return`${M.id.toUpperCase()} ${(($=b.s)==null?void 0:$[E])??"?"}`}).join(" · "),k=b.p?`<img class="ps-pet" src="${Tt(Wo(oo(b.p)))}" alt="" title="${Vn(Aa(b.p))}">`:"";return`<div class="ps-gear">${v||`<span class="muted">${d("Sin equipo")}</span>`}${k}</div><small>${x} · ${d("{n} puntos de talento",{n:rb(b.t??{})})}</small>`},r=()=>{const p=st(a);if(!p)return g();xr("ps-list").innerHTML=t.map((b,v)=>{const x=b!=null&&b.name?Vn(b.name):d("Preset {n}",{n:v+1}),k=b?` <button class="ps-pen" data-name="${v}" title="${d("Cambiar de nombre")}"${n||o?" disabled":""}>✎</button>`:"",M=`<div><b>${x}</b>${k}${b?` <small class="muted">· ${new Date(b.at).toLocaleDateString(d("es-ES"))}</small>`:""}</div>`,E=n?`<small class="muted">${d("Cargando…")}</small>`:b?i(p,b.data):`<small class="muted">${d("Vacío")}</small>`,$=n||o?" disabled":"",C=`${b?`<button class="ro-btn small primary" data-load="${v}"${$}>${d("Cargar")}</button>`:""}<button class="ro-btn small" data-save="${v}"${$}>${d("Guardar")}</button>${b?`<button class="ro-btn small" data-clear="${v}"${$}>${d("Vaciar")}</button>`:""}`;return`<div class="chr-ach ps-row"><div class="chr-info">${M}${E}</div><div class="ps-btns">${C}</div></div>`}).join(""),xr("ps-note").innerHTML=s||`<span class="muted">${isStandaloneGame()
   ? standalonePresetHelp(S, o)
-  : o?d("No se pudo conectar con el servidor. Los presets necesitan cuenta y conexión."):d("Guarda lo que llevas ahora (stats, talentos, equipo con sus cartas, cosméticos, tinte y pet) y vuelve a ponértelo con un clic. Son de este personaje.")}</span>`,xr("ps-list").querySelectorAll("[data-save]").forEach(b=>b.onclick=()=>c(Number(b.dataset.save))),xr("ps-list").querySelectorAll("[data-load]").forEach(b=>b.onclick=()=>f(Number(b.dataset.load))),xr("ps-list").querySelectorAll("[data-clear]").forEach(b=>b.onclick=()=>m(Number(b.dataset.clear))),xr("ps-list").querySelectorAll("[data-name]").forEach(b=>b.onclick=()=>u(Number(b.dataset.name)))},l=async(p,b,v)=>{var x;n=!0,r();try{await OB(a,p,b),t[p]=b?{slot:p,at:Date.now(),name:(x=t[p])==null?void 0:x.name,data:b}:null,s=v,H.ui("ef_coin",.4)}catch(k){s=`<span class="error">${Vn(k.message)}</span>`}n=!1,r()},c=p=>{const b=st(a);if(!b)return;const v=()=>void l(p,v9(b),d("Guardado en el preset {n}.",{n:p+1}));t[p]?ga(d("Guardar preset"),d("¿Cambiar el preset {n} por lo que llevas ahora?",{n:p+1}),d("Guardar"),v):v()},u=p=>{const b=t[p];if(!b)return;const v=()=>{var k;return void h(p,((k=document.getElementById("ps-name-input"))==null?void 0:k.value)??"")};qe(d("Cambiar de nombre"),`<p>${d("Escribe el nombre del preset {n}. Si lo dejas vacío, vuelve a llamarse «Preset {n}».",{n:p+1})}</p><label class="field">${d("Nombre")} <input id="ps-name-input" maxlength="20" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>`,[{label:d("Cancelar")},{label:d("Cambiar"),primary:!0,run:v}]);const x=document.getElementById("ps-name-input");x&&(x.value=b.name??"",x.onkeydown=k=>{k.key==="Enter"&&(ve("npc-dialog"),v())},setTimeout(()=>x.select(),50))},h=async(p,b)=>{const v=t[p];if(!(!v||b.trim()===(v.name??""))){n=!0,r();try{const x=await FB(a,p,b);x?v.name=x:delete v.name,s=""}catch(x){s=`<span class="error">${Vn(x.message)}</span>`}n=!1,r()}},m=p=>ga(d("Vaciar preset"),d("¿Vaciar el preset {n}? No toca lo que llevas puesto.",{n:p+1}),d("Vaciar"),()=>void l(p,null,d("Preset {n} vacío.",{n:p+1}))),f=p=>{const b=st(a),v=t[p];if(!b||!v)return;const x=w9(b,v.data);H.ui("ef_blessing",.3),s=x.length?`${d("Preset {n} puesto, menos:",{n:p+1})}<br>${x.join("<br>")}`:d("Preset {n} puesto.",{n:p+1}),e(),r()},g=()=>{window.removeEventListener("keydown",y),ve("presets")},y=p=>{p.key==="Escape"&&g()};window.addEventListener("keydown",y),xr("ps-close").onclick=g,r(),gt("presets"),NB(a).then(p=>{var b;if(n=!1,!p)o=!0;else for(const v of p)v.slot>=0&&v.slot<t.length&&((b=v.data)==null?void 0:b.v)===1&&(t[v.slot]=v);r()})}const em=9,qa=a=>document.getElementById(a),mi=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),q0=(a,e="")=>`<img class="gc-orb${e}" src="${Ee(Fc[a])}" alt="">`;function x9(a,e,t="gacha",cfg=null){const BL=(cfg==null?void 0:cfg.balls)??Xl,noInc=!!(cfg!=null&&cfg.noIncense),STK=(cfg==null?void 0:cfg.stock)??ku,CST=(cfg==null?void 0:cfg.costs)??$b.incense,TX=(k,v)=>cfg&&cfg[k]?cfg[k]:v;noInc&&t==="inc"&&(t="gacha");{const hd=document.querySelector("#festival .fe-head");hd&&(hd.dataset.orig??(hd.dataset.orig=hd.innerHTML),hd.innerHTML=cfg?`<b>${mi(d(cfg.title))}</b><small>${mi(d(cfg.subtitle))}</small>`:hd.dataset.orig);const ib=document.querySelector('#festival .tab-btn[data-fe="inc"]');ib&&(ib.classList.toggle("hidden",noInc),ib.dataset.orig??(ib.dataset.orig=ib.textContent),ib.textContent=cfg&&cfg.stockTab?d(cfg.stockTab):ib.dataset.orig);const fw=document.querySelector("#festival .festival-window");fw&&fw.classList.toggle("xmas",!!cfg)}const s=()=>{const z=Pt().materials;return vi.map(id=>z[id]??0)};let n={balls:Fc.map(()=>0),frags:s(),incense:0},o=!1;qa("fe-reveal").innerHTML="",qa("fe-reveal").onclick=()=>{i||(qa("fe-reveal").innerHTML="")};let i=!1,r="",l=-1;const c=()=>{const z=mi(d(noInc?"Fragmentos":TX("fragments","Fragmentos: con ellos se craftea incienso"))),Y=BL.map(A=>`<span class="fe-frag" title="${z}"><img src="${Ee(vi[A])}" alt="">${n.frags[A]}</span>`).join(""),G=noInc?"":`<span class="fe-frag" title="${mi(d(TX("stockName","Incienso")))}"><img src="${Ee(STK)}" alt="">${n.incense}</span>`,O=BL.map(A=>`<div class="fe-cur" title="${mi(d(Xs[A]))}">${q0(A," small")}<b>${n.balls[A]}</b></div>`).join("");qa("fe-bar").innerHTML=`<div class="fe-frags">${Y}<i class="fe-sep"></i>${G}</div><i class="fe-sep"></i>${O}`,u()},u=()=>{const z=qa("festival-inc");if(z.classList.toggle("hidden",!a||noInc),!a||noInc)return;o&&!n.incense&&a.lit()&&a.light(!1);const Y=a.lit();z.classList.toggle("on",Y),z.classList.toggle("off",!n.incense),z.innerHTML=`<input type="checkbox" id="festival-inc-cb"${Y?" checked":""}${n.incense?"":" disabled"}><img src="${Ee(STK)}" alt=""><span>${d(TX("stockLight","Encender incienso"))} <b>${n.incense}</b></span>`,qa("festival-inc-cb").onchange=G=>{a.light(G.target.checked&&n.incense>0),u()}},h=z=>{const Y=n.balls[z],G=!i&&!!a;return`<div class="gc-ball">
+  : o?d("No se pudo conectar con el servidor. Los presets necesitan cuenta y conexión."):d("Guarda lo que llevas ahora (stats, talentos, equipo con sus cartas, cosméticos, tinte y pet) y vuelve a ponértelo con un clic. Son de este personaje.")}</span>`,xr("ps-list").querySelectorAll("[data-save]").forEach(b=>b.onclick=()=>c(Number(b.dataset.save))),xr("ps-list").querySelectorAll("[data-load]").forEach(b=>b.onclick=()=>f(Number(b.dataset.load))),xr("ps-list").querySelectorAll("[data-clear]").forEach(b=>b.onclick=()=>m(Number(b.dataset.clear))),xr("ps-list").querySelectorAll("[data-name]").forEach(b=>b.onclick=()=>u(Number(b.dataset.name)))},l=async(p,b,v)=>{var x;n=!0,r();try{await OB(a,p,b),t[p]=b?{slot:p,at:Date.now(),name:(x=t[p])==null?void 0:x.name,data:b}:null,s=v,H.ui("ef_coin",.4)}catch(k){s=`<span class="error">${Vn(k.message)}</span>`}n=!1,r()},c=p=>{const b=st(a);if(!b)return;const v=()=>void l(p,v9(b),d("Guardado en el preset {n}.",{n:p+1}));t[p]?ga(d("Guardar preset"),d("¿Cambiar el preset {n} por lo que llevas ahora?",{n:p+1}),d("Guardar"),v):v()},u=p=>{const b=t[p];if(!b)return;const v=()=>{var k;return void h(p,((k=document.getElementById("ps-name-input"))==null?void 0:k.value)??"")};qe(d("Cambiar de nombre"),`<p>${d("Escribe el nombre del preset {n}. Si lo dejas vacío, vuelve a llamarse «Preset {n}».",{n:p+1})}</p><label class="field">${d("Nombre")} <input id="ps-name-input" maxlength="20" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>`,[{label:d("Cancelar")},{label:d("Cambiar"),primary:!0,run:v}]);const x=document.getElementById("ps-name-input");x&&(x.value=b.name??"",x.onkeydown=k=>{k.key==="Enter"&&(ve("npc-dialog"),v())},setTimeout(()=>x.select(),50))},h=async(p,b)=>{const v=t[p];if(!(!v||b.trim()===(v.name??""))){n=!0,r();try{const x=await FB(a,p,b);x?v.name=x:delete v.name,s=""}catch(x){s=`<span class="error">${Vn(x.message)}</span>`}n=!1,r()}},m=p=>ga(d("Vaciar preset"),d("¿Vaciar el preset {n}? No toca lo que llevas puesto.",{n:p+1}),d("Vaciar"),()=>void l(p,null,d("Preset {n} vacío.",{n:p+1}))),f=p=>{const b=st(a),v=t[p];if(!b||!v)return;const x=w9(b,v.data);H.ui("ef_blessing",.3),s=x.length?`${d("Preset {n} puesto, menos:",{n:p+1})}<br>${x.join("<br>")}`:d("Preset {n} puesto.",{n:p+1}),e(),r()},g=()=>{window.removeEventListener("keydown",y),ve("presets")},y=p=>{p.key==="Escape"&&g()};window.addEventListener("keydown",y),xr("ps-close").onclick=g,r(),gt("presets"),NB(a).then(p=>{var b;if(n=!1,!p)o=!0;else for(const v of p)v.slot>=0&&v.slot<t.length&&((b=v.data)==null?void 0:b.v)===1&&(t[v.slot]=v);r()})}const em=9,qa=a=>document.getElementById(a),mi=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),q0=(a,e="")=>`<img class="gc-orb${e}" src="${Ee(Fc[a])}" alt="">`;function x9(a,e,t="gacha",cfg=null){const BL=(cfg==null?void 0:cfg.balls)??Xl,noInc=!!(cfg!=null&&cfg.noIncense),STK=(cfg==null?void 0:cfg.stock)??ku,CST=(cfg==null?void 0:cfg.costs)??$b.incense,TX=(k,v)=>cfg&&cfg[k]?cfg[k]:v;const bulk=a===localFestivalControls||a===xmasFestivalControls;
+function openStock(which){
+  if(!bulk||i||!o)return;
+  const entries=BL.filter(id=>(which==="all"||String(id)===which)&&n.balls[id]>0).map(id=>[id,n.balls[id]]);
+  if(!entries.length)return;
+  const count=entries.reduce((sum,[,qty])=>sum+qty,0);
+  const list=entries.map(([id,qty])=>d(Xs[id])+" × "+qty).join("\n");
+  if(!window.confirm("全部開啟並跳過結果動畫？\n"+list+"\n共 "+count+" 個，開啟後無法復原。"))return;
+  i=true;
+  try{
+    q();qa("fe-reveal").replaceChildren();
+    const cards=new Map(),fresh=[],frags=new Map();
+    const info=drawFestivalStock(entries,reward=>{
+      if(reward.kind==="card")cards.set(reward.id,(cards.get(reward.id)||0)+1);
+      else if(!reward.dup)fresh.push(reward.id);
+    });
+    for(const [id] of entries)frags.set(id,info.frags[id]-n.frags[id]);
+    n={...n,balls:info.balls,frags:info.frags};
+    const lines=["已開啟 "+count+" 個 · 新造型 "+fresh.length+" 件 · 碎片 "+[...frags.values()].reduce((a,b)=>a+b,0)+" 個",
+      ...Array.from(cards,([id,qty])=>"★ "+jt(id)+" × "+qty),
+      ...fresh.map(id=>"新造型 · "+kt(id)),
+      ...Array.from(frags,([id,qty])=>qty?d(Xs[id])+" · 碎片 +"+qty:"").filter(Boolean)];
+    r='<div class="fe-stock-result" role="status">'+lines.map(line=>"<div>"+mi(line)+"</div>").join("")+"</div>";
+  }catch(error){r='<span class="err">'+mi(error.message)+'</span>'}
+  finally{i=false;c();m();qa("fe-gacha").querySelector(".gc-result")?.scrollIntoView({block:"nearest"})}
+}
+noInc&&t==="inc"&&(t="gacha");{const hd=document.querySelector("#festival .fe-head");hd&&(hd.dataset.orig??(hd.dataset.orig=hd.innerHTML),hd.innerHTML=cfg?`<b>${mi(d(cfg.title))}</b><small>${mi(d(cfg.subtitle))}</small>`:hd.dataset.orig);const ib=document.querySelector('#festival .tab-btn[data-fe="inc"]');ib&&(ib.classList.toggle("hidden",noInc),ib.dataset.orig??(ib.dataset.orig=ib.textContent),ib.textContent=cfg&&cfg.stockTab?d(cfg.stockTab):ib.dataset.orig);const fw=document.querySelector("#festival .festival-window");fw&&fw.classList.toggle("xmas",!!cfg)}const s=()=>{const z=Pt().materials;return vi.map(id=>z[id]??0)};let n={balls:Fc.map(()=>0),frags:s(),incense:0},o=!1;qa("fe-reveal").innerHTML="",qa("fe-reveal").onclick=()=>{i||(qa("fe-reveal").innerHTML="")};let i=!1,r="",l=-1;const c=()=>{const z=mi(d(noInc?"Fragmentos":TX("fragments","Fragmentos: con ellos se craftea incienso"))),Y=BL.map(A=>`<span class="fe-frag" title="${z}"><img src="${Ee(vi[A])}" alt="">${n.frags[A]}</span>`).join(""),G=noInc?"":`<span class="fe-frag" title="${mi(d(TX("stockName","Incienso")))}"><img src="${Ee(STK)}" alt="">${n.incense}</span>`,O=BL.map(A=>`<div class="fe-cur" title="${mi(d(Xs[A]))}">${q0(A," small")}<b>${n.balls[A]}</b></div>`).join("");qa("fe-bar").innerHTML=`<div class="fe-frags">${Y}<i class="fe-sep"></i>${G}</div><i class="fe-sep"></i>${O}`,u()},u=()=>{const z=qa("festival-inc");if(z.classList.toggle("hidden",!a||noInc),!a||noInc)return;o&&!n.incense&&a.lit()&&a.light(!1);const Y=a.lit();z.classList.toggle("on",Y),z.classList.toggle("off",!n.incense),z.innerHTML=`<input type="checkbox" id="festival-inc-cb"${Y?" checked":""}${n.incense?"":" disabled"}><img src="${Ee(STK)}" alt=""><span>${d(TX("stockLight","Encender incienso"))} <b>${n.incense}</b></span>`,qa("festival-inc-cb").onchange=G=>{a.light(G.target.checked&&n.incense>0),u()}},h=z=>{const Y=n.balls[z],G=!i&&!!a;return`<div class="gc-ball">
       ${q0(z,l===z?" shake":"")}
       <div class="gc-ball-info"><b>${d(Xs[z])}</b></div>
       <div class="gc-ball-btns">
         <button class="ro-btn small${Y?" primary":""}" data-open="${z}" data-n="1"${Y&&G?"":" disabled"}>${d("Abrir")}</button>
         <button class="ro-btn small${Y>=em?" primary":""}" data-open="${z}" data-n="${em}"${Y>=em&&G?"":" disabled"}>×${em}</button>
+        ${bulk?`<button class="ro-btn small" data-stock="${z}" ${Y&&G?"":"disabled"}>全開</button>`:""}
       </div>
     </div>`},m=()=>{qa("fe-gacha").innerHTML=`<div class="gc-balls">${BL.map(h).join("")}</div>
-      <div class="gc-result">${r||`<span class="fe-hint">${d(cfg?cfg.hint:"Cada bola da un cosmético de su colección y, muy pocas veces, la carta de un jefe del Festival. Un cosmético repetido da un fragmento de esa bola, que sirve para craftear incienso.")}</span>`}</div>`,qa("fe-gacha").querySelectorAll("[data-open]").forEach(z=>{z.onclick=()=>void D(Number(z.dataset.open),Number(z.dataset.n)||1)})};let f="";const g=()=>{var A,_;const z=!i&&!!a,Y=BL.map(F=>{const V=CST[F],J=n.frags[F],ne=Math.floor(J/V);return`<div class="gc-ball">
+      ${bulk?`<button class="ro-btn primary fe-stock-all" data-stock="all" ${!i&&o&&BL.some(id=>n.balls[id]>0)?"":"disabled"}>本活動全部開啟 · 跳過動畫（${BL.reduce((sum,id)=>sum+n.balls[id],0)}）</button>`:""}
+      <div class="gc-result">${r||`<span class="fe-hint">${d(cfg?cfg.hint:"Cada bola da un cosmético de su colección y, muy pocas veces, la carta de un jefe del Festival. Un cosmético repetido da un fragmento de esa bola, que sirve para craftear incienso.")}</span>`}</div>`,qa("fe-gacha").querySelectorAll("[data-stock]").forEach(button=>button.onclick=()=>openStock(button.dataset.stock)),qa("fe-gacha").querySelectorAll("[data-open]").forEach(z=>{z.onclick=()=>void D(Number(z.dataset.open),Number(z.dataset.n)||1)})};let f="";const g=()=>{var A,_;const z=!i&&!!a,Y=BL.map(F=>{const V=CST[F],J=n.frags[F],ne=Math.floor(J/V);return`<div class="gc-ball">
         <img class="gc-orb" src="${Ee(vi[F])}" alt="">
         <div class="gc-ball-info"><b>${d("{n} fragmentos",{n:V})}</b><small>${d(Xs[F])} · ${d("Tienes {n}",{n:J})}</small></div>
         <div class="gc-ball-btns">
