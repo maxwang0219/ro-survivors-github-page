@@ -9,7 +9,7 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1812, 1813, 1550, 1553, 1555, 1557, 1558, 1901, 1905, 1909, 1913,
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
-const CARD_EXCHANGE_ENABLED = false;
+const CARD_EXCHANGE_ENABLED = true;
 const cardExchangeEnabled = (adapters) => adapters.cardExchangeEnabled ?? CARD_EXCHANGE_ENABLED;
 const fixedCardPrices = new Map([
   [4147, 5_000_000], // Baphomet
@@ -49,6 +49,25 @@ const fixedCardPrices = new Map([
   [4229, 2_500_000], // Clock Tower Manager
   [4625, 5_000_000], // Timeholder
   [4146, 5_000_000], // Maya
+  [4091, 2_500_000], // 犬妖卡片
+  [4109, 2_500_000], // 聖誕南瓜先生卡片
+  [4114, 2_500_000], // 巨蜈蚣卡片
+  [4179, 2_500_000], // 龍蠅卡片
+  [4217, 2_500_000], // 猴桃木卡片
+  [4227, 2_500_000], // 彈簧兔卡片
+  [4243, 2_500_000], // 安東尼奧卡片
+  [4259, 2_500_000], // 機木人卡片
+  [4291, 5_000_000], // 犬妖首領卡片
+  [4318, 5_000_000], // 冰暴騎士卡片
+  [4322, 2_500_000], // 獸人戰士長卡片
+  [4324, 5_000_000], // 卡崙卡片
+  [4328, 2_500_000], // 妖君卡片
+  [4415, 2_500_000], // 雪獸卡片
+  [4417, 2_500_000], // 冰巨人卡片
+  [95092, 2_500_000], // 犬妖卡片 II
+  [95093, 2_500_000], // 犬妖卡片 III
+  [95101, 2_500_000], // 聖誕哥布靈卡片
+  [95102, 2_500_000], // 聖誕獸人卡片
 ]);
 export const STANDALONE_CARD_IDS = Object.freeze([4003, 4007, 4085, ...fixedCardPrices.keys()].sort((a, b) => a - b));
 

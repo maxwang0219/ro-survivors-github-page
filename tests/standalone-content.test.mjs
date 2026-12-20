@@ -21,7 +21,6 @@ function fixture(overrides = {}, initial = {}) {
   gearDefinitions[1913] = { id: 1913, slot: "weapon", wtype: "악기", gender: "m", bonuses: [bonus] };
   const cardDefinitions = Object.fromEntries(STANDALONE_CARD_IDS.map((id) => [id, { id, bonuses: [bonus] }]));
   const adapters = {
-    cardExchangeEnabled: true, // Exercise purchases in the reopened shop.
     isStandalone: () => standalone,
     getCharacter: (id) => id === "hero" ? current : null,
     getStash: () => account,
@@ -98,10 +97,10 @@ for (const [name, cardId, price] of [
   });
 }
 
-test("only the reviewed gear and forty cards are offered, without pet or dye claim APIs", () => {
+test("only the reviewed gear and 59 cards are offered, without pet or dye claim APIs", () => {
   assert.equal(STANDALONE_GEAR_IDS.length, 63);
   assert.equal(new Set(STANDALONE_GEAR_IDS).size, 63);
-  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4047, 4054, 4066, 4085, 4111, 4123, 4125, 4128, 4131, 4137, 4140, 4142, 4143, 4144, 4146, 4147, 4155, 4166, 4168, 4174, 4183, 4197, 4204, 4210, 4211, 4221, 4229, 4266, 4290, 4306, 4314, 4330, 4372, 4524, 4525, 4625, 4626, 300297]);
+  assert.deepEqual(STANDALONE_CARD_IDS, [4003, 4007, 4047, 4054, 4066, 4085, 4091, 4109, 4111, 4114, 4123, 4125, 4128, 4131, 4137, 4140, 4142, 4143, 4144, 4146, 4147, 4155, 4166, 4168, 4174, 4179, 4183, 4197, 4204, 4210, 4211, 4217, 4221, 4227, 4229, 4243, 4259, 4266, 4290, 4291, 4306, 4314, 4318, 4322, 4324, 4328, 4330, 4372, 4415, 4417, 4524, 4525, 4625, 4626, 95092, 95093, 95101, 95102, 300297]);
   const f = fixture();
   for (const id of [1801, 1413, 1530, 2357, 2410, 2629, 2630, 7619, 7620, 1101, "5038", NaN]) {
     fails(() => f.store.buyGear("hero", id), "invalid");
@@ -276,8 +275,8 @@ test("synchronous adapter contract rejects async item factories", () => {
   assert.equal(f.commits(), 0);
 });
 
-test("the live shop displays prices but rejects every card exchange without changing the stash", () => {
-  const f = fixture({ cardExchangeEnabled: undefined }, { kafra: 10_000_000 });
+test("a paused shop displays prices but rejects every card exchange without changing the stash", () => {
+  const f = fixture({ cardExchangeEnabled: false }, { kafra: 10_000_000 });
   const before = structuredClone(f.read());
   const dialog = dialogFixture(f, { formatAmount: String });
   dialog.category("card").onclick();
@@ -429,4 +428,25 @@ test("bulk purchases reject invalid amounts, overflow and insufficient funds wit
   f.replace({ ...f.read(), cards: {4003: Number.MAX_SAFE_INTEGER - 1} });
   fails(() => f.store.buyCard("hero", 4003, 2), "overflow");
   assert.equal(f.commits(), 0);
+});
+
+test("merchant offers every new boss card at its rank price for 1–10 copies", () => {
+  const mini = [4091, 4109, 4114, 4179, 4217, 4227, 4243, 4259, 4322, 4328, 4415, 4417, 95092, 95093, 95101, 95102];
+  const mvp = [4291, 4318, 4324];
+  const dialog = dialogFixture(fixture({}, { kafra: 50_000_000 }));
+  dialog.category("card").onclick();
+  for (const id of [...mini, ...mvp]) {
+    const unit = mvp.includes(id) ? 5_000_000 : 2_500_000;
+    assert.ok(dialog.latest().html.includes('data-sc-quantity="' + id + '"'));
+    for (let n = 1; n <= 10; n++) {
+      const f = fixture({}, { kafra: unit * n });
+      assert.equal(f.store.buyCard("hero", id, n).price, unit * n);
+      assert.equal(f.read().cards[id], n);
+      assert.equal(f.read().kafra, 0);
+      assert.equal(f.commits(), 1);
+    }
+    const short = fixture({}, { kafra: unit * 10 - 1 });
+    fails(() => short.store.buyCard("hero", id, 10), "funds");
+    assert.equal(short.commits(), 0);
+  }
 });

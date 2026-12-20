@@ -264,13 +264,13 @@ try {
   console.log("Skill jewels:", report.skillJewels);
 
   report.collection = await page.evaluate(async () => {
-    const t=window.__roTest, store=t.createStandaloneCollectionStore({...t.collectionAdapters,cardExchangeEnabled:true});
+    const t=window.__roTest, store=t.createStandaloneCollectionStore({...t.collectionAdapters});
     const seen=new Set(), bought=[];
     // Seed an already-owned pet in this isolated test profile. The collection
     // must neither offer a new pet nor alter an existing pet's saved state.
     const existingPet={intimacy:910,at:1,name:'Existing snake pet'};
     t.ww({pets:{...t.Bc().pets,dark_snake_lord:existingPet}});
-    t.Yo({...t.Pt(),kafra:200000000});
+    t.Yo({...t.Pt(),kafra:300000000});
     for(const job of [...t.Wt,...t.za]) for(const sex of ['m','f']) {
       const c=t.make(job.id,'browser-test',sex);
       for(const offer of store.catalog(c.id).gear) {
