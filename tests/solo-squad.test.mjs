@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {soloRoster,startSquad} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+
+const tank={job:"knight",role:"tank"},heal={job:"priest",role:"heal"},strike={job:"assassin",role:"strike"},cover={job:"wizard",role:"cover"};
+test("companions require an explicit choice and occupy at most two slots",()=>{
+  const jobs=[{id:"knight"},{id:"priest"}];
+  assert.deepEqual(soloRoster({members:[tank]},jobs),[]);
+  assert.deepEqual(soloRoster({enabled:true,members:[tank,heal,tank]},jobs),[tank,heal]);
+  assert.deepEqual(soloRoster({enabled:true,members:[strike,{job:"knight",role:"bad"}]},jobs),[]);
+});
+function setup(rows){
+  const hits=[];
+  const game={state:"playing",player:{x:0,y:0},hp:45,stats:{maxHp:100,atk:45},time:1,
+    enemies:[{x:10,y:4,def:{}},{x:43,y:8,def:{boss:"mvp"}}],
+    entityLayer:{addChild(){}},damageEnemy:(e,d,source)=>hits.push({e,d,source}),healPlayer(n){this.hp+=n}};
+  const actors=rows.map(({job})=>({jobName:job,p:{x:0,y:0,attack(){}},get x(){return this.p.x},get y(){return this.p.y},face(){},update(){}}));
+  return {game,hits,squad:startSquad(game,{level:68},rows,actors)};
+}
+test("tank draws non-boss aggro and takes part of the hit, healer prioritizes player",()=>{
+  const {game,squad}=setup([tank,heal]);
+  squad.step(.1);
+  const front=squad.members[0];
+  assert.equal(front.level,68);
+  assert.equal(squad.attract(game.enemies[0]),front);
+  assert.equal(squad.attract(game.enemies[1]),undefined);
+  assert.equal(squad.guard(20),15);
+  assert.ok(front.hp<front.max);
+  assert.ok(game.hp>45);
+  front.hit(1e5);
+  assert.equal(squad.guard(20),20);
+  const restored=setup(squad.snapshot()).squad;
+  assert.equal(restored.members[0].hp,0);
+  for(let i=0;i<122;i++)restored.step(.1);
+  assert.ok(restored.members[0].hp>0);
+});
+test("DPS prioritizes bosses, cover slows nearby normal enemies, pausing freezes both",()=>{
+  const {game,hits,squad}=setup([strike,cover]);
+  game.state="paused";squad.step(.1);
+  assert.equal(hits.length,0);
+  game.state="playing";squad.step(.1);
+  assert.equal(hits[0].e,game.enemies[1]);
+  assert.ok(hits[0].d>0);
+  assert.ok(game.enemies[0].slowUntil>game.time);
+  assert.equal(game.enemies[1].slowUntil,undefined);
+});

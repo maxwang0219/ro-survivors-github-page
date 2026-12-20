@@ -1382,3 +1382,151 @@ function trialPanel(parent,c,api){
   },true);
   for(const field of [a,b,extra])field.onchange=()=>{out.replaceChildren();status.textContent=""}
 }
+
+const squadRoles={tank:"坦克",heal:"奶媽",cover:"掩護",strike:"主攻擊手"};
+function squadStyle(id){
+  if(["mage","wizard","sage","soul_linker","alchemist"].includes(id))return "magic";
+  if(["archer","hunter","bard","gunslinger","ninja"].includes(id))return "ranged";
+  if(["priest","acolyte","monk"].includes(id))return "support";
+  if(["swordsman","knight","crusader","merchant","blacksmith"].includes(id))return "heavy";
+  return "fast";
+}
+export function soloRoster(config,jobs){
+  if(config?.enabled!==true||!Array.isArray(config.members))return [];
+  return config.members.slice(0,2).filter(row=>row&&jobs.some(j=>j.id===row.job)&&Object.hasOwn(squadRoles,row.role))
+    .map(({job,role})=>({job,role}));
+}
+export function squadPanel(parent,hero,jobs){
+  if(!parent||parent.querySelector(".solo-squad"))return;
+  const key="squad."+hero.id, saved=readPref(key,null);
+  const slots=soloRoster({...saved,enabled:true},jobs);
+  const config={enabled:saved?.enabled===true,members:slots.length?slots:[{job:"knight",role:"tank"},{job:"priest",role:"heal"}]};
+  const area=el("div",parent,null,"solo-squad");
+  const heading=parent.querySelector("[data-rounds]")?.previousElementSibling;
+  if(heading)heading.before(area);
+  const title=el("label",area),toggle=el("input",title);
+  toggle.type="checkbox";toggle.checked=config.enabled;
+  title.append("虛擬隊友 · Base Lv "+hero.level);
+  const list=el("div",area),info=el("small",area);
+  const save=()=>{if(!writePref(key,config))info.textContent="設定未儲存，請檢查裝置空間。"};
+  function draw(){
+    list.hidden=!toggle.checked;
+    list.replaceChildren();
+    info.textContent=toggle.checked?"單人關卡自動同行，戰利品全歸你。":"最多 2 位，遠征、活動與雷基共用。";
+    if(!toggle.checked)return;
+    for(let i=0;i<2;i++){
+      const row=el("div",list,null,"solo-row"),entry=config.members[i];
+      const job=select(row,"隊友 "+(i+1),[...(i?[["","不出戰"]]:[]),...jobs.map(j=>[j.id,j.name])],entry?.job??"");
+      const role=select(row,"分工",Object.entries(squadRoles),entry?.role??"strike");
+      role.disabled=!entry;
+      job.onchange=()=>{if(!job.value)config.members.pop();else config.members[i]={job:job.value,role:role.value};save();draw()};
+      role.onchange=()=>{entry.role=role.value;save();draw()};
+      const desc={tank:"吸引附近敵人，分擔傷害",heal:"優先治療血量最低的成員",cover:"緩速圍攻你的敵人",strike:"集中攻擊頭目和菁英"};
+      if(entry)el("small",list,desc[entry.role]+" · "+({magic:"魔法範圍攻擊",heavy:"重裝近戰",support:"治療加成",fast:"快速近戰",ranged:"遠距攻擊"})[squadStyle(entry.job)]);
+    }
+  }
+  toggle.onchange=()=>{config.enabled=toggle.checked;save();draw()};
+  draw();
+}
+export function startSquad(game,hero,rows,actors){
+  const members=rows.map(({job,role,hp,down},index)=>{
+    const actor=actors[index],style=squadStyle(job),level=hero.level;
+    const max=Math.max(1,Math.round(game.stats.maxHp*(role==="tank"?1.65:1)*(style==="heavy"?1.25:1)+level*2));
+    const member={actor,job,role,level,style,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(12,Math.max(0,down)):0,cd:index*.24,aid:0,mirror:true,
+      get x(){return actor.x},get y(){return actor.y},
+      hit(amount){
+        if(!this.hp||!Number.isFinite(amount))return;
+        this.hp=Math.max(0,this.hp-Math.max(1,amount*(role==="tank"?.38:.7)));
+        if(!this.hp){this.down=12;actor.hold="dead"}
+      }};
+    if(!member.hp)actor.hold="dead";
+    game.entityLayer.addChild(actor.p.view);
+    actor.update(0);
+    return member;
+  });
+  const player=game.player;
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  let clock=0,tank=null;
+  function act(m,i,dt){
+    const a=m.actor,p=a.p;
+    if(!m.hp){
+      m.down-=dt;
+      if(m.down>0){a.update(dt);return}
+      a.hold=null;m.hp=m.max;p.x=player.x;p.y=player.y;
+    }
+    m.cd-=dt;m.aid-=dt;
+    const healer=m.role==="heal",front=m.role==="tank",attack=m.role==="strike",support=m.role==="cover";
+    const range=m.style==="ranged"?390:m.style==="magic"?305:m.style==="support"?230:92;
+    let target=null,best=Infinity;
+    const inRange=[];
+    for(const enemy of game.enemies){
+      if(enemy.dead||enemy.removed||enemy.hiddenUntil>game.time)continue;
+      const dx=enemy.x-player.x,dy=enemy.y-player.y;
+      if(Math.abs(dx)>540||Math.abs(dy)>540)continue;
+      const d=Math.hypot(dx,dy);
+      if(d>540)continue;
+      const score=d-(attack?(enemy.def.boss?600:enemy.elite?250:0):0);
+      if(score<best){best=score;target=enemy}
+      if(support&&d<195&&!enemy.def.boss&&inRange.length<7)inRange.push(enemy);
+    }
+    const side=i?1:-1,reach=front?88:healer?58:148;
+    let x=player.x+side*48,y=player.y+(healer?55:front?-48:22);
+    if(target&&!healer){
+      const gap=dist(target,player)||1;
+      const step=Math.min(reach,Math.max(0,gap-range*.68));
+      x=player.x+(target.x-player.x)*step/gap+side*22;
+      y=player.y+(target.y-player.y)*step/gap;
+    }
+    if(dist(m,player)>360){p.x=player.x;p.y=player.y}
+    const dx=x-p.x,dy=y-p.y,len=Math.hypot(dx,dy),walk=len>10;
+    if(walk){
+      const scale=Math.min(1,dt*290/len);
+      let nx=p.x+dx*scale,ny=p.y+dy*scale;
+      if(game.walk)[nx,ny]=game.walk.resolveSwept(p.x,p.y,nx,ny);
+      else if(game.bounds){const b=game.bounds;nx=Math.min(b.x1,Math.max(b.x0,nx));ny=Math.min(b.y1,Math.max(b.y0,ny))}
+      p.x=nx;p.y=ny;
+    }
+    a.update(dt,walk?dx/len:0,walk?dy/len:0);
+    if(m.aid<=0&&healer){
+      const low=[{hp:game.hp,max:game.stats.maxHp},...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
+      if(low.hp<low.max*.94){
+        const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2);
+        if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else game.healPlayer(amount);
+        m.aid=3.2;a.face(player.x,player.y);p.attack();return;
+      }
+    }
+    if(support&&inRange.length&&m.aid<=0){
+      for(const enemy of inRange)enemy.slowUntil=Math.max(enemy.slowUntil||0,game.time+1.5);
+      m.aid=2.5;
+    }
+    if(!target||m.cd>0||dist(m,target)>range+Number(target.def.radius||0)||game.walk&&!game.walk.lineClear(p.x,p.y,target.x,target.y))return;
+    a.face(target.x,target.y);p.attack();
+    m.cd=m.style==="fast"?.48:m.style==="magic"?1.15:.85;
+    const power=(Math.max(game.stats.atk||0,game.stats.matk||0,1)+m.level*1.8)*(attack?2.4:healer?.55:1.15)*(m.style==="fast"?.66:1);
+    const hit=(enemy,scale)=>game.damageEnemy(enemy,power*scale,{part:squadRoles[m.role]+" · "+a.jobName,fromX:p.x,fromY:p.y});
+    hit(target,1);
+    if(m.style==="magic"){
+      let left=3;
+      for(const enemy of game.enemies)if(enemy!==target&&!enemy.dead&&!enemy.removed&&dist(enemy,target)<86){hit(enemy,.55);if(!--left)break}
+    }
+  }
+  return {members,
+    step(dt){
+      if(game.state!=="playing"||player.dead||game.timeStopUntil>game.time)return;
+      clock+=dt;if(clock<.099)return;
+      const elapsed=clock;clock=0;
+      for(let i=0;i<members.length&&game.state==="playing";i++)act(members[i],i,elapsed);
+      tank=members.find(m=>m.hp&&m.role==="tank");
+    },
+    attract(enemy){
+      if(!tank?.hp||enemy.def.boss||enemy.def.t3||player.dead)return;
+      const dx=enemy.x-tank.x,dy=enemy.y-tank.y;
+      if(dx*dx+dy*dy<180*180)return tank;
+    },
+    guard(amount){
+      if(!tank?.hp||!Number.isFinite(amount)||amount<=0||dist(tank,player)>200)return amount;
+      const share=Math.min(amount*.25,tank.hp);tank.hit(share);return amount-share;
+    },
+    snapshot:()=>members.map(({job,role,hp,down})=>({job,role,hp,down}))
+  };
+}

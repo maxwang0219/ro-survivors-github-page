@@ -168,3 +168,13 @@
 .pt-modal [data-offering] label.lj-awake{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-weight:700;color:#254a94;cursor:pointer}
 .pt-modal [data-offering] input{width:20px;height:20px;flex:none;accent-color:#365ebe}
 .pt-modal [data-offering] small{display:block;line-height:1.5;overflow-wrap:anywhere}
+
+.solo-squad{border:1px solid #bfcff0;border-radius:12px;padding:8px 11px;background:#f2f6ff;color:#253f79;box-sizing:border-box;margin:10px 0;min-width:0;text-align:left}
+.solo-squad>label,.solo-squad .solo-row label{display:flex;gap:7px;align-items:center;font-weight:700;font-size:14px;min-height:40px;margin:0}
+.solo-squad>label{cursor:pointer}
+.solo-squad>label input{accent-color:#335baa;width:20px;height:20px;margin:0}
+.solo-squad .solo-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}
+.solo-squad .solo-row label{display:block;min-width:0}
+.solo-squad .solo-row select{display:block;width:100%;min-width:0;max-width:100%;padding:5px 3px;background:white;color:#203967;border-radius:8px;border:1px solid #acbfe4;font:inherit;font-size:16px;height:44px;margin:4px 0 0}
+.solo-squad small{display:block;font-size:13px;line-height:1.5;color:#516588;white-space:normal}
+.solo-squad>small{margin:5px 0 0}
