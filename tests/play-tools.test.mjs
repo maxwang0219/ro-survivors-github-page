@@ -105,3 +105,18 @@ test("drop alerts match the skill and the selected raw percentage on the same af
   assert.deepEqual(watchedRolls({...item,unid:true},rule),[]);
   assert.deepEqual(watchedRolls(item,{...rule,gear:false}),[]);
 });
+
+test("relic-only settlement filters lower tiers before optional keep rules",async()=>{
+ const {saleRule,SELL_BELOW_RELIC}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+ const rule=(item,r={t4Only:true})=>saleRule(item,"armor",false,new Set(["bash"]),19,r);
+ for(let tier=1;tier<=4;tier++)for(let quality=0;quality<=5;quality++){
+   const item={tier,quality,itemId:1,affixes:[]};
+   assert.equal(rule(item),tier===4&&quality===5?19:SELL_BELOW_RELIC);
+   assert.equal(rule(item,{}),19);
+ }
+ const gear={tier:4,quality:4,itemId:1,affixes:[{stat:"skill",skill:"bash",value:.20}]};
+ assert.equal(rule(gear,{t4Only:true,items:[1],perfect:true}),SELL_BELOW_RELIC);
+ assert.equal(rule({...gear,quality:5}),0);
+ for(const extra of [{unid:true},{safe:true},{owner:"a"},{refine:5},{cards:[4001]},{jewels:["g.str.4"]}])
+   assert.equal(rule({...gear,...extra}),0);
+});

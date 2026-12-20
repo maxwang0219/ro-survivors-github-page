@@ -56,7 +56,7 @@ function stageSaleSettings(body){
     render("已儲存。");
   },true);
   btn(actions,"恢復預設",()=>{draft=19;render()});
-  note(block,"門檻隨雲端同步，適用各角色新取得的關卡裝備。無技能、未鑑定及受保護裝備不自動出售。");
+  note(block,"門檻隨雲端同步，適用各角色新取得的關卡裝備。百分比門檻不處理無技能裝備。「各部位門檻及保留」可設定只保留 T4 聖物。");
   function render(prefix=""){
     buttons.forEach((b,i)=>{
       const on=saleLevels[i]===draft;
@@ -697,9 +697,13 @@ export function matchesKeep(i,r=policies()){
   return !!(r.items?.includes(i.itemId)||aff.some(a=>a.stat==="skill"&&r.skills?.includes(a.skill))||
     (r.pair?.length&&passes(i,r.pair)&&(!r.minRoll||skillRolls(i).some(x=>x.value>=r.minRoll/100))));
 }
+export const SELL_BELOW_RELIC=-2;
 export function saleRule(i,slot,foreign,skills,base,r=policies()){
+  if(i.jewels?.some(Boolean)||i.safe||i.owner||i.unid||i.refine||i.cards?.some(Boolean))return 0;
+  if(r.t4Only===true&&Number.isInteger(i.tier)&&i.tier>=1&&i.tier<=4&&
+      Number.isInteger(i.quality)&&i.quality>=0&&i.quality<=5&&(i.tier<4||i.quality<5))return SELL_BELOW_RELIC;
   const v=skillRolls(i);
-  if(matchesKeep(i,r)||i.jewels?.some(Boolean)||i.safe||i.owner||i.unid||i.refine||i.cards?.some(Boolean)||
+  if(matchesKeep(i,r)||
     r.perfect&&v.some(x=>x.value>=.2&&skills.has(x.skill))||i.tier===4&&i.quality===5&&rank(i)==="👑")return 0;
   if(r.foreign&&foreign&&v.length&&v.every(x=>x.skill&&x.value>0&&x.value<=.2))return -1;
   return r.slots?.[slot]||base;
@@ -751,6 +755,8 @@ function multiList(p,title,rows,values,change){
 }
 function limits(api){
   const {body,close}=popup("各部位門檻與保留規則"),r=policies(),slots={};
+  const relic=toggle(body,"關卡結算只保留 T4 聖物",r.t4Only===true);
+  note(body,"啟用後，新掉落的 T1～T3 和 T4 傳說以下裝備直接出售，包含無技能、20% 詞綴、指定保留、願望及升級候選。T4 聖物沿用技能門檻。不清理已有背包。");
   note(body,"留白沿用全身門檻。優先保留規則也會阻止手動販售。");
   const grid=el("div",body,null,"plus-grid");
   for(const [k,n] of Object.entries(parts))slots[k]=select(grid,n,[[0,"全身"],...saleLevels.map(v=>[v,v+"%"])],r.slots?.[k]||0);
@@ -760,11 +766,12 @@ function limits(api){
   const minRoll=select(body,"上述屬性的最低技能加成",[[0,"不限"],...saleLevels.map(v=>[v,v+"%"])],r.minRoll||0);
   const perfect=toggle(body,"保留本職業 20% 技能",r.perfect);
   const other=toggle(body,"自售其他職業限定的技能裝備，忽略百分比門檻",r.foreign);
-  note(body,"傳說寶石、收藏、精煉、T4 聖物皇冠及手動保護優先。無技能或未鑑定的裝備不自售。");
+  note(body,"傳說寶石、收藏、精煉、T4 聖物皇冠及手動保護優先。未鑑定裝備不適用聖物篩選。");
   btn(body,"儲存規則",()=>{
     if(pair.size>2||(!pair.size&&+minRoll.value))return alert("請選一至兩種屬性，或將最低技能加成設為不限。");
     if(other.checked&&!r.foreign&&!confirm("其他職業限定裝備可能包含高詞綴，確定要自動出售嗎？"))return;
-    const next={slots:Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,+v.value])),skills:[...skills],items:[...items],pair:[...pair],minRoll:+minRoll.value,perfect:perfect.checked,foreign:other.checked};
+    if(relic.checked&&!r.t4Only&&!confirm("所有角色的手動與掛機結算都會出售低於 T4 聖物的新掉落裝備，即使符合指定保留條件。確定啟用？"))return;
+    const next={t4Only:relic.checked,slots:Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,+v.value])),skills:[...skills],items:[...items],pair:[...pair],minRoll:+minRoll.value,perfect:perfect.checked,foreign:other.checked};
     if(!writePref("saleRules",next))return alert("儲存失敗");policy=next;close()
   },true)
 }

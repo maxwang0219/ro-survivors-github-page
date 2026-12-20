@@ -1,5 +1,5 @@
 import {beforeUpgrade as $beforePlus} from "../local-archive.js";
-import {matchesKeep,groupSlot,lootReview,saleRule,policies,transferDialog,favorite,quick,markFavorite,filterRows,cardCategories,soloRoster,squadPanel,startSquad,alertPanel,startDropAlerts} from "../play-tools.js";
+import {matchesKeep,groupSlot,lootReview,saleRule,SELL_BELOW_RELIC,policies,transferDialog,favorite,quick,markFavorite,filterRows,cardCategories,soloRoster,squadPanel,startSquad,alertPanel,startDropAlerts} from "../play-tools.js";
 import * as $fr9 from "../device-frames.js";const $resume9=new WeakMap();
 import * as $pX from "../ui-session.js";
 import {STANDALONE_GEAR_IDS as ptShop} from "../standalone-content.js";
@@ -549,9 +549,10 @@ const tR=.1,jobHalving=.5;function Rw(a,e,saleExclusions=null){var l;const achie
     const item = {...Lh(c.id,ig(c.id,c.quality)),quality:c.quality,affixes:c.affixes,ilvl:c.ilvl,tier:c.tier,...c.src?{src:c.src}:{},...c.unid?{unid:!0}:{},isNew:!0};
     const rule=saleExclusions&&Ae[c.id]?saleRule(item,groupSlot(Ae[c.id].slot),!!Ae[c.id].jobs&&Array.isArray(TL(Ae[c.id]))&&!TL(Ae[c.id]).includes(a.job),mySkills,threshold):threshold;
     perSlot.set(index,rule);
+    const belowRelic=rule===SELL_BELOW_RELIC;
     const qualitySale=c.autoSold&&!en();
-    const quote=(qualitySale||saleExclusions)&&(!saleExclusions||!saleExclusions.has(c))&&Ae[c.id]&&!Ae[c.id].starter&&!Du(c.id)?(qualitySale||rule===-1?Kd(item):autoSalePrice(item,Kd,rule)):0;
-    const reason=review?.(item,quote>0);
+    const quote=(qualitySale||saleExclusions)&&(!saleExclusions||!saleExclusions.has(c))&&Ae[c.id]&&!Ae[c.id].starter&&!Du(c.id)?(qualitySale||belowRelic||rule===-1?Kd(item):autoSalePrice(item,Kd,rule)):0;
+    const reason=belowRelic?null:review?.(item,quote>0);
     if(reason){highlights[reason].push(c.id);perSlot.set(index,0)}
     const price=!reason&&Number.isSafeInteger(quote)&&quote>0?quote:0;
     if (price) {
