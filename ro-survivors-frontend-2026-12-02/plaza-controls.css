@@ -1,0 +1,161 @@
+/* Prontera only. Keep the south gate and party battle controls independent. */
+body.in-lobby:not(.in-south-gate-town) #lobby-ui {
+  --plaza-top: max(9px, env(safe-area-inset-top));
+  --plaza-edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --plaza-bottom: max(12px, env(safe-area-inset-bottom));
+  --plaza-center: 144px;
+  --plaza-gear: 54px;
+  --plaza-height: 106px;
+  --plaza-y: calc(var(--plaza-top) + var(--plaza-gear) + 8px);
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place {
+  zoom: 1;
+  position: absolute;
+  left: 50%;
+  top: var(--plaza-y);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: var(--plaza-center);
+  min-height: var(--plaza-height);
+  padding: 6px 4px;
+  text-align: center;
+  line-height: 1.25;
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place b { font-size: 17px; }
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place small { font-size: 13px; }
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place #lobby-quick:not([hidden]) {
+  position: static;
+  margin: 5px auto 0;
+  width: 94%;
+  min-height: 46px;
+  font-size: 16px;
+  padding: 4px;
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions {
+  zoom: 1;
+  position: absolute;
+  inset: var(--plaza-y) var(--plaza-edge) auto;
+  width: auto;
+  height: var(--plaza-height);
+  margin: 0;
+  transform: none;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: minmax(126px,154px) minmax(78px,104px) var(--plaza-center) minmax(78px,104px) minmax(126px,154px);
+  grid-template-rows: 1fr;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions .ro-btn:not([hidden]) {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  height: 56px;
+  padding: 4px;
+  font-size: clamp(16px, 2vw, 18px);
+  line-height: 1.2;
+  font-weight: 800;
+  white-space: normal;
+  border-radius: 14px;
+  border: 1px solid var(--rim,#687eaa);
+  background: linear-gradient(#fff, var(--tint,#dbe6fe));
+  color: var(--ink,#243d72);
+  box-shadow: inset 0 1px 0 white, 0 3px 0 var(--rim,#687eaa), 0 5px 10px #142d5329;
+  text-shadow: 0 1px #fff;
+  touch-action: manipulation;
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions .ro-btn:active { filter: brightness(.9); }
+#lobby-ui #lobby-actions #lobby-town   { grid-area: 1 / 1; --tint:#b8e1ff; --rim:#4682b9; --ink:#124d85; }
+#lobby-ui #lobby-actions #lobby-friends{ grid-area: 1 / 2; --tint:#aaeace; --rim:#408f77; --ink:#115541; }
+#lobby-ui #lobby-actions #lobby-char   { grid-area: 1 / 4; --tint:#ddcbff; --rim:#8766b9; --ink:#54328a; }
+#lobby-ui #lobby-actions #lobby-switch { grid-area: 1 / 5; --tint:#ffda9f; --rim:#bd8034; --ink:#814108; }
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions #lobby-options {
+  position: absolute;
+  inset: auto auto calc(100% + 8px) 50%;
+  transform: translateX(-50%);
+  height: var(--plaza-gear);
+  width: 70px;
+  font-size: 32px;
+  border-radius: 18px;
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions #lobby-guild {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  height: var(--plaza-gear);
+  padding: 4px 16px;
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #chat-toggle {
+  zoom: 1;
+  position: absolute;
+  inset: auto auto var(--plaza-bottom) var(--plaza-edge);
+  width: 62px;
+  height: 62px;
+  font-size: 32px;
+  padding: 0;
+  background: linear-gradient(white,#c7ddff);
+  border: 2px solid #5276b4;
+  border-radius: 20px;
+  box-shadow: 0 3px 0 #46699d,0 5px 12px #142d5333;
+  touch-action: manipulation;
+}
+body.in-lobby:not(.in-south-gate-town) #lobby-ui #chat-toggle.on { background: #9bcbff; }
+html.touch body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-chat:not(.typing) {
+  bottom: max(calc(var(--plaza-bottom) + 74px),calc(var(--kb,0px) + 8px));
+}
+.phone-ui body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions #lobby-options,
+.phone-ui body.in-lobby:not(.in-south-gate-town) #lobby-ui #chat-toggle { font-size: 0; gap: 0; }
+.phone-ui #lobby-ui #lobby-options .phone-icon, .phone-ui #lobby-ui #chat-toggle .phone-icon { width: 32px; height: 32px; }
+.phone-ui #lobby-ui #lobby-place > .phone-icon, .phone-ui #lobby-ui #lobby-actions :is(.phone-switch-label,.phone-icon):not(#lobby-options *),
+.phone-ui body.in-lobby:not(.in-south-gate-town) #lobby-ui #chat-toggle .phone-chat-label { display: none; }
+.phone-ui #lobby-ui #lobby-actions #lobby-char::before { content: none; }
+#lobby-ui #lobby-actions #lobby-options kbd { display: none; }
+@media (max-width: 760px), (max-height: 500px) and (max-width: 940px) {
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui { --plaza-center: clamp(98px,31vw,140px); --plaza-height: 110px; --plaza-gear: 48px; }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions {
+    grid-template-columns: minmax(0,158px) var(--plaza-center) minmax(0,158px);
+    grid-template-rows: repeat(2,1fr);
+    gap: 8px 6px;
+  }
+  #lobby-ui #lobby-actions #lobby-friends { grid-area: 2 / 1; }
+  #lobby-ui #lobby-actions #lobby-char { grid-area: 1 / 3; }
+  #lobby-ui #lobby-actions #lobby-switch { grid-area: 2 / 3; }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions .ro-btn:not([hidden]) {
+    height: 100%;
+    font-size: 16px;
+    padding: 2px;
+    border-radius: 12px;
+  }
+  #lobby-ui #lobby-actions #lobby-town { text-wrap: balance; }
+  #lobby-ui #lobby-actions kbd { display:none; }
+}
+
+/* Keep the middle of a short landscape screen clear for NPCs. */
+@media (max-height: 500px) and (min-width: 600px) {
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui {
+    --plaza-center: 128px;
+    --plaza-height: 78px;
+    --plaza-gear: 44px;
+  }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions {
+    grid-template-columns: minmax(0,142px) minmax(0,84px) var(--plaza-center) minmax(0,84px) minmax(0,142px);
+    grid-template-rows: 1fr;
+  }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions .ro-btn:not([hidden]) { height: 48px; }
+  #lobby-ui #lobby-actions #lobby-friends { grid-area: 1 / 2; }
+  #lobby-ui #lobby-actions #lobby-char { grid-area: 1 / 4; }
+  #lobby-ui #lobby-actions #lobby-switch { grid-area: 1 / 5; }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place { padding: 3px; }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place b { display: inline; font-size: 14px; letter-spacing: 0; margin-right: 4px; }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place small { font-size: 12px; }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place #lobby-quick:not([hidden]) { margin-top: 2px; }
+}
