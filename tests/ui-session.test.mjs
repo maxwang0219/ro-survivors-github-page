@@ -340,10 +340,10 @@ test("display limits redraws without slowing simulation, then restores input and
   doc.body={append(){}};doc.getElementById=()=>null;
   globalThis.window=win;globalThis.document=doc;
   t.after(()=>{globalThis.window=oldWindow;globalThis.document=oldDocument});
-  for(const [viewMode,expected] of [[0,120],[1,20],[2,2]]){
+  for(const [viewMode,expected,pace] of [[0,120,5],[1,20,3],[1,15,4],[1,12,5],[2,2,5],[3,30,3],[3,20,4],[3,15,5]]){
     let drawn=0;
     const render=()=>drawn++,app={stage:{},renderer:{render}};
-    const g={app,state:"playing",keys:new Set(),stats:{maxHp:10},hp:8};
+    const g={app,difficulty:{pace},state:"playing",keys:new Set(),stats:{maxHp:10},hp:8};
     attach(g,{round:1,plan:{rounds:2,viewMode,guard:true}});
     try{
       assert.equal(g._m7Q.button.disabled,true);
