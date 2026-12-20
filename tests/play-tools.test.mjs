@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {statusSources, rank, protectedGear, saleMatches, passes, overflow, makeTools} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {cardCategories, statusSources, rank, protectedGear, saleMatches, passes, overflow, makeTools} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
 const item={tier:4,quality:5,affixes:[{stat:"skill",skill:"bash",value:.16},{stat:"str",value:4},{stat:"cd",value:.04}]};
 test("quick selection intersects filters and never includes high or protected rolls",()=>{
   assert.equal(passes(item,["str","cd"]),true);
@@ -84,4 +84,12 @@ test("switching sockets conserves gems and cards and rejects incomplete requests
   assert.deepEqual(fitPlan(result,gear,[i],rules),stash);
   assert.throws(()=>fitPlan({...stash,jewels:{}},gear,request,rules));
   assert.deepEqual(stash.inventory[0].cards,[1]);
+});
+
+test("card category uses monster rank, including event drops and shared cards",()=>{
+  const ranks=cardCategories({poring:4001,ice_titan:4417,garm:4324,common:4324,duplicate:4324},
+    {ice_titan:{boss:"mini"},garm:{boss:"mvp"},duplicate:{boss:"mini"}});
+  assert.equal(ranks.get(4001)??0,0);
+  assert.equal(ranks.get(4417),1);
+  for(const id of [4324,94147,94148])assert.equal(ranks.get(id),2);
 });

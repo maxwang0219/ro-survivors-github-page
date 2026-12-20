@@ -892,16 +892,28 @@ function simulateFit(hero,item,slots,api){
   }
   const result=el("div",body);note(result,"選擇替換項目後顯示差異。")
 }
+export function cardCategories(drops,monsters) {
+  const ranks=new Map();
+  for(const [mob,card] of Object.entries(drops)){
+    const boss=monsters[mob]?.boss;
+    const rank=boss==="mvp"?2:boss==="mini"?1:0;
+    if(rank)ranks.set(+card,Math.max(rank,ranks.get(+card)||0));
+  }
+  // Arena prize variants of Baphomet.
+  ranks.set(94147,2);
+  ranks.set(94148,2);
+  return ranks;
+}
 export function filterRows(host,selector,entries,kind){
   if(!host)return;
   if(!entries.length){if(kind==="card")document.getElementById("cp-card-filters")?.previousElementSibling?.closest(".plus-filter")?.remove();return}
   const panel=el("div",null,null,"plus-filter");
   const box=filterBox(panel,kind==="card"?"搜尋卡片名稱或效果":"搜尋技能、寶石或屬性",draw);
-  const level=kind==="card"?select(panel,"數量",[[1,"全部"],[2,"2 張以上"],[5,"5 張以上"],[10,"10 張以上"]],1):
+  const level=kind==="card"?select(panel,"類別",[["","全部"],["0","一般卡"],["1","小王卡"],["2","MVP卡"]],""):
     select(panel,"品質",[["","全部"],...[...new Set(entries.map(x=>x.grade))].map(x=>[x,x])],"");
   const rows=[...host.querySelectorAll(selector)];
   const text=entries.map(o=>o.text.toLowerCase());
-  function draw(){rows.forEach((row,i)=>{row.hidden=!(text[i]?.includes(box.value.trim().toLowerCase())&&(kind==="card"?entries[i].qty>=+level.value:!level.value||entries[i].grade===level.value))})}
+  function draw(){rows.forEach((row,i)=>{row.hidden=!(text[i]?.includes(box.value.trim().toLowerCase())&&(kind==="card"?!level.value||entries[i].rank===Number(level.value):!level.value||entries[i].grade===level.value))})}
   level.onchange=draw;
   const before=kind==="card"?document.getElementById("cp-card-filters"):host;
   const old=before.parentElement.querySelector(":scope > .plus-filter");if(old){box.value=old.querySelector("input").value;level.value=old.querySelector("select").value;old.remove()}before.before(panel);draw();
