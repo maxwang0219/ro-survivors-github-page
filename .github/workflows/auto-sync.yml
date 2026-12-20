@@ -1,75 +1,78 @@
 name: Auto Sync
-
-# Keep this file thin. GitHub refuses to let Auto Sync push workflow-file
-# changes into forks, so every edit here makes each fork owner press
-# Sync fork once. Put decisions in scripts/auto-sync.mjs instead.
-
 on:
   schedule:
-    # Every 20 minutes, off the busy top of the hour.
-    - cron: '7,27,47 * * * *'
+    - cron: '7 */6 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/auto-sync.yml'
+      - 'scripts/custom-sync.mjs'
 
-permissions: {}
-
+permissions:
+  contents: read
+  actions: read
 concurrency:
-  group: auto-sync-${{ github.repository }}
+  group: custom-sync-${{ github.repository }}
   cancel-in-progress: false
-
 jobs:
-  sync:
-    if: github.event.repository.fork == true
+  plan:
+    if: github.ref_name == 'main' && github.repository == 'maxwang0219/ro-survivors-github-page'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      check: ${{ steps.plan.outputs.check }}
+      upstream: ${{ steps.plan.outputs.upstream }}
+      published: ${{ steps.plan.outputs.published }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/custom-sync.mjs plan
+  verify:
+    needs: plan
+    if: needs.plan.outputs.check == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      trees: ${{ steps.verify.outputs.trees }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - id: verify
+        env:
+          UPSTREAM: ${{ needs.plan.outputs.upstream }}
+          PUBLISHED: ${{ needs.plan.outputs.published }}
+        run: node scripts/custom-sync.mjs verify
+  publish:
+    needs: [plan, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
       actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
         with:
-          node-version: '24'
-      # Only the scripts (well under 1 MB), not the ~190 MB game.
-      - name: Fetch the sync scripts
-        uses: actions/checkout@v6
-        with:
-          path: tools
-          persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
           filter: blob:none
           sparse-checkout: scripts
-      - name: Check for a new upstream release
-        id: plan
-        run: node tools/scripts/auto-sync.mjs plan
-      - name: Look for an earlier report of this blocked release
-        id: reported
-        if: steps.plan.outputs.lookup == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: .auto-sync-blocked
-          key: ${{ steps.plan.outputs.marker }}
-          lookup-only: true
-      - name: Wait for the fork owner
-        if: steps.reported.outputs.cache-hit == 'true'
-        run: node tools/scripts/auto-sync.mjs waiting
-      - name: Check out the fork
-        if: steps.plan.outputs.download == 'true' && steps.reported.outputs.cache-hit != 'true'
-        uses: actions/checkout@v6
-        with:
-          path: fork
-          fetch-depth: 0
-      - name: Update from the upstream release
-        id: sync
-        if: steps.plan.outputs.download == 'true' && steps.reported.outputs.cache-hit != 'true'
-        working-directory: fork
-        run: node ../tools/scripts/auto-sync.mjs sync
-      - name: Remember that the fork owner was told
-        if: failure() && steps.sync.outputs.save_marker == 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: .auto-sync-blocked
-          key: ${{ steps.plan.outputs.marker }}
-      - name: Run the Pages deployment when needed
-        run: node tools/scripts/auto-sync.mjs finish
+      - env:
+          UPSTREAM: ${{ needs.plan.outputs.upstream }}
+          PUBLISHED: ${{ needs.plan.outputs.published }}
+          VERIFIED: ${{ needs.verify.outputs.trees }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/custom-sync.mjs publish

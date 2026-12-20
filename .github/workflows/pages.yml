@@ -91,7 +91,7 @@ jobs:
 
   deploy:
     needs: validate
-    if: needs.validate.outputs.deploy == 'true'
+    if: needs.validate.outputs.deploy == 'true' && github.ref_name == 'published'
     runs-on: ubuntu-latest
     permissions:
       contents: read
