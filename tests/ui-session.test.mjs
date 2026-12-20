@@ -420,3 +420,62 @@ test("offline training: opt in, single use across reloads, pause, cap, carry and
   a=attach();assert.deepEqual(a.carry(),[]);hide();clock+=86400000;show();
   assert.equal(a.carry()[0].ms,8*3600000);nodes.at(-1).onclick();assert.deepEqual(a.carry(),[]);a.dispose();
 });
+
+test("weapon defaults, including short ranged whip, respect manual overrides",async()=>{
+  const {combatStyle}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  for(const kind of ["bow","rod","gun","shuriken","instrument","whip"]){
+    assert.equal(combatStyle(undefined,"atk_"+kind),"ranged");
+    assert.equal(combatStyle("melee","atk_"+kind),"melee");
+  }
+  for(const kind of ["sword","dagger","katar","lance","knuckle","book","blunt","fist"]){
+    assert.equal(combatStyle("auto","atk_"+kind),"melee");
+    assert.equal(combatStyle("ranged","atk_"+kind),"ranged");
+  }
+});
+function approach(weaponBasic,boss,distance="auto",loot=false,pace=1){
+  const enemy={x:0,y:0,def:{boss}},player={x:500,y:0};
+  const game={player,weaponBasic,basicAttack:"atk_infused",enemies:[enemy],
+    pickups:loot?[{kind:"loot",x:0,y:0}]:[],_m7Q:{plan:{distance}}};
+  const samples=[];
+  for(let frame=0;frame<300/pace;frame++)for(let tick=0;tick<pace;tick++){
+    game.time=(frame*pace+tick)/60;
+    const [x,y]=move(game);
+    player.x+=x*3;player.y+=y*3;
+    samples.push(Math.hypot(player.x,player.y));
+  }
+  return samples.slice(-120);
+}
+test("ranged stays inside reach, gives bosses more room, and ignores bait under a boss",()=>{
+  const normal=approach("atk_bow",null),mini=approach("atk_bow","mini"),mvp=approach("atk_bow","mvp");
+  assert.ok(Math.min(...normal)>185);
+  assert.ok(Math.min(...mini)>Math.max(...normal));
+  assert.ok(Math.min(...mvp)>Math.max(...mini)&&Math.max(...mvp)<600);
+  assert.deepEqual(mvp,approach("atk_bow","mvp","auto",false,5));
+  assert.ok(Math.min(...approach("atk_rod","mvp","auto",true))>335);
+  assert.ok(Math.min(...approach("atk_dagger","mini","ranged"))>265);
+  assert.ok(approach("atk_whip","mvp").every(d=>d>105&&d<=150));
+  assert.ok(approach("atk_dagger","mvp").every(d=>d<75));
+  assert.ok(approach("atk_bow",null,"melee").every(d=>d<75));
+});
+test("a ranged fighter retreats from a flanking boss, escapes along walls, then resumes looting",()=>{
+  const boss={x:90,y:0,def:{boss:"mvp"}};
+  const g={weaponBasic:"atk_bow",player:{x:0,y:0},time:0,enemies:[boss],
+    pickups:[{kind:"chest",x:85,y:0}],_m7Q:{plan:{strategy:"crowd"}}};
+  assert.ok(move(g)[0]<-.8);
+  g.walk={lineClear:(x,y,X)=>X>=0};
+  g.time=.2;
+  const [x,y]=move(g);
+  assert.ok(x>=0&&Math.abs(y)>.8);
+  boss.dead=true;
+  g.time=.4;
+  assert.ok(move(g)[0]>.4);
+});
+test("training distance survives custom cloud backup and validation",async()=>{
+  const {withProfile,checkProfile}=await import("../ro-survivors-frontend-2026-12-02/cloud-profile.js");
+  const save={data:{"ro-survivors.characters.v1":[{id:"example"}]}};
+  const plan={distance:"auto",stage:"field",rounds:10,skills:[],targets:[],profiles:{field:{distance:"ranged",skills:[],targets:[]}}};
+  const result=withProfile(save,{getItem:key=>key.endsWith(".plan.v1.example")?JSON.stringify(plan):null});
+  assert.deepEqual(checkProfile(result)[0][2],plan);
+  result.customV1[0][2].profiles.field.distance="invalid";
+  assert.throws(()=>checkProfile(result));
+});
