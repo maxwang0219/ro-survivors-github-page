@@ -183,7 +183,9 @@
 .solo-squad .squad-kit{font-size:13px;line-height:1.55;overflow-wrap:anywhere;max-height:32vh;overflow:auto;background:white;padding:0 8px;border-radius:8px;margin:4px 0 9px}.solo-squad .squad-kit summary{cursor:pointer;padding:10px 0;font-weight:700;color:#34549a}.solo-squad .squad-kit div{padding:5px 0;border-top:1px solid #e2e8f6}
 
 .drop-plan>summary,.drop-plan details>summary{cursor:pointer;font-weight:700;color:#284c95;padding:9px 2px}
-.drop-plan .plus-option{display:flex;align-items:center;gap:7px;min-height:40px}
+#leiji-plan .drop-plan>.plus-option{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;justify-items:start;gap:8px;min-height:44px;width:100%;box-sizing:border-box;text-align:left;margin:0;padding:0}
+#leiji-plan .drop-plan>.plus-option>span{min-width:0;white-space:normal;line-height:1.4}
+#leiji-plan .drop-plan .pt-wrap button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .drop-plan .pt-wrap{max-height:28vh;overflow:auto;padding:4px}
 #pt-drop-alerts{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);width:min(92vw,440px);z-index:110000;pointer-events:none;display:grid;gap:5px;text-align:center}
 #pt-drop-alerts>div{background:#10213cf5;border:1px solid #81deff;color:#b4eeff;padding:8px 12px;border-radius:12px;font:700 14px/1.45 system-ui;overflow-wrap:anywhere}
