@@ -44,3 +44,20 @@ test("DPS prioritizes bosses, cover slows nearby normal enemies, pausing freezes
   assert.ok(game.enemies[0].slowUntil>game.time);
   assert.equal(game.enemies[1].slowUntil,undefined);
 });
+
+test("companion kit determines damage, durability and healing without serializing gear",()=>{
+  const build={attack:200,haste:.75,stats:{maxHp:600,armor:20,def:80,damageReduction:.25,int:120,damageMult:1.2,critChance:.2,critMult:1.6,ext:{},bossEliteMult:1.25}};
+  const a=setup([{...strike,build}]),b=setup([{...strike,build}]);
+  b.game.stats.atk=9999;
+  a.squad.step(.3);b.squad.step(.3);
+  assert.ok(a.hits[0].d>0&&a.hits[0].source.final);
+  assert.equal(a.hits[0].d,b.hits[0].d);
+  assert.ok(a.squad.members[0].max>=600);
+  assert.equal("build" in a.squad.snapshot()[0],false);
+  const t=setup([{...tank,build}]).squad.members[0];
+  t.hit(100);
+  assert.ok(t.max-t.hp<38&&t.max>t.hp);
+  const h=setup([{...heal,build}]),base=setup([heal]);
+  h.squad.step(.3);base.squad.step(.3);
+  assert.ok(h.game.hp>base.game.hp);
+});

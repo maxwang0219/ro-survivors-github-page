@@ -178,3 +178,5 @@
 .solo-squad .solo-row select{display:block;width:100%;min-width:0;max-width:100%;padding:5px 3px;background:white;color:#203967;border-radius:8px;border:1px solid #acbfe4;font:inherit;font-size:16px;height:44px;margin:4px 0 0}
 .solo-squad small{display:block;font-size:13px;line-height:1.5;color:#516588;white-space:normal}
 .solo-squad>small{margin:5px 0 0}
+
+.solo-squad .squad-kit{font-size:13px;line-height:1.55;overflow-wrap:anywhere;max-height:32vh;overflow:auto;background:white;padding:0 8px;border-radius:8px;margin:4px 0 9px}.solo-squad .squad-kit summary{cursor:pointer;padding:10px 0;font-weight:700;color:#34549a}.solo-squad .squad-kit div{padding:5px 0;border-top:1px solid #e2e8f6}

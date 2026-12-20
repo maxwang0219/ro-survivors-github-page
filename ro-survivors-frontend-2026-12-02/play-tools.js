@@ -1396,7 +1396,7 @@ export function soloRoster(config,jobs){
   return config.members.slice(0,2).filter(row=>row&&jobs.some(j=>j.id===row.job)&&Object.hasOwn(squadRoles,row.role))
     .map(({job,role})=>({job,role}));
 }
-export function squadPanel(parent,hero,jobs){
+export function squadPanel(parent,hero,jobs,build){
   if(!parent||parent.querySelector(".solo-squad"))return;
   const key="squad."+hero.id, saved=readPref(key,null);
   const slots=soloRoster({...saved,enabled:true},jobs);
@@ -1423,20 +1423,31 @@ export function squadPanel(parent,hero,jobs){
       role.onchange=()=>{entry.role=role.value;save();draw()};
       const desc={tank:"吸引附近敵人，分擔傷害",heal:"優先治療血量最低的成員",cover:"緩速圍攻你的敵人",strike:"集中攻擊頭目和菁英"};
       if(entry)el("small",list,desc[entry.role]+" · "+({magic:"魔法範圍攻擊",heavy:"重裝近戰",support:"治療加成",fast:"快速近戰",ranged:"遠距攻擊"})[squadStyle(entry.job)]);
+      if(entry&&build){
+        const details=el("details",list,null,"squad-kit");
+        el("summary",details,"查看天賦與配裝 · 不消耗背包物品");
+        details.ontoggle=()=>{
+          if(!details.open||details.childElementCount>1)return;
+          const {c,stats,lines,tier,attack}=build(hero,entry,i);
+          el("strong",details,"Job Lv "+c.jobLevel+" · T"+tier+" · HP "+stats.maxHp+" · 攻擊 "+Math.round(attack)+" · DEF "+Math.round(stats.def));
+          el("div",details,Object.entries(c.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "));
+          for(const line of lines)el("div",details,line);
+        };
+      }
     }
   }
   toggle.onchange=()=>{config.enabled=toggle.checked;save();draw()};
   draw();
 }
 export function startSquad(game,hero,rows,actors){
-  const members=rows.map(({job,role,hp,down},index)=>{
+  const members=rows.map(({job,role,hp,down,build},index)=>{
     const actor=actors[index],style=squadStyle(job),level=hero.level;
-    const max=Math.max(1,Math.round(game.stats.maxHp*(role==="tank"?1.65:1)*(style==="heavy"?1.25:1)+level*2));
-    const member={actor,job,role,level,style,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(12,Math.max(0,down)):0,cd:index*.24,aid:0,mirror:true,
+    const max=Math.max(1,Math.round((build?.stats.maxHp??game.stats.maxHp)*(role==="tank"?1.65:1)*(style==="heavy"?1.25:1)+level*2));
+    const member={actor,job,role,level,style,build,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(12,Math.max(0,down)):0,cd:index*.24,aid:0,mirror:true,
       get x(){return actor.x},get y(){return actor.y},
       hit(amount){
         if(!this.hp||!Number.isFinite(amount))return;
-        this.hp=Math.max(0,this.hp-Math.max(1,amount*(role==="tank"?.38:.7)));
+        this.hp=Math.max(0,this.hp-Math.max(1,amount*(role==="tank"?.38:.7)*(build?(1-build.stats.damageReduction)*100/(100+build.stats.armor+build.stats.def):1)));
         if(!this.hp){this.down=12;actor.hold="dead"}
       }};
     if(!member.hp)actor.hold="dead";
@@ -1490,20 +1501,23 @@ export function startSquad(game,hero,rows,actors){
     if(m.aid<=0&&healer){
       const low=[{hp:game.hp,max:game.stats.maxHp},...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
       if(low.hp<low.max*.94){
-        const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2);
+        const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2+(m.build?.stats.int||0)*.5);
         if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else game.healPlayer(amount);
-        m.aid=3.2;a.face(player.x,player.y);p.attack();return;
+        m.aid=3.2*(m.build?.haste??1);a.face(player.x,player.y);p.attack();return;
       }
     }
     if(support&&inRange.length&&m.aid<=0){
       for(const enemy of inRange)enemy.slowUntil=Math.max(enemy.slowUntil||0,game.time+1.5);
-      m.aid=2.5;
+      m.aid=2.5*(m.build?.haste??1);
     }
     if(!target||m.cd>0||dist(m,target)>range+Number(target.def.radius||0)||game.walk&&!game.walk.lineClear(p.x,p.y,target.x,target.y))return;
     a.face(target.x,target.y);p.attack();
     m.cd=m.style==="fast"?.48:m.style==="magic"?1.15:.85;
-    const power=(Math.max(game.stats.atk||0,game.stats.matk||0,1)+m.level*1.8)*(attack?2.4:healer?.55:1.15)*(m.style==="fast"?.66:1);
-    const hit=(enemy,scale)=>game.damageEnemy(enemy,power*scale,{part:squadRoles[m.role]+" · "+a.jobName,fromX:p.x,fromY:p.y});
+    const kit=m.build,v=kit?.stats;
+    m.cd*=kit?.haste??1;
+    const base=kit?kit.attack*v.damageMult*(1+Math.min(1,v.critChance)*(v.critMult-1))*(v.ext.jobDmg??1):Math.max(game.stats.atk||0,game.stats.matk||0,1);
+    const power=(base+m.level*1.8)*(attack?2.4:healer?.55:1.15)*(m.style==="fast"?.66:1);
+    const hit=(enemy,scale)=>game.damageEnemy(enemy,power*scale*(kit&&(enemy.def.boss||enemy.elite)?v.bossEliteMult:1),{final:!!kit,part:squadRoles[m.role]+" · "+a.jobName,fromX:p.x,fromY:p.y});
     hit(target,1);
     if(m.style==="magic"){
       let left=3;

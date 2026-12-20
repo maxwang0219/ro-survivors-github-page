@@ -10135,24 +10135,115 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     }
   },
 });
+const squadCache=new Map();
+function squadBuild(hero,row,index){
+  const key=[Be.lang,hero.level,row.job,row.role,index].join("/");
+  if(!squadCache.has(key)){
+    const value=makeSquadBuild(hero,row,index);
+    if(squadCache.size>=12)squadCache.delete(squadCache.keys().next().value);
+    squadCache.set(key,value);
+  }
+  return squadCache.get(key);
+}
+function makeSquadBuild(hero,{job,role},index){
+  const level=hero.level,second=_e(job).rank===2;
+  const c={...OI(job),job,id:"npc-"+index,level,jobLevel:second?100:50,look:{gender:index?"f":"m",hair:index?3:1,hairColor:index?2:0,cloth:0},record:II()};
+  const tank=role==="tank",heal=role==="heal",cover=role==="cover";
+  const magic=["mage","wizard","sage","priest","acolyte","soul_linker","alchemist"].includes(job);
+  const primary=magic?"int":["hunter","archer","bard","gunslinger","ninja"].includes(job)?"dex":"str";
+  const weights={vit:tank?10:3,agi:cover?7:3,dex:3,luk:1,int:heal?10:1,str:1};
+  weights[primary]=Math.max(weights[primary],tank||heal?6:10);
+  let left=$o(level);
+  while(left>0){
+    const k=Object.keys(weights).filter(k=>c.stats[k]<99&&Fk(c.stats[k]+1)-Fk(c.stats[k])<=left)
+      .sort((a,b)=>weights[b]/c.stats[b]-weights[a]/c.stats[a])[0];
+    if(!k)break;
+    left-=Fk(c.stats[k]+1)-Fk(c.stats[k]);c.stats[k]++;
+  }
+  const tier=Math.min(4,1+Math.floor(level/20)),quality=tier+1,refine=Math.min(10,4+Math.floor(level/10));
+  const gems=[...new Set([tank?"vit":heal?"int":cover?"dex":primary,tank?"agi":heal?"vit":cover?primary:"agi","vit"])];
+  const preferred={thief:"단검",rogue:"단검",assassin:"카타르",bard:index?"채찍":"악기",blacksmith:tank?"도끼":"양손도끼",monk:"너클",priest:"클럽",
+    knight:tank||heal?"창":cover?"양손창":"양손검",crusader:"창",swordsman:tank?"검":"양손검",gunslinger:"권총",archer:"활",hunter:"활",ninja:"수리검"};
+  const used=new Set(),counts=new Map();
+  function rankCard(card){
+    const v=Ia(Oc(c));
+    for(const b of card.bonuses)b.apply(v,1);
+    return Wl(card,job)+(tank?500*v.damageReduction+150*(v.maxHpMultiplier-1)+v.vit*3+v.armor*2:
+      heal?v.int*4+v.matk+200*v.haste:cover?200*v.haste+100*(v.areaMult-1):v[primary]*3+100*v.critChance);
+  }
+  const cards=new Map();
+  for(const card of Object.values(Zt)){
+    if(!card.bonuses?.length||card.id===94148)continue;
+    if(!cards.has(card.compound))cards.set(card.compound,[]);
+    cards.get(card.compound).push({id:card.id,value:rankCard(card)});
+  }
+  for(const {gear,id} of ua){
+    if(id==="shield"&&Vo(Y5(c,"weapon")))continue;
+    const options=Object.values(Ae).filter(d=>d.slot===gear&&!d.starter&&!Du(d.id)&&Ao(c,d)&&uI(d,job).includes(id));
+    const rating=d=>{
+      const base=kn({itemId:d.id,quality,tier,refine:au(d)?refine:0,affixes:[]});
+      return (magic?base.matk:base.atk)+base.def*(tank?4:1)+(tank&&gear==="weapon"&&!Vo(d)?1000:0)
+        +(gear==="weapon"&&preferred[job]===d.wtype?1500:0)+(d.bonuses?.length||0)*3-(used.has(d.id)?20:0);
+    };
+    const d=options.map(d=>[d,rating(d)]).sort((a,b)=>b[1]-a[1])[0]?.[0];
+    if(!d)continue;
+    used.add(d.id);
+    const item={itemId:d.id,uid:c.id+"-"+id,quality,tier,refine:au(d)?refine:0,affixes:[],cards:[],jewels:[]};
+    const pool=cards.get(LE(gear))||[];
+    const score=t=>t.value-25*(counts.get(t.id)||0);
+    for(let i=0;i<ig(d.id,quality);i++){
+      const pick=pool.filter(t=>!Zt[t.id].uniquePerCharacter||!counts.has(t.id)).sort((a,b)=>score(b)-score(a))[0];
+      if(!pick)break;
+      counts.set(pick.id,(counts.get(pick.id)||0)+1);item.cards.push(pick.id);
+    }
+    for(let i=0;i<ub(tier,quality);i++)item.jewels.push("g."+gems[i]+"."+tier);
+    c.inventory.push(item);X5(c,item.uid,id);
+  }
+  const branches={swordsman:[2,2,0,1],mage:[1,2,1,0],archer:[2,1,2,0],thief:[2,2,2,0],merchant:[2,0,1,1],knight:[0,0,1,2],crusader:[2,1,2,0],wizard:[1,1,2,0],sage:[0,2,0,1],hunter:[1,0,1,2],bard:[1,2,0,0],priest:[0,0,2,1],monk:[1,0,0,2],assassin:[2,1,1,0],rogue:[2,1,2,0],blacksmith:[1,1,2,0],alchemist:[1,2,1,0],soul_linker:[2,2,1,0]};
+  const focus=j=>branches[j]?.[tank?0:heal?1:cover?2:3]??0;
+  if(second){
+    c.advancedJob=glastAdvancement(c)?.id;
+    c.spec=focus(job);c.secondarySpec=job==="knight"&&tank?1:(c.spec+(cover||tank?2:1))%3;
+  }
+  const weapon=Y5(c,"weapon")?.wtype,shield=Dc(c);
+  const selection=second?[c.spec,c.secondarySpec]:undefined;
+  for(const j of ao(job)){
+    const priority=t=>(t.branch===focus(j)?10:0)+(AE(t,weapon,shield)?20:0)+(t.stat?4:0)+(t.learn?2:0);
+    const nodes=Object.values(It).filter(t=>t.job===j&&!t.advanced&&(!second||j!==job||selection.includes(t.branch)))
+      .sort((a,b)=>Number(AE(b,weapon,shield))-Number(AE(a,weapon,shield))||Number(b.branch===focus(j))-Number(a.branch===focus(j))||a.row-b.row||priority(b)-priority(a));
+    while(UP(job,c.jobLevel,c.talents,j)>0){
+      const t=nodes.find(t=>(c.talents[t.id]||0)<t.maxRank&&ob(t,job,c.jobLevel,c.talents,selection));
+      if(!t)break;
+      c.talents[t.id]=Math.min(t.maxRank,UP(job,c.jobLevel,c.talents,j));
+    }
+  }
+  const stats=K5(c);
+  const attack=magic?stats.matk:primary==="dex"?stats.atkRanged:stats.atk;
+  const lines=ao(job).map(j=>{
+    const ranks=Object.entries(c.talents).filter(([key])=>It[key].job===j);
+    return La(_e(j),c.look.gender)+" · "+ranks.reduce((n,[,r])=>n+r,0)+" 點｜"+ranks.map(([key,r])=>It[key].name+" "+r).join("、");
+  });
+  for(const {slot,inst} of zo(c)){
+    lines.push([a$(LE(Ae[inst.itemId].slot))+" · "+ea(inst),...inst.cards.map(k=>jt(k)),...inst.jewels.map(k=>Yn(na(k)))].join(" · "));
+  }
+  return {c,stats,lines,tier,refine,attack,haste:Hr(stats.haste)};
+}
 const squadJobs=()=>[...Wt,...za].filter(I1).map(job=>({id:job.id,name:La(job,"m")}));
 function squadSetup(node,hero){
-  if(node&&isStandaloneGame()&&!en()&&!ce?.inParty())squadPanel(node,hero,squadJobs());
+  if(node&&isStandaloneGame()&&!en()&&!ce?.inParty())squadPanel(node,hero,squadJobs(),squadBuild);
 }
 async function prepareSquad(hero,saved){
   const jobs=squadJobs(),config=saved?{enabled:true,members:saved.soloSquad}:readPref("squad."+hero.id,null);
   const rows=soloRoster(config,jobs);
   if(!rows.length)return;
-  const sheets=await Promise.all(rows.map(({job},i)=>{
-    const weapon=(zu[job]??zu[_e(job).base]??[]).find(v=>Ae[v]?.slot==="weapon");
-    return Ta(job,{gender:i?"f":"m",hair:i?3:1,hairColor:i?2:0,cloth:0},weapon?{weapon}:{});
-  }));
+  const builds=rows.map((row,i)=>squadBuild(hero,row,i));
+  const sheets=await Promise.all(builds.map(({c})=>Ta(c.job,c.look,Qs(c,{}))));
   return game=>{
     const actors=rows.map(({job},i)=>{
       const actor=new Cc(sheets[i],game.player.x,game.player.y,job);
       actor.jobName=La(_e(job),i?"f":"m");return actor;
     });
-    game.soloSquad=startSquad(game,hero,rows.map((row,i)=>({...row,hp:saved?.soloSquad?.[i]?.hp,down:saved?.soloSquad?.[i]?.down})),actors);
+    game.soloSquad=startSquad(game,hero,rows.map((row,i)=>({...row,build:builds[i],hp:saved?.soloSquad?.[i]?.hp,down:saved?.soloSquad?.[i]?.down})),actors);
   };
 }
 function K1(a,e,flow){
