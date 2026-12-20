@@ -190,3 +190,21 @@
 #pt-drop-alerts{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);width:min(92vw,440px);z-index:110000;pointer-events:none;display:grid;gap:5px;text-align:center}
 #pt-drop-alerts>div{background:#10213cf5;border:1px solid #81deff;color:#b4eeff;padding:8px 12px;border-radius:12px;font:700 14px/1.45 system-ui;overflow-wrap:anywhere}
 #pt-drop-alerts>.mvp{color:#ffe492;border-color:#ffc659;background:#352310f5}
+
+/* Character album */
+#cp-card-detail:has(.card-art){padding:12px;min-width:0;line-height:1.5;overflow-wrap:anywhere}
+#cp-card-detail .box-title{font-size:15px;margin-bottom:10px}
+#cp-card-detail .eq-item{flex-direction:column;align-items:center;gap:14px}
+#cp-card-detail .card-art{width:min(90%,180px,24vh);height:auto;aspect-ratio:3/4;object-fit:contain;border-radius:9px;box-shadow:0 3px 10px #20375736}
+#cp-card-detail .eq-info{width:100%;flex:none;font-size:16px}
+#cp-card-detail .eq-name{font-size:19px;line-height:1.35;justify-content:space-between;margin-bottom:5px}
+#cp-card-detail .gs{font-size:14px;white-space:nowrap}
+#cp-card-detail .muted{font-size:14px;line-height:1.55}
+#cp-card-detail .eq-info>span.muted{font-size:15px}
+#cp-card-detail .bon-list{background:#eff5ff;border-radius:9px;margin:10px 0;padding:9px 9px 9px 27px;color:#254eaa;font-size:16px;line-height:1.55;font-weight:600}
+#cp-card-detail .bon-list li+li{margin-top:5px}
+#cp-card-detail .muted+.muted{margin-top:4px}
+@media(min-width:701px){
+ #cp-card-detail:has(.card-art){max-height:70vh;max-height:70dvh;overflow-y:auto;touch-action:pan-y}
+}
+@media(max-height:680px){#cp-card-detail .card-art{width:104px}}
