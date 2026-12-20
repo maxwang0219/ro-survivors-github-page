@@ -259,3 +259,9 @@ body:has(.ec-panel.ec-bot .ec-overview:not([hidden])) :is(#leiji-time,#leiji-sto
 @media(max-height:390px){.ec-bot .term-eta,.ec-bot .term-cmd{display:none}}
 
 .ec-modes .inv-chip:last-child{grid-column:span 2}
+
+.away-status:not([hidden]){position:fixed;z-index:100001;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;white-space:nowrap;padding:4px 9px;background:#0d1b2df5;color:#bff8e7;border:1px solid #527292;border-radius:10px;font:600 13px/1.45 system-ui;font-variant-numeric:tabular-nums}
+.away-status button{min-height:40px;padding:4px 9px;background:#25476c;color:#fff;border:1px solid #aac4ec;border-radius:8px;font:inherit}
+body:has(.ec-locked) .away-status{bottom:calc(85px + env(safe-area-inset-bottom))}
+body:has(.ec-bot) .away-status{bottom:auto;top:calc(6px + env(safe-area-inset-top))}
+@media(max-height:510px){.away-status:not([hidden]){bottom:auto;top:calc(4px + env(safe-area-inset-top));left:auto;right:4px;transform:none}}

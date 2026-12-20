@@ -393,3 +393,30 @@ test("training events follow the festival hosts' score limits and stay separate 
   assert.equal(events([],500,"xmas").length,0);
   assert.equal(stages[1].event,undefined);
 });
+
+test("offline training: opt in, single use across reloads, pause, cap, carry and cancellation",async t=>{
+  const {offlineTraining}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const old=globalThis.document,doc=new EventTarget(),env=new EventTarget(),nodes=[];
+  globalThis.document=env.document=doc;
+  doc.body={append(){}};
+  doc.createElement=()=>{const el={append(){},remove(){}};nodes.push(el);return el};
+  t.after(()=>{globalThis.document=old});
+  const store=()=>{const m=new Map();return {getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}};
+  let clock=10000,elapsed=0;
+  Object.assign(env,{Date:{now:()=>clock},performance:{now:()=>0},localStorage:store(),sessionStorage:store(),crypto:{randomUUID:()=>"ticket"},setInterval(){},clearInterval(){}});
+  const controls={allowed:()=>true,get:()=>5,values:[1,2,3,4,5]};
+  const game={state:"playing",player:{},advance:(dt,s)=>elapsed+=dt*s};
+  const session={plan:{},round:1,id:"hero",timing:{current:0,total:0}};
+  const hide=()=>{doc.hidden=true;doc.dispatchEvent(new Event("visibilitychange"));env.dispatchEvent(new Event("pagehide"))};
+  const show=()=>{doc.hidden=false;doc.dispatchEvent(new Event("visibilitychange"));env.dispatchEvent(new Event("pageshow"))};
+  const attach=()=>offlineTraining(game,session,controls,env);
+  assert.equal(attach(),undefined);session.plan.catchUp=true;
+  assert.equal(offlineTraining({...game,coop:{}},session,controls,env),undefined);
+  let a=attach();game.state="paused";hide();clock+=5000;show();assert.deepEqual(a.carry(),[]);
+  game.state="playing";hide();clock+=900;show();show();assert.equal(a.carry()[0].ms,900);
+  a.step();assert.equal(elapsed,2);assert.equal(a.carry()[0].ms,500);
+  hide();a.dispose();clock+=1000;doc.hidden=false;
+  a=attach();assert.equal(a.carry()[0].ms,1500);a.dispose();
+  a=attach();assert.deepEqual(a.carry(),[]);hide();clock+=86400000;show();
+  assert.equal(a.carry()[0].ms,8*3600000);nodes.at(-1).onclick();assert.deepEqual(a.carry(),[]);a.dispose();
+});
