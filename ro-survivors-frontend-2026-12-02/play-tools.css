@@ -229,3 +229,33 @@
  .ec-panel .ec-data{padding-top:3px}
  .ec-panel .ec-overview{padding-bottom:54px}
 }
+
+/* Minimal training console */
+body:has(.ec-panel.ec-bot .ec-overview:not([hidden])) :is(#leiji-time,#leiji-stop){display:none!important}
+.ec-panel.ec-bot .ec-overview{background:#000;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));box-sizing:border-box}
+.ec-bot .ec-overview .ec-card{width:min(100%,630px);height:min(100%,590px);display:flex;flex-direction:column;align-items:stretch;gap:0;box-sizing:border-box;padding:0;background:#000;border:1px solid #617187;border-radius:3px;color:#ddd;text-align:left;font:15px/1.55 Consolas,Menlo,"Courier New",monospace;white-space:pre-wrap;overflow:hidden}
+.ec-bot .term-head{display:flex;justify-content:space-between;background:#172f55;color:#fff;padding:7px 12px;letter-spacing:.04em}
+.ec-bot .term-head span,.ec-bot .term-hp,.ec-bot .term-cmd{color:#83ef9d}
+.ec-bot .term-data{padding:9px 12px;border-bottom:1px dashed #465561}
+.ec-bot .term-title,.ec-bot .term-item{color:#72dcff}
+.ec-bot .term-loot,.ec-bot .term-up,.ec-bot .term-rare{color:#ffda73}
+.ec-bot .term-history{display:flex;flex-direction:column;justify-content:flex-end;flex:1;min-height:0;overflow:hidden;margin:6px 12px 0}
+.ec-bot .term-history>div{display:flex;gap:10px;flex:none;overflow-wrap:anywhere}
+.ec-bot .term-history time,.ec-bot .term-eta{color:#9daebc}
+.ec-bot .term-sys{color:#88d3ff}
+.ec-bot .term-cmd{padding:4px 12px 7px}
+.ec-bot .ec-card .ec-speeds,.ec-bot .ec-card .ec-toolbar{position:static;width:auto;margin:0;padding:6px 10px;display:flex;gap:5px;border-top:1px solid #33404b}
+.ec-bot .ec-card button{flex:1;min-width:0;min-height:44px;background:#080e13;border:1px solid #405569;border-radius:3px;color:#c3daec;padding:0;font:700 15px monospace}
+.ec-bot .ec-card button[aria-pressed=true]{color:#000;background:#83ef9d;border-color:#83ef9d}
+.ec-bot .ec-card .term-stop{color:#ff958d}
+.ec-panel:not(.ec-bot) .term-stop{display:none}
+.ec-bot.ec-locked .ec-speeds{visibility:hidden}
+@media(max-width:370px),(max-height:520px){
+.ec-bot .ec-overview .ec-card{font-size:13px;line-height:1.4}
+.ec-bot .term-data,.ec-bot .term-head,.ec-bot .term-cmd{padding:3px 7px}
+.ec-bot .ec-card .ec-speeds,.ec-bot .ec-card .ec-toolbar{padding:2px 5px}
+.ec-bot .term-history{margin:2px 7px}
+}
+@media(max-height:390px){.ec-bot .term-eta,.ec-bot .term-cmd{display:none}}
+
+.ec-modes .inv-chip:last-child{grid-column:span 2}
