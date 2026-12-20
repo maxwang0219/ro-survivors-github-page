@@ -9,8 +9,10 @@ export const STANDALONE_GEAR_IDS = Object.freeze([
   1812, 1813, 1550, 1553, 1555, 1557, 1558, 1901, 1905, 1909, 1913,
   1950, 1954, 1958, 1964, 1217, 13006, 2322, 2527,
 ]);
-const CARD_EXCHANGE_ENABLED = true;
-const cardExchangeEnabled = (adapters) => adapters.cardExchangeEnabled ?? CARD_EXCHANGE_ENABLED;
+function cardExchangeEnabled(adapters) {
+  try { return adapters.canExchangeCards?.() === true; }
+  catch { return false; }
+}
 const fixedCardPrices = new Map([
   [4147, 5_000_000], // Baphomet
   [4123, 5_000_000], // Eddga
@@ -229,7 +231,7 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
   };
   const title = () => tr("Colección", "Collection", "收藏商店", "Coleção", "コレクション");
   const errors = {
-    paused: () => tr("Canje de cartas suspendido temporalmente.", "Card exchange is temporarily paused.", "卡片兌換暫停中。", "Troca de cartas temporariamente suspensa.", "カード交換は一時停止中です。"),
+    paused: () => tr("Solo la cuenta autorizada puede canjear cartas.", "Only the authorized account can exchange cards.", "僅限已驗證的指定帳號兌換卡片。", "Somente a conta autorizada pode trocar cartas.", "カード交換は認証済みの指定アカウント限定です。"),
     standalone: () => tr("Solo disponible en modo individual.", "Available in standalone mode only.", "僅限單機模式使用。", "Disponível apenas no modo individual.", "ソロモード専用です。"),
     character: () => tr("El personaje ya no está disponible.", "This character is no longer available.", "此角色已無法使用。", "Este personagem não está mais disponível.", "このキャラクターは利用できません。"),
     unavailable: () => tr("Este personaje no puede usarlo.", "This character cannot use this item.", "此角色無法使用這件物品。", "Este personagem não pode usar este item.", "このキャラクターは装備できません。"),
@@ -295,6 +297,12 @@ export function showStandaloneCollection({ characterId, onBack, ...adapters }) {
     const empty = tr("Nada para este filtro.", "No matching items.", "沒有符合條件的物品。", "Nenhum item correspondente.", "該当するアイテムがありません。");
     adapters.showDialog(title(), `<div class="standalone-collection"><div class="inv-filters">${tabs}</div>${search}${note ? `<p class="muted">${escapeHTML(note)}</p>` : ""}<div class="ore-list">${rows || `<p>${escapeHTML(empty)}</p>`}</div><p>${escapeHTML(tr("Puntos Kafra", "Kafra Points", "卡普拉點數", "Pontos Kafra", "カプラポイント"))}: <b>${escapeHTML(amount(catalog.balance))}</b></p>${message ? `<p${error ? ' class="error"' : ""}>${escapeHTML(message)}</p>` : ""}</div>`, backOptions());
     const dialog = root();
+    if (category === "card") {
+      dialog?.querySelector(".standalone-collection")?.addEventListener?.("collection-access", () => {
+        quantities.clear();
+        render();
+      }, { once: true });
+    }
     dialog?.querySelectorAll("[data-sc-category]").forEach((button) => {
       button.onclick = () => {
         if (!Object.hasOwn(names, button.dataset.scCategory)) return;

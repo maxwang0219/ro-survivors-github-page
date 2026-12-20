@@ -264,7 +264,7 @@ try {
   console.log("Skill jewels:", report.skillJewels);
 
   report.collection = await page.evaluate(async () => {
-    const t=window.__roTest, store=t.createStandaloneCollectionStore({...t.collectionAdapters});
+    const t=window.__roTest, store=t.createStandaloneCollectionStore({...t.collectionAdapters,canExchangeCards:()=>true});
     const seen=new Set(), bought=[];
     // Seed an already-owned pet in this isolated test profile. The collection
     // must neither offer a new pet nor alter an existing pet's saved state.

@@ -22,6 +22,7 @@ function fixture(overrides = {}, initial = {}) {
   const cardDefinitions = Object.fromEntries(STANDALONE_CARD_IDS.map((id) => [id, { id, bonuses: [bonus] }]));
   const adapters = {
     isStandalone: () => standalone,
+    canExchangeCards: () => true,
     getCharacter: (id) => id === "hero" ? current : null,
     getStash: () => account,
     saveStash: (next) => { account = next; commits++; },
@@ -275,12 +276,12 @@ test("synchronous adapter contract rejects async item factories", () => {
   assert.equal(f.commits(), 0);
 });
 
-test("a paused shop displays prices but rejects every card exchange without changing the stash", () => {
-  const f = fixture({ cardExchangeEnabled: false }, { kafra: 10_000_000 });
+test("an unauthorized shop displays prices but rejects every card exchange without changing the stash", () => {
+  const f = fixture({ canExchangeCards: () => false }, { kafra: 10_000_000 });
   const before = structuredClone(f.read());
   const dialog = dialogFixture(f, { formatAmount: String });
   dialog.category("card").onclick();
-  assert.match(dialog.latest().html, /卡片兌換暫停中/);
+  assert.match(dialog.latest().html, /僅限已驗證的指定帳號兌換卡片/);
   assert.match(dialog.latest().html, /data-sc-buy="4147" disabled>5000000</);
   assert.match(dialog.latest().html, /data-sc-buy="4140" disabled>2500000</);
   for (const id of STANDALONE_CARD_IDS) {
@@ -449,4 +450,29 @@ test("merchant offers every new boss card at its rank price for 1–10 copies", 
     fails(() => short.store.buyCard("hero", id, 10), "funds");
     assert.equal(short.commits(), 0);
   }
+});
+
+test("card access fails closed when verification is missing or incomplete", () => {
+  for (const canExchangeCards of [undefined, true, () => undefined, () => "true", () => Promise.resolve(true), () => { throw Error("offline"); }]) {
+    const f = fixture({ canExchangeCards }, { kafra: 50_000_000 });
+    fails(() => f.store.buyCard("hero", 4324, 10), "paused");
+    assert.equal(f.commits(), 0);
+  }
+});
+
+test("an old card button cannot buy after account access is lost", () => {
+  let owner = true;
+  const f = fixture({ canExchangeCards: () => owner }, { kafra: 50_000_000 });
+  const dialog = dialogFixture(f);
+  dialog.category("card").onclick();
+  const click = dialog.purchase(4324).onclick;
+  owner = false;
+  click();
+  assert.equal(f.commits(), 0);
+  assert.equal(f.read().kafra, 50_000_000);
+  assert.doesNotMatch(dialog.latest().html, /data-sc-quantity/);
+  owner = true;
+  f.store.buyCard("hero", 4324, 10);
+  assert.equal(f.read().cards[4324], 10);
+  assert.equal(f.read().kafra, 0);
 });
