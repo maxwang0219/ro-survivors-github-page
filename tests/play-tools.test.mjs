@@ -93,3 +93,15 @@ test("card category uses monster rank, including event drops and shared cards",(
   assert.equal(ranks.get(4417),1);
   for(const id of [4324,94147,94148])assert.equal(ranks.get(id),2);
 });
+
+test("drop alerts match the skill and the selected raw percentage on the same affix",async()=>{
+  const {watchedRolls}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+  const rule={gear:true,skills:["bash","bolt"],pcts:[18,20]};
+  const item={affixes:[{stat:"skill",skill:"bash",value:.19},{stat:"skill",skill:"other",value:.20},{stat:"vit",value:.18}]};
+  assert.deepEqual(watchedRolls(item,rule),[]);
+  item.affixes.push({stat:"skill",skill:"bolt",value:.18},{stat:"skill",skill:"bash",value:.2});
+  assert.equal(watchedRolls(item,rule).length,2);
+  assert.equal(watchedRolls(item,{...rule,skills:[]}).length,3);
+  assert.deepEqual(watchedRolls({...item,unid:true},rule),[]);
+  assert.deepEqual(watchedRolls(item,{...rule,gear:false}),[]);
+});

@@ -548,6 +548,11 @@ export function makeTools(api){
     $("pt-replay")?.remove();
     if(!report)return;
     const stats=$("go-stats");
+    if(game.alertFeed?.length){
+      const details=el("details",null,null,"pt-banner");stats.prepend(details);
+      el("summary",details,"本場掉落提示 · "+game.alertFeed.length+" 筆（含自售）");
+      for(const line of game.alertFeed)el("div",details,line);
+    }
     if(report.tracked?.length){
       const banner=el("div",null,"★ 本局追蹤掉落（含自售） · "+report.tracked.join("、"),"pt-banner");
       stats.prepend(banner);
@@ -731,7 +736,7 @@ function filterBox(p,placeholder,paint){
   const input=el("input",p,null,"plus-search");input.type="search";input.placeholder=placeholder;
   input.oninput=()=>paint(input.value.trim().toLowerCase());return input
 }
-function multiList(p,title,rows,values){
+function multiList(p,title,rows,values,change){
   const d=el("details",p,null,"pt-block"),summary=el("summary",d),chosen=new Set(values||[]);
   const search=filterBox(d,"搜尋名稱或編號",()=>draw()),list=el("div",d,null,"pt-wrap");
   function draw(){
@@ -739,7 +744,7 @@ function multiList(p,title,rows,values){
     const q=search.value.trim().toLowerCase();list.replaceChildren();
     const matched=rows.filter(([id,name])=>(id+" "+name).toLowerCase().includes(q));
     matched.sort(([a],[b])=>Number(chosen.has(b))-Number(chosen.has(a)));
-    for(const [id,name] of matched.slice(0,60))btn(list,name,()=>{if(chosen.has(id))chosen.delete(id);else chosen.add(id);draw()},chosen.has(id));
+    for(const [id,name] of matched.slice(0,60))btn(list,name,()=>{if(chosen.has(id))chosen.delete(id);else chosen.add(id);draw();change?.()},chosen.has(id));
     if(matched.length>60)note(list,"共 "+matched.length+" 項，請輸入名稱縮小範圍。");
   }
   draw();return chosen
@@ -1542,5 +1547,73 @@ export function startSquad(game,hero,rows,actors){
       const share=Math.min(amount*.25,tank.hp);tank.hit(share);return amount-share;
     },
     snapshot:()=>members.map(({job,role,hp,down})=>({job,role,hp,down}))
+  };
+}
+
+export function watchedRolls(item,rule){
+  if(!rule?.gear||item?.unid)return [];
+  return skillRolls(item).filter(a=>Number.isFinite(a.value)&&
+    (!rule.skills.length||rule.skills.includes(a.skill))&&rule.pcts.includes(Math.round(a.value*100)));
+}
+function alertRules(id){
+  const r=readPref("alerts."+id,{});
+  return {mvp:r.mvp!==false,gear:r.gear===true,skills:Array.isArray(r.skills)?r.skills:[],pcts:Array.isArray(r.pcts)?r.pcts:[19,20]};
+}
+export function alertPanel(parent,hero,catalogue){
+  if(!parent||parent.querySelector(".drop-plan"))return;
+  const id=hero.id,r=alertRules(id),box=el("details",parent,null,"pt-block drop-plan"),head=el("summary",box);
+  const mvp=toggle(box,"MVP 卡片",r.mvp),gear=toggle(box,"指定技能裝備",r.gear);
+  const filters=el("div",box),chips=el("div",filters,null,"pt-wrap");
+  const labels=new Map([...catalogue].map(([id,v])=>[id,v.name]));
+  const selected=multiList(filters,"技能複選",Array.from(labels),r.skills,save);
+  const preview=note(box,""),help=note(box,"依掉落原始詞綴精確比對，未選技能代表全部。極簡與鎖定時也會顯示，含自動販售品。");
+  function draw(){
+    filters.hidden=!r.gear;
+    head.textContent="掉落提示 · "+[r.mvp?"MVP 卡片":"",r.gear?"技能裝備":""].filter(Boolean).join(" ＋ ");
+    if(!r.gear&&!r.mvp)head.textContent+="關閉";
+    preview.textContent=r.gear?(r.skills.length?r.skills.map(k=>labels.get(k)||k).join("、"):"全部技能")+" · "+(r.pcts.length?r.pcts.join("%、")+"%":"請選擇百分比"):"";
+    chips.replaceChildren();
+    for(let k=10;k<=20;k++)btn(chips,k+"%",()=>{
+      r.pcts=r.pcts.includes(k)?r.pcts.filter(x=>x!==k):[...r.pcts,k].sort((a,b)=>a-b);save();
+    },r.pcts.includes(k));
+  }
+  function save(){
+    Object.assign(r,{gear:gear.checked,mvp:mvp.checked,skills:[...selected]});
+    draw();if(!writePref("alerts."+id,r))help.textContent="儲存失敗，請檢查裝置空間。";
+  }
+  mvp.onchange=gear.onchange=save;draw();
+  const history=readPref("dropHistory."+id,[]);
+  if(Array.isArray(history)&&history.length){
+    const past=el("details",box);el("summary",past,"近期提示 · 最近 "+history.length+" 筆");
+    for(const text of history)note(past,text);
+  }
+}
+export function startDropAlerts(game,id,api){
+  const rule=alertRules(id);
+  if(!rule.mvp&&!rule.gear)return;
+  const historyKey="dropHistory."+id,session=game._m7Q;
+  const feed=game.alertFeed=[];
+  function notify(type,text){
+    const line="第 "+session.round+" 場 · "+text;
+    feed.push(line);
+    const old=readPref(historyKey,[]);
+    writePref(historyKey,[new Date().toLocaleTimeString()+" · "+line,...Array.isArray(old)?old:[]].slice(0,20));
+    let box=document.getElementById("pt-drop-alerts");
+    if(!box){
+      box=el("div",document.body);box.id="pt-drop-alerts";box.setAttribute("role","status");
+    }
+    const row=el("div",box,line,type);
+    while(box.childElementCount>3)(box.querySelector(".gear")||box.firstElementChild).remove();
+    setTimeout(()=>{row.remove();if(!box.childElementCount)box.remove()},type==="mvp"?12000:8000);
+  }
+  session.dropAlert=(card,item)=>{
+    try{
+      if(card){
+        if(rule.mvp&&api.rank(card)===2)notify("mvp","★ MVP · "+api.card(card));
+      }else{
+        const rolls=watchedRolls(item,rule);
+        if(rolls.length)notify("gear",api.item(item)+" · "+rolls.map(a=>api.skill(a.skill)+" +"+Math.round(100*a.value)+"%").join("、"));
+      }
+    }catch(error){console.warn("Drop alert unavailable",error)}
   };
 }
