@@ -313,7 +313,7 @@ test("Garm follows Stormy Knight like Evil Snake Lord: 20% of solo runs, every r
   const pup = XMAS_MONSTERS.find(m => m.id === "garm_pup");
   assert.equal(pup.sprite, "garm_baby");
   assert.ok(pup.fuse.touch);
-  assert.match(main, /const xmas=s===XMAS_STAGE,incense=xmas\?useXmasStocking\(\):useLocalFestivalIncense\(\);/);
+  assert.match(main, /const xmas=s===XMAS_STAGE,incense=xmas\?useXmasStocking\(offer\):useLocalFestivalIncense\(offer\);/);
   assert.match(main, /this\.stageId===XMAS_STAGE\?\(xmasRitual\(this,n,o,SM\)/);
   assert.match(main, /xmasBlindStep\(this\)&&this\.events\.onAnnounce/);
   for (const text of ["Algo despierta en la nieve…", "¡Garm ha despertado!", "¡Vuelves a ver!", "¡Ceguera de la nieve! Ve junto al árbol o a una corona encendidos"]) {

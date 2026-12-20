@@ -163,3 +163,8 @@
 .pt-modal [data-stage-groups]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 10px}
 .pt-modal [data-stage-groups] .inv-chip{min-height:44px;margin:0}
 .pt-modal [data-stage-groups]+label select{min-height:44px;max-width:100%}
+
+.pt-modal [data-offering]:not(:empty){margin:8px 0;padding:8px 12px;background:#edf3ff;border:1px solid #bdcff5;border-radius:12px}
+.pt-modal [data-offering] label.lj-awake{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-weight:700;color:#254a94;cursor:pointer}
+.pt-modal [data-offering] input{width:20px;height:20px;flex:none;accent-color:#365ebe}
+.pt-modal [data-offering] small{display:block;line-height:1.5;overflow-wrap:anywhere}
