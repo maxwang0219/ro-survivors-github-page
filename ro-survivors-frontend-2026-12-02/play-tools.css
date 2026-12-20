@@ -218,3 +218,14 @@
  #fe-gacha .gc-ball-btns:has([data-stock]){grid-column:1/-1}
  #fe-gacha .gc-ball-btns:has([data-stock]) button{flex:1}
 }
+
+.ec-speeds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;width:min(78vw,320px);margin-top:6px}
+.ec-panel .ec-speeds button{min-width:0;min-height:44px;padding:0;font-size:16px;border-radius:11px;background:#11223b;border:1px solid #466285;color:#dceaff}
+.ec-panel .ec-speeds button[aria-pressed=true]{background:#80e5c8;border-color:#80e5c8;color:#072e30}
+.ec-panel .ec-speeds button:disabled{opacity:.65}
+@media(max-height:510px) and (orientation:landscape){
+ .ec-panel .ec-speeds{width:min(56vw,290px);margin-top:1px}
+ .ec-panel .ec-card{padding:6px 10px;gap:1px;line-height:1.35}
+ .ec-panel .ec-data{padding-top:3px}
+ .ec-panel .ec-overview{padding-bottom:54px}
+}
