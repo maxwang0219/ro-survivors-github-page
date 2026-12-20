@@ -510,11 +510,11 @@ function equipSoulLinkerRod(character) {
   character.equipped.weapon = rod.uid;
   return true;
 }
-function js(){const a=Pt(),e=Tn().map(BI),t=new Set(a.inventory.map(n=>n.uid));let s=VI(e);for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])n.inventory.push({...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(equipSoulLinkerRod(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&Vo(i&&Ae[i.itemId])&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a),sd(e)),e}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];s.tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;t.cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls,salePoints=0){
+function js(){const a=Pt(),e=Tn().map(BI),t=new Set(a.inventory.map(n=>n.uid));let s=VI(e);for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])n.inventory.push({...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(equipSoulLinkerRod(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&Vo(i&&Ae[i.itemId])&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a),sd(e)),e}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];s.tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;t.cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls,salePoints=0,refineStash=null){
   const revision=Jm.get(a);
   if(revision===Qr()){
     equipSoulLinkerRod(a);
-    const stash={...Pt(),inventory:a.inventory,cards:a.cards};
+    const stash={...(refineStash??Pt()),inventory:a.inventory,cards:a.cards};
     if (salePoints) stash.kafra += salePoints;
     if(isStandaloneGame()&&Array.isArray(earnedJewels)&&earnedJewels.length){
       const jewels={...stash.jewels};
@@ -4486,7 +4486,44 @@ if(isStandaloneGame()){
  button.onclick=()=>openCollection(a,o);document.getElementById("npc-text").append(button);
 }
 (h=document.activeElement)==null||h.blur()},i=l=>{n=!1,H.ui("ef_coin",.5),s=d("Has comprado {what} por {price}. Lo tienes en el inventario de {who}.",{what:`<b>${Rl(kt(l))}</b>`,price:`<b>${Wd(Ml)} ${d("Puntos Kafra")}</b>`,who:Rl(e.name)}),o()},r=l=>{if(n||Pt().kafra<Ml)return;if(en()){n=!0,o(),AB(l,a).then(()=>i(l)).catch(u=>{n=!1,s=Rl(u.message),o()});return}const c=Pt();c.kafra-=Ml,c.inventory.push({...Lh(l,Ae[l].cardSlots),owner:a,isNew:!0}),Yo(c),i(l)};o()}const xo=a=>document.getElementById(a),A$=a=>{var e;return!!((e=a.jewels)!=null&&e.some(Boolean))},Ns=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),j0=[{id:"all",name:"Todo",weapon:null},{id:"weapon",name:"Armas",weapon:!0},{id:"armor",name:"Armaduras",weapon:!1}];let L$="all";const j$=new Map;let Bl=!1,So=null;
+// Render a bounded slice, but filter and sort against the full inventory.
+function workshopPages(){
+  const size=64;
+  let page=0,bar;
+  function locate(rows,uid){
+    const index=uid?rows.findIndex(row=>(row.item??row).uid===uid):-1;
+    page=index<0?0:Math.floor(index/size);
+  }
+  function slice(rows){
+    page=Math.min(page,Math.max(0,Math.ceil(rows.length/size)-1));
+    return rows.slice(page*size,(page+1)*size);
+  }
+  function attach(list,total,redraw){
+    bar?.remove();
+    const pages=Math.ceil(total/size);
+    if(pages<=1)return;
+    bar=document.createElement("div");
+    bar.className="workshop-pages";
+    bar.style.cssText="display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0;flex:none";
+    const select=document.createElement("select");
+    select.style.cssText="width:auto;min-width:0;max-width:60%;height:36px;font-size:16px";
+    for(let i=0;i<pages;i++)select.add(new Option((i+1)+" / "+pages,String(i)));
+    select.value=String(page);
+    const move=next=>{page=next;list.scrollTop=0;redraw()};
+    select.onchange=()=>move(select.selectedIndex);
+    function arrow(delta){
+      const btn=document.createElement("button");
+      btn.type="button";btn.className="inv-chip";btn.style.cssText="min-width:38px;min-height:36px";
+      btn.textContent=delta<0?"◀":"▶";btn.disabled=page+delta<0||page+delta>=pages;
+      btn.onclick=()=>move(page+delta);
+      return btn;
+    }
+    bar.append(arrow(-1),select,arrow(1));list.before(bar);
+  }
+  return {size,locate,slice,attach,clear:()=>bar?.remove()};
+}
 function WU(a,e){
+  const smithPages=workshopPages();
   let t=st(a),s=null,n="",o=false,i=true;
   const r=uid=>uid?t.inventory.find(item=>item.uid===uid):undefined;
   const l=item=>item.quality?ia(item.quality):"inherit";
@@ -4547,14 +4584,20 @@ function WU(a,e){
     }).join("");
     for(const chip of filters.children)chip.onclick=()=>{
       if(chip.dataset.f===L$)return;
-      L$=chip.dataset.f;
+      L$=chip.dataset.f;list.scrollTop=0;
       renderList();
     };
   }
   function renderList(){
     renderFilters();
     const filter=activeFilter(),visible=candidates.filter(entry=>matches(entry,filter)).sort(compare);
-    list.innerHTML=visible.length?visible.map(({item,equipped,score})=>{
+    smithPages.locate(visible,s);
+    drawSmithPage(visible);
+  }
+  function drawSmithPage(visible){
+    const rows=smithPages.slice(visible);
+    smithPages.attach(list,visible.length,()=>drawSmithPage(visible));
+    list.innerHTML=visible.length?rows.map(({item,equipped,score})=>{
       return `<div class="cand${item.quality?` q${item.quality}`:""}${item.uid===s?" sel":""}" data-uid="${Ns(item.uid)}">
         <div class="ico"><img src="${Ee(item.itemId)}"></div>
         <div class="cand-info"><b style="color:${l(item)}">${Ns(ea(item))}</b><small>${pieceLabel(item, equipped)}</small></div>
@@ -4585,12 +4628,13 @@ function WU(a,e){
   }
   // Only the selected piece can change during a synchronous local refine.
   // The selection can also be outside the current filter.
-  function refreshLocalPiece(){
+  function refreshLocalPiece(remainingOre){
     const position=candidates.findIndex(candidate=>candidate.item.uid===s);
     if(position<0)return refreshSmith();
     const row=list.querySelector(".cand.sel"),item=r(s);
     if(!item){
       candidates.splice(position,1);
+      if(candidates.length>=smithPages.size){s=null;renderList();renderDetail();return}
       row?.remove();
       if(!list.childElementCount)list.innerHTML=emptyList();
       renderFilters();
@@ -4599,6 +4643,13 @@ function WU(a,e){
       const entry=candidates[position];
       entry.item=item;
       entry.score=c(item);
+      if(candidates.length>smithPages.size){
+        const visible=candidates.filter(candidate=>matches(candidate,activeFilter())).sort(compare);
+        smithPages.locate(visible,s);
+        drawSmithPage(visible);
+        list.querySelector(".cand.sel")?.scrollIntoView({block:"nearest"});
+        renderDetail(remainingOre);return;
+      }
       if(row){
         row.querySelector(".cand-info b").textContent=ea(item);
         row.querySelector(".cand-info small").innerHTML=pieceLabel(item, entry.equipped);
@@ -4612,9 +4663,9 @@ function WU(a,e){
         }
       }
     }
-    renderDetail();
+    renderDetail(remainingOre);
   }
-  let $wQ8Z;const renderDetail=()=>{$wQ8Z=j_();const M=xo("smith-detail"),E=xo("smith-go"),$=r(s),C=$&&Ae[$.itemId],L=C&&au(C);if(!$||!C||!L){M.innerHTML=o?`<div class="ref-result fail">${n}</div>`:`<div class="empty-note">${d("Elige la pieza que quieres refinar.")}</div>`,E.disabled=!0,E.textContent=d("Refinar");return}const T=$.refine??0,q=T>=zs,j=Pt().materials,N=pb(L,Math.min(zs,T+1)),D=j_(),R=j[N]??0,B=`<div class="ref-ore sel"><img src="${Ee(N)}"><span class="cand-info"><b>${Ns(kt(N))}</b><small>${d("tienes {n}",{n:R})}</small></span>${q?"":`<span class="pct">${ic(T+1)}%</span>`}</div>`,U=Array.from({length:zs},(F,V)=>{const J=V+1,ne=ic(J);return`<span class="${[J<=T?"done":"",J===T+1?"next":"",ne<100?"risk":""].filter(Boolean).join(" ")}">+${J}<b>${ne}%</b></span>`}).join(""),z=kn($,T);let Y="";if(!q){const F=kn($,T+1),V=kn($,zs),J=[],ne=(ht,Me,fe,De)=>{Me!==De&&J.push({k:ht,x:Me,y:fe,same:Me===fe})};ne("ATK",`${z.atk}`,`${F.atk}`,`${V.atk}`),ne("MATK",`${z.matk}`,`${F.matk}`,`${V.matk}`),ne("DEF",Qe(z.def,1),Qe(F.def,1),Qe(V.def,1));const oe=refineLines($,T),Ie=refineLines($,T+1),rt=refineLines($,zs);oe.forEach((ht,Me)=>ne("",Ns(ht),Ns(Ie[Me]),Ns(rt[Me]))),Y=J.length?`<div class="box-title">${d("Al subir a +{n}",{n:T+1})}</div><div class="ref-gain">${J.map(({k:ht,x:Me,y:fe,same:De})=>`<span${De?' class="same"':""}>${ht?`<b>${ht}</b> `:""}${Me}</span><span${De?' class="same"':""}>▶</span><i${De?' class="same"':""}>${fe}</i>`).join("")}</div>`:""}const G=q?0:ic(T+1),O=q?`<div class="ref-safe">${d("Ya está al máximo (+{n}).",{n:zs})}</div>`:G>=100?`<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.",{n:D})}</div>`:`<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.",{p:G})}${A$($)?` ${d("También se pierden sus gemas.")}`:""}</div>`,A=[z.atk?`+${z.atk} ATK`:"",z.matk?`+${z.matk} MATK`:"",z.def?`DEF ${Qe(z.def,1)}`:""].filter(Boolean).join(" · "),_=`${L==="armor"?d("Armadura"):d("Arma")} · Tier ${En($)}`;M.innerHTML=`<div class="eq-item"><img class="big" src="${Ee($.itemId)}"><div class="eq-info">
+  let $wQ8Z;const renderDetail=(ore)=>{$wQ8Z=j_();const M=xo("smith-detail"),E=xo("smith-go"),$=r(s),C=$&&Ae[$.itemId],L=C&&au(C);if(!$||!C||!L){M.innerHTML=o?`<div class="ref-result fail">${n}</div>`:`<div class="empty-note">${d("Elige la pieza que quieres refinar.")}</div>`,E.disabled=!0,E.textContent=d("Refinar");return}const T=$.refine??0,q=T>=zs,j=ore??Pt().materials,N=pb(L,Math.min(zs,T+1)),D=j_(),R=j[N]??0,B=`<div class="ref-ore sel"><img src="${Ee(N)}"><span class="cand-info"><b>${Ns(kt(N))}</b><small>${d("tienes {n}",{n:R})}</small></span>${q?"":`<span class="pct">${ic(T+1)}%</span>`}</div>`,U=Array.from({length:zs},(F,V)=>{const J=V+1,ne=ic(J);return`<span class="${[J<=T?"done":"",J===T+1?"next":"",ne<100?"risk":""].filter(Boolean).join(" ")}">+${J}<b>${ne}%</b></span>`}).join(""),z=kn($,T);let Y="";if(!q){const F=kn($,T+1),V=kn($,zs),J=[],ne=(ht,Me,fe,De)=>{Me!==De&&J.push({k:ht,x:Me,y:fe,same:Me===fe})};ne("ATK",`${z.atk}`,`${F.atk}`,`${V.atk}`),ne("MATK",`${z.matk}`,`${F.matk}`,`${V.matk}`),ne("DEF",Qe(z.def,1),Qe(F.def,1),Qe(V.def,1));const oe=refineLines($,T),Ie=refineLines($,T+1),rt=refineLines($,zs);oe.forEach((ht,Me)=>ne("",Ns(ht),Ns(Ie[Me]),Ns(rt[Me]))),Y=J.length?`<div class="box-title">${d("Al subir a +{n}",{n:T+1})}</div><div class="ref-gain">${J.map(({k:ht,x:Me,y:fe,same:De})=>`<span${De?' class="same"':""}>${ht?`<b>${ht}</b> `:""}${Me}</span><span${De?' class="same"':""}>▶</span><i${De?' class="same"':""}>${fe}</i>`).join("")}</div>`:""}const G=q?0:ic(T+1),O=q?`<div class="ref-safe">${d("Ya está al máximo (+{n}).",{n:zs})}</div>`:G>=100?`<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.",{n:D})}</div>`:`<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.",{p:G})}${A$($)?` ${d("También se pierden sus gemas.")}`:""}</div>`,A=[z.atk?`+${z.atk} ATK`:"",z.matk?`+${z.matk} MATK`:"",z.def?`DEF ${Qe(z.def,1)}`:""].filter(Boolean).join(" · "),_=`${L==="armor"?d("Armadura"):d("Arma")} · Tier ${En($)}`;M.innerHTML=`<div class="eq-item"><img class="big" src="${Ee($.itemId)}"><div class="eq-info">
         <div class="eq-name"><b style="color:${l($)}">${Ns(ea($))}</b>${u($)}<span class="gs">GS <b>${c($)}</b></span></div>
         <span class="muted">${$.quality?`${Ue[$.quality].name} · `:""}${_} · ${d("Seguro hasta +{n}",{n:D})}</span>
         ${A?`<div class="base-stats">${A}</div>`:""}</div></div>
@@ -4622,7 +4673,23 @@ function WU(a,e){
       <div class="ref-ores">${B}</div>
       <div class="ref-ladder">${U}</div>
       ${O}${Y}
-      <div class="ref-result ok">${n}</div>`,E.disabled=q||!(R>0)||Bl,E.textContent=q?d("Refinar"):d("Refinar a +{n}",{n:T+1})},y=(M,E,$)=>{if(!i){So==null||So();return}H.ui(M?"bs_refinesuccess":"bs_refinefailed",.6),M?n=d("+{n}: ¡refine con éxito!",{n:$}):(o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(E)}</b>`})),t=st(a),refreshSmith()},p=M=>{if(!i||Bl||M!==s)return;const E=r(M),$=E&&au(Ae[E.itemId]);if(!E||!$||(E.refine??0)>=zs)return;const C=pb($,(E.refine??0)+1),L=Pt();if(!(L.materials[C]>0))return;const T=ea(E);if(en()){Bl=!0,xo("smith-go").disabled=!0,jB(E.uid).then(q=>{Bl=!1,y(q,T,q?(E.refine??0)+1:0)}).catch(q=>{if(Bl=!1,!i)return So==null?void 0:So();n=Ns(q.message),refreshSmith()});return}L.materials[C]--,L.materials[C]<=0&&delete L.materials[C],Yo(L),D_(E)?(H.ui("bs_refinesuccess",.6),n=d("+{n}: ¡refine con éxito!",{n:E.refine??0})):(H.ui("bs_refinefailed",.6),E.cards=E.cards.map(()=>null),J5(t,E.uid),o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(T)}</b>`})),io(t),t=st(a),refreshLocalPiece()};xo("smith-go").onclick=()=>{if($wQ8Z!==j_())return renderDetail();const M=r(s),E=M&&au(Ae[M.itemId]);if(!M||!E||Bl)return;const $=M.uid,C=ic((M.refine??0)+1);if(C>=100)return p($);const L=`<b style="color:${l(M)}">${Ns(ea(M))}</b>${M.quality?` (${Ns(Ue[M.quality].name)})`:""}`,T=`<div class="confirm-piece"><div class="item-cell${M.quality?` q${M.quality}`:""}"><img src="${Ee(M.itemId)}"></div><span>${L}${u(M)}</span></div>`;ga(d("Refinar"),`${T}${d("{p}% de éxito. Si falla, {what} se rompe y se pierde con sus cartas. ¿Seguro?",{p:C,what:L})}${A$(M)?`<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`:""}`,d("Refinar"),()=>p($))};const b=()=>{smithSkills.close();i=!1,So===x&&(So=null),window.removeEventListener("keydown",v),ve("smith"),e()},v=M=>{M.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&b()};window.addEventListener("keydown",v),xo("smith-close").onclick=b;const x=()=>{t=st(a),refreshSmith()};So=x;s=j$.get(a)??null,refreshSmith(),gt("smith")}
+      <div class="ref-result ok">${n}</div>`,E.disabled=q||!(R>0)||Bl,E.textContent=q?d("Refinar"):d("Refinar a +{n}",{n:T+1})},y=(M,E,$)=>{if(!i){So==null||So();return}H.ui(M?"bs_refinesuccess":"bs_refinefailed",.6),M?n=d("+{n}: ¡refine con éxito!",{n:$}):(o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(E)}</b>`})),t=st(a),refreshSmith()},p=M=>{if(!i||Bl||M!==s)return;const E=r(M),$=E&&au(Ae[E.itemId]);if(!E||!$||(E.refine??0)>=zs)return;const C=pb($,(E.refine??0)+1),L=Pt();if(!(L.materials[C]>0))return;const T=ea(E);if(en()){Bl=!0,xo("smith-go").disabled=!0,jB(E.uid).then(q=>{Bl=!1,y(q,T,q?(E.refine??0)+1:0)}).catch(q=>{if(Bl=!1,!i)return So==null?void 0:So();n=Ns(q.message),refreshSmith()});return}
+    // A local refine spends ore and changes equipment in the same stash write.
+    const fresh=L.inventory.find(item=>item.uid===M);
+    if(!fresh||Jm.get(t)!==Qr()||fresh.itemId!==E.itemId||(fresh.refine??0)!==(E.refine??0)||_w(t,M)){
+      t=st(a);refreshSmith();return;
+    }
+    const inventoryChanged=t.inventory.length!==L.inventory.length;
+    t.inventory=L.inventory;t.cards=L.cards;
+    L.materials[C]--,L.materials[C]<=0&&delete L.materials[C],D_(fresh)?(H.ui("bs_refinesuccess",.6),n=d("+{n}: ¡refine con éxito!",{n:fresh.refine??0})):(H.ui("bs_refinefailed",.6),fresh.cards=fresh.cards.map(()=>null),J5(t,fresh.uid),o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(T)}</b>`})),io(t,undefined,undefined,0,L);
+    const updated=Pt();
+    const expectedSize=t.inventory.length;
+    t.inventory=updated.inventory;t.cards=updated.cards;
+    if(updated.inventory.length!==expectedSize||updated.materials[C]!==L.materials[C]){
+      n="";t=st(a);refreshSmith();return;
+    }
+    if(inventoryChanged){refreshSmith();return}
+    refreshLocalPiece(updated.materials)};xo("smith-go").onclick=()=>{if($wQ8Z!==j_())return renderDetail();const M=r(s),E=M&&au(Ae[M.itemId]);if(!M||!E||Bl)return;const $=M.uid,C=ic((M.refine??0)+1);if(C>=100)return p($);const L=`<b style="color:${l(M)}">${Ns(ea(M))}</b>${M.quality?` (${Ns(Ue[M.quality].name)})`:""}`,T=`<div class="confirm-piece"><div class="item-cell${M.quality?` q${M.quality}`:""}"><img src="${Ee(M.itemId)}"></div><span>${L}${u(M)}</span></div>`;ga(d("Refinar"),`${T}${d("{p}% de éxito. Si falla, {what} se rompe y se pierde con sus cartas. ¿Seguro?",{p:C,what:L})}${A$(M)?`<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`:""}`,d("Refinar"),()=>p($))};const b=()=>{smithPages.clear();smithSkills.close();i=!1,So===x&&(So=null),window.removeEventListener("keydown",v),ve("smith"),e()},v=M=>{M.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&b()};window.addEventListener("keydown",v),xo("smith-close").onclick=b;const x=()=>{t=st(a),refreshSmith()};So=x;s=j$.get(a)??null,refreshSmith(),gt("smith")}
 const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Dl=a=>a.toLocaleString(d("es-ES")),XU="Joyero";let Nl="set",Wp="all";const YU=450;let br=!1;const pu=a=>re.icons.get(_s[a].icon)??"",Xp=a=>`<div class="item-cell q${a.quality} jw-cell"><img src="${pu(a.color)}" alt=""></div>`,JA=a=>a?ia(a):"inherit",vr=a=>`<b style="color:${JA(a.quality)}">${Yt(Yn(a))}</b>`;function saveLocalJewelSocket(characterId,uid,hole,key,expected){
   const character=st(characterId);
   const stash=Pt();
@@ -4651,15 +4718,23 @@ const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;
 }
 function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
   const direct=focusUid!==null,previousTab=Nl;
+  const jewelPages=workshopPages();
+  let orderedGear, wallet;
+  function refreshJeweler(){
+    if(!s)return;
+    t=st(a)??t;
+    orderedGear=null;
+    p();
+  }
   if(direct)Nl="set";
   Dt("jeweler").classList.toggle("jw-direct",direct);
   let selectedJewelJob, craftCount = 1, $wQ9Z;
   const removeLabel = () => S("Extraer gema","Remove jewel","拔除寶石","Remover gema","宝石を外す");
   const local=isStandaloneGame();
-  const o=new Map;let i="g",r="",l="haste",c=null,u=null,h=!1,m=null;const f=()=>Pt().jewels??{},g=local||en(),y=()=>{const G=Pt();Dt("jw-wallet").innerHTML=`<span>${d("Gem dust")}: <b>${Dl(G.dust??0)}</b></span><span>${d("Puntos Kafra")}: <b>${Dl(Ho())}</b></span>`},p=()=>{if(s){if(t=st(a)??t,Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>{
+  const o=new Map;let i="g",r="",l="haste",c=null,u=null,h=!1,m=null;const f=()=>wallet.jewels??{},g=local||en(),y=()=>{const G=wallet;Dt("jw-wallet").innerHTML=`<span>${d("Gem dust")}: <b>${Dl(G.dust??0)}</b></span><span>${d("Puntos Kafra")}: <b>${Dl(G.kafra)}</b></span>`},p=()=>{if(s){if(wallet=Pt(),Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>{
   G.classList.toggle("active",G.dataset.tab===Nl);
   G.classList.remove("hidden");
-}),Dt("jw-wallet").classList.remove("hidden"),y(),Dt("jw-total").innerHTML="",!g){Dt("jw-content").innerHTML=`<div class="empty-note">${d("El Joyero necesita conexión con el servidor.")}</div>`,Dt("jw-go").classList.add("hidden");return}Dt("jw-go").classList.remove("hidden"),Nl==="break"?M():Nl==="craft"?$():D()}},b=G=>{br||(br=!0,Dt("jw-go").disabled=!0,G().catch(O=>{n=`<div class="ref-result fail">${Yt(O.message)}</div>`}).finally(()=>{br=!1,p()}))},v=()=>Object.entries(f()).map(([G,O])=>({key:G,n:O,j:na(G)})).filter(G=>!!G.j&&G.n>0).sort((G,O)=>O.j.quality-G.j.quality||bd.indexOf(G.j.color)-bd.indexOf(O.j.color)||Yn(G.j).localeCompare(Yn(O.j))),x=()=>[...o.values()].reduce((G,O)=>G+O,0),k=()=>[...o].reduce((G,[O,A])=>{var _;return G+Ul[((_=na(O))==null?void 0:_.quality)??0]*A},0),M=()=>{var De;const G=v();for(const[he,He]of o){const zt=((De=G.find(la=>la.key===he))==null?void 0:De.n)??0;zt?He>zt&&o.set(he,zt):o.delete(he)}const O=he=>Wp==="all"||he.j.color===Wp,A=G.filter(O),_=["all",...bd].map(he=>{const He=G.filter(zt=>he==="all"||zt.j.color===he).reduce((zt,la)=>zt+la.n,0);return`<button class="inv-chip${Wp===he?" active":""}" data-color="${he}"${He||he==="all"?"":" disabled"}>${he==="all"?d("Todas"):d(py[he])} <small>${He}</small></button>`}).join(""),F=[0,0,0,0,0],V=[0,0,0,0,0];for(const he of A)F[he.j.quality]+=he.n,V[he.j.quality]+=o.get(he.key)??0;const J=F.reduce((he,He)=>he+He,0),ne=V.reduce((he,He)=>he+He,0),oe=x(),Ie=`<span class="muted">${d("Marcar por calidad:")}</span>${Ue.map((he,He)=>`<button class="inv-chip q-chip${F[He]&&V[He]===F[He]?" active":""}" data-q="${He}" style="--q:${ia(He)}"${F[He]?"":" disabled"}>${he.name} <small>${F[He]}</small></button>`).join("")}<button class="inv-chip${J&&ne===J?" active":""}" data-q="all"${J?"":" disabled"}>${d("Marcar todo")} <small>${J}</small></button>${oe?`<button class="inv-chip" data-q="none">${d("Desmarcar todo")}</button>`:""}`,rt=A.map(he=>{const He=o.get(he.key)??0;return`<div class="item-cell shop-cell q${he.j.quality}${He?" picked":""}" data-key="${Yt(he.key)}"><img src="${pu(he.j.color)}" alt=""><span class="qty">${He?`${He}/${he.n}`:he.n}</span><span class="price">${Ul[he.j.quality]}</span></div>`}).join(""),ht=`<span class="muted">${d("Haz clic en una gema para marcar todas las que tienes de ella; otro clic las desmarca. Con el clic derecho quitas una. El número de abajo es el gem dust que da cada una.")}</span>`;Dt("jw-content").innerHTML=`
+}),Dt("jw-wallet").classList.remove("hidden"),y(),Dt("jw-total").innerHTML="",!g){Dt("jw-content").innerHTML=`<div class="empty-note">${d("El Joyero necesita conexión con el servidor.")}</div>`,Dt("jw-go").classList.add("hidden");return}Dt("jw-go").classList.remove("hidden"),Nl==="break"?M():Nl==="craft"?$():D()}},b=G=>{br||(br=!0,Dt("jw-go").disabled=!0,G().catch(O=>{n=`<div class="ref-result fail">${Yt(O.message)}</div>`}).finally(()=>{br=!1,refreshJeweler()}))},v=()=>Object.entries(f()).map(([G,O])=>({key:G,n:O,j:na(G)})).filter(G=>!!G.j&&G.n>0).sort((G,O)=>O.j.quality-G.j.quality||bd.indexOf(G.j.color)-bd.indexOf(O.j.color)||Yn(G.j).localeCompare(Yn(O.j))),x=()=>[...o.values()].reduce((G,O)=>G+O,0),k=()=>[...o].reduce((G,[O,A])=>{var _;return G+Ul[((_=na(O))==null?void 0:_.quality)??0]*A},0),M=()=>{var De;const G=v();for(const[he,He]of o){const zt=((De=G.find(la=>la.key===he))==null?void 0:De.n)??0;zt?He>zt&&o.set(he,zt):o.delete(he)}const O=he=>Wp==="all"||he.j.color===Wp,A=G.filter(O),_=["all",...bd].map(he=>{const He=G.filter(zt=>he==="all"||zt.j.color===he).reduce((zt,la)=>zt+la.n,0);return`<button class="inv-chip${Wp===he?" active":""}" data-color="${he}"${He||he==="all"?"":" disabled"}>${he==="all"?d("Todas"):d(py[he])} <small>${He}</small></button>`}).join(""),F=[0,0,0,0,0],V=[0,0,0,0,0];for(const he of A)F[he.j.quality]+=he.n,V[he.j.quality]+=o.get(he.key)??0;const J=F.reduce((he,He)=>he+He,0),ne=V.reduce((he,He)=>he+He,0),oe=x(),Ie=`<span class="muted">${d("Marcar por calidad:")}</span>${Ue.map((he,He)=>`<button class="inv-chip q-chip${F[He]&&V[He]===F[He]?" active":""}" data-q="${He}" style="--q:${ia(He)}"${F[He]?"":" disabled"}>${he.name} <small>${F[He]}</small></button>`).join("")}<button class="inv-chip${J&&ne===J?" active":""}" data-q="all"${J?"":" disabled"}>${d("Marcar todo")} <small>${J}</small></button>${oe?`<button class="inv-chip" data-q="none">${d("Desmarcar todo")}</button>`:""}`,rt=A.map(he=>{const He=o.get(he.key)??0;return`<div class="item-cell shop-cell q${he.j.quality}${He?" picked":""}" data-key="${Yt(he.key)}"><img src="${pu(he.j.color)}" alt=""><span class="qty">${He?`${He}/${he.n}`:he.n}</span><span class="price">${Ul[he.j.quality]}</span></div>`}).join(""),ht=`<span class="muted">${d("Haz clic en una gema para marcar todas las que tienes de ella; otro clic las desmarca. Con el clic derecho quitas una. El número de abajo es el gem dust que da cada una.")}</span>`;Dt("jw-content").innerHTML=`
       <div class="jw-filters"><div class="inv-filters">${_}</div><div class="shop-quality">${Ie}</div></div>
       <div id="jw-grid" class="item-grid shop-grid">${rt||`<div class="empty-note">${G.length?d("No hay gemas con este filtro."):d("No tienes gemas. Las verdes caen de los jefes de los stages de tier 3.")}</div>`}</div>
       <div class="info-panel">${n||ht}</div>`,Dt("jw-total").innerHTML=oe?`${d(oe===1?"{n} seleccionado":"{n} seleccionados",{n:oe})} · <b>${d("{n} de gem dust",{n:Dl(k())})}</b>`:"";const Me=Dt("jw-go");Me.textContent=d("Romper"),Me.disabled=!oe||br,Dt("jw-content").querySelectorAll("[data-color]").forEach(he=>he.onclick=()=>(Wp=he.dataset.color,n="",p())),Dt("jw-content").querySelectorAll("[data-q]").forEach(he=>{he.onclick=()=>{const He=he.dataset.q;if(He==="none")o.clear();else{const zt=He==="all"?ne===J:V[Number(He)]===F[Number(He)];for(const la of A)He!=="all"&&la.j.quality!==Number(He)||(zt?o.delete(la.key):o.set(la.key,la.n))}n="",p()}}),tn(Dt("jw-grid"),"[data-key]",he=>{const He=na(he.dataset.key);return He?`<div class="tip-item"><img class="tip-icon" src="${pu(He.color)}" alt=""><div>${vr(He)}<div class="muted">${Yt(Ue[He.quality].name)}</div></div></div><div>${Yt(yi(He))}</div><div class="tip-price">${d("{n} de gem dust cada una",{n:Ul[He.quality]})}</div>`:""});const fe=(he,He)=>{const zt=na(he),la=f()[he]??0;if(!zt||!la)return;const ii=o.get(he)??0,us=He?ii===la?0:la:Math.max(0,ii-1);us?o.set(he,us):o.delete(he),n=`${vr(zt)} · ${Yt(yi(zt))} · ${d("{n} de gem dust cada una",{n:Ul[zt.quality]})} · ${d("rompes {k} de {have}",{k:us,have:la})}`,p()};Dt("jw-grid").querySelectorAll("[data-key]").forEach(he=>{he.onclick=()=>fe(he.dataset.key,!0),he.oncontextmenu=He=>{He.preventDefault(),fe(he.dataset.key,!1)}})},E=()=>{const G=[...o].filter(([,V])=>V>0);if(!G.length)return;const O=G.reduce((V,[,J])=>V+J,0),A=G.reduce((V,[J,ne])=>{var oe;return V+Ul[((oe=na(J))==null?void 0:oe.quality)??0]*ne},0),F=G.some(([V])=>{var J;return(((J=na(V))==null?void 0:J.quality)??0)>=3})?`<div class="ref-warn">${d("Hay gemas épicas o legendarias entre las marcadas.")}</div>`:"";ga(d("Romper gemas"),`${F}${d("Vas a romper {n} gemas por {d} de gem dust. No se pueden recuperar. ¿Seguro?",{n:O,d:Dl(A)})}`,d("Romper"),()=>b(async()=>{const V=await qB(G);o.clear(),H.ui("bs_refinefailed",.4),n=`<div class="ref-result ok">${d("+{n} de gem dust",{n:Dl(V)})}</div>`}))},$=()=>{
@@ -4684,7 +4759,7 @@ function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
           `<button class="inv-chip${l === util ? " active" : ""}" data-util="${util}" aria-pressed="${l === util}">${Yt(P5(util))}</button>`
         ).join("")}</div>`;
       }
-    } else _=`<div class="empty-note">${d("Tu job no tiene gemas de skill.")}</div>`;const F=T(),V=F?na(`${F}.0`):null,J=($wQ9Z=$wQ5Z()).map((fe,De)=>{const he=V?{...V,quality:De}:null;return`<div class="jw-odd"><span style="color:${JA(De)}">${Yt(Ue[De].name)}</span><b>${Qe(fe,1)}%</b><small>${he?Yt(yi(he)):""}</small></div>`}).join(""),oe=(Pt().dust??0)>=Tr*craftCount,Ie=Ho()>=Ar*craftCount;
+    } else _=`<div class="empty-note">${d("Tu job no tiene gemas de skill.")}</div>`;const F=T(),V=F?na(`${F}.0`):null,J=($wQ9Z=$wQ5Z()).map((fe,De)=>{const he=V?{...V,quality:De}:null;return`<div class="jw-odd"><span style="color:${JA(De)}">${Yt(Ue[De].name)}</span><b>${Qe(fe,1)}%</b><small>${he?Yt(yi(he)):""}</small></div>`}).join(""),oe=(wallet.dust??0)>=Tr*craftCount,Ie=wallet.kafra>=Ar*craftCount;
     if (local) {
       const choices = Array.from({length:10}, (_, index) => index + 1);
       Dt("jw-total").innerHTML = `<label>製作數量 <select class="inv-chip" id="jw-count" ${br || u ? "disabled" : ""}>
@@ -4720,7 +4795,8 @@ function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
     const ht=Dt("jw-go");ht.textContent=d("Craftear")+(craftCount>1?" × "+craftCount:""),ht.disabled=!F||!oe||!Ie||br||!!u,Dt("jw-content").querySelectorAll("[data-col]").forEach(fe=>fe.onclick=()=>(i=fe.dataset.col,r="",c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-what]").forEach(fe=>fe.onclick=()=>(r=fe.dataset.what,c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-util]").forEach(fe=>fe.onclick=()=>(l=fe.dataset.util,c=null,n="",p()))},C=G=>`<div class="jw-preview jw-forge" style="--jc:${_s[G].css}"><div class="item-cell jw-cell"><img src="${pu(G)}" alt=""></div><div><b>${d("Creando la gema…")}</b></div></div>`,L=(G,amount)=>{const O=h?" jw-reveal":"";return h=!1,`<div class="jw-preview jw-got${O}" style="--qc:${G.quality?ia(G.quality):"#9aa8c8"}">${Xp(G)}<div><span>${d("¡Has creado {what}!",{what:vr(G)+(c.length>1?" × "+amount:"")})}</span><small>${Yt(Ue[G.quality].name)} · ${Yt(yi(G))}</small></div></div>`},T=()=>{if(!r)return null;const G=i==="y"?`y.${r}.${l}`:`${i}.${r}`;return na(`${G}.0`)?G:null},q=()=>{
     const $wQ7Z=$wQ9Z;if($wQ7Z!==$wQ5Z())return p();
     const spec = T(), count = craftCount;
-    if (!spec || br || u || (Pt().dust ?? 0) < Tr * count || Ho() < Ar * count) return;
+    if (!spec || br || u) return;
+    const current=Pt();if ((current.dust ?? 0) < Tr * count || current.kafra < Ar * count) return;
     const started = performance.now();
     u=i; c=null; n=""; p();
     b(async()=>{
@@ -4733,7 +4809,15 @@ function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
         H.ui(keys.some(key => na(key)?.quality >= 3) ? "ef_angelus" : "bs_refinesuccess", .5);
       } finally { u=null; }
     });
-  },j=()=>t.inventory.filter(G=>Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]).sort((G,O)=>Number(Jn(t,O.uid))-Number(Jn(t,G.uid))||ua.findIndex(A=>A.gear===Ae[G.itemId].slot)-ua.findIndex(A=>A.gear===Ae[O.itemId].slot)||Xo(O,t.job,t)-Xo(G,t.job,t)),N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=direct?j().filter(item=>item.uid===focusUid):j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const O=G.map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
+  },j=()=>{
+    if(orderedGear)return orderedGear;
+    const equipped=new Set(Object.values(t.equipped));
+    const gear=t.inventory.filter(G=>(!direct||G.uid===focusUid)&&Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]);
+    orderedGear=gear.map(item=>({item,worn:equipped.has(item.uid),slot:ua.findIndex(a=>a.gear===Ae[item.itemId].slot),score:Xo(item,t.job,t)}))
+      .sort((a,b)=>b.worn-a.worn||a.slot-b.slot||b.score-a.score).map(row=>row.item);
+    jewelPages.locate(orderedGear,m);
+    return orderedGear;
+  },N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const oldList=Dt("jw-content").querySelector(".smith-side .cand-list"),offset=oldList?.scrollTop??0;const O=jewelPages.slice(G).map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
           <div class="ico"><img src="${Ee(J.itemId)}"></div>
           <div class="cand-info"><b style="color:${J.quality?ia(J.quality):"inherit"}">${Yt(ea(J))}</b><small>${Yt(Jn(t,J.uid)?d("Equipado"):d(ne))}</small></div>
           <div class="cand-side">${oe}</div>
@@ -4742,7 +4826,10 @@ function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
         <div class="jw-holes">${oe}</div>
         <div class="jw-step">${d("Tus gemas para esta pieza")}</div>
         <div class="cand-list jw-list">${ht||`<div class="empty-note">${d("No tienes gemas que vayan en esta pieza. Puedes craftearlas en la pestaña Craftear.")}</div>`}</div>
-        ${n}`}Dt("jw-content").innerHTML=`<div class="smith-body jw-set"><div class="smith-side"><div class="cand-list">${O||""}</div></div><div class="smith-detail">${_}</div></div>`,Dt("jw-go").classList.add("hidden"),Dt("jw-content").querySelectorAll(".smith-side .cand").forEach(J=>J.onclick=()=>(m=J.dataset.uid,n="",p())),A&&filterRows(Dt("jw-content").querySelector(".jw-list"),".jw-row",v().filter(x=>tx(x.j.color,Ae[A.itemId].slot)).map(x=>({grade:d(Ue[x.j.quality].name),text:Yn(x.j)+" "+yi(x.j,Eh(A.itemId))+" "+x.key})),"gem"),A&&(Dt("jw-content").querySelectorAll("[data-unset]").forEach(J=>J.onclick=()=>U(A,Number(J.dataset.unset))),Dt("jw-content").querySelectorAll(".smith-detail .jw-row").forEach(J=>J.onclick=()=>B(A,J.dataset.key)))},R=G=>{return !skillJewels.canUse(t,G)?` · <span class="jw-short">${d("No es de tu job")}</span>`:""},B=(G,O)=>{const A=na(O);if(!A)return;const _=N(G),F=Math.max(0,_.indexOf(null)),V=_[F]?na(_[F]):null,J=[d("Vas a poner {what} en {piece}.",{what:vr(A),piece:`<b>${Yt(ea(G))}</b>`})];V&&J.push(`<div class="ref-warn">${d("La gema que tiene ahora ({what}) se romperá y no te dará nada.",{what:Yt(Yn(V))})}${local?S(" Extráela primero para conservarla."," Remove it first to keep it.","要保留舊寶石，請先按「拔除寶石」。"," Remova primeiro para conservar.","残すには先に外してください。"):""}</div>`),(!local&&J.push(`<div class="ref-warn">${d("La pieza dejará de ser comerciable para siempre, aunque luego le quites la gema.")}</div>`)),ga(d("Engarzar gema"),J.join(""),d("Engarzar"),()=>b(async()=>{local?saveLocalJewelSocket(a,G.uid,F,O,_[F]??null):await _B(G.uid,F,O),H.ui("bs_refinesuccess",.5),n=""}))},U=(gear,hole)=>{
+        ${n}`}Dt("jw-content").innerHTML=`<div class="smith-body jw-set"><div class="smith-side"><div class="cand-list">${O||""}</div></div><div class="smith-detail">${_}</div></div>`,Dt("jw-go").classList.add("hidden");
+    const side=Dt("jw-content").querySelector(".smith-side .cand-list");
+    jewelPages.attach(side,G.length,D);side.scrollTop=offset;
+    Dt("jw-content").querySelectorAll(".smith-side .cand").forEach(J=>J.onclick=()=>(m=J.dataset.uid,n="",p())),A&&filterRows(Dt("jw-content").querySelector(".jw-list"),".jw-row",v().filter(x=>tx(x.j.color,Ae[A.itemId].slot)).map(x=>({grade:d(Ue[x.j.quality].name),text:Yn(x.j)+" "+yi(x.j,Eh(A.itemId))+" "+x.key})),"gem"),A&&(Dt("jw-content").querySelectorAll("[data-unset]").forEach(J=>J.onclick=()=>U(A,Number(J.dataset.unset))),Dt("jw-content").querySelectorAll(".smith-detail .jw-row").forEach(J=>J.onclick=()=>B(A,J.dataset.key)))},R=G=>{return !skillJewels.canUse(t,G)?` · <span class="jw-short">${d("No es de tu job")}</span>`:""},B=(G,O)=>{const A=na(O);if(!A)return;const _=N(G),F=Math.max(0,_.indexOf(null)),V=_[F]?na(_[F]):null,J=[d("Vas a poner {what} en {piece}.",{what:vr(A),piece:`<b>${Yt(ea(G))}</b>`})];V&&J.push(`<div class="ref-warn">${d("La gema que tiene ahora ({what}) se romperá y no te dará nada.",{what:Yt(Yn(V))})}${local?S(" Extráela primero para conservarla."," Remove it first to keep it.","要保留舊寶石，請先按「拔除寶石」。"," Remova primeiro para conservar.","残すには先に外してください。"):""}</div>`),(!local&&J.push(`<div class="ref-warn">${d("La pieza dejará de ser comerciable para siempre, aunque luego le quites la gema.")}</div>`)),ga(d("Engarzar gema"),J.join(""),d("Engarzar"),()=>b(async()=>{local?saveLocalJewelSocket(a,G.uid,F,O,_[F]??null):await _B(G.uid,F,O),H.ui("bs_refinesuccess",.5),n=""}))},U=(gear,hole)=>{
     if (br) return;
     const key = N(gear)[hole], jewel = key && na(key);
     if (!jewel) return;
@@ -4763,7 +4850,7 @@ function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
       H.ui(local?"bs_refinesuccess":"bs_refinefailed",.4);
       n=local?`<div class="ref-result">${returned} · ${info}</div>`:"";
     }));
-  },z=G=>{G.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&Y()},Y=()=>{if($wQ1Z===p)$wQ1Z=null;s=!1,window.removeEventListener("keydown",z),ve("jeweler");if(direct){Nl=previousTab;Dt("jeweler").classList.remove("jw-direct")}e()};Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>G.onclick=()=>(Nl=G.dataset.tab,n="",p())),Dt("jw-go").onclick=()=>{br||(Nl==="break"?E():Nl==="craft"&&q())},$wQ1Z=p,Dt("jw-close").onclick=Y,window.addEventListener("keydown",z),gt("jeweler"),p()}const e9=196;function QA(){return structuredClone(Vc())}function q1(a){const e=[];for(let t=0;t<a.length;t+=3)for(let s=0;s<a[t+2];s++)e.push(a[t],a[t+1]);return e}function t9(a,e,t,s,n){const o=s.char;hm(lq()),s.tune&&Object.assign(Vc(),structuredClone(s.tune)),sw(s.seed);const i=new Is(a,Oc(o),e,yg({...o,pet:void 0}),t,"endless");i.seed=s.seed;const r=pt.endless;i.charExp=new Iw(o,{jobCap:r.jobCap,jobExp:r.jobExp,count:1}),i.look={look:o.look,equip:Qs(o),promotion:o.promotion,awakened:awakened$(o)},i.setDifficulty({...An}),i.deterministic=!0;const l=Xn(o);i.endlessUps=l.ups,i.recomputeStats(),i.grantSkills(l.skills);const c=Math.max(1,Wc(o)),u=Math.min(Math.max(1,s.wave),c);return i.endless=new Xz(i,u,c,n,s.preset??null),i}var a9={commit:"7e733d390"};const s9=[.5,1,2,4,8,16],n9=48;function ZA(a){let e=0;for(let t=2;t<a.length;t+=3)e+=a[t];return e}const Yp=a=>{const e=Math.floor(a*Is.STEP);return`${Math.floor(e/60)}:${String(e%60).padStart(2,"0")}`};class o9{constructor(e,t,s,n){w(this,"playing",!1);w(this,"speed",1);w(this,"total");w(this,"acc",0);w(this,"el");w(this,"desync",-1);w(this,"checked",0);w(this,"ended",!1);w(this,"onKey",e=>{var t,s;e.key===" "?(e.preventDefault(),this.toggle()):e.key==="ArrowRight"?this.seek((((t=this.game())==null?void 0:t.ticks)??0)+600*this.speed):e.key==="ArrowLeft"&&this.seek((((s=this.game())==null?void 0:s.ticks)??0)-600*this.speed)});w(this,"shown","");this.data=e,this.game=t,this.restart=s,this.fastForward=n,this.total=ZA(e.runs),this.el=document.createElement("div"),this.el.id="demo-bar";const o=new Date(e.started).toLocaleString();this.el.innerHTML=`
+  },z=G=>{G.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&Y()},Y=()=>{if($wQ1Z===refreshJeweler)$wQ1Z=null;s=!1,window.removeEventListener("keydown",z),ve("jeweler");if(direct){Nl=previousTab;Dt("jeweler").classList.remove("jw-direct")}e()};Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>G.onclick=()=>(Nl=G.dataset.tab,n="",p())),Dt("jw-go").onclick=()=>{br||(Nl==="break"?E():Nl==="craft"&&q())},$wQ1Z=refreshJeweler,Dt("jw-close").onclick=Y,window.addEventListener("keydown",z),gt("jeweler"),p()}const e9=196;function QA(){return structuredClone(Vc())}function q1(a){const e=[];for(let t=0;t<a.length;t+=3)for(let s=0;s<a[t+2];s++)e.push(a[t],a[t+1]);return e}function t9(a,e,t,s,n){const o=s.char;hm(lq()),s.tune&&Object.assign(Vc(),structuredClone(s.tune)),sw(s.seed);const i=new Is(a,Oc(o),e,yg({...o,pet:void 0}),t,"endless");i.seed=s.seed;const r=pt.endless;i.charExp=new Iw(o,{jobCap:r.jobCap,jobExp:r.jobExp,count:1}),i.look={look:o.look,equip:Qs(o),promotion:o.promotion,awakened:awakened$(o)},i.setDifficulty({...An}),i.deterministic=!0;const l=Xn(o);i.endlessUps=l.ups,i.recomputeStats(),i.grantSkills(l.skills);const c=Math.max(1,Wc(o)),u=Math.min(Math.max(1,s.wave),c);return i.endless=new Xz(i,u,c,n,s.preset??null),i}var a9={commit:"7e733d390"};const s9=[.5,1,2,4,8,16],n9=48;function ZA(a){let e=0;for(let t=2;t<a.length;t+=3)e+=a[t];return e}const Yp=a=>{const e=Math.floor(a*Is.STEP);return`${Math.floor(e/60)}:${String(e%60).padStart(2,"0")}`};class o9{constructor(e,t,s,n){w(this,"playing",!1);w(this,"speed",1);w(this,"total");w(this,"acc",0);w(this,"el");w(this,"desync",-1);w(this,"checked",0);w(this,"ended",!1);w(this,"onKey",e=>{var t,s;e.key===" "?(e.preventDefault(),this.toggle()):e.key==="ArrowRight"?this.seek((((t=this.game())==null?void 0:t.ticks)??0)+600*this.speed):e.key==="ArrowLeft"&&this.seek((((s=this.game())==null?void 0:s.ticks)??0)-600*this.speed)});w(this,"shown","");this.data=e,this.game=t,this.restart=s,this.fastForward=n,this.total=ZA(e.runs),this.el=document.createElement("div"),this.el.id="demo-bar";const o=new Date(e.started).toLocaleString();this.el.innerHTML=`
       <div class="demo-info">
         <b>${d("Demo")} #${e.id}</b>
         <span>${Hs(e.name??e.char.name??"?")}${e.job?` · ${Hs(e.job)}`:""}${e.account?` · ${Hs(e.account)}`:""}</span>
