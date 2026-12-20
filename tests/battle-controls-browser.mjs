@@ -24,9 +24,9 @@ const url = await new Promise((resolve, reject) => {
 const hook = `
 window.__battleTest={
  app:Es,world:()=>W,hud:()=>yt,speed:()=>qc,close:cl,
- qualityNames:()=>Ue.map(q=>q.name),stash:()=>Pt(),soldKafra:autoSoldKafra,
+ qualityNames:()=>Ue.map(q=>q.name),stash:()=>Pt(),soldKafra:loot=>loot.filter(c=>c.autoSold).reduce((v,c)=>v+Kd({...Lh(c.id,ig(c.id,c.quality)),quality:c.quality,affixes:c.affixes,ilvl:c.ilvl,tier:c.tier}),0),
  commit:id=>Rw(st(id),{time:1,level:1,kills:0,bossKills:0,mvps:[],stage:'prontera',win:false,loot:W.runLoot,cards:[],eggs:[],baseExp:0,jobExp:0,killsBy:{},skipped:true}),
- gameOver:id=>{DC(W,false,null,st(id),()=>{});return document.querySelector("#go-stats").innerHTML;},
+ gameOver:(id,result)=>{DC(W,false,result,st(id),()=>{});return document.querySelector("#go-stats").innerHTML;},
  hideGameOver:()=>ve("gameover"),
  settings:Eo,
  graphics(){
@@ -134,7 +134,7 @@ try {
     }
     assert.equal(await control("speed").locator(".battle-control-label").textContent(), `${expected}×`);
   }
-  for (const expected of [2, 3, 1]) {
+  for (const expected of [2, 3, 4, 5, 1]) {
     await control("speed").click();
     await checkSpeed(expected);
     assert.deepEqual(await graphics(), desktop, "Speed changes alone preserve both renderers and effects");
@@ -281,8 +281,7 @@ try {
   await page.locator("#drop-reveal").waitFor({state:"hidden"});
   const committed = await page.evaluate(() => {
     const t = window.__battleTest, w = t.world();
-    const before = t.stash(), kafra = t.soldKafra(w.runLoot), screen = t.gameOver("battle-test");
-    t.commit("battle-test");
+    const before = t.stash(), kafra = t.soldKafra(w.runLoot), screen = t.gameOver("battle-test", t.commit("battle-test"));
     t.hideGameOver();
     const after = t.stash();
     return {kafra, gained:after.kafra - before.kafra, added:after.inventory.length - before.inventory.length,
@@ -293,7 +292,7 @@ try {
   assert.equal(committed.gained, committed.kafra, "Sold gear pays what the Ore Merchant would");
   assert.equal(committed.added, 1, "Only the unsold piece enters the bag");
   assert.equal(committed.kept, 3);
-  assert.match(committed.screen, /自動賣出/);
+  assert.match(committed.screen, /自動出售/);
   await page.evaluate(() => window.__battleTest.start());
   // On, the button itself is the off switch: no menu opens.
   assert.equal(await sell.getAttribute("aria-pressed"), "true");
@@ -375,7 +374,7 @@ try {
   const activeSpeed = page.locator("#npc-text [data-speed].active");
   async function openDifficulty(stage, expected) {
     await page.evaluate(id => window.__battleTest.difficulty(id), stage);
-    assert.deepEqual(await page.locator("#npc-text .diff [data-speed]").allTextContents(), ["x1", "x2", "x3"], stage);
+    assert.deepEqual(await page.locator("#npc-text .diff [data-speed]").allTextContents(), ["x1", "x2", "x3", "x4", "x5"], stage);
     assert.equal(await activeSpeed.getAttribute("data-speed"), String(expected), stage);
     assert.equal(await page.locator("#npc-text .diff-t3").isVisible(), true, stage);
   }
@@ -392,7 +391,7 @@ try {
     t.hud().update();
   });
   await checkSpeed(3);
-  for (const expected of [1, 2]) {
+  for (const expected of [4, 5, 1, 2]) {
     await control("speed").click();
     await checkSpeed(expected);
   }
@@ -442,6 +441,10 @@ try {
         });
         assert.equal(saved.fxQuality, "high");
         assert.equal(saved.resolution, "high");
+        await control("speed").tap();
+        await checkSpeed(4);
+        await control("speed").tap();
+        await checkSpeed(5);
         await control("speed").tap();
         assert.deepEqual(await graphics(), original, "1× immediately restores the chosen effects");
         assert.deepEqual(await slowFrames(30), original, "1× does not adapt");
@@ -530,12 +533,12 @@ try {
   await page.waitForFunction(() => window.__battleTest && !document.querySelector("#sp-play").disabled, undefined, { timeout: 120000 });
   await page.evaluate(() => window.__battleTest.start());
   await checkSpeed(1);
-  for (const speed of [2, 3, 1]) {
+  for (const speed of [2, 3, 4, 5, 1]) {
     await control("speed").tap();
     await checkSpeed(speed);
   }
   assert.deepEqual(errors, []);
-  console.log("Battle controls passed: T3 difficulty and resume, 1/2/3x simulation and keyboard, auto choices/payment, auto deity, compact rewards, exit, desktop/mobile/landscape layout.");
+  console.log("Battle controls passed: T3 difficulty and resume, 1–5x simulation and keyboard, auto choices/payment, auto deity, compact rewards, exit, desktop/mobile/landscape layout.");
 } catch (error) {
   if(page) {
     await page.screenshot({path:fileURLToPath(new URL("failure.png",artifacts))}).catch(()=>{});

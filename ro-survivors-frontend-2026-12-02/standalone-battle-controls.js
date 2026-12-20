@@ -1,4 +1,5 @@
-const SPEEDS = [1, 2, 3];
+export const SOLO_SPEEDS = Object.freeze([1, 2, 3, 4, 5]);
+const SPEEDS = SOLO_SPEEDS;
 const COMPACT_KEY = "ro-survivors:battle-compact-drops";
 const AUTO_OPEN_KEY = "ro-survivors:battle-auto-open";
 const AUTO_SELL_KEY = "ro-survivors:battle-auto-sell";
