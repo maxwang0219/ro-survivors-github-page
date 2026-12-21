@@ -127,10 +127,10 @@ export function openSkillGuide(api){
   box.innerHTML=`<header><b>◆ 技能掉查員</b><button type="button">關閉</button></header>
     <nav aria-label="轉職階段"></nav>
     <section><select aria-label="職業"></select><select aria-label="技能方式"><option value="">全部技能</option><option>主動</option><option>被動</option></select>
-    <select aria-label="效果類型"><option value="">全部效果</option></select></section>
+    <select aria-label="效果類型"><option value="">全部效果</option></select><select aria-label="專精"><option value="">全部專精</option></select></section>
     <main><div class="sg-list"></div><article aria-live="polite"></article></main>`;
   const find=q=>box.querySelector(q), list=find(".sg-list"), panel=find("article");
-  const [jobs,mode,kind]=box.querySelectorAll("select");
+  const [jobs,mode,kind,spec]=box.querySelectorAll("select");
   let job=api.jobs.find(j=>j.id===api.current)||api.jobs[0],rows=[];
   const el=(host,tag,text)=>{
     const node=document.createElement(tag);
@@ -142,6 +142,21 @@ export function openSkillGuide(api){
     if(!row.icon)return;
     const img=el(host,"img");img.alt="";img.src=row.icon;
   }
+  const key=n=>n.source+"."+n.branch;
+  const branch=n=>(api.jobs.find(j=>j.job===n.source&&j.rank<3&&(j.gender||"m")===(job.gender||"m"))||api.jobs.find(j=>j.job===n.source))?.name+" · "+api.tree(n);
+  function positions(row){
+    el(panel,"h3","天賦樹位置與逐級加成");
+    if(!row.nodes.length){el(panel,"p","共通技能，沒有對應的獨立天賦節點。");return;}
+    for(const n of row.nodes){
+      const fold=el(panel,"details");
+      fold.open=n===row.nodes[0];
+      el(fold,"summary",n.name+" · 第 "+(n.row+1)+" 排 第 "+(n.col+1)+" 欄");
+      const link=el(fold,"a",branch(n)+(api.path?.(n)?" · "+api.path(n):"")+" ↗");
+      link.href="./talents.html?node="+encodeURIComponent(n.id)+"#"+encodeURIComponent(n.source);
+      link.target="_blank";link.rel="noopener";
+      for(let rank=1;rank<=n.maxRank;rank++)el(fold,"p","Lv."+rank+"　"+plain(n.desc(rank)));
+    }
+  }
   function select(row,button){
     for(const b of list.children)b.setAttribute("aria-pressed",String(b===button));
     panel.replaceChildren();
@@ -151,7 +166,8 @@ export function openSkillGuide(api){
     const talent=row.group==="天賦";
     el(panel,"h3",talent?"滿級天賦效果":"技能效果");
     el(panel,"p",plain(row.summary));
-    if(row.details)el(panel,"p",plain(row.details));
+    positions(row);
+    if(row.details&&!talent)el(panel,"p",plain(row.details));
     if(row.target)el(panel,"p",plain(row.target));
     if(row.group==="範圍"||row.group==="貫穿")diagram(panel,row);
     if(row.size){
@@ -177,9 +193,9 @@ export function openSkillGuide(api){
       }
       el(panel,"small","依技能定義試算。實戰強化隨機，且受天賦、卡片與裝備影響，沒有固定的最終總值。");
     }
-    if(new Set(row.desc).size>1){
+    if(!talent&&row.desc.length>1){
       const fold=el(panel,"details");
-      el(fold,"summary","逐級效果與增量");
+      el(fold,"summary","技能逐級效果 · 與天賦分開計算");
       row.desc.forEach((t,i)=>el(fold,"p","Lv."+(i+1)+"　"+plain(t)));
     }
     panel.scrollTop=0;
@@ -187,9 +203,10 @@ export function openSkillGuide(api){
   function render(){
     list.replaceChildren();panel.replaceChildren();
     for(const row of rows){
+      if(spec.value&&!row.specs.has(spec.value))continue;
       if(mode.value&&row.mode!==mode.value||kind.value&&row.group!==kind.value)continue;
       const b=el(list,"button");b.dataset.skill=row.id;icon(b,row);
-      const text=el(b,"span",row.name);el(text,"small",row.mode+" · "+row.group);
+      const text=el(b,"span",row.name);el(text,"small",row.mode+" · "+row.group);el(text,"small",[...row.specs.values()].join("、"));
       b.onclick=()=>select(row,b);
     }
     list.scrollTop=0;
@@ -204,7 +221,18 @@ export function openSkillGuide(api){
   function change(){
     job=api.jobs.find(j=>j.id===jobs.value);
     rows=job.skills.filter(id=>api.skills[id]).map(id=>skillInfo(id,api));
-    for(const node of api.talents(job))rows.push(talentInfo(node,api));
+    const nodes=api.talents(job);
+    for(const row of rows){
+      row.nodes=nodes.filter(n=>[n.learn,n.start?.skill,n.mod?.skill,n.path?.split(".")[0]].includes(row.id));
+    }
+    for(const node of nodes)rows.push({...talentInfo(node,api),nodes:[node]});
+    const options=new Map(nodes.map(n=>[key(n),branch(n)]));
+    for(const row of rows){
+      row.specs=new Map(row.nodes.map(n=>[key(n),branch(n)]));
+      if(!row.nodes.length){row.specs.set("common","共通");options.set("common","共通");}
+    }
+    spec.length=1;spec.selectedIndex=0;
+    for(const [id,name] of options)spec.add(new Option(name,id));
     types();
   }
   function switchRank(rank){
@@ -216,7 +244,7 @@ export function openSkillGuide(api){
   ["一轉","二轉","進階二轉"].forEach((name,i)=>{
     const b=el(find("nav"),"button",name);b.value=i+1;b.onclick=()=>switchRank(i+1);
   });
-  jobs.onchange=change;mode.onchange=types;kind.onchange=render;
+  jobs.onchange=change;mode.onchange=types;kind.onchange=render;spec.onchange=render;
   find("header button").onclick=()=>box.close();
   box.onclose=()=>box.remove();
   box.addEventListener("keydown",e=>e.stopPropagation());

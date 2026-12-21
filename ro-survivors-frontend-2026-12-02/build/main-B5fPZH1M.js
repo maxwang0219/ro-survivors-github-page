@@ -6001,7 +6001,7 @@ function renderSkillDirectory(openSkillGuide,hero,mount){
       jobs:guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,advancement:glastAdvancement,advancedSkills:advancedSkillsFor}),current:hero?.advancedJob||(hero?.job==="bard"&&hero.look?.gender==="f"?"bard:f":hero?.job),
       unit:Us,guideHitMultiplier,groundHitRadius:extensions.groundHitRadius,skills:we,icon:id=>re.icons.get(id),translate:d,target:(id,w)=>id in zk?zk[id]:w.targetInfo?.(),targets:J9,
       talents:job=>ao(job.job).flatMap(id=>e5(id).filter(n=>!n.advanced||job.skills.includes(n.mod?.skill)).map(n=>({...n,source:id}))),
-      tree:n=>yc[n.source]?.[n.branch]?.name
+      tree:n=>yc[n.source]?.[n.branch]?.name, path:n=>yc[n.source]?.[n.branch]?.paths?.[n.path]?.name
     });
 }
 export async function mountCustomDirectory(gear,skills){

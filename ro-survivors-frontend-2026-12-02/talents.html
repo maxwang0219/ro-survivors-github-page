@@ -123,7 +123,20 @@
     </style>
     <script type="module" crossorigin src="./build/talents-C3qgea03.js"></script>
     <link rel="modulepreload" crossorigin href="./build/soul_linker-JI7_ZzFw.js">
-  </head>
+  <style>
+.masteries{padding:12px;background:#edf3ff;color:#263f76;border-radius:12px}
+.masteries div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:6px;margin-top:8px}
+.masteries button{background:white;color:#254586;border:1px solid #b8cced;border-radius:8px;cursor:pointer;padding:7px;font:inherit;text-align:left}
+.masteries button[aria-pressed=true]{background:#3659a0;color:white}
+.masteries div button{display:flex;gap:8px;align-items:center}
+.masteries img{width:34px;height:34px}
+.masteries small{display:block;color:#526b97}
+.trees{grid-template-columns:repeat(auto-fit,minmax(min(100%,326px),1fr))}
+.tree{overflow-x:auto}
+.talent.mastery{outline:2px solid #bd79eb;opacity:1;filter:none}
+.talent.located{outline:4px solid #f39412;opacity:1;filter:none}
+#tip.show{max-height:70dvh;overflow:auto;pointer-events:auto}
+</style></head>
   <body>
     <main>
       <header>

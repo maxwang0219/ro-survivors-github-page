@@ -68,6 +68,20 @@ export function stageDirectory(destination){
     if(name.endsWith(".css"))html=html.replace('href="./'+name+'"','href="'+url+'"');
     else aliases["./"+name]=url;
   }
+  const talentFile=join(destination,"talents.html");
+  if(existsSync(talentFile)){
+    const page=readFileSync(talentFile,"utf8");
+    const entry=page.match(/src="(\.\/build\/talents-[^"]+\.js)"/)?.[1];
+    if(entry){
+      const body=readFileSync(join(destination,entry));
+      const version=createHash("sha256").update(body).digest("hex").slice(0,12);
+      const alias=entry.replace("/talents-","/directory-talents-");
+      writeFileSync(join(destination,alias),body);
+      writeFileSync(talentFile,page.replace(entry,alias+"?v="+version)
+        .replace('<script type="module"',()=>'<script type="importmap">'+JSON.stringify({imports:aliases})+'</script><script type="module"')
+        .replace('href="./build/'+core+'"','href="'+aliases["./build/"+core]+'"'));
+    }
+  }
   html=html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,json)=>{
     const map=JSON.parse(json);
     // Import maps resolve once. Map storage redirects directly to the
