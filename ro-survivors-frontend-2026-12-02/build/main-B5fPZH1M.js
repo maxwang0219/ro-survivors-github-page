@@ -1062,7 +1062,7 @@ function hatSetGear(){
     [2234,"dex","agi","blitz_beat"]
   ].map(([itemId,first,second,skill])=>({
     itemId,tier:4,quality:5,ilvl:72,refine:0,
-    affixes:[{stat:first,value:4},{stat:second,value:4},{stat:"cd",value:.04},
+    affixes:[{stat:first,value:4},{stat:second,value:4},...(itemId===5038?[{stat:"cd",value:4/100}]:[]),
       {stat:"area",value:.04},{stat:"skill",skill,value:.20}]
   }));
 }
@@ -1073,7 +1073,7 @@ function customInbox(){
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:hatSetId,kind:"gift",at:1797870448138,read:true,claimed:false,
     title:text("T4 聖物頭飾 · 小惡魔帽 ×4、后冠 ×1"),
-    body:text("全數未精鍊，以下含固定加成。\n小惡魔帽共通：傷害 +8%、爆擊 +3%、冷卻縮減 +4 點、範圍 +4%。\n① DEX、AGI 各 +4，閃電衝擊 +20%\n② STR、LUK 各 +4，毒刃 +20%\n③ STR、VIT 各 +4，火煙瓶投擲 +20%\n④ INT、DEX 各 +4，阿修羅霸凰拳 +20%\n⑤ 后冠：冷卻縮減 +8 點、爆擊 +2%、DEX、AGI 各 +4、範圍 +4%、閃電衝擊 +20%。\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    body:text("全數未精鍊，以下含固定加成。\n小惡魔帽共通：傷害 +8%、爆擊 +3%、+4 冷卻縮減、範圍 +4%。\n① DEX、AGI 各 +4，閃電衝擊 +20%\n② STR、LUK 各 +4，毒刃 +20%\n③ STR、VIT 各 +4，火煙瓶投擲 +20%\n④ INT、DEX 各 +4，阿修羅霸凰拳 +20%\n⑤ 后冠：+4 冷卻縮減、爆擊 +2%、DEX、AGI 各 +4、範圍 +4%、閃電衝擊 +20%。\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:hatSetGear()}});
   inbox.pending++;
   return inbox;
@@ -1082,7 +1082,7 @@ function claimHatSet(){
   const {account}=parcelData();
   if(account.unlocks?.includes(hatSetKey))throw Error("此存檔已領取。");
   const gear=hatSetGear();
-  if(!gear.every(g=>Ae[g.itemId]?.slot==="head_top"&&we[g.affixes[4].skill]))throw Error("頭飾或技能資料尚未就緒。");
+  if(!gear.every(g=>Ae[g.itemId]?.slot==="head_top"&&g.affixes.some(a=>a.stat==="skill"&&we[a.skill])))throw Error("頭飾或技能資料尚未就緒。");
   account.inventory.push(...gear.map(g=>({...Lh(g.itemId,ig(g.itemId,g.quality)),...g,isNew:true})));
   account.unlocks=[...account.unlocks??[],hatSetKey];
   ds.setItem(Ir,encodeLocal(Ir,JSON.stringify(account)));
