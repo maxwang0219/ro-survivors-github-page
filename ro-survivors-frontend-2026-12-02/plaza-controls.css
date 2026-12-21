@@ -3,6 +3,7 @@ body.in-lobby:not(.in-south-gate-town) #lobby-ui {
   --plaza-top: max(9px, env(safe-area-inset-top));
   --plaza-edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
   --plaza-bottom: max(12px, env(safe-area-inset-bottom));
+  --plaza-chat-size: 62px;
   --plaza-center: 144px;
   --plaza-gear: 54px;
   --plaza-height: 106px;
@@ -100,8 +101,8 @@ body.in-lobby:not(.in-south-gate-town) #lobby-ui #chat-toggle {
   zoom: 1;
   position: absolute;
   inset: auto auto var(--plaza-bottom) var(--plaza-edge);
-  width: 62px;
-  height: 62px;
+  width: var(--plaza-chat-size);
+  height: var(--plaza-chat-size);
   font-size: 32px;
   padding: 0;
   background: linear-gradient(white,#c7ddff);
@@ -177,5 +178,18 @@ html.touch body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-chat:not(.typ
   }
   body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place {
     top: calc(var(--plaza-top) + 18px);
+  }
+}
+
+/* Center the NPC prompt on the chat button, including the phone safe area. */
+@media (max-width: 760px), (max-height: 500px) and (max-width: 1000px) {
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-prompt {
+    bottom: calc(var(--plaza-bottom) + var(--plaza-chat-size) / 2);
+    translate: 0 50%;
+    box-sizing: border-box;
+    max-width: calc(100% - 2 * (var(--plaza-edge) + var(--plaza-chat-size) + 6px));
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
   }
 }
