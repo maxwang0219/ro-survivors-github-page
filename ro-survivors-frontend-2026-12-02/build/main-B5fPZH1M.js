@@ -3850,6 +3850,22 @@ function saveEquipmentChange(hero, slot, uid, moveCards, transfer) {
   return true;
 }
 function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandalonePvpBuild(a);
+  const gearSearch=Se("cp-gear-search");
+  const normalizeGear=text=>text.normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+  let query="";
+  gearSearch.value="";
+  const searchGear=()=>{
+    const next=normalizeGear(gearSearch.value);
+    if(query===next)return;
+    query=next;
+    J();
+  };
+  gearSearch.oninput=event=>{if(!event.isComposing)searchGear()};
+  gearSearch.oncompositionend=searchGear;
+  gearSearch.onkeydown=event=>{
+    event.stopPropagation();
+    if(event.key==="Enter"&&!event.isComposing){searchGear();gearSearch.blur()}
+  };
   const prefs=readPref("bag."+a),tools=playerTools();
   prefs.multi??=[];
   let qualityMask=Number.isInteger(prefs.qualityMask)&&prefs.qualityMask>0&&prefs.qualityMask<63?prefs.qualityMask:0;
@@ -4021,9 +4037,11 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       || (category.id === "shield" && V5(t.job, definition) && Ao(t, definition));
   };
   const categoryItems = Pe.filter(item => matchesCategory(Ye, item));
-  const $t = Ye.id === "head" && headSlot
+  const selectedGear = Ye.id === "head" && headSlot
     ? categoryItems.filter(item => Ae[item.itemId].slot === headSlot)
     : categoryItems;
+  const $t=query?selectedGear.filter(item=>String(item.itemId)===query||
+    normalizeGear(kt(item.itemId)).includes(query)||normalizeGear(ea(item)).includes(query)):selectedGear;
   if(zd==="new")$t.reverse();else{const xe=new Map;for(const Ba of $t)xe.set(Ba.uid,m(Ba));const At=(Ba,mo)=>xe.get(mo.uid)-xe.get(Ba.uid),Ma=Ba=>Ba.quality??0,ri=Ba=>pe.get(Ba.uid)??0;$t.sort(zd==="quality"?(Ba,mo)=>Ma(mo)-Ma(Ba)||ri(mo)-ri(Ba)||At(Ba,mo):zd==="tier"?(Ba,mo)=>ri(mo)-ri(Ba)||Ma(mo)-Ma(Ba)||At(Ba,mo):At)}const Ce=nu(t),wt=stash.materials,ha=[...CG,...vi].filter(xe=>wt[xe]>0),jn=S0===ZM;Se("cp-inv-filters").innerHTML=k0.map(category => {
     const count = Pe.filter(item => matchesCategory(category, item)).length;
     const label = category.id === "shield" && dI[t.job]
@@ -4060,6 +4078,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       };
     });
   }
+  Se("cp-bag-bottom").classList.toggle("hidden",jn);
   const bagChecks = Se("cp-bag-checks");
   bagChecks.innerHTML = jn ? "" : `<label class="inv-mine"><input type="checkbox" id="cp-only-mine"${M0?" checked":""}> ${d("Solo mi job")}</label><label class="inv-mine${Z||ae?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z||ae?"":" disabled"}> ${d("Solo lo nuevo")}</label>`;
   const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+[...TG, { id: "skill" }].map(xe=>`<button type="button" class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}" aria-pressed="${xe.id===zd}">${xe.id==="skill"?inventorySkills.sortLabel:d(xe.name)}</button>`).join(""));if (!jn) {
@@ -4147,7 +4166,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       }
       t=st(a);t.equipped=gear;n();Ja();return true;
     }});
-  const scope = [a,prefs.loved,prefs.multi.join(","),S0, headSlot, qualityMask, pi, M0, t$, onlyMySkills, zd, inventorySkills.scope].join("/");
+  const scope = [a,prefs.loved,prefs.multi.join(","),S0, headSlot, qualityMask, pi, M0, t$, onlyMySkills, zd, inventorySkills.scope,JSON.stringify(query)].join("/");
   bagSale.prepare(scope, jn);
   if (jn) {
     inventorySkills.hide();
@@ -4172,7 +4191,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     afterRender() {
       const cells = I.querySelectorAll(".item-cell");
       if (!cells.length) {
-        I.innerHTML = `<div class="empty-note">${d(P.length ? "Nada de este tipo." : "Vacío. Los minis y MVPs sueltan equipo durante la partida.")}</div>`;
+        I.innerHTML = `<div class="empty-note">${query?"目前篩選條件下找不到這件裝備":d(P.length ? "Nada de este tipo." : "Vacío. Los minis y MVPs sueltan equipo durante la partida.")}</div>`;
       }
       if (_ && !I.querySelector(".sel")) {
         // Drop the previous page's read item before the next click, or the
