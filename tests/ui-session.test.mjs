@@ -479,3 +479,53 @@ test("training distance survives custom cloud backup and validation",async()=>{
   result.customV1[0][2].profiles.field.distance="invalid";
   assert.throws(()=>checkProfile(result));
 });
+
+function walkFrames(game, start, end) {
+  for(let frame=start;frame<end;frame++){
+    game.time=frame/60;
+    const [x,y]=move(game);
+    game.player.x+=x*3;
+    game.player.y+=y*3;
+    if(game.bounds){
+      assert.ok(game.player.x>=0 && game.player.x<=2000);
+      assert.ok(game.player.y>=0 && game.player.y<=2000);
+    }
+  }
+}
+
+test("idle navigation leaves all four corners",()=>{
+  for(const x of [16,1984])for(const y of [16,1984]){
+    const player={x,y};
+    walkFrames({player,bounds:{x0:0,x1:2000,y0:0,y1:2000},pickups:[],enemies:[]},0,120);
+    assert.ok(Math.min(player.x,player.y,2000-player.x,2000-player.y)>140);
+  }
+});
+
+test("cornered bow user slips past a diagonal MVP and restores range",()=>{
+  const player={x:25,y:25};
+  const game={player,bounds:{x0:0,x1:2000,y0:0,y1:2000},weaponBasic:"atk_bow",
+    enemies:[{x:195,y:195,def:{boss:"mvp"}}],pickups:[]};
+  for(let i=0;i<240;i++){
+    walkFrames(game,i,i+1);
+    assert.ok(Math.hypot(player.x-195,player.y-195)>155);
+  }
+  assert.ok(Math.hypot(player.x-195,player.y-195)>330);
+});
+
+test("a repeating track around blocked loot triggers a temporary detour",()=>{
+  const player={x:0,y:0};
+  const game={player,pickups:[{kind:"loot",x:300,y:0}],enemies:[],
+    walk:{lineClear:(a,b,x,y)=>x<65,nearestWalkable:(x,y)=>[x,y],
+      pathTo:()=>[{x:45,y:0},{x:300,y:0}]}};
+  for(let i=0;i<=120;i++){
+    game.time=i/60;
+    player.x=-55+55*Math.cos(Math.PI*game.time);
+    player.y=55*Math.sin(Math.PI*game.time);
+    move(game);
+  }
+  walkFrames(game,121,181);
+  assert.ok(player.x < -100 || Math.abs(player.y)>130);
+  game.pickups=[{kind:"loot",x:player.x,y:player.y+500}];
+  walkFrames(game,181,300);
+  assert.ok(move(game)[1]>0);
+});

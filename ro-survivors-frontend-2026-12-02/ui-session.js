@@ -79,7 +79,7 @@ function evade(game,state,heading){
   for(const delta of ht){
     const angle=heading+delta,x=Math.cos(angle),y=Math.sin(angle);
     if(!Z(game,p.x+x*10,p.y+y*10))continue;
-    let score=1.7*Math.cos(delta)+.65*Math.cos(angle-(state.heading??heading));
+    let score=(state.detour?14:1.7)*Math.cos(delta)+.65*Math.cos(angle-(state.heading??heading));
     if(!Z(game,p.x+x*50,p.y+y*50))score-=state.path?.length?1:3;
     let worst=0;
     for(const {enemy,radius} of state.threats){
@@ -139,13 +139,143 @@ function Nt(t,e,n){const o=t.player,a=t._m7Q?.plan?.strategy;let i=1/0,s=null,f=
         }
       }
     }
-    if(!e.ranged&&d<220&&e.near.push(c),!k||e.skip.get(c)>n)continue;if(c.def?.boss==="mvp"&&a!=="crowd"){(f===3||d<i)&&(f=2.5,i=d,s=c);continue}if(f<3||d>880)continue;const v=u.get(Math.floor(c.x/160)+","+Math.floor(c.y/160))||1,w=(Math.max(125,d)*1.15+55)*(c===e.goal?.65:1)/Math.sqrt(Math.min(12,v));w<i&&(i=w,s=c)}e.near.length>12&&(e.near.sort((c,d)=>J(o,c)-J(o,d)),e.near.length=12),e.goal!==s&&(e.path=null),e.goal=s,e.scan=n+.15}function pt(t,e){t.goal&&t.skip.set(t.goal,e+2.5),t.goal=null,t.path=null,t.escape=e+.55,t.steer=e,t.scan=t.escape}const ht=[0,.38,-.38,.78,-.78,1.18,-1.18,1.57,-1.57,2,-2,2.55,-2.55,Math.PI];function Ot(t){const e=t.player,n=t.time??0;let o=st.get(t);(!o||n<o.last||n-o.last>.45||J(e,o)>420)&&(o={x:e.x,y:e.y,last:n,check:n+.7,scan:n,skip:new WeakMap,near:[],escape:-1},st.set(t,o));const a=Math.max(0,n-(o.decision??n));if(o.last=n,n>=o.check){if(J(e,o)<22){if(o.stuck=(o.stuck||0)+.7,pt(o,n),o.stuck>=2.8){o.stuck=0,o.escape=n+1.3,o.heading=null;let u=-1;for(const k of ht){let c=0;for(const d of[16,40,80,130,200])if(Z(t,e.x+Math.cos(k)*d,e.y+Math.sin(k)*d))c=d;else break;c>u&&(u=c,o.away=k)}}}else o.stuck=0;o.x=e.x,o.y=e.y,o.check=n+.7}if(n<o.steer&&o.heading!=null&&Z(t,e.x+Math.cos(o.heading)*9,e.y+Math.sin(o.heading)*9))return[Math.cos(o.heading),Math.sin(o.heading)];o.decision=n,o.steer=n+.055,(n>=o.scan||o.goal?.dead||o.goal?.magnet)&&Nt(t,o,n);const i=o.goal;let s=o.heading??0;if(i&&!Z(t,i.x,i.y)){if(!o.path||n>=o.replan){const k=t.walk,c=k?.nearestWalkable(i.x,i.y);o.path=c&&k.pathTo(e.x,e.y,...c),o.replan=n+1}const u=o.path;for(;u?.length>1&&(J(e,u[0])<9||Z(t,u[1].x,u[1].y));)u.shift();!u?.length||J(e,u[0])<6?pt(o,n):s=Math.atan2(u[0].y-e.y,u[0].x-e.x)}else i?(o.path=null,s=Math.atan2(i.y-e.y,i.x-e.x),s=combatHeading(t,o,i,s)):s+=a*.52;n<o.escape?s=o.away??(o.away=s+1.65):o.away=null;if(o.ranged&&o.threats.length){
-    if(!i||o.path||n<o.escape)s=combatHeading(t,o,i,s);
+    if(!e.ranged&&d<220&&e.near.push(c),!k||e.skip.get(c)>n)continue;if(c.def?.boss==="mvp"&&a!=="crowd"){(f===3||d<i)&&(f=2.5,i=d,s=c);continue}if(f<3||d>880)continue;const v=u.get(Math.floor(c.x/160)+","+Math.floor(c.y/160))||1,w=(Math.max(125,d)*1.15+55)*(c===e.goal?.65:1)/Math.sqrt(Math.min(12,v));w<i&&(i=w,s=c)}e.near.length>12&&(e.near.sort((c,d)=>J(o,c)-J(o,d)),e.near.length=12),e.goal!==s&&(e.path=null),e.goal=s,e.scan=n+.15}function pt(t,e){t.goal&&t.skip.set(t.goal,e+2.5),t.goal=null,t.path=null,t.escape=e+.55,t.steer=e,t.scan=t.escape}const ht=[0,.38,-.38,.78,-.78,1.18,-1.18,1.57,-1.57,2,-2,2.55,-2.55,Math.PI];
+// Local navigation memory belongs to one live battle, never the save.
+function cornerDepth(bounds,p){
+  if(!bounds)return 0;
+  const margin=Math.min(155,(bounds.x1-bounds.x0)*.22,(bounds.y1-bounds.y0)*.22);
+  const x=Math.min(p.x-bounds.x0,bounds.x1-p.x);
+  const y=Math.min(p.y-bounds.y0,bounds.y1-p.y);
+  return Math.max(0,margin-Math.max(x,y));
+}
+function routeSample(game,state,now){
+  if(now<state.sampleAt)return false;
+  state.sampleAt=now+.27;
+  const p=game.player,trail=state.trail;
+  const goal=state.goal,dist=goal?J(p,goal):Infinity;
+  const corner=cornerDepth(game.bounds,p)>0;
+  if(!corner)state.cornerSince=null;
+  else state.cornerSince??=now;
+  let loop=false,span=0;
+  for(let i=trail.length-1;i>=0;i--){
+    const old=trail[i],d=J(old,p);
+    span=Math.max(span,d);
+    if(now-old.time>1.65&&d<52&&(span>65||now-old.time>2.1)&&
+      !(goal&&old.goal===goal&&dist+40<old.dist))loop=true;
+  }
+  trail.push({x:p.x,y:p.y,time:now,goal,dist});
+  if(trail.length>38)trail.shift();
+  if(state.detour||now<state.cooldown)return false;
+  // Allow a brief trip to the edge for a pickup. Do not interrupt open-field combat.
+  if(corner&&(now-state.cornerSince>.85||!goal||state.ranged&&state.threats.length))return true;
+  if(!loop)return false;
+  if(!goal||goal.kind||state.path)return true;
+  if(!game.walk&&!game.bounds)return false;
+  return ht.some(a=>!Z(game,p.x+Math.cos(a)*105,p.y+Math.sin(a)*105));
+}
+function openLane(game,state,now,escape){
+  const p=game.player,b=game.bounds;
+  const inward=b?Math.atan2((b.y0+b.y1)/2-p.y,(b.x0+b.x1)/2-p.x):null;
+  const heading=state.heading??inward??0;
+  let best=null,high=-Infinity;
+  for(let i=0;i<16;i++){
+    const a=heading+i*Math.PI/8,x=Math.cos(a),y=Math.sin(a);
+    let length=0;
+    for(const step of [24,65,130,220,320]){
+      if(!Z(game,p.x+x*step,p.y+y*step))break;
+      length=step;
+    }
+    if(!length)continue;
+    const end={x:p.x+x*length,y:p.y+y*length};
+    let score=length+(escape?10:62)*Math.cos(a-heading)-cornerDepth(b,end)*2;
+    if(inward!=null)score+=(escape||cornerDepth(b,p)?145:42)*Math.cos(a-inward);
+    for(const sample of state.trail){
+      const dx=sample.x-p.x,dy=sample.y-p.y,along=dx*x+dy*y;
+      if(along>15&&along<length+35&&Math.abs(dx*y-dy*x)<60)score-=36;
+    }
+    for(const {enemy,radius} of state.threats){
+      if(enemy.dead||enemy.removed)continue;
+      const dx=enemy.x-p.x,dy=enemy.y-p.y;
+      const d=Math.max(0,Math.min(length,dx*x+dy*y));
+      score-=Math.max(0,Math.min(radius,J(enemy,p))-Math.hypot(dx-d*x,dy-d*y))*3;
+    }
+    if(score>high){high=score;best=end}
+  }
+  // At a blind end a straight line is not enough. Use the map's path once.
+  if(escape&&b&&game.walk?.pathTo&&(!best||J(p,best)<130)){
+    const center=game.walk.nearestWalkable((b.x0+b.x1)/2,(b.y0+b.y1)/2);
+    const path=center&&game.walk.pathTo(p.x,p.y,...center);
+    if(path?.length)return {path,until:now+2.4};
+  }
+  return best?{path:[best],until:now+2}:null;
+}
+function nextStep(game,path){
+  if(!path)return null;
+  const p=game.player;
+  while(path.length>1&&(J(p,path[0])<10||Z(game,path[1].x,path[1].y)))path.shift();
+  return path.length&&J(p,path[0])>=6?path[0]:null;
+}
+function Ot(t){
+  const e=t.player,n=t.time??0;
+  let o=st.get(t);
+  if(!o||n<o.last||n-o.last>.45||J(e,o)>420){
+    o={x:e.x,y:e.y,last:n,check:n+.7,scan:n,skip:new WeakMap,near:[],threats:[],
+      escape:-1,trail:[],sampleAt:n,cooldown:-1};
+    st.set(t,o);
+  }
+  o.last=n;
+  if(n>=o.check){
+    if(J(e,o)<22){
+      o.stuck=(o.stuck||0)+.7;
+      pt(o,n);
+    }else o.stuck=0;
+    o.x=e.x;o.y=e.y;o.check=n+.7;
+  }
+  if(n<o.steer&&o.heading!=null&&Z(t,e.x+Math.cos(o.heading)*9,e.y+Math.sin(o.heading)*9))
+    return [Math.cos(o.heading),Math.sin(o.heading)];
+  o.steer=n+.055;
+  if(n>=o.scan||o.goal?.dead||o.goal?.magnet)Nt(t,o,n);
+  if(routeSample(t,o,n)||o.stuck>=1.4){
+    if(o.goal)o.skip.set(o.goal,n+2.6);
+    o.detour=openLane(t,o,n,true);
+    o.path=o.roam=null;
+    o.stuck=0;o.cooldown=n+2.5;o.escape=-1;o.cornerSince=null;
+  }
+  let waypoint=o.detour&&nextStep(t,o.detour.path);
+  if(o.detour&&(n>o.detour.until||!waypoint||J(e,waypoint)<18||!Z(t,waypoint.x,waypoint.y))){
+    o.detour=null;waypoint=null;o.scan=n;
+  }
+  const i=o.goal;
+  let s=o.heading??0;
+  if(waypoint){
+    s=Math.atan2(waypoint.y-e.y,waypoint.x-e.x);
+  }else if(i&&!Z(t,i.x,i.y)){
+    if(!o.path||n>=o.replan){
+      const k=t.walk,c=k?.nearestWalkable(i.x,i.y);
+      o.path=c&&k.pathTo(e.x,e.y,...c);o.replan=n+1;
+    }
+    const step=nextStep(t,o.path);
+    if(!step)pt(o,n);
+    else s=Math.atan2(step.y-e.y,step.x-e.x);
+  }else if(i){
+    o.path=o.roam=null;
+    s=combatHeading(t,o,i,Math.atan2(i.y-e.y,i.x-e.x));
+  }else if(n>=o.escape){
+    let dest=o.roam?.path[0];
+    if(!dest||n>=o.roam.until||J(e,dest)<24||!Z(t,dest.x,dest.y)){
+      o.roam=openLane(t,o,n,false);dest=o.roam?.path[0];
+    }
+    if(dest)s=Math.atan2(dest.y-e.y,dest.x-e.x);
+  }
+  if(!waypoint&&n<o.escape)s=o.away??(o.away=s+1.65);
+  else o.away=null;
+  if(o.ranged&&o.threats.length){
+    if(!waypoint&&(!i||o.path||n<o.escape))s=combatHeading(t,o,i,s);
     const angle=evade(t,o,s);
     o.heading=angle;
     return [Math.cos(angle),Math.sin(angle)];
   }
-  let f=-1/0,l=s;for(const u of ht){const k=s+u,c=Math.cos(k),d=Math.sin(k);if(!Z(t,e.x+c*10,e.y+d*10))continue;let v=2*Math.cos(u)+.85*Math.cos(k-(o.heading??s));Z(t,e.x+c*44,e.y+d*44)||(v-=o.path?.length?.5:2.5);for(const w of o.near){if(w.dead||w.removed||w===i)continue;const m=w.x-e.x,x=w.y-e.y,b=Math.max(0,Math.min(105,m*c+x*d)),S=Math.hypot(m-c*b,x-d*b),C=t._m7Q?.plan?.strategy==="safe"?148:90;S<C&&(v-=3*(1-S/C))}v>f&&(f=v,l=k)}if(o.heading!=null){const u=Math.atan2(Math.sin(l-o.heading),Math.cos(l-o.heading)),k=o.heading+Math.max(-.58,Math.min(.58,u));Z(t,e.x+Math.cos(k)*16,e.y+Math.sin(k)*16)&&(l=k)}return o.heading=l,[Math.cos(l),Math.sin(l)]}function Et(t){let e=!0,n,o=!1;const a=f=>t.dataset.awake=f?"on":"off",i=()=>{const f=n;n=null,a(!1),f&&f.release().catch(()=>{})};async function s(){if(document.hidden||!e)return i();if(!(o||n)){o=!0;try{const f=await navigator.wakeLock.request("screen");if(!e||document.hidden){await f.release();return}n=f,a(!f.released),f.addEventListener("release",()=>{f===n&&(n=null,a(!1))},{once:!0})}catch{a(!1)}finally{o=!1}}}return document.addEventListener("visibilitychange",s),s(),()=>{e=!1,document.removeEventListener("visibilitychange",s),i()}}// Run the normal simulation in small foreground slices. No rewards are generated here.
+let f=-1/0,l=s;for(const u of ht){const k=s+u,c=Math.cos(k),d=Math.sin(k);if(!Z(t,e.x+c*10,e.y+d*10))continue;let v=2*Math.cos(u)+.85*Math.cos(k-(o.heading??s));Z(t,e.x+c*44,e.y+d*44)||(v-=o.path?.length?.5:2.5);for(const w of o.near){if(w.dead||w.removed||w===i)continue;const m=w.x-e.x,x=w.y-e.y,b=Math.max(0,Math.min(105,m*c+x*d)),S=Math.hypot(m-c*b,x-d*b),C=t._m7Q?.plan?.strategy==="safe"?148:90;S<C&&(v-=3*(1-S/C))}v>f&&(f=v,l=k)}if(o.heading!=null){const u=Math.atan2(Math.sin(l-o.heading),Math.cos(l-o.heading)),k=o.heading+Math.max(-.58,Math.min(.58,u));Z(t,e.x+Math.cos(k)*16,e.y+Math.sin(k)*16)&&(l=k)}return o.heading=l,[Math.cos(l),Math.sin(l)]}function Et(t){let e=!0,n,o=!1;const a=f=>t.dataset.awake=f?"on":"off",i=()=>{const f=n;n=null,a(!1),f&&f.release().catch(()=>{})};async function s(){if(document.hidden||!e)return i();if(!(o||n)){o=!0;try{const f=await navigator.wakeLock.request("screen");if(!e||document.hidden){await f.release();return}n=f,a(!f.released),f.addEventListener("release",()=>{f===n&&(n=null,a(!1))},{once:!0})}catch{a(!1)}finally{o=!1}}}return document.addEventListener("visibilitychange",s),s(),()=>{e=!1,document.removeEventListener("visibilitychange",s),i()}}// Run the normal simulation in small foreground slices. No rewards are generated here.
 export function offlineTraining(game,session,controls,env=globalThis){
   const plan=session.plan;
   if(plan.catchUp!==true||!controls?.allowed||game.standaloneParty||game.coop||game.serverDrops||game.endless||game.isStory||game.script?.worldRun)return;
