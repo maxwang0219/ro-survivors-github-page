@@ -60,7 +60,7 @@ try{
 }catch(error){
   console.error(error);
   if(error.message!=="importmap"){
-  status.innerHTML='圖鑑載入失敗，請重新載入最新版本。<br><button type="button">重新載入</button>';
+  status.innerHTML='圖鑑載入失敗，請按下方按鈕重新載入最新版。無需清除遊戲存檔。<br><button type="button">重新載入</button>';
   const reason=document.createElement("small");
   reason.style.display="block";
   reason.textContent=String(error.message||error).slice(0,180);

@@ -70,7 +70,14 @@ export function stageDirectory(destination){
   }
   html=html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,json)=>{
     const map=JSON.parse(json);
-    map.imports={...aliases,...map.imports};
+    // Import maps resolve once. Map storage redirects directly to the
+    // versioned read-only module, even under a previous game's worker.
+    const redirects={};
+    for(const [specifier,target] of Object.entries(map.imports)){
+      if(!aliases[target])throw new Error("Missing directory redirect: "+target);
+      redirects[specifier]=aliases[target];
+    }
+    map.imports={...aliases,...redirects};
     return '<script type="importmap">'+JSON.stringify(map)+'</script>';
   });
   writeFileSync(file,html);

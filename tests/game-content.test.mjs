@@ -171,12 +171,16 @@ test("directory modules bypass a cached game shell without sharing storage",()=>
     const main=html.match(/import\("\.\/(build\/main-[^"]+\.js)"\)/)[1];
     const core=readFileSync(join(source,main),"utf8").match(/from "\.\/(soul_linker-[^"]+\.js)"/)[1];
     mkdirSync(join(dir,"build"));
-    for(const name of ["guide.html",main,"build/"+core,"equipment-guide.js","skill-guide.js","equipment-guide.css","skill-guide.css"])
+    for(const name of ["guide.html","guide-readonly.js","save-storage.js","save-slots.js",main,"build/"+core,"equipment-guide.js","skill-guide.js","equipment-guide.css","skill-guide.css"])
       writeFileSync(join(dir,name),readFileSync(join(source,name)));
     stageDirectory(dir);
     const page=readFileSync(join(dir,"guide.html"),"utf8");
     const {imports}=JSON.parse(page.split('<script type="importmap">')[1].split("</script>")[0]);
-    assert.equal(imports["./save-storage.js"],"./guide-readonly.js");
+    const readonly=imports["./guide-readonly.js"];
+    assert.match(readonly,/^\.\/directory-guide-readonly\.js\?v=[a-f0-9]{12}$/);
+    for(const key of ["./save-storage.js","./save-slots.js","./vendor/cloud-supabase.js"])
+      assert.equal(imports[key],readonly);
+    assert.match(readFileSync(join(dir,readonly.split("?")[0]),"utf8"),/export const mailKey/);
     for(const key of [main,"build/"+core,"equipment-guide.js","skill-guide.js"]){
       const url=imports["./"+key];
       assert.match(url,/\/directory-.*\?v=[a-f0-9]{12}$/);
