@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {stagePages} from "../scripts/stage-pages.mjs";
+import {stagePages,stageDirectory} from "../scripts/stage-pages.mjs";
 import {GAME_DIRECTORY,gameFingerprint,localGameTree,lastSuccessfulDeployment,contentPlan} from "../scripts/game-content.mjs";
 
 const a="a".repeat(40),b="b".repeat(40),c="c".repeat(40);
@@ -161,4 +161,27 @@ test("the staged site holds exactly the files the content fingerprint covers",()
     assert.throws(()=>stagePages("",{root:directory}),/Missing Pages staging folder/);
     assert.throws(()=>stagePages(join(directory,"x"),{root:join(directory,"none")}));
   }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test("directory modules bypass a cached game shell without sharing storage",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"ro-directory-"));
+  try{
+    const source=join(process.cwd(),GAME_DIRECTORY);
+    const html=readFileSync(join(source,"guide.html"),"utf8");
+    const main=html.match(/import\("\.\/(build\/main-[^"]+\.js)"\)/)[1];
+    const core=readFileSync(join(source,main),"utf8").match(/from "\.\/(soul_linker-[^"]+\.js)"/)[1];
+    mkdirSync(join(dir,"build"));
+    for(const name of ["guide.html",main,"build/"+core,"equipment-guide.js","skill-guide.js","equipment-guide.css","skill-guide.css"])
+      writeFileSync(join(dir,name),readFileSync(join(source,name)));
+    stageDirectory(dir);
+    const page=readFileSync(join(dir,"guide.html"),"utf8");
+    const {imports}=JSON.parse(page.split('<script type="importmap">')[1].split("</script>")[0]);
+    assert.equal(imports["./save-storage.js"],"./guide-readonly.js");
+    for(const key of [main,"build/"+core,"equipment-guide.js","skill-guide.js"]){
+      const url=imports["./"+key];
+      assert.match(url,/\/directory-.*\?v=[a-f0-9]{12}$/);
+      assert.deepEqual(readFileSync(join(dir,url.split("?")[0])),readFileSync(join(source,key)));
+    }
+    assert.match(page,/directory-equipment-guide\.css\?v=/);
+  }finally{rmSync(dir,{recursive:true,force:true})}
 });

@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import {existsSync,readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {cpSync,mkdirSync,statSync,writeFileSync} from "node:fs";
 import {join,relative,resolve,sep} from "node:path";
@@ -24,6 +26,7 @@ export function stagePages(destination,{root=process.cwd()}={}){
   });
   // sw.js in git keeps placeholders; its cache versions come from the files actually published.
   writeFileSync(join(destination,"sw.js"),renderWorker(destination));
+  stageDirectory(destination);
   return destination;
 }
 
@@ -37,4 +40,32 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
     const destination=stagePages(process.argv[2]??join(process.env.RUNNER_TEMP??".","pages"));
     console.log(`Staged ${GAME_DIRECTORY} in ${destination}.`);
   }catch(error){console.error(error.message);process.exitCode=1;}
+}
+
+// Keep the directory entry points out of the game's offline cache. Older
+// workers match the original filenames even when a version query is present.
+export function stageDirectory(destination){
+  const file=join(destination,"guide.html");
+  if(!existsSync(file))return;
+  let html=readFileSync(file,"utf8");
+  const main=html.match(/import\("\.\/(build\/main-[^"]+\.js)"\)/)?.[1];
+  if(!main)throw new Error("Missing directory entry point");
+  const core=readFileSync(join(destination,main),"utf8").match(/from "\.\/(soul_linker-[^"]+\.js)"/)?.[1];
+  if(!core)throw new Error("Missing directory data module");
+  const aliases={};
+  for(const name of [main,"build/"+core,"equipment-guide.js","skill-guide.js","equipment-guide.css","skill-guide.css"]){
+    const body=readFileSync(join(destination,name));
+    const revision=createHash("sha256").update(body).digest("hex").slice(0,12);
+    const alias=name.replace(/[^/]+$/,base=>"directory-"+base);
+    writeFileSync(join(destination,alias),body);
+    const url="./"+alias+"?v="+revision;
+    if(name.endsWith(".css"))html=html.replace('href="./'+name+'"','href="'+url+'"');
+    else aliases["./"+name]=url;
+  }
+  html=html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,json)=>{
+    const map=JSON.parse(json);
+    Object.assign(map.imports,aliases);
+    return '<script type="importmap">'+JSON.stringify(map)+'</script>';
+  });
+  writeFileSync(file,html);
 }

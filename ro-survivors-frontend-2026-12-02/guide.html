@@ -60,8 +60,14 @@ try{
 }catch(error){
   console.error(error);
   if(error.message!=="importmap"){
-  status.innerHTML='暫時無法讀取圖鑑，請確認網路連線。<br><button type="button">重新載入</button>';
-  status.querySelector("button").onclick=()=>location.reload();
+  status.innerHTML='圖鑑載入失敗，請重新載入最新版本。<br><button type="button">重新載入</button>';
+  const reason=document.createElement("small");
+  reason.style.display="block";
+  reason.textContent=String(error.message||error).slice(0,180);
+  status.append(reason);
+  status.querySelector("button").onclick=()=>{
+    const url=new URL(location.href);url.searchParams.set("refresh",Date.now());location.replace(url);
+  };
   }
 }
 </script>
