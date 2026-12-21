@@ -115,7 +115,7 @@ const plain=text=>{
   return node.textContent;
 };
 export function openSkillGuide(api){
-  const box=document.createElement("dialog");
+  const box=document.createElement(api.mount?"div":"dialog");
   box.id="skill-guide";
   box.setAttribute("aria-label","技能掉查員");
   box.innerHTML=`<header><b>◆ 技能掉查員</b><button type="button">關閉</button></header>
@@ -215,5 +215,6 @@ export function openSkillGuide(api){
   box.onclose=()=>box.remove();
   box.addEventListener("keydown",e=>e.stopPropagation());
   switchRank(job.rank);
+  if(api.mount){box.setAttribute("open","");api.mount.append(box);return;}
   document.body.append(box);box.showModal();
 }

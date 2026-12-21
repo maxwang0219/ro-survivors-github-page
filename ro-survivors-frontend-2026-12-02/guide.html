@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script type="importmap">
+{"imports":{"./save-slots.js":"./guide-readonly.js","./save-storage.js":"./guide-readonly.js","./vendor/cloud-supabase.js":"./guide-readonly.js"}}
+</script>
+<title>裝備與技能圖鑑｜RO Survivors 自訂版</title>
+<link rel="stylesheet" href="./equipment-guide.css">
+<link rel="stylesheet" href="./skill-guide.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#1e335e;background:linear-gradient(145deg,#e6f2ff,#bccff0);font:16px/1.45 system-ui,sans-serif}
+#book{max-width:980px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));gap:10px}
+.brand,.tabs{display:flex;align-items:center;gap:8px}
+.brand{padding:2px 6px;justify-content:space-between}
+.brand b{font-size:19px}
+.brand a{font-weight:600;color:#315493;text-decoration:none;padding:6px}
+.tabs a{flex:1;text-align:center;text-decoration:none;border-radius:12px;color:#35528b;background:#ffffffac;border:1px solid #acbfde;font-size:17px;font-weight:700;padding:10px}
+.tabs a[aria-current]{color:white;background:linear-gradient(#557cc2,#34539b);box-shadow:0 3px 6px #213d7026;border-color:#385898}
+.pane{flex:1;min-height:0}
+#book .pane>[open]{margin:0;width:100%;height:100%;max-height:none;box-shadow:0 4px 18px #193f7824;position:relative}
+#book .pane>[open]>header{display:none}
+#book #skill-guide nav{position:static;width:auto}
+#book #skill-guide article{font-size:17px}
+#book [hidden]{display:none}
+#status{text-align:center;margin:auto}
+@media(max-width:550px){#book{gap:6px}.brand b{font-size:16px}.tabs a{font-size:16px}#book #skill-guide article{font-size:15px}}
+@media(max-height:600px){.brand{display:none}#book{padding-block:4px;gap:4px}.tabs a{padding:6px}#book #skill-guide{display:grid;grid-template-columns:40% 60%;grid-template-rows:auto minmax(0,1fr)}#book #skill-guide main{grid-column:1/-1}}
+</style>
+</head>
+<body data-page="custom-directory">
+<div id="book">
+<div class="brand"><b>RO Survivors · 自訂版圖鑑</b><a href="./talents.html">天賦圖鑑 ↗</a></div>
+<nav class="tabs" aria-label="選擇查詢員"><a href="#equipment">裝備查詢員</a><a href="#skills">技能掉查員</a></nav>
+<p id="status" role="status">讀取自訂版資料中…</p>
+<div class="pane" id="equipment" hidden></div>
+<div class="pane" id="skills" hidden></div>
+</div>
+<script type="module">
+const status=document.querySelector("#status"),tabs=document.querySelectorAll(".tabs a");
+function switchPage(){
+  const page=location.hash==="#skills"?"#skills":"#equipment";
+  for(const link of tabs){
+    document.querySelector(link.hash).hidden=link.hash!==page;
+    if(link.hash===page)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+  }
+}
+try{
+  if(!HTMLScriptElement.supports?.("importmap")){
+    status.textContent="請更新瀏覽器後再開啟圖鑑。";
+    throw new Error("importmap");
+  }
+  const {mountCustomDirectory}=await import("./build/main-B5fPZH1M.js");
+  await mountCustomDirectory(document.querySelector("#equipment"),document.querySelector("#skills"));
+  status.hidden=true;
+  switchPage();
+  addEventListener("hashchange",switchPage);
+}catch(error){
+  console.error(error);
+  if(error.message!=="importmap"){
+  status.innerHTML='暫時無法讀取圖鑑，請確認網路連線。<br><button type="button">重新載入</button>';
+  status.querySelector("button").onclick=()=>location.reload();
+  }
+}
+</script>
+</body>
+</html>

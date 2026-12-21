@@ -1,0 +1,5 @@
+// Page-only imports. Never initialize the game profile or cloud client in the catalogue.
+const unavailable=()=>{throw new Error("Game storage unavailable on directory page")};
+export const createClient=unavailable, selectSaveSlot=unavailable, bindLegacySlot=unavailable, writeSaveJSON=unavailable;
+export const slotPrefix="directory:",guestPrefix=slotPrefix,savePrefix=()=>slotPrefix,saveKey=k=>slotPrefix+k;
+export const isProgressKey=()=>false,sessionSave={getItem:()=>null,setItem:unavailable,removeItem:unavailable},progressStorage=sessionSave;

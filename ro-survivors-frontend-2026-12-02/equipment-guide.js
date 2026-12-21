@@ -45,8 +45,8 @@ export function guideItems({gear,slots,name,icon,weaponName,special,fits,sources
 }
 
 // Read-only lookup. Skill candidates come from the same function used before a drop is rolled.
-export function openEquipmentGuide({items,jobs,slots,skillName,rules,qualities,stats}){
-  const dialog=document.createElement("dialog");
+export function openEquipmentGuide({mount,items,jobs,slots,skillName,rules,qualities,stats}){
+  const dialog=document.createElement(mount?"div":"dialog");
   dialog.id="equipment-guide";
   dialog.setAttribute("aria-label","裝備查詢員");
   dialog.innerHTML=`<header><strong>◆ 裝備查詢員</strong><button type="button" data-close>關閉</button></header>
@@ -160,5 +160,6 @@ export function openEquipmentGuide({items,jobs,slots,skillName,rules,qualities,s
   find("close").onclick=()=>dialog.close();
   dialog.onclose=()=>dialog.remove();
   dialog.addEventListener("keydown",e=>e.stopPropagation());
-  setJobs();refresh();document.body.append(dialog);dialog.showModal();
+  setJobs();refresh();if(mount){dialog.setAttribute("open","");mount.append(dialog);return;}
+  document.body.append(dialog);dialog.showModal();
 }

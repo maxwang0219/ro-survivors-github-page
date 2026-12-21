@@ -2293,6 +2293,8 @@ planRoute(e){const t=this.g,s=this.target;this.routeAt=this.clock;const n=this.g
 function glastText(english, chinese) {
   return S(english, english, chinese, english, english);
 }
+const customDirectoryPage=document.body?.dataset.page==="custom-directory";
+if(customDirectoryPage)Be.lang="zh-TW";
 registerAdvancedTalents(It, za, glastText);
 registerAdvancedSkills(we, ActiveWeapon, {
   text: glastText,
@@ -5774,6 +5776,51 @@ const tK={id:"equip",name:()=>S("Equipo por pieza","Gear by slot","各部位裝�
 let standaloneWikiSection=null;function standaloneWikiSections(){return [standaloneWikiSection??(standaloneWikiSection=createStandaloneWikiSection({translate:(...a)=>S(...a),gearDefinitions:Ae,itemName:kt,itemIcon:Ee,canEquip:Ao,droppedIds:eK,jobs:()=>Gs([...Wt,...za]),weaponTypeName:a=>{var e;return(e=Jd[a])==null?void 0:e.call(Jd)},slotName:a=>{var e;return d(((e=ua.find(t=>t.gear===a))==null?void 0:e.name)??a)},image:a=>vt(a),banner:(a,e,t)=>ra(a,e,t,{tone:"wk-tone-green"}),paragraph:a=>Oe(a),box:(a,e)=>Le(a,e)}))]}
 // The wiki reads the same localized registries and drop tables as the game.
 // Do not create a character or load a save when opening it on the title screen.
+
+function renderGearDirectory(mount){
+    const sources=new Map();
+    function add(id,tier,label,roll=true,max=tier<3?4:5){
+      if(!sources.has(id))sources.set(id,[]);
+      sources.get(id).push({tier,label,roll,max});
+    }
+    for(const [id,entries] of eK())for(const entry of entries){
+      const stage=wikiGearStages[entry.stage];
+      add(id,stage.tier,stage.name+" · "+(entry.mob?uu(entry.mob):"首通獎勵"),!!entry.mob||Fr>=gearRules.minimum,entry.mob?undefined:Fr);
+    }
+    for(const stage of We){
+      if(pt[stage.id]?.jobWeapon||pt[stage.story]?.jobWeapon)for(const [job,ids] of Object.entries(qE)){
+        for(const id of ids)add(id,stage.tier,stage.name+"劇情 · "+_e(job).name+"職業獎勵",Fr>=gearRules.minimum,Fr);
+      }
+    }
+    for(const id of ptShop)add(id,1,"武器商人 · 收藏商店",false,0);
+    const jobs=guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,
+      advancement:glastAdvancement,advancedSkills:advancedSkillsFor});
+    const items=guideItems({gear:Ae,slots:ua,name:kt,icon:Ee,weaponName:Hm,special:Du,fits:Ao,sources});
+    openEquipmentGuide({mount,items,jobs,slots:new Map(ua.map(s=>[s.gear,s.name])),
+      skillName:id=>we[id]?.name, rules:gearRules,qualities:Ue.map(q=>q.name),
+      stats:(itemId,tier,quality)=>{
+        const item={itemId,tier,quality,affixes:[],cards:[]};
+        const {atk,matk,def}=kn(item);
+        return [atk&&"ATK +"+atk,matk&&"MATK +"+matk,def&&"DEF +"+def,...wn(Ri(item))].filter(Boolean);
+      }
+    });
+}
+function renderSkillDirectory(openSkillGuide,hero,mount){
+    openSkillGuide({mount,
+      jobs:guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,advancement:glastAdvancement,advancedSkills:advancedSkillsFor}),current:hero?.advancedJob||(hero?.job==="bard"&&hero.look?.gender==="f"?"bard:f":hero?.job),
+      unit:Us,skills:we,icon:id=>re.icons.get(id),translate:d,target:(id,w)=>id in zk?zk[id]:w.targetInfo?.(),targets:J9,
+      talents:job=>ao(job.job).flatMap(id=>e5(id).filter(n=>!n.advanced||job.skills.includes(n.mod?.skill)).map(n=>({...n,source:id}))),
+      tree:n=>yc[n.source]?.[n.branch]?.name
+    });
+}
+export async function mountCustomDirectory(gear,skills){
+  const [{openSkillGuide},response]=await Promise.all([import("../skill-guide.js"),fetch("./assets/manifest.json",{cache:"no-cache"})]);
+  if(!response.ok)throw Error("manifest");
+  re.manifest=await response.json();
+  for(const [id,path] of Object.entries(re.manifest.icons))re.icons.set(id,"assets/"+path);
+  renderGearDirectory(gear);
+  renderSkillDirectory(openSkillGuide,null,skills);
+}
 function wikiSkillIds(id) {
   return [...new Set([...(Rc[id] ?? []), ...(ug[id] ?? [])])].filter(key => we[key]);
 }
@@ -9823,9 +9870,9 @@ let standalonePartyLaunch = null;
 // A party kept together after its battle, waiting for the south gate to pick it up.
 let standalonePartyResume = null;
 let southGateSoloLaunching = false;
-document.getElementById("lobby-pvp-build").onclick=()=>openStandalonePvpBuild(pc);
-document.getElementById("pause-pvp-build").onclick=()=>openStandalonePvpBuild(Ht?.id);
-document.getElementById("pvp-opening-config").onclick=()=>openStandalonePvpBuild(standalonePartyLaunch?.characterId);
+if(!customDirectoryPage)document.getElementById("lobby-pvp-build").onclick=()=>openStandalonePvpBuild(pc);
+if(!customDirectoryPage)document.getElementById("pause-pvp-build").onclick=()=>openStandalonePvpBuild(Ht?.id);
+if(!customDirectoryPage)document.getElementById("pvp-opening-config").onclick=()=>openStandalonePvpBuild(standalonePartyLaunch?.characterId);
 
 const standalonePartyStages = new Set(PARTY_STAGES);
 const standaloneQuickStages = new Set(QUICK_PARTY_STAGES);
@@ -10730,32 +10777,7 @@ lobby.$uP10Q=$uP10Q;
   const lobby=ce;
   const openGearGuide=()=>{
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
-    const sources=new Map();
-    function add(id,tier,label,roll=true,max=tier<3?4:5){
-      if(!sources.has(id))sources.set(id,[]);
-      sources.get(id).push({tier,label,roll,max});
-    }
-    for(const [id,entries] of eK())for(const entry of entries){
-      const stage=wikiGearStages[entry.stage];
-      add(id,stage.tier,stage.name+" · "+(entry.mob?uu(entry.mob):"首通獎勵"),!!entry.mob||Fr>=gearRules.minimum,entry.mob?undefined:Fr);
-    }
-    for(const stage of We){
-      if(pt[stage.id]?.jobWeapon||pt[stage.story]?.jobWeapon)for(const [job,ids] of Object.entries(qE)){
-        for(const id of ids)add(id,stage.tier,stage.name+"劇情 · "+_e(job).name+"職業獎勵",Fr>=gearRules.minimum,Fr);
-      }
-    }
-    for(const id of ptShop)add(id,1,"武器商人 · 收藏商店",false,0);
-    const jobs=guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,
-      advancement:glastAdvancement,advancedSkills:advancedSkillsFor});
-    const items=guideItems({gear:Ae,slots:ua,name:kt,icon:Ee,weaponName:Hm,special:Du,fits:Ao,sources});
-    openEquipmentGuide({items,jobs,slots:new Map(ua.map(s=>[s.gear,s.name])),
-      skillName:id=>we[id]?.name, rules:gearRules,qualities:Ue.map(q=>q.name),
-      stats:(itemId,tier,quality)=>{
-        const item={itemId,tier,quality,affixes:[],cards:[]};
-        const {atk,matk,def}=kn(item);
-        return [atk&&"ATK +"+atk,matk&&"MATK +"+matk,def&&"DEF +"+def,...wn(Ri(item))].filter(Boolean);
-      }
-    });
+    renderGearDirectory();
   };
   lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-258,552,5,openGearGuide);
   lobby.addNpc("skill-guide","npc_minister","技能掉查員","查詢技能與天賦",-128,552,5,async()=>{
@@ -10763,12 +10785,7 @@ lobby.$uP10Q=$uP10Q;
     const {openSkillGuide}=await import("../skill-guide.js");
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
     const hero=st(a);
-    openSkillGuide({
-      jobs:guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,advancement:glastAdvancement,advancedSkills:advancedSkillsFor}),current:hero?.advancedJob||(hero?.job==="bard"&&hero.look?.gender==="f"?"bard:f":hero?.job),
-      unit:Us,skills:we,icon:id=>re.icons.get(id),translate:d,target:(id,w)=>id in zk?zk[id]:w.targetInfo?.(),targets:J9,
-      talents:job=>ao(job.job).flatMap(id=>e5(id).filter(n=>!n.advanced||job.skills.includes(n.mod?.skill)).map(n=>({...n,source:id}))),
-      tree:n=>yc[n.source]?.[n.branch]?.name
-    });
+    renderSkillDirectory(openSkillGuide,hero);
   });
   const showDesk=()=>{
     const hero=st(a);
@@ -11489,4 +11506,4 @@ function cW(a){return d({auth:"Tu sesión ha caducado: vuelve a entrar en tu cue
     gi("pause")?ve("pause"):gt("pause");
     return;
   }
-  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?"離開戰鬥並返回噴泉廣場":"離開戰鬥並返回南門");document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){W.state="paused";W._m7Q?.clock?.sample();const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.isSkillTest?"結束測試並返回廣場":W.southGateReturn?W.story?"結束遠征並返回南門":"儲存並返回南門":d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(W.state="playing",W._m7Q?.clock?.sample(),ve("pause"))}}LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};
+  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?"離開戰鬥並返回噴泉廣場":"離開戰鬥並返回南門");document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){W.state="paused";W._m7Q?.clock?.sample();const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.isSkillTest?"結束測試並返回廣場":W.southGateReturn?W.story?"結束遠征並返回南門":"儲存並返回南門":d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(W.state="playing",W._m7Q?.clock?.sample(),ve("pause"))}}if(!customDirectoryPage)LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};
