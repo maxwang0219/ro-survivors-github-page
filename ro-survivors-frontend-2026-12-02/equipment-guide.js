@@ -1,3 +1,49 @@
+// Rebuild from the loaded game on every visit. No saved or generated item list.
+export function guideJobs({classes,lineage,skillsFor,talents,advancement,advancedSkills}){
+  const jobs=[];
+  for(const job of classes){
+    const ids=new Set(lineage(job.id));
+    const skills=new Set([...ids].flatMap(skillsFor));
+    for(const talent of Object.values(talents)){
+      if(!ids.has(talent.job))continue;
+      if(talent.learn)skills.add(talent.learn);
+      if(talent.start?.skill)skills.add(talent.start.skill);
+    }
+    const forms=["m","f"].map(gender=>{
+      const character={job:job.id,look:{gender}};
+      return {character,next:advancement(character)};
+    });
+    const split=!!job.nameF||forms[0].next?.id!==forms[1].next?.id;
+    const seen=new Set();
+    for(const {character,next} of split?forms:forms.slice(0,1)){
+      const gender=split?character.look.gender:null;
+      const female=gender==="f";
+      const base={job:job.id,gender,id:female?job.id+":f":job.id,
+        name:female?(job.nameF||job.name+"（女）"):job.name,
+        rank:job.rank>=3||ids.size>=3?3:job.base||job.rank===2?2:1,skills:[...skills]};
+      jobs.push(base);
+      if(!next||seen.has(next.id)||classes.some(c=>c.id===next.id))continue;
+      seen.add(next.id);
+      const extra=advancedSkills({...character,advancedJob:next.id}).map(s=>s.id);
+      jobs.push({...base,id:next.id,name:next.zh||next.name||next.en||next.id,
+        gender:forms[0].next?.id===forms[1].next?.id?null:gender,
+        rank:3,skills:[...new Set([...extra,...skills])]});
+    }
+  }
+  return jobs;
+}
+
+export function guideItems({gear,slots,name,icon,weaponName,special,fits,sources}){
+  const equipmentSlots=new Set(slots.map(s=>s.gear).filter(Boolean));
+  return Object.values(gear).filter(def=>def.id!==22847&&equipmentSlots.has(def.slot)).map(def=>({
+    id:def.id,name:name(def.id),slot:def.slot,icon:icon(def.id),
+    type:def.wtype?(def.wtype==="카타르"?"拳刃":weaponName(def.wtype)):"",
+    note:def.starter?"初始裝備":special(def.id)?"特殊裝備 · 無一般掉落":"未登錄掉落地點",
+    sources:sources.get(def.id)??[],
+    fits:j=>fits({job:j.job,look:{gender:j.gender??def.gender}},def),
+  }));
+}
+
 // Read-only lookup. Skill candidates come from the same function used before a drop is rolled.
 export function openEquipmentGuide({items,jobs,slots,skillName,rules,qualities,stats}){
   const dialog=document.createElement("dialog");

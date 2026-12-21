@@ -160,3 +160,34 @@ test("multiple skills give one sale row per item and ordered matching skill grou
   assert.ok(!matchesRoll(other,skills,rolls));
   assert.ok(matchesRoll(both,skills,rolls));
 });
+
+import {guideJobs,guideItems} from "../ro-survivors-frontend-2026-12-02/equipment-guide.js";
+
+test("guide follows added classes, inherited skills, talents and alternate advancements",()=>{
+  const data={classes:[{id:"first",name:"First"}],lineage:id=>id==="first"?[id]:["first",id],
+    skillsFor:id=>[id+"-skill"],talents:{},advancement:c=>c.job==="second"?{id:"adv-"+c.look.gender,zh:"Advanced"}:null,
+    advancedSkills:c=>[{id:c.advancedJob+"-skill"}]};
+  assert.equal(guideJobs(data).length,1);
+  data.classes.push({id:"second",name:"Second",base:"first",nameF:"Variant"});
+  data.talents.new={job:"second",learn:"new",start:{skill:"start"}};
+  const jobs=guideJobs(data);
+  assert.deepEqual(jobs.map(j=>j.rank),[1,2,3,2,3]);
+  assert.deepEqual(jobs[0].skills,["first-skill"]);
+  assert.deepEqual(jobs.find(j=>j.id==="adv-f").skills,["adv-f-skill","first-skill","second-skill","new","start"]);
+  assert.equal(jobs.find(j=>j.name==="Variant").gender,"f");
+});
+
+test("guide includes new weapons and armor and reads refreshed sources without stale entries",()=>{
+  const data={gear:{},slots:[{gear:"weapon"},{gear:"armor"}],name:String,icon:String,
+    weaponName:String,special:()=>false,fits:(c,d)=>c.job===d.job,sources:new Map()};
+  assert.deepEqual(guideItems(data),[]);
+  for(const [id,slot] of [[1,"weapon"],[2,"armor"],[3,"material"]])data.gear[id]={id,slot,job:"test"};
+  data.sources.set(1,[{tier:4,label:"new map"}]);
+  const items=guideItems(data);
+  assert.deepEqual(items.map(i=>i.id),[1,2]);
+  assert.equal(items[0].sources[0].tier,4);
+  assert.equal(items[1].fits({job:"test"}),true);
+  assert.equal(items[1].fits({job:"other"}),false);
+  data.sources.clear();
+  assert.deepEqual(guideItems(data)[0].sources,[]);
+});

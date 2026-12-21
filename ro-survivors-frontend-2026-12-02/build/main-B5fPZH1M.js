@@ -1,5 +1,5 @@
 import { gearRules } from "./soul_linker-JI7_ZzFw.js";
-import { openEquipmentGuide } from "../equipment-guide.js";
+import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
 import { MAYA_WORLD_LOOT } from "../standalone-world-boss-protocol.js";
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import {beforeUpgrade as $beforePlus} from "../local-archive.js";
@@ -10553,27 +10553,9 @@ lobby.$uP10Q=$uP10Q;
       }
     }
     for(const id of ptShop)add(id,1,"武器商人 · 收藏商店",false,0);
-    const jobs=[];
-    for(const job of jL)for(const gender of job.id==="bard"?["m","f"]:[null]){
-      const character={job:job.id,look:{gender}};
-      const next=glastAdvancement(character);
-      const skills=new Set(ao(job.id).flatMap(wikiSkillIds));
-      for(const talent of Object.values(It))if(ao(job.id).includes(talent.job)){
-        if(talent.learn)skills.add(talent.learn);
-        if(talent.start?.skill)skills.add(talent.start.skill);
-      }
-      const base={job:job.id,gender,id:gender==="f"?"dancer":job.id,
-        name:gender==="f"?"舞孃":job.name,rank:job.base?2:1,skills:[...skills]};
-      jobs.push(base);
-      if(next)jobs.push({...base,id:next.id,name:next.zh,rank:3,
-        skills:[...advancedSkillsFor({...character,advancedJob:next.id}).map(s=>s.id),...skills]});
-    }
-    const items=Object.values(Ae).filter(def=>def.id!==22847&&ua.some(s=>s.gear===def.slot)).map(def=>({
-      id:def.id,name:kt(def.id),slot:def.slot,icon:Ee(def.id),type:def.wtype?(def.wtype==="카타르"?"拳刃":Hm(def.wtype)):"",
-      note:def.starter?"初始裝備":Du(def.id)?"特殊裝備 · 無一般掉落":"未登錄掉落地點",
-      sources:sources.get(def.id)??[],
-      fits:j=>Ao({job:j.job,look:{gender:j.gender??def.gender}},def),
-    }));
+    const jobs=guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,
+      advancement:glastAdvancement,advancedSkills:advancedSkillsFor});
+    const items=guideItems({gear:Ae,slots:ua,name:kt,icon:Ee,weaponName:Hm,special:Du,fits:Ao,sources});
     openEquipmentGuide({items,jobs,slots:new Map(ua.map(s=>[s.gear,s.name])),
       skillName:id=>we[id]?.name, rules:gearRules,qualities:Ue.map(q=>q.name),
       stats:(itemId,tier,quality)=>{
