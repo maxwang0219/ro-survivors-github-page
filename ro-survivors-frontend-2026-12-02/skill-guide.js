@@ -225,7 +225,23 @@ export function openSkillGuide(api){
     for(const row of rows){
       row.nodes=nodes.filter(n=>[n.learn,n.start?.skill,n.mod?.skill,n.path?.split(".")[0]].includes(row.id));
     }
-    for(const node of nodes)rows.push({...talentInfo(node,api),nodes:[node]});
+    // Keep acquisition and mastery ranks in the skill details, once per skill.
+    const embedded=new Set();
+    const names=new Set(rows.map(row=>row.name));
+    for(const row of rows){
+      for(const node of row.nodes){
+        if(node.learn===row.id || (node.advanced&&node.mod?.skill===row.id) || node.name===row.name)embedded.add(node);
+      }
+    }
+    for(const row of rows){
+      if(row.nodes.some(n=>n.advanced)&&rows.some(other=>other!==row&&other.name===row.name))row.name+="（進階二轉）";
+    }
+    for(const node of nodes){
+      if(embedded.has(node))continue;
+      const info=talentInfo(node,api);
+      if(names.has(info.name))info.name+="（被動天賦）";
+      rows.push({...info,nodes:[node]});
+    }
     const options=new Map(nodes.map(n=>[key(n),branch(n)]));
     for(const row of rows){
       row.specs=new Map(row.nodes.map(n=>[key(n),branch(n)]));
