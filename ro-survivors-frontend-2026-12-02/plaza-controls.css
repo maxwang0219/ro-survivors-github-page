@@ -6,7 +6,7 @@ body.in-lobby:not(.in-south-gate-town) #lobby-ui {
   --plaza-center: 144px;
   --plaza-gear: 54px;
   --plaza-height: 106px;
-  --plaza-y: calc(var(--plaza-top) + var(--plaza-gear) + 8px);
+  --plaza-y: var(--plaza-top);
 }
 body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place {
   zoom: 1;
@@ -37,11 +37,13 @@ body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions {
   inset: var(--plaza-y) var(--plaza-edge) auto;
   width: auto;
   height: var(--plaza-height);
+  box-sizing: border-box;
+  padding: 0 80px;
   margin: 0;
   transform: none;
   pointer-events: none;
   display: grid;
-  grid-template-columns: minmax(126px,154px) minmax(78px,104px) var(--plaza-center) minmax(78px,104px) minmax(126px,154px);
+  grid-template-columns: minmax(0,154px) minmax(0,104px) var(--plaza-center) minmax(0,104px) minmax(0,154px);
   grid-template-rows: 1fr;
   justify-content: center;
   align-items: center;
@@ -80,8 +82,8 @@ body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions .ro-btn:active {
 #lobby-ui #lobby-actions #lobby-switch { grid-area: 1 / 5; --tint:#ffda9f; --rim:#bd8034; --ink:#814108; }
 body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions #lobby-options {
   position: absolute;
-  inset: auto auto calc(100% + 8px) 50%;
-  transform: translateX(-50%);
+  inset: 0 0 auto auto;
+  transform: none;
   height: var(--plaza-gear);
   width: 70px;
   font-size: 32px;
@@ -89,10 +91,10 @@ body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions #lobby-options {
 }
 body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions #lobby-guild {
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
+  inset: 0 auto auto 0;
+  width: 70px;
   height: var(--plaza-gear);
-  padding: 4px 16px;
+  padding: 4px;
 }
 body.in-lobby:not(.in-south-gate-town) #lobby-ui #chat-toggle {
   zoom: 1;
@@ -158,4 +160,22 @@ html.touch body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-chat:not(.typ
   body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place b { display: inline; font-size: 14px; letter-spacing: 0; margin-right: 4px; }
   body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place small { font-size: 12px; }
   body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place #lobby-quick:not([hidden]) { margin-top: 2px; }
+}
+
+/* On narrow screens keep the corners above the two side columns. */
+@media (max-width: 599px) {
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui {
+    --plaza-gear: 44px;
+    --plaza-height: 96px;
+    --plaza-y: calc(var(--plaza-top) + 52px);
+  }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions {
+    padding: 0;
+  }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-actions :is(#lobby-guild,#lobby-options) {
+    top: -52px;
+  }
+  body.in-lobby:not(.in-south-gate-town) #lobby-ui #lobby-place {
+    top: calc(var(--plaza-top) + 18px);
+  }
 }
