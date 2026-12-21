@@ -544,3 +544,35 @@ test("a repeating track around blocked loot triggers a temporary detour",()=>{
   walkFrames(game,181,300);
   assert.ok(move(game)[1]>0);
 });
+
+test("chest slot priority supersedes saved order and balances last two slots",()=>{
+  const g=chestGame();
+  const options=["dish","elixir","deity","blessing","potion"].map(slot=>({slot,item:slot+"1"}));
+  g._m7Q.plan.targets=options.map(({slot,item})=>({slot,id:item}));
+  g.runItems.slotItems=slot=>[slot+"1"];
+  for(const slot of ["potion","blessing","deity"]){
+    g.runItems.slots.set(slot,{item:slot+"1",vals:Array(14)});
+    assert.equal(chest(g,options).slot,slot);
+    g.runItems.slots.get(slot).vals.push(1);
+  }
+  g.runItems.slots.set("dish",{item:"dish1",vals:Array(3)});
+  assert.equal(chest(g,options).slot,"elixir");
+  g.runItems.slots.set("elixir",{item:"elixir1",vals:Array(15)});
+  assert.equal(chest(g,options).slot,"dish");
+  g.runItems.slots.get("dish").vals=Array(15);
+  assert.equal(chest(g,options),null);
+  assert.deepEqual(g.perksLeft,{reroll:1,reroll_card:1});
+  g.runItems.slots.clear();
+  assert.equal(chest(g,options).slot,"potion");
+});
+test("full stacks excluded from rerolled, random and untargeted picks",()=>{
+  const g=chestGame(),dish={slot:"dish",item:"food"};
+  g.runItems.slots.set("potion",{item:potion.item,vals:Array(15)});
+  g.rerollChest=()=>{g.perksLeft.reroll--;return [potion,dish]};
+  assert.equal(chest(g,[potion]),dish);
+  assert.equal(g.perksLeft.reroll_card,1);
+  assert.equal(chest(g,[potion]),null);
+  g._m7Q.plan.targets=[];
+  assert.equal(chest(g,[{...potion,quality:5},dish]),dish);
+  assert.equal(chest(g,[potion]),null);
+});
