@@ -10758,6 +10758,18 @@ lobby.$uP10Q=$uP10Q;
     });
   };
   lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-258,552,5,openGearGuide);
+  lobby.addNpc("skill-guide","npc_minister","技能掉查員","查詢技能與天賦",-128,552,5,async()=>{
+    if(ce!==lobby||document.querySelector("dialog[open]"))return;
+    const {openSkillGuide}=await import("../skill-guide.js");
+    if(ce!==lobby||document.querySelector("dialog[open]"))return;
+    const hero=st(a);
+    openSkillGuide({
+      jobs:guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,advancement:glastAdvancement,advancedSkills:advancedSkillsFor}),current:hero?.advancedJob||(hero?.job==="bard"&&hero.look?.gender==="f"?"bard:f":hero?.job),
+      unit:Us,skills:we,icon:id=>re.icons.get(id),translate:d,target:(id,w)=>id in zk?zk[id]:w.targetInfo?.(),targets:J9,
+      talents:job=>ao(job.job).flatMap(id=>e5(id).filter(n=>!n.advanced||job.skills.includes(n.mod?.skill)).map(n=>({...n,source:id}))),
+      tree:n=>yc[n.source]?.[n.branch]?.name
+    });
+  });
   const showDesk=()=>{
     const hero=st(a);
     if(ce!==lobby||!hero||lobby.desk?.open)return;
