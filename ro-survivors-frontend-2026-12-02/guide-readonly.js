@@ -3,3 +3,5 @@ const unavailable=()=>{throw new Error("Game storage unavailable on directory pa
 export const createClient=unavailable, selectSaveSlot=unavailable, bindLegacySlot=unavailable, writeSaveJSON=unavailable;
 export const slotPrefix="directory:",guestPrefix=slotPrefix,savePrefix=()=>slotPrefix,saveKey=k=>slotPrefix+k;
 export const isProgressKey=()=>false,sessionSave={getItem:()=>null,setItem:unavailable,removeItem:unavailable},progressStorage=sessionSave;
+
+export const mailKey="directory:mail",validMailState=()=>false,validLetterId=()=>false;

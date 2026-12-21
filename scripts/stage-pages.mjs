@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {existsSync,readFileSync} from "node:fs";
+import {existsSync,readFileSync,readdirSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {cpSync,mkdirSync,statSync,writeFileSync} from "node:fs";
 import {join,relative,resolve,sep} from "node:path";
@@ -53,7 +53,13 @@ export function stageDirectory(destination){
   const core=readFileSync(join(destination,main),"utf8").match(/from "\.\/(soul_linker-[^"]+\.js)"/)?.[1];
   if(!core)throw new Error("Missing directory data module");
   const aliases={};
-  for(const name of [main,"build/"+core,"equipment-guide.js","skill-guide.js","equipment-guide.css","skill-guide.css"]){
+  // The game worker also caches data and extension modules. Keep these on
+  // the same revision as the standalone guide, including late imports.
+  const modules=["","extensions/"].flatMap(folder=>{
+    const path=join(destination,folder);
+    return existsSync(path)?readdirSync(path).filter(f=>f.endsWith(".js")&&!f.startsWith("directory-")&&f!=="sw.js").map(f=>folder+f):[];
+  });
+  for(const name of [main,"build/"+core,...modules,"equipment-guide.css","skill-guide.css"]){
     const body=readFileSync(join(destination,name));
     const revision=createHash("sha256").update(body).digest("hex").slice(0,12);
     const alias=name.replace(/[^/]+$/,base=>"directory-"+base);
@@ -64,7 +70,7 @@ export function stageDirectory(destination){
   }
   html=html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,json)=>{
     const map=JSON.parse(json);
-    Object.assign(map.imports,aliases);
+    map.imports={...aliases,...map.imports};
     return '<script type="importmap">'+JSON.stringify(map)+'</script>';
   });
   writeFileSync(file,html);

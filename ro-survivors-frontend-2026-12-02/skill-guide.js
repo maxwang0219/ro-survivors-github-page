@@ -11,7 +11,8 @@ const fmt=n=>String(Math.round(n*100)/100);
 const value=(v,lv)=>{
   try{const n=typeof v==="function"?v(lv):v;return Number.isFinite(n)?n:0}catch{return 0}
 };
-function footprint(id,w,lv,unit){
+function footprint(id,w,lv,api){
+  const unit=api.unit;
   const metres=n=>fmt(n/unit);
   const c=w.cfg||{},s=w.skill||{},range=value(c.range,lv)||s.range;
   const circle=(r,label="圓形")=>label+" · "+metres(r*2)+" × "+metres(r*2)+" m（半徑 "+metres(r)+" m）";
@@ -21,7 +22,8 @@ function footprint(id,w,lv,unit){
   if(lane)return "直線 · 長 "+metres(lane[0])+" × 寬 "+metres(lane[1])+" m";
   if(c.cellRadius)return circle(c.cellRadius,"每個區塊")+" · "+value(c.cells,lv)+" 個";
   if(c.area){
-    const r=value(c.area,lv);
+    const r=value(c.area,lv),hit=api.groundHitRadius(id,r,c.tickRadius);
+    if(hit>0)return circle(hit,"每次命中 · 以施法落點為中心");
     return c.scatter===false?circle(c.tickRadius,"每次命中"): "落點分布 "+metres(2*r)+" × "+metres(1.4*r)+" m · "+circle(c.tickRadius,"每次命中");
   }
   const splash=value(c.splash,lv);
@@ -79,6 +81,10 @@ function skillInfo(id,api){
     target?.n===1||type==="single"||type==="projectile"?"單體":"其他";
   const desc=Array.from({length:max},(_,i)=>def.desc(i+1));
   const stats=[], details=def.details?.(), dmg=value(c.dmg,max),base=value(c.dmg,1);
+  const bonus=rank=>fmt((api.guideHitMultiplier(id,rank)-1)*100);
+  if(api.guideHitMultiplier(id,1)>1&&type!=="buff"&&!s.healing){
+    stats.push("直接傷害額外加成 · 初始 +"+bonus(1)+"%，強化 "+(max-1)+" 次 +"+bonus(max)+"%，強化 10 次達上限 +"+bonus(11)+"%（不重複計算最終傷害）。");
+  }
   if(base>0&&dmg>0)stats.push("基礎傷害 "+fmt(dmg)+(dmg!==base?"（較 Lv.1 "+(dmg>base?"+":"")+fmt((dmg/base-1)*100)+"%）":""));
   for(const [key,label,unit] of [["volleys","輪數"," 輪"],["ticks","作用次數"," 次"],["duration","持續"," 秒"],["count","基礎數量",""],["pierce","貫穿",""]]){
     const v=value(c[key],max);
@@ -95,10 +101,10 @@ function skillInfo(id,api){
       simulation.push(label+" "+format(w.effAt(e,max-1)));
     growth.push(label+" "+format(e.base)+(Number.isFinite(e.step)?" → "+format(w.effAt(e,1)):"")+(e.max!=null?"（上限 "+format(e.max)+"）":""));
   }
-  const size=footprint(id,w,max,api.unit),first=footprint(id,w,1,api.unit);
+  const size=footprint(id,w,max,api),first=footprint(id,w,1,api);
   const lane=lanes[id]||(s.width?[s.length,s.width]:c.shot&&c.width?[c.shot,c.width*2]:null);
   const shape={angle:c.cone?.angle||c.angle,line:lane?lane[1]/lane[0]:target==="pierce"?0.14:0,
-    orbit:type==="orbit",ring:c.aim==="ring",scatter:!!c.area&&c.scatter!==false,wall:id==="fire_wall",random:id==="abracadabra",
+    orbit:type==="orbit",ring:c.aim==="ring",scatter:!!c.area&&c.scatter!==false&&!api.groundHitRadius(id,value(c.area,max),c.tickRadius),wall:id==="fire_wall",random:id==="abracadabra",
     origin:s.self||c.radius&&type!=="projectile"||["signum_crucis","heal","vending","volcano","deluge","abracadabra","lullaby","lokis_veil","sanctuary","summon_flora","warmth_sun"].includes(id)};
   return {id,shape,name:def.name,icon:api.icon(def.icon),mode:def.kind==="passive"?"被動":"主動",group,
     summary:desc[0],target:api.targets(id),max,desc,stats,details,size,first:first!==size?first:"",growth,simulation};

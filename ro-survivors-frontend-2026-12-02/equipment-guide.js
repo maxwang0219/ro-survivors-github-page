@@ -146,7 +146,7 @@ export function openEquipmentGuide({mount,items,jobs,slots,skillName,rules,quali
       results.push({item,entries});
     }
     results.sort((a,b)=>Number(!a.entries.length)-Number(!b.entries.length)||a.item.id-b.item.id);
-    find("count").textContent=results.length+" 件 · 武器 "+results.filter(r=>r.item.slot==="weapon").length+" ／ 防具 "+results.filter(r=>!["weapon","acc"].includes(r.item.slot)).length;
+    find("count").textContent=results.length+" 件 · 武器 "+results.filter(r=>r.item.slot==="weapon").length+" ／ 防具 "+results.filter(r=>!["weapon","acc"].includes(r.item.slot)).length+" ／ 飾品 "+results.filter(r=>r.item.slot==="acc").length;
     find("hint").textContent=skill.value&&!possible?"此技能在目前職業可穿戴的裝備中，沒有可掉落的技能詞綴。":!results.length?"沒有符合的裝備，請試試其他階級、部位或關鍵字。":
       "點開裝備查看來源與加成。技能詞綴限傳說、聖物，僅列可能抽到的組合，不含寶石或卡片。";
     if(more!==true)list.replaceChildren();
