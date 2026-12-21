@@ -347,6 +347,21 @@ test("display limits redraws without slowing simulation, then restores input and
     attach(g,{round:1,plan:{rounds:2,viewMode,guard:true}});
     try{
       assert.equal(g._m7Q.button.disabled,true);
+      if(viewMode===2||viewMode===4){
+        const session=g._m7Q, button=nodes.findLast(n=>n.className==="term-pause");
+        button.onclick();
+        assert.equal(g.state,"playing","locked screen ignores pause");
+        session.plan.guard=false;
+        button.onclick();
+        assert.equal(g.state,"paused");
+        assert.equal(button.textContent,"繼續");
+        button.onclick();
+        assert.equal(g.state,"playing");
+        assert.equal(button.textContent,"暫停");
+        assert.equal(g._m7Q,session);
+        assert.equal(session.round,1);
+        session.plan.guard=true;
+      }
       let frames=0;
       for(let i=0;i<120;i++){
         if(g._m7Q.frame(1000+i*1000/120))frames++;
