@@ -1088,7 +1088,7 @@ function customInbox(){
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:fieldSetId,kind:"gift",at:1797878357146,read:true,claimed:false,
     title:text("T4 聖物套組 · 小惡魔帽、獸人弓箭手之弓、超重雙手斧各 2 件"),
-    body:text("共 6 件，均未精鍊，冷卻縮減 +4%、範圍 +4%。\n小惡魔帽 · 傷害 +8%、爆擊 +3%\n① DEX、AGI 各 +4，動物猛擊 +20%\n② STR、VIT 各 +4，強酸攻擊 +20%\n獸人弓箭手之弓 · 傷害 +12%、爆擊 +4%、DEX、AGI 各 +4\n③ 動物猛擊 +20%　④ 閃電衝擊 +20%\n超重雙手斧 · 傷害 +16%、移動速度 -4%、STR、VIT 各 +4\n⑤ 強酸攻擊 +20%　⑥ 火煙瓶投擲 +20%\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    body:text("共 6 件，均未精鍊，+4 冷卻縮減、範圍 +4%。\n小惡魔帽 · 傷害 +8%、爆擊 +3%\n① DEX、AGI 各 +4，動物猛擊 +20%\n② STR、VIT 各 +4，強酸攻擊 +20%\n獸人弓箭手之弓 · 傷害 +12%、爆擊 +4%、DEX、AGI 各 +4\n③ 動物猛擊 +20%　④ 閃電衝擊 +20%\n超重雙手斧 · 傷害 +16%、移動速度 -4%、STR、VIT 各 +4\n⑤ 強酸攻擊 +20%　⑥ 火煙瓶投擲 +20%\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:fieldSetGear()}});
   inbox.pending++;
   return inbox;
