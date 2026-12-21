@@ -53,3 +53,25 @@ test("a full pet collection still receives cards and a changed collection needs 
   ctx.claimParcel(current);
   assert.equal(get("account").cards[4318],13);
 });
+
+test("coronets and six card stacks are owner-only and independent of the earlier mail",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{Ae:{2234:{}},we:new Proxy({},{get:()=>true}),ig:()=>2,
+    Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.pending,2);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimCoronets());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimParcel(inbox.mail[1]);
+  assert.equal(ctx.customInbox().pending,1);
+  ctx.claimCoronets();
+  const account=get("account");
+  assert.equal(account.inventory.length,4);
+  for(const id of [4147,4054,4174,4047,4137,4140])assert.equal(account.cards[id],50);
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimCoronets());
+  assert.deepEqual(get("account"),account);
+});
