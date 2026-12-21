@@ -82,11 +82,11 @@ test("owner field set requires verification on display and claim, and leaves ear
   Object.assign(ctx,{Ae:{5038:{slot:"head_top"},1734:{slot:"weapon"},1370:{slot:"weapon"}},
     we:{beast_strafing:{},blitz_beat:{},acid_terror:{},demonstration:{}},
     ig:()=>2,Lh:itemId=>({itemId,uid:String(++uid)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.fieldSetInbox();
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   assert.equal(inbox.mail[0].attach.gear.length,6);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.fieldSetInbox().mail.length,0);
   assert.throws(()=>ctx.claimFieldSet());
   assert.equal(get("account").inventory.length,0);
   ctx.$wQ0Z=()=>true;
@@ -100,7 +100,31 @@ test("owner field set requires verification on display and claim, and leaves ear
     assert.equal(g.quality,5);
     assert.deepEqual(g.affixes.map(a=>a.value),[4,4,.04,.04,.20]);
   }
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.fieldSetInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimFieldSet());
   assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner giant whisper card parcel requires verification on display and claim, and adds 20 cards once",()=>{
+  const {ctx,get,store}=fixture();
+  const seeded=get("account");
+  seeded.cards[4303]=2;
+  store.set("account",JSON.stringify(seeded));
+  const inbox=ctx.customInbox();
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.deepEqual(Object.entries(inbox.mail[0].attach.cards),[["4303",20]]);
+  assert.equal(inbox.pending,oldIds.length+1);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimGiantWhisper());
+  assert.equal(get("account").cards[4303],2);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimGiantWhisper();
+  const account=get("account");
+  assert.equal(account.cards[4303],22);
+  assert.equal(account.cards[4318],3);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimGiantWhisper());
+  assert.deepEqual(get("account"),account);
 });
