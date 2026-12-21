@@ -59,19 +59,48 @@ test("coronets and six card stacks are owner-only and independent of the earlier
   let uid=0;
   Object.assign(ctx,{Ae:{2234:{}},we:new Proxy({},{get:()=>true}),ig:()=>2,
     Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.previousParcelInbox();
   assert.equal(inbox.pending,2);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.previousParcelInbox().pending,0);
   assert.throws(()=>ctx.claimCoronets());
   ctx.$wQ0Z=()=>true;
   ctx.claimParcel(inbox.mail[1]);
-  assert.equal(ctx.customInbox().pending,1);
+  assert.equal(ctx.previousParcelInbox().pending,1);
   ctx.claimCoronets();
   const account=get("account");
   assert.equal(account.inventory.length,4);
   for(const id of [4147,4054,4174,4047,4137,4140])assert.equal(account.cards[id],50);
-  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.previousParcelInbox().pending,0);
   assert.throws(()=>ctx.claimCoronets());
   assert.deepEqual(get("account"),account);
+});
+
+test("owner field set requires verification on display and claim, and leaves earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{Ae:{5038:{slot:"head_top"},1734:{slot:"weapon"},1370:{slot:"weapon"}},
+    we:{beast_strafing:{},blitz_beat:{},acid_terror:{},demonstration:{}},
+    ig:()=>2,Lh:itemId=>({itemId,uid:String(++uid)})});
+  const inbox=ctx.customInbox();
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.equal(inbox.mail[0].attach.gear.length,6);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimFieldSet());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimFieldSet();
+  const items=get("account").inventory;
+  assert.deepEqual(items.map(g=>g.itemId),[5038,5038,1734,1734,1370,1370]);
+  assert.equal(new Set(items.map(g=>g.uid)).size,6);
+  assert.deepEqual(items.map(g=>g.affixes[4].skill),["beast_strafing","acid_terror","beast_strafing","blitz_beat","acid_terror","demonstration"]);
+  for(const g of items){
+    assert.equal(g.tier,4);
+    assert.equal(g.quality,5);
+    assert.deepEqual(g.affixes.map(a=>a.value),[4,4,.04,.04,.20]);
+  }
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimFieldSet());
+  assert.deepEqual(get("account").inventory,items);
 });
