@@ -1,0 +1,43 @@
+#equipment-guide {
+  width:min(720px,96vw);max-width:none;height:min(880px,92dvh);max-height:94vh;
+  padding:0;margin:auto;border:2px solid #8297c9;border-radius:16px;
+  color:#25375e;background:#f3f6ff;box-shadow:0 14px 45px #12224470;
+  font:16px/1.45 system-ui,sans-serif;overflow:hidden;
+}
+#equipment-guide[open]{display:flex;flex-direction:column}
+#equipment-guide::backdrop{background:#0d173c77}
+#equipment-guide *{box-sizing:border-box;min-width:0}
+#equipment-guide :is(header,nav,.eg-pair,.eg-bar,summary,article label){display:flex;align-items:center;gap:8px;justify-content:space-between}
+#equipment-guide header{background:linear-gradient(#90afe7,#345299);color:white;padding:7px 14px;font-size:18px}
+#equipment-guide section{display:grid;gap:8px;padding:12px 14px 6px;border-bottom:1px solid #c7d3eb}
+#equipment-guide :is(button,input,select){font:inherit;color:#243e79;background:white;border:1px solid #aec1e7;border-radius:10px;padding:6px;min-height:42px;touch-action:manipulation}
+#equipment-guide button{font-size:15px;font-weight:650;cursor:pointer;padding-inline:12px}
+#equipment-guide nav button{flex:1;padding-inline:1px;white-space:nowrap}
+#equipment-guide [aria-pressed=true]{background:#395dac;color:white;border-color:#304d95}
+#equipment-guide .eg-pair label{flex:1;font-size:14px;color:#46609a}
+#equipment-guide .eg-pair :is(select,input){display:block;width:100%;font-size:16px}
+#equipment-guide main{flex:1;overflow:auto;overscroll-behavior:contain;padding:0 14px 16px;touch-action:pan-y;user-select:text}
+#equipment-guide p{margin:7px 0;overflow-wrap:anywhere}
+#equipment-guide :is(small,[data-hint]){font-size:14px;color:#52658b;display:block;font-weight:400}
+#equipment-guide details{margin:7px 0;background:white;border-radius:12px;border:1px solid #ccd8ef;padding:0 10px}
+#equipment-guide summary{cursor:pointer;padding:9px 0;list-style:none;font-weight:700}
+#equipment-guide summary::-webkit-details-marker{display:none}
+#equipment-guide summary span{flex:1}
+#equipment-guide summary b{color:#3659a6;font-size:14px;max-width:32%}
+#equipment-guide summary::after{content:"＋";color:#4166ad}
+#equipment-guide details[open] summary::after{content:"−"}
+#equipment-guide article{border-top:1px solid #dae1f4;padding:10px 0}
+#equipment-guide article b{color:#35539c}
+#equipment-guide article label{margin-top:6px;font-size:15px}
+#equipment-guide [data-more]{width:100%}
+@media(max-width:480px){
+ #equipment-guide section{padding:8px;gap:5px}
+ #equipment-guide nav{gap:4px}
+ #equipment-guide nav button{font-size:14px}
+ #equipment-guide main{padding-inline:8px}
+}
+@media(max-height:620px){
+ #equipment-guide[open]{display:block;overflow:auto;overscroll-behavior:contain}
+ #equipment-guide header{position:sticky;top:0;z-index:1}
+ #equipment-guide main{overflow:visible}
+}

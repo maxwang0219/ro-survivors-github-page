@@ -6121,3 +6121,5 @@ export function playMonkFury(game, actor, remaining) {
   if (elapsed > 0) burst.update(elapsed*1000);
   game.addFx(Mt(burst,actor),true);
 }
+
+export const gearRules={pool:ty,minimum:ml,basic:E8,range:z0};

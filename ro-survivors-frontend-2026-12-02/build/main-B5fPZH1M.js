@@ -1,3 +1,5 @@
+import { gearRules } from "./soul_linker-JI7_ZzFw.js";
+import { openEquipmentGuide } from "../equipment-guide.js";
 import { MAYA_WORLD_LOOT } from "../standalone-world-boss-protocol.js";
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import {beforeUpgrade as $beforePlus} from "../local-archive.js";
@@ -10534,6 +10536,54 @@ lobby.$uP10Q=$uP10Q;
   $uP10Q();
 }if(isStandaloneGame()){
   const lobby=ce;
+  const openGearGuide=()=>{
+    if(ce!==lobby||document.querySelector("dialog[open]"))return;
+    const sources=new Map();
+    function add(id,tier,label,roll=true,max=tier<3?4:5){
+      if(!sources.has(id))sources.set(id,[]);
+      sources.get(id).push({tier,label,roll,max});
+    }
+    for(const [id,entries] of eK())for(const entry of entries){
+      const stage=wikiGearStages[entry.stage];
+      add(id,stage.tier,stage.name+" · "+(entry.mob?uu(entry.mob):"首通獎勵"),!!entry.mob||Fr>=gearRules.minimum,entry.mob?undefined:Fr);
+    }
+    for(const stage of We){
+      if(pt[stage.id]?.jobWeapon||pt[stage.story]?.jobWeapon)for(const [job,ids] of Object.entries(qE)){
+        for(const id of ids)add(id,stage.tier,stage.name+"劇情 · "+_e(job).name+"職業獎勵",Fr>=gearRules.minimum,Fr);
+      }
+    }
+    for(const id of ptShop)add(id,1,"武器商人 · 收藏商店",false,0);
+    const jobs=[];
+    for(const job of jL)for(const gender of job.id==="bard"?["m","f"]:[null]){
+      const character={job:job.id,look:{gender}};
+      const next=glastAdvancement(character);
+      const skills=new Set(ao(job.id).flatMap(wikiSkillIds));
+      for(const talent of Object.values(It))if(ao(job.id).includes(talent.job)){
+        if(talent.learn)skills.add(talent.learn);
+        if(talent.start?.skill)skills.add(talent.start.skill);
+      }
+      const base={job:job.id,gender,id:gender==="f"?"dancer":job.id,
+        name:gender==="f"?"舞孃":job.name,rank:job.base?2:1,skills:[...skills]};
+      jobs.push(base);
+      if(next)jobs.push({...base,id:next.id,name:next.zh,rank:3,
+        skills:[...advancedSkillsFor({...character,advancedJob:next.id}).map(s=>s.id),...skills]});
+    }
+    const items=Object.values(Ae).filter(def=>def.id!==22847&&ua.some(s=>s.gear===def.slot)).map(def=>({
+      id:def.id,name:kt(def.id),slot:def.slot,icon:Ee(def.id),type:def.wtype?(def.wtype==="카타르"?"拳刃":Hm(def.wtype)):"",
+      note:def.starter?"初始裝備":Du(def.id)?"特殊裝備 · 無一般掉落":"未登錄掉落地點",
+      sources:sources.get(def.id)??[],
+      fits:j=>Ao({job:j.job,look:{gender:j.gender??def.gender}},def),
+    }));
+    openEquipmentGuide({items,jobs,slots:new Map(ua.map(s=>[s.gear,s.name])),
+      skillName:id=>we[id]?.name, rules:gearRules,qualities:Ue.map(q=>q.name),
+      stats:(itemId,tier,quality)=>{
+        const item={itemId,tier,quality,affixes:[],cards:[]};
+        const {atk,matk,def}=kn(item);
+        return [atk&&"ATK +"+atk,matk&&"MATK +"+matk,def&&"DEF +"+def,...wn(Ri(item))].filter(Boolean);
+      }
+    });
+  };
+  lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-258,552,5,openGearGuide);
   const showDesk=()=>{
     const hero=st(a);
     if(ce!==lobby||!hero||lobby.desk?.open)return;
