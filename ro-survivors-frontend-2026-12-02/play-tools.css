@@ -266,3 +266,29 @@ body:has(.ec-panel.ec-bot .ec-overview:not([hidden])) :is(#leiji-time,#leiji-sto
 body:has(.ec-locked) .away-status{bottom:calc(85px + env(safe-area-inset-bottom))}
 body:has(.ec-bot) .away-status{bottom:auto;top:calc(6px + env(safe-area-inset-top))}
 @media(max-height:510px){.away-status:not([hidden]){bottom:auto;top:calc(4px + env(safe-area-inset-top));left:auto;right:4px;transform:none}}
+
+.ec-panel:not(.ec-bot):not(.ec-min) .run-loot-trigger{display:none}
+.ec-min .ec-toolbar button{padding-inline:9px}
+.ec-panel .run-loot-trigger{color:#99f6d7}
+.ec-panel .run-loot-panel{
+  position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing:border-box;margin:auto;padding:0;width:min(480px,94vw);
+  height:min(660px,calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-height:none;max-width:calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  background:#0b1523;border:1px solid #476582;border-radius:16px;color:#e1ecfc;
+  font:15px/1.5 system-ui;text-align:left;overflow:hidden;
+}
+.run-loot-panel[open]{display:flex;flex-direction:column}
+.run-loot-panel::backdrop{background:#000a}
+.ec-bot .run-loot-panel{background:#05090b;border-radius:4px;font-family:monospace}
+.run-loot-panel :is(.rl-head,.rl-tabs,.rl-row){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.run-loot-panel .rl-head{font-size:18px;padding:8px 12px}
+.run-loot-panel .rl-tabs{padding:0 12px 8px;border-bottom:1px solid #314457}
+.run-loot-panel .rl-tabs button{flex:1}
+.run-loot-panel button[aria-pressed=true]{background:#95ebd1;color:#092522;border-color:transparent}
+.run-loot-panel .rl-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px 14px 20px;overflow-wrap:anywhere}
+.run-loot-panel :is(h4,summary){margin:12px 0 4px;color:#95ebd1;font-size:16px;font-weight:bold}
+.run-loot-panel summary{cursor:pointer;line-height:44px;color:#ffc995}
+.run-loot-panel .rl-row{padding:8px 0;gap:3px 10px;border-bottom:1px solid #233648}
+.run-loot-panel small{display:block;flex-basis:100%;color:#b7cbe1;font-size:14px}
+.run-loot-panel .rl-mvp{color:#ffe196}

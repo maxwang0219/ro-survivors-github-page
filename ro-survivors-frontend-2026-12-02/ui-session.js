@@ -427,7 +427,92 @@ function zt(t,e,speed){const n=document.createElement("button");n.id="\u006c\u00
       row(feed[seen].includes("MVP")?"rare":"item","掉落",feed[seen].replace(/^第 \d+ 場 · /,""));
   };
 }
-function Rt(t,e,speed){if(!document.body?.append||!e.button?.addEventListener)return;const n=e.plan,o=h(document.body,"div",null,"ec-panel"),a=h(o,"div",null,"ec-overview"),i=h(a,"div",null,"ec-card");n.oled&&(a.style.background="#000",i.style.background="#000",i.style.boxShadow="none");const miniStatus=h(i,"small","\u6975\u7C21\u6A21\u5F0F\u3000\xB7\u3000\u81EA\u52D5\u7DF4\u529F\u4E2D");const s=h(i,"b"),f=h(i,"div"),l=h(i,"progress");l.max=1;const u=h(i,"div"),k=h(i,"div",null,"ec-data"),terminal=h(a,"div",null,"ec-card term-root"),updateTerminal=trainingConsole(terminal,t,e,speed),c=h(o,"div",null,"ec-toolbar"),pause=h(c,"button","暫停","term-pause"),d=h(c,"button"),v=h(c,"button","\u9396\u5B9A"),w=h(o,"div",null,"ec-guard"),m=h(w,"button","\u9577\u6309 1.2 \u79D2\u89E3\u9396");for(const r of[d,v,m])r.type="button";
+function runDropPanel(host,bar,game,session,api,blocked){
+  const trigger=h(bar,"button","戰利品","run-loot-trigger");
+  trigger.type="button";
+  const box=h(host,"dialog",null,"run-loot-panel");
+  box.setAttribute("aria-label","掛機戰利品");
+  const head=h(box,"div",null,"rl-head");
+  h(head,"strong","掛機戰利品");
+  const close=h(head,"button","關閉");
+  close.onclick=()=>box.close();
+  const tabs=h(box,"div",null,"rl-tabs"),body=h(box,"div",null,"rl-body");
+  let past=false,key="";
+  const buttons=["本場","已結算"].map((text,j)=>{
+    const btn=h(tabs,"button",text);
+    btn.onclick=()=>{past=!!j;body.scrollTop=0;refresh(true)};
+    return btn;
+  });
+  function row(parent,label,value,kind=""){
+    const line=h(parent,"div",null,"rl-row "+kind);
+    h(line,"span",label);h(line,"b",value);
+    return line;
+  }
+  function cards(data,count){
+    h(body,"h4","卡片 · "+count+" 張");
+    if(!count)h(body,"small","尚未取得卡片");
+    for(const c of Object.values(data).sort((a,b)=>b.rank-a.rank||b.qty-a.qty)){
+      row(body,(c.rank===2?"★ MVP · ":c.rank===1?"◆ 小王 · ":"")+c.name,"× "+c.qty,c.rank===2?"rl-mvp":"");
+    }
+  }
+  function refresh(force=false){
+    if(!box.open)return;
+    const loot=game.runLoot||[],draws=game.runCards||[],r=session.report;
+    const extras=[game.runJewels,game.runEggs,game.runBalls].map(list=>list?.length||0);
+    const stamp=[session.round,loot.length,draws.length,...extras].join("-");
+    if(!force&&key===stamp)return;
+    key=stamp;
+    const scroll=body.scrollTop,expanded=body.querySelector("details")?.open;
+    buttons.forEach((btn,j)=>btn.setAttribute("aria-pressed",String(!!j===past)));
+    body.replaceChildren();
+    if(past){
+      if(!r?.rounds){h(body,"p","本次掛機尚未完成第一場。");return}
+      h(body,"small","已完成 "+r.rounds+" 場 · 已售 "+r.sold+" 件 · 卡普拉 +"+T(r.sales));
+      cards(r.cards||{},r.cardCount||0);
+      h(body,"h4","已保留裝備 · "+r.kept+" 件");
+      for(const [slot,name] of Object.entries(ot)){
+        const rolls=Object.entries(r.gear?.[slot]||{}).filter(([,qty])=>qty).reverse();
+        if(rolls.length)row(body,name,rolls.map(([pct,qty])=>(+pct?pct+"%":"其他")+" × "+qty).join("　"));
+      }
+      h(body,"small","傳說寶石 "+r.gems+" 顆");
+    }else{
+      h(body,"small","第 "+session.round+" 場 · 已拾取裝備 "+loot.length+" 件 · 寶石 "+extras[0]+" · 寵物蛋 "+extras[1]+" · 活動道具 "+extras[2]);
+      const data={};
+      for(const id of draws)(data[id]??={...api.card(id),qty:0}).qty++;
+      cards(data,draws.length);
+      const keep=[],other=[];
+      for(const item of loot)(api.keep(item)?keep:other).push(item);
+      const strict=api.strict();
+      function gear(parent,items){
+        for(let j=items.length-1;j>=0;j--){
+          const item=items[j],text=api.gear(item);
+          const line=row(parent,text.name,"T"+item.tier+" · "+text.quality);
+          h(line,"small",text.skills||"無技能詞綴");
+        }
+      }
+      if(strict){
+        h(body,"h4","預計保留 · "+keep.length+" 件");
+        gear(body,keep);
+        if(other.length){
+          const fold=h(body,"details");fold.open=!!expanded;
+          h(fold,"summary","預計自售 · "+other.length+" 件");gear(fold,other);
+        }
+      }else{
+        h(body,"h4","裝備 · "+loot.length+" 件");
+        gear(body,loot);
+      }
+      h(body,"small","地上尚未拾取的物品不計入本場預覽，實際以結算為準。");
+    }
+    body.scrollTop=scroll;
+  }
+  trigger.onclick=()=>{
+    if(blocked()||!api||box.open)return;
+    body.replaceChildren();
+    past=false;box.showModal();refresh(true);body.scrollTop=0;
+  };
+  return {refresh,close:()=>{if(box.open)box.close()}};
+}
+function Rt(t,e,speed){if(!document.body?.append||!e.button?.addEventListener)return;const n=e.plan,o=h(document.body,"div",null,"ec-panel"),a=h(o,"div",null,"ec-overview"),i=h(a,"div",null,"ec-card");n.oled&&(a.style.background="#000",i.style.background="#000",i.style.boxShadow="none");const miniStatus=h(i,"small","\u6975\u7C21\u6A21\u5F0F\u3000\xB7\u3000\u81EA\u52D5\u7DF4\u529F\u4E2D");const s=h(i,"b"),f=h(i,"div"),l=h(i,"progress");l.max=1;const u=h(i,"div"),k=h(i,"div",null,"ec-data"),terminal=h(a,"div",null,"ec-card term-root"),updateTerminal=trainingConsole(terminal,t,e,speed),c=h(o,"div",null,"ec-toolbar"),pause=h(c,"button","暫停","term-pause"),drawer=runDropPanel(o,c,t,e,speed?.loot,()=>n.guard||C||S||t._m7Q!==e||![2,4].includes(n.viewMode)),d=h(c,"button"),v=h(c,"button","\u9396\u5B9A"),w=h(o,"div",null,"ec-guard"),m=h(w,"button","\u9577\u6309 1.2 \u79D2\u89E3\u9396");for(const r of[d,v,m])r.type="button";
 pause.type="button";
 function syncPause(){
   const paused=t.state==="paused";
@@ -474,7 +559,7 @@ if(speedBar){
     };
   }
 }
-let x=0,b=null,S=!1,C=!1;function z(){clearTimeout(x),x=0,b=null,m.classList.remove("ec-press")}function A(r){if(speedBar)for(const button of speedBar.children)button.disabled=r;z(),n.guard=r,o.classList.toggle("ec-locked",r),w.hidden=!r,c.hidden=r||C,e.button.disabled=r,r&&t.keys?.clear(),(n.viewMode===2||n.viewMode===4)&&syncPause()}function G(r){if(!(b!==null||r.button!==0||r.isPrimary===!1)){r.preventDefault(),b=r.pointerId;try{m.setPointerCapture(b)}catch{}m.classList.add("ec-press"),x=setTimeout(()=>{!S&&b!==null&&!document.hidden&&A(!1)},1200)}}m.onpointerdown=G,m.onpointermove=r=>{if(b!==r.pointerId)return;const y=m.getBoundingClientRect();(r.clientX<y.left-8||r.clientX>y.right+8||r.clientY<y.top-8||r.clientY>y.bottom+8)&&z()},m.onpointerup=m.onpointercancel=m.onlostpointercapture=z,m.oncontextmenu=r=>r.preventDefault(),m.onclick=r=>{r.detail===0&&r.isTrusted&&confirm("\u89E3\u9664\u9632\u8AA4\u89F8\u9396\u5B9A\uFF1F")&&A(!1)};for(const r of["pointerdown","pointerup","pointermove","touchstart","touchmove","touchend","mousedown","click","contextmenu"])o.addEventListener(r,y=>{y.stopPropagation(),r==="contextmenu"&&y.preventDefault()});document.addEventListener("visibilitychange",z),window.addEventListener("blur",z);function U(){if(S||document.hidden||t.state==="over"||(n.viewMode!==2&&n.viewMode!==4))return;syncPause();syncSpeed();if(n.viewMode===4)return updateTerminal();const r=e.timing,y=r.total+r.current;s.textContent="\u7B2C "+e.round+" / "+n.rounds+" \u5834",f.textContent="\u672C\u5834 "+Q(r.current)+"\u3000\u7E3D\u8A08 "+Q(y);const I=Math.max(1,t.stats?.maxHp||1);l.value=Math.max(0,(t.hp||0)/I),u.textContent="HP "+T(Math.max(0,Math.ceil(t.hp||0)))+" / "+T(Math.ceil(I)),k.textContent="\u64CA\u6BBA "+T(t.kills||0)+"\u3000\u982D\u76EE "+T(t.bossKills||0)+`
+let x=0,b=null,S=!1,C=!1;function z(){clearTimeout(x),x=0,b=null,m.classList.remove("ec-press")}function A(r){if(speedBar)for(const button of speedBar.children)button.disabled=r;z(),n.guard=r,o.classList.toggle("ec-locked",r),w.hidden=!r,c.hidden=r||C,e.button.disabled=r,r&&t.keys?.clear(),(n.viewMode===2||n.viewMode===4)&&syncPause()}function G(r){if(!(b!==null||r.button!==0||r.isPrimary===!1)){r.preventDefault(),b=r.pointerId;try{m.setPointerCapture(b)}catch{}m.classList.add("ec-press"),x=setTimeout(()=>{!S&&b!==null&&!document.hidden&&A(!1)},1200)}}m.onpointerdown=G,m.onpointermove=r=>{if(b!==r.pointerId)return;const y=m.getBoundingClientRect();(r.clientX<y.left-8||r.clientX>y.right+8||r.clientY<y.top-8||r.clientY>y.bottom+8)&&z()},m.onpointerup=m.onpointercancel=m.onlostpointercapture=z,m.oncontextmenu=r=>r.preventDefault(),m.onclick=r=>{r.detail===0&&r.isTrusted&&confirm("\u89E3\u9664\u9632\u8AA4\u89F8\u9396\u5B9A\uFF1F")&&A(!1)};for(const r of["pointerdown","pointerup","pointermove","touchstart","touchmove","touchend","mousedown","click","contextmenu"])o.addEventListener(r,y=>{y.stopPropagation(),r==="contextmenu"&&y.preventDefault()});document.addEventListener("visibilitychange",z),window.addEventListener("blur",z);function U(){if(S||document.hidden||t.state==="over"||(n.viewMode!==2&&n.viewMode!==4))return;syncPause();syncSpeed();drawer.refresh();if(n.viewMode===4)return updateTerminal();const r=e.timing,y=r.total+r.current;s.textContent="\u7B2C "+e.round+" / "+n.rounds+" \u5834",f.textContent="\u672C\u5834 "+Q(r.current)+"\u3000\u7E3D\u8A08 "+Q(y);const I=Math.max(1,t.stats?.maxHp||1);l.value=Math.max(0,(t.hp||0)/I),u.textContent="HP "+T(Math.max(0,Math.ceil(t.hp||0)))+" / "+T(Math.ceil(I)),k.textContent="\u64CA\u6BBA "+T(t.kills||0)+"\u3000\u982D\u76EE "+T(t.bossKills||0)+`
 \u672C\u5834\u62FE\u53D6\u88DD\u5099 `+(t.runLoot?.length||0)+"\u3000\u5361\u7247 "+(t.runCards?.length||0)}let g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0;function R(r){n.viewMode=r,g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0,d.textContent=et[r]+" \u25B8",d.setAttribute("aria-label","\u5207\u63DB\u639B\u6A5F\u756B\u9762\uFF0C\u76EE\u524D"+et[r]),a.hidden=r!==2&&r!==4,i.hidden=r!==2,terminal.hidden=r!==4,speedBar&&(r===4?terminal:i).append(speedBar),(r===4?terminal:o).append(c),o.classList.toggle("ec-min",r===2),o.classList.toggle("ec-bot",r===4),U()}d.onclick=()=>R(viewOrder[(viewOrder.indexOf(n.viewMode)+1)%viewOrder.length]),v.onclick=()=>A(!0),R(et[n.viewMode]?n.viewMode:0),A(n.guard===!0);const _=setInterval(U,500),O=t.app?.renderer,W=O?.render,V=()=>!S&&t.state==="playing"&&!t.world3d?.loading&&t._m7Q===e;function D(...r){if(!(!H&&r[0]?.container===t.app.stage&&V()))return W.apply(this,r)}typeof W=="function"&&(O.render=D);e.frame=r=>{
   const mode=n.viewMode,pace=t.difficulty?.pace;
   if(!V()||!mode){H=true;g=F=0;return true}
@@ -496,4 +581,4 @@ let x=0,b=null,S=!1,C=!1;function z(){clearTimeout(x),x=0,b=null,m.classList.rem
   H=r+.25>=g;
   if(H)g=Math.max(g+interval,r+interval-8);
   return H
-},e.between=()=>{C=!0,a.hidden=!0,c.hidden=!0,clearInterval(_),O?.render===D&&(O.render=W),delete e.frame,n.guard||e.detach()},e.detach=()=>{S||(S=!0,z(),clearInterval(_),document.removeEventListener("visibilitychange",z),window.removeEventListener("blur",z),O?.render===D&&(O.render=W),e.button.disabled=!1,o.remove(),delete e.frame,delete e.between,delete e.detach)}}export{z16,Q as z0,nt as z1,zt as z10,it as z11,At as z12,rt as z13,qt as z14,dt as z2,at as z3,St as z4,ft as z5,It as z6,Lt as z7,jt as z8,Ot as z9};
+},e.between=()=>{drawer.close();C=!0,a.hidden=!0,c.hidden=!0,clearInterval(_),O?.render===D&&(O.render=W),delete e.frame,n.guard||e.detach()},e.detach=()=>{S||(S=!0,drawer.close(),z(),clearInterval(_),document.removeEventListener("visibilitychange",z),window.removeEventListener("blur",z),O?.render===D&&(O.render=W),e.button.disabled=!1,o.remove(),delete e.frame,delete e.between,delete e.detach)}}export{z16,Q as z0,nt as z1,zt as z10,it as z11,At as z12,rt as z13,qt as z14,dt as z2,at as z3,St as z4,ft as z5,It as z6,Lt as z7,jt as z8,Ot as z9};
