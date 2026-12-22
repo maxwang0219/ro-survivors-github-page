@@ -308,3 +308,11 @@ body:has(.ec-panel.ec-min .ec-overview:not([hidden])) #leiji-time{display:none!i
 #leiji-plan .drop-plan .alert-ranks{max-height:none}
 #leiji-plan .drop-plan :is(.alert-ranks,.alert-jobs,.alert-skills) button{min-height:40px;padding:6px 9px}
 #leiji-plan .drop-plan .plus-search{width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+
+#basic-info #hud-revives{order:1;flex:none;white-space:nowrap;color:#284579;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+#basic-info #hp-fill[data-revive="1"]{background:linear-gradient(90deg,#bd7505,#ffcb32 70%,#ffe895)}
+#basic-info #hp-fill[data-revive="2"]{background:linear-gradient(90deg,#aa1128,#ec3542 70%,#ff7979)}
+
+@media (max-width: 700px), (max-height: 500px) {
+  #basic-info #hud-revives{position:absolute;z-index:2;top:-4px;left:3px;min-width:52px;padding:1px 3px;border:1px solid #405c93;border-radius:9px;background:#f6faff;color:#203968;line-height:13px;text-align:center;box-sizing:border-box}
+}
