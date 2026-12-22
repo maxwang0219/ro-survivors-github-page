@@ -348,9 +348,18 @@ export function makeTools(api){
     btn(top,"版本及裝置",()=>deviceInfo());
 
     btn(top,"裝備願望清單",()=>wishPanel(hero,api));
-    const guard=toggle(body,"自售前保留評分高於現裝的裝備",readPref("compare."+hero.id,true));
+    const strict=toggle(body,"嚴格保留 · T4 紅色聖物且技能 ≥ 19%",policies().strict19!==false);
+    note(body,"遠征、節慶活動及自動練功結算時，其餘新掉落裝備一律出售，包含無技能裝備。原有背包、劇情獎勵、卡片和材料不受影響。");
+    const regular=el("div",body);
+    regular.hidden=strict.checked;
+    strict.onchange=()=>{
+      const next={slots:{},items:[],skills:[],pair:[],perfect:false,foreign:false,...policies(),strict19:strict.checked};
+      if(!writePref("saleRules",next)){strict.checked=!strict.checked;alert("設定未儲存");return}
+      policy=next;regular.hidden=strict.checked;
+    };
+    const guard=toggle(regular,"自售前保留評分高於現裝的裝備",readPref("compare."+hero.id,true));
     guard.onchange=()=>{if(!writePref("compare."+hero.id,guard.checked)){guard.checked=!guard.checked;alert("設定未儲存")}};
-    note(body,"預設開啟。比較時扣除卡片與寶石，空部位比對背包同部位最高分。符合願望一律免自售。");
+    note(regular,"預設開啟。比較時扣除卡片與寶石，空部位比對背包同部位最高分。符合願望一律免自售。");
     if(receipt){
       const undo=el("div",body,null,"pt-block");
       btn(undo,"買回上筆 "+receipt.items.length+" 件 · "+fmt(receipt.cost)+" 點",()=>{
@@ -359,7 +368,7 @@ export function makeTools(api){
       note(undo,"僅限本次開啟遊戲，背包異動後失效。");
     }
     btn(body,"角色養成 · 木樁試打",()=>{close();study(hero,applyTalent)});
-    stageSaleSettings(body);
+    stageSaleSettings(regular);
     const chosen=new Set(options.multi);
     el("b",body,"詞綴交集 · 需全部符合");
     const row=el("div",body,null,"pt-wrap");
@@ -755,6 +764,7 @@ function multiList(p,title,rows,values,change){
 }
 function limits(api){
   const {body,close}=popup("各部位門檻與保留規則"),r=policies(),slots={};
+  if(r.strict19!==false)note(body,"嚴格保留已開啟。以下設定不會改變關卡結算，指定保留仍適用手動販售。可在背包工具關閉嚴格保留。");
   const relic=toggle(body,"關卡結算只保留 T4 聖物",r.t4Only===true);
   note(body,"啟用後，新掉落的 T1～T3 和 T4 傳說以下裝備直接出售，包含無技能、20% 詞綴、指定保留、願望及升級候選。T4 聖物沿用技能門檻。不清理已有背包。");
   note(body,"留白沿用全身門檻。優先保留規則也會阻止手動販售。");
@@ -771,7 +781,7 @@ function limits(api){
     if(pair.size>2||(!pair.size&&+minRoll.value))return alert("請選一至兩種屬性，或將最低技能加成設為不限。");
     if(other.checked&&!r.foreign&&!confirm("其他職業限定裝備可能包含高詞綴，確定要自動出售嗎？"))return;
     if(relic.checked&&!r.t4Only&&!confirm("所有角色的手動與掛機結算都會出售低於 T4 聖物的新掉落裝備，即使符合指定保留條件。確定啟用？"))return;
-    const next={t4Only:relic.checked,slots:Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,+v.value])),skills:[...skills],items:[...items],pair:[...pair],minRoll:+minRoll.value,perfect:perfect.checked,foreign:other.checked};
+    const next={...r,t4Only:relic.checked,slots:Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,+v.value])),skills:[...skills],items:[...items],pair:[...pair],minRoll:+minRoll.value,perfect:perfect.checked,foreign:other.checked};
     if(!writePref("saleRules",next))return alert("儲存失敗");policy=next;close()
   },true)
 }
@@ -978,7 +988,7 @@ export function wishHit(i,w){
 function wishPanel(c,api){
   const {body}=popup("裝備願望清單"),key="wishes."+c.id;
   const list=readPref(key,[]);
-  note(body,"符合全部條件時，結算會提醒並免自售。每位角色最多 30 筆。");
+  note(body,"一般模式符合全部條件時，結算會提醒並免自售。嚴格模式不適用。每位角色最多 30 筆。");
   const all=Object.keys(api.gear).filter(k=>api.gear[k]?.slot&&!api.gear[k].starter).map(k=>[k,api.gearName(+k)+" #"+k]);
   const query=filterBox(body,"搜尋裝備名稱或編號",()=>{
     item.replaceChildren(new Option("不限",""));
