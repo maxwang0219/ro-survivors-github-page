@@ -110,13 +110,13 @@ test("owner giant whisper card parcel requires verification on display and claim
   const seeded=get("account");
   seeded.cards[4303]=2;
   store.set("account",JSON.stringify(seeded));
-  const inbox=ctx.customInbox();
+  const inbox=ctx.giantWhisperInbox();
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   assert.deepEqual(Object.entries(inbox.mail[0].attach.cards),[["4303",20]]);
   assert.equal(inbox.pending,oldIds.length+1);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.giantWhisperInbox().pending,0);
+  assert.equal(ctx.giantWhisperInbox().mail.length,0);
   assert.throws(()=>ctx.claimGiantWhisper());
   assert.equal(get("account").cards[4303],2);
   ctx.$wQ0Z=()=>true;
@@ -124,7 +124,41 @@ test("owner giant whisper card parcel requires verification on display and claim
   const account=get("account");
   assert.equal(account.cards[4303],22);
   assert.equal(account.cards[4318],3);
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.giantWhisperInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimGiantWhisper());
   assert.deepEqual(get("account"),account);
+});
+
+test("owner alchemist cross and buckler set requires verification on display and claim, and leaves earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{Ae:{1528:{slot:"weapon"},2114:{slot:"shield"}},
+    we:{acid_terror:{},demonstration:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.equal(inbox.mail[0].attach.gear.length,4);
+  assert.equal(inbox.pending,oldIds.length+1);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimAlchemistSet());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimAlchemistSet();
+  const items=get("account").inventory;
+  assert.deepEqual(items.map(g=>g.itemId),[1528,1528,2114,2114]);
+  assert.equal(new Set(items.map(g=>g.uid)).size,4);
+  assert.deepEqual(items.map(g=>g.affixes[4].skill),["acid_terror","demonstration","acid_terror","demonstration"]);
+  for(const g of items){
+    assert.equal(g.tier,4);
+    assert.equal(g.quality,5);
+    assert.equal(g.ilvl,72);
+    assert.equal(g.refine,0);
+    assert.deepEqual(g.affixes.map(a=>a.stat),["str","vit","cd","area","skill"]);
+    assert.deepEqual(g.affixes.map(a=>a.value),[4,4,.04,.04,.20]);
+  }
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimAlchemistSet());
+  assert.deepEqual(get("account").inventory,items);
 });
