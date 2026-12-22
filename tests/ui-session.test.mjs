@@ -151,7 +151,7 @@ test("training counts through 99 to 200 and stops at each chosen limit",t=>{
   t.mock.timers.enable({apis:["setInterval"]});
   globalThis.document={hidden:false};
   t.after(()=>{delete globalThis.document});
-  for(const rounds of [10,50,75,100,150,200]){
+  for(const rounds of [1,5,10,25,50,75,100,150,200]){
     let session={round:1,plan:{rounds}};
     for(let round=1;round<=rounds;round++){
       assert.equal(session.round,round);
