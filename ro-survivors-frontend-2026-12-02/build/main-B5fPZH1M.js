@@ -937,10 +937,8 @@ void main() {
       this.reviveBadge=badge;
     }
     w(this,"game");w(this,"minimap");w(this,"dps");w(this,"runStats");w(this,"lastFrame",performance.now());w(this,"weatherText","-");w(this,"bossList",[]);w(this,"bossFills",[]);w(this,"cdEls",[]);w(this,"buffSig","");w(this,"capLv","");w(this,"capStats",null);w(this,"capSig","");w(this,"last",{hp:-1,max:-1,lv:-1,exp:-1,sec:-1,kills:-1,skills:"",zeny:-1,items:"-",bank:-2});w(this,"bankOn",!1);w(this,"finishOn",!1);w(this,"bankKey",e=>{var t;((t=e.target)==null?void 0:t.tagName)==="INPUT"||e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.key.toLowerCase()==="b"&&this.game.pressBank()});w(this,"sheets");w(this,"reveals",[]);w(this,"revealing",!1);this.game=e,this.sheets=s,Te("hud-name").innerHTML=`<span></span> <small>${e.jobLabel||e.classDef.name}</small>`,Te("hud-name").firstElementChild.textContent=t;const n=document.createElement("canvas");jC(n,s),Te("hud-portrait").src=n.toDataURL(),n.width=n.height=0,Te("zeny-icon").src=re.icons.get("zeny")??"",Te("runitems").innerHTML="",Te("toasts").innerHTML="",Te("buffs").innerHTML="",Te("timer").classList.toggle("hidden",e.isStory),ve("bank-btn"),this.minimap=new lR(e),this.dps=new gR(e),this.runStats=new TR(e),t4(e),gt("hud"),this.battleControls=mountStandaloneBattleShortcuts(e,this)}update(){this.battleControls?.update();var b,v,x;const e=this.game,t=performance.now();this.minimap.update(Math.min(.1,(t-this.lastFrame)/1e3)),this.dps.update(),this.runStats.update(),this.lastFrame=t;const s=this.last,n=Math.ceil(e.hp);
-    // A trap can consume charges without reviving. Don't count that as a recovery.
-    if(this.reviveBadge&&e.trapAt!==-2){
-      const paid=Math.max(0,(e.perksMax?.revive??0)-(e.perksLeft?.revive??0));
-      const used=e.revivesUsed+paid;
+    if(this.reviveBadge){
+      const used=$pX.runRevives(e,s.reviveCount);
       if(s.reviveCount!==used){
         s.reviveCount=used;
         this.reviveBadge.textContent="復活 "+used+" 次";

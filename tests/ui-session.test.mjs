@@ -590,3 +590,15 @@ test("training pursues distant casters first, then totems, ahead of loot and bos
     assert.equal(game._m7Q.focusEnemy,undefined);
   }
 });
+
+test("revive displays count free and paid recoveries once per run",async()=>{
+  const {runRevives}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const game={perksMax:{revive:1},perksLeft:{revive:1},revivesUsed:0};
+  assert.equal(runRevives(game),0);
+  game.revivesUsed++;
+  assert.equal(runRevives(game),1);
+  game.perksLeft.revive--;
+  assert.equal(runRevives(game),2);
+  assert.equal(runRevives({...game,trapAt:-2},1),1);
+  assert.equal(runRevives({}),0);
+});
