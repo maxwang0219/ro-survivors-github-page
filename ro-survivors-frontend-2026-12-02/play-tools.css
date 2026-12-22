@@ -292,3 +292,13 @@ body:has(.ec-bot) .away-status{bottom:auto;top:calc(6px + env(safe-area-inset-to
 .run-loot-panel .rl-row{padding:8px 0;gap:3px 10px;border-bottom:1px solid #233648}
 .run-loot-panel small{display:block;flex-basis:100%;color:#b7cbe1;font-size:14px}
 .run-loot-panel .rl-mvp{color:#ffe196}
+
+body:has(.ec-panel.ec-min .ec-overview:not([hidden])) #leiji-time{display:none!important}
+.ec-min .ec-times{white-space:pre-line;line-height:1.6;color:#dceaff;font-variant-numeric:tabular-nums}
+.ec-min .ec-overview{box-sizing:border-box;padding:calc(66px + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
+.ec-min .ec-toolbar{left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));bottom:auto;white-space:nowrap}
+@media(max-height:510px) and (orientation:landscape){
+  .ec-min .ec-toolbar{top:auto;bottom:calc(6px + env(safe-area-inset-bottom))}
+  .ec-min .ec-overview{padding:env(safe-area-inset-top) 0 calc(56px + env(safe-area-inset-bottom))}
+  .ec-min .ec-times{line-height:1.35}
+}
