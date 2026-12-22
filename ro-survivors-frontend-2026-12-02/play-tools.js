@@ -1576,14 +1576,59 @@ function alertRules(id){
   const r=readPref("alerts."+id,{});
   return {mvp:r.mvp!==false,gear:r.gear===true,skills:Array.isArray(r.skills)?r.skills:[],pcts:Array.isArray(r.pcts)?r.pcts:[19,20]};
 }
-export function alertPanel(parent,hero,catalogue){
+function alertSkills(parent,hero,jobs,labels,values,save){
+  const chosen=new Set(values);
+  const box=el("details",parent,null,"pt-block"),summary=el("summary",box);
+  const tabs=el("div",box,null,"pt-wrap alert-ranks"),classes=el("div",box,null,"pt-wrap alert-jobs");
+  const search=filterBox(box,"搜尋技能名稱或編號",draw);
+  const list=el("div",box,null,"pt-wrap alert-skills");
+  const current=hero.advancedJob||(hero.job==="bard"&&hero.look?.gender==="f"?"bard:f":hero.job);
+  let job=jobs.find(j=>j.id===current),rank=job?.rank||0;
+  function draw(){
+    summary.textContent="技能複選 · 已選 "+chosen.size;
+    const query=search.value.trim().toLowerCase();
+    const ids=rank===4?chosen:job?job.skills:labels.keys();
+    list.replaceChildren();
+    for(const id of ids){
+      const name=labels.get(id)||id;
+      if(!(id+" "+name).toLowerCase().includes(query))continue;
+      const b=btn(list,name,()=>{
+        if(chosen.has(id))chosen.delete(id);else chosen.add(id);
+        draw();save();
+      },chosen.has(id));
+      b.setAttribute("aria-pressed",String(chosen.has(id)));
+    }
+    if(!list.childElementCount)note(list,rank===4&&!chosen.size?"尚未指定技能，目前提示全部技能。":"沒有符合的技能");
+  }
+  function browse(){
+    tabs.replaceChildren();classes.replaceChildren();search.value="";
+    ["全部","一轉","二轉","進階二轉","已選"].forEach((title,i)=>{
+      btn(tabs,title,()=>{
+        rank=i;job=jobs.find(j=>j.rank===i&&j.id===current)||jobs.find(j=>j.rank===i);
+        browse();
+      },rank===i);
+    });
+    classes.hidden=!job;
+    if(job)for(const j of jobs.filter(j=>j.rank===rank)){
+      btn(classes,j.name,()=>{job=j;browse()},job===j);
+    }
+    const active=classes.querySelector(".active");if(active)classes.scrollTop=active.offsetTop;
+    list.scrollTop=0;draw();
+  }
+  box.ontoggle=()=>{
+    const active=classes.querySelector(".active");
+    if(box.open&&active)classes.scrollTop=active.offsetTop;
+  };
+  browse();return chosen;
+}
+export function alertPanel(parent,hero,catalogue,jobs=[]){
   if(!parent||parent.querySelector(".drop-plan"))return;
   const id=hero.id,r=alertRules(id),box=el("details",parent,null,"pt-block drop-plan"),head=el("summary",box);
   const mvp=toggle(box,"MVP 卡片",r.mvp),gear=toggle(box,"指定技能裝備",r.gear);
   const filters=el("div",box),chips=el("div",filters,null,"pt-wrap");
   const labels=new Map([...catalogue].map(([id,v])=>[id,v.name]));
-  const selected=multiList(filters,"技能複選",Array.from(labels),r.skills,save);
-  const preview=note(box,""),help=note(box,"依掉落原始詞綴精確比對，未選技能代表全部。極簡與鎖定時也會顯示，含自動販售品。");
+  const selected=alertSkills(filters,hero,jobs,labels,r.skills,save);
+  const preview=note(box,""),help=note(box,"可跨職業複選，含前置職業技能。切換職業只篩選清單，未選技能代表全部。僅在掉落裝備有對應詞綴時提示。極簡與鎖定時也會顯示，含自動販售品。");
   function draw(){
     filters.hidden=!r.gear;
     head.textContent="掉落提示 · "+[r.mvp?"MVP 卡片":"",r.gear?"技能裝備":""].filter(Boolean).join(" ＋ ");

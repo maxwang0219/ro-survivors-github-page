@@ -302,3 +302,9 @@ body:has(.ec-panel.ec-min .ec-overview:not([hidden])) #leiji-time{display:none!i
   .ec-min .ec-overview{padding:env(safe-area-inset-top) 0 calc(56px + env(safe-area-inset-bottom))}
   .ec-min .ec-times{line-height:1.35}
 }
+
+#leiji-plan .drop-plan .alert-jobs{position:relative;max-height:21vh;background:#edf3ff;border-radius:10px}
+#leiji-plan .drop-plan .alert-jobs[hidden]{display:none}
+#leiji-plan .drop-plan .alert-ranks{max-height:none}
+#leiji-plan .drop-plan :is(.alert-ranks,.alert-jobs,.alert-skills) button{min-height:40px;padding:6px 9px}
+#leiji-plan .drop-plan .plus-search{width:100%;min-width:0;box-sizing:border-box;font-size:16px}
