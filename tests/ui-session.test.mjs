@@ -576,3 +576,17 @@ test("full stacks excluded from rerolled, random and untargeted picks",()=>{
   assert.equal(chest(g,[{...potion,quality:5},dish]),dish);
   assert.equal(chest(g,[potion]),null);
 });
+
+test("training pursues distant casters first, then totems, ahead of loot and bosses",()=>{
+  for(const strategy of ["safe","crowd","boss"])for(const weaponBasic of ["atk_bow","atk_sword"]){
+    const caster={x:1450,y:0,def:{id:"t3_caster"}},totem={x:-950,y:0,def:{id:"t3_totem"}};
+    const game={player:{x:0,y:0},weaponBasic,time:0,_m7Q:{plan:{strategy}},
+      enemies:[{x:0,y:600,def:{boss:"mvp"}},totem,caster],pickups:[{kind:"loot",x:-45,y:0}]};
+    assert.ok(move(game)[0]>.9);
+    assert.equal(game._m7Q.focusEnemy,caster);
+    caster.dead=true;game.time=.2;move(game);
+    assert.equal(game._m7Q.focusEnemy,totem);
+    totem.removed=true;game.time=.4;move(game);
+    assert.equal(game._m7Q.focusEnemy,undefined);
+  }
+});
