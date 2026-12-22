@@ -440,12 +440,22 @@ function reviveLabel(parent){
     label.style.color=count>=2?"#ff8888":count===1?"#ffda65":"";
   };
 }
+export function terminalExp(label,level,exp,needed){
+  const max=needed===null;
+  const ratio=max?1:needed>0?Math.max(0,Math.min(1,exp/needed)):0;
+  const filled=Math.floor(ratio*14);
+  const percent=max?"MAX":(Math.floor(ratio*1000)/10).toFixed(1)+"%";
+  return label.padEnd(4)+" Lv."+String(level).padStart(3)+" ["+"#".repeat(filled)+"-".repeat(14-filled)+"] "+percent.padStart(6);
+}
 function trainingConsole(root,game,session,controls){
   const header=h(root,"div",null,"term-head");
   h(header,"strong",">_ RO BOT");
   const state=h(header,"span");
   const data=h(root,"div",null,"term-data");
   const title=h(data,"div",null,"term-title"),hpLine=h(data,"div",null,"ec-life"),hp=h(hpLine,"span",null,"term-hp"),revives=reviveLabel(hpLine);
+  const baseLine=h(data,"div",null,"term-xp term-base");
+  const jobLine=h(data,"div",null,"term-xp term-job");
+  let priorBase,priorJob;
   const times=h(data,"div"),estimate=h(data,"div",null,"term-eta"),loot=h(data,"div",null,"term-loot");
   const history=h(root,"div",null,"term-history");
   const prompt=h(root,"div",null,"term-cmd");
@@ -469,10 +479,18 @@ function trainingConsole(root,game,session,controls){
     revives(game);
     write(hp,"HP ["+"#".repeat(bars)+"-".repeat(10-bars)+"] "+life+"/"+max+"  "+pct+"%");
     hp.style.color=pct<=25?"#ff827c":"";
+    const xp=controls?.characterProgress?.();
+    if(xp){
+      write(baseLine,terminalExp("Base",...xp.base));
+      write(jobLine,terminalExp("Job",...xp.job));
+      if(xp.base[0]>priorBase)row("up","Base","升級至 Lv."+xp.base[0]);
+      if(xp.job[0]>priorJob)row("up","Job","升級至 Lv."+xp.job[0]);
+      priorBase=xp.base[0];priorJob=xp.job[0];
+    }
     write(times,"本場 "+Q(timing.current)+"   總計 "+Q(timing.total+timing.current));
     write(estimate,roundEstimate(timing,plan,round));
     write(loot,"擊殺 "+T(kills)+"  頭目 "+boss+"  裝備 "+gear+"  卡片 "+cards);
-    write(prompt,"RO> Lv."+level+"  /  "+status+" _");
+    write(prompt,"RO> 本局 Lv."+level+"  /  "+status+" _");
     if(!last)row("sys","系統",stage+" · 第 "+round+" 場");
     if(previousSpeed&&previousSpeed!==pace)row("sys","速度","切換至 ×"+pace);
     if(previousState&&status!==previousState&&status!=="處理中"&&previousState!=="處理中")row("sys","狀態",status);

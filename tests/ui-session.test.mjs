@@ -602,3 +602,13 @@ test("revive displays count free and paid recoveries once per run",async()=>{
   assert.equal(runRevives({...game,trapAt:-2},1),1);
   assert.equal(runRevives({}),0);
 });
+
+test("terminal XP aligns Base and Job bars and reserves MAX for capped levels",async()=>{
+  const {terminalExp}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const mid=terminalExp("Base",60,50,100),full=terminalExp("Job",100,0,null);
+  assert.equal(mid,"Base Lv. 60 [#######-------]  50.0%");
+  assert.equal(full,"Job  Lv.100 [##############]    MAX");
+  assert.equal(mid.length,full.length);
+  assert.ok(terminalExp("Job",49,99999,100000).endsWith("99.9%"));
+  assert.ok(terminalExp("Base",61,0,2500).endsWith("0.0%"));
+});

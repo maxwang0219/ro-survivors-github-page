@@ -322,3 +322,12 @@ body:has(.ec-panel.ec-min .ec-overview:not([hidden])) #leiji-time{display:none!i
 .ec-bot .ec-life{justify-content:space-between}
 .ec-panel .ec-revives{white-space:nowrap;font-weight:700;color:#bdd3eb}
 @media(max-width:380px){.ec-bot .ec-life{font-size:12px;column-gap:4px}}
+
+.ec-bot .term-xp{font-variant-numeric:tabular-nums;white-space:pre;letter-spacing:0}
+.ec-bot .term-base{color:#75dbff}
+.ec-bot .term-job{color:#f6cf74}
+@media(max-width:400px){.ec-bot .term-xp{font-size:clamp(12px,4vw,14px)}}
+@media(max-height:390px) and (orientation:landscape){
+  .ec-bot .term-data{line-height:1.25}
+  .ec-bot .term-head{padding-block:1px}
+}
