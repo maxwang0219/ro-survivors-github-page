@@ -6,9 +6,10 @@
 <script type="importmap">
 {"imports":{"./save-slots.js":"./guide-readonly.js","./save-storage.js":"./guide-readonly.js","./vendor/cloud-supabase.js":"./guide-readonly.js"}}
 </script>
-<title>裝備與技能圖鑑｜RO Survivors 自訂版</title>
+<title>裝備、技能、關卡與卡片圖鑑｜RO Survivors 自訂版</title>
 <link rel="stylesheet" href="./equipment-guide.css">
 <link rel="stylesheet" href="./skill-guide.css">
+<link rel="stylesheet" href="./directory-extra.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#1e335e;background:linear-gradient(145deg,#e6f2ff,#bccff0);font:16px/1.45 system-ui,sans-serif}
@@ -17,7 +18,8 @@ body{margin:0;color:#1e335e;background:linear-gradient(145deg,#e6f2ff,#bccff0);f
 .brand{padding:2px 6px;justify-content:space-between}
 .brand b{font-size:19px}
 .brand a{font-weight:600;color:#315493;text-decoration:none;padding:6px}
-.tabs a{flex:1;text-align:center;text-decoration:none;border-radius:12px;color:#35528b;background:#ffffffac;border:1px solid #acbfde;font-size:17px;font-weight:700;padding:10px}
+.tabs{flex-wrap:wrap}
+.tabs a{flex:1 1 130px;text-align:center;text-decoration:none;border-radius:12px;color:#35528b;background:#ffffffac;border:1px solid #acbfde;font-size:16px;font-weight:700;padding:10px 6px}
 .tabs a[aria-current]{color:white;background:linear-gradient(#557cc2,#34539b);box-shadow:0 3px 6px #213d7026;border-color:#385898}
 .pane{flex:1;min-height:0}
 #book .pane>[open]{margin:0;width:100%;height:100%;max-height:none;box-shadow:0 4px 18px #193f7824;position:relative}
@@ -26,26 +28,34 @@ body{margin:0;color:#1e335e;background:linear-gradient(145deg,#e6f2ff,#bccff0);f
 #book #skill-guide article{font-size:17px}
 #book [hidden]{display:none}
 #status{text-align:center;margin:auto}
-@media(max-width:550px){#book{gap:6px}.brand b{font-size:16px}.tabs a{font-size:16px}#book #skill-guide article{font-size:15px}}
+@media(max-width:550px){#book{gap:6px}.brand b{font-size:16px}.tabs{gap:6px}.tabs a{flex:1 1 46%;font-size:15px;padding:8px 4px}#book #skill-guide article{font-size:15px}}
 @media(max-height:600px){.brand{display:none}#book{padding-block:4px;gap:4px}.tabs a{padding:6px}#book #skill-guide{display:grid;grid-template-columns:40% 60%;grid-template-rows:auto minmax(0,1fr)}#book #skill-guide main{grid-column:1/-1}}
 </style>
 </head>
 <body data-page="custom-directory">
 <div id="book">
 <div class="brand"><b>RO Survivors · 自訂版圖鑑</b><a href="./talents.html">天賦圖鑑 ↗</a></div>
-<nav class="tabs" aria-label="選擇查詢員"><a href="#equipment">裝備查詢員</a><a href="#skills">技能掉查員</a></nav>
+<nav class="tabs" aria-label="選擇查詢員"><a href="#equipment">裝備查詢員</a><a href="#skills">技能查詢員</a><a href="#stages">關卡與掉落</a><a href="#cards">卡片搜尋庫</a></nav>
 <p id="status" role="status">讀取自訂版資料中…</p>
 <div class="pane" id="equipment" hidden></div>
 <div class="pane" id="skills" hidden></div>
+<div class="pane" id="stages" hidden></div>
+<div class="pane" id="cards" hidden></div>
 </div>
 <script type="module">
 const status=document.querySelector("#status"),tabs=document.querySelectorAll(".tabs a");
+const validPages=new Set(["#equipment","#skills","#stages","#cards"]);
+let dirApi=null;
 function switchPage(){
-  const page=location.hash==="#skills"?"#skills":"#equipment";
+  const raw=location.hash||"#equipment";
+  const [base,detail]=raw.split(":");
+  const page=validPages.has(base)?base:"#equipment";
   for(const link of tabs){
     document.querySelector(link.hash).hidden=link.hash!==page;
     if(link.hash===page)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
   }
+  if(detail&&page==="#stages")dirApi?.focusStage?.(detail);
+  if(detail&&page==="#cards")dirApi?.focusCard?.(detail);
 }
 try{
   if(!HTMLScriptElement.supports?.("importmap")){
@@ -53,7 +63,13 @@ try{
     throw new Error("importmap");
   }
   const {mountCustomDirectory}=await import("./build/main-B5fPZH1M.js");
-  await mountCustomDirectory(document.querySelector("#equipment"),document.querySelector("#skills"));
+  dirApi=await mountCustomDirectory(
+    document.querySelector("#equipment"),
+    document.querySelector("#skills"),
+    document.querySelector("#stages"),
+    document.querySelector("#cards"),
+    hash=>{if(location.hash!==hash)location.hash=hash;else switchPage();}
+  );
   status.hidden=true;
   switchPage();
   addEventListener("hashchange",switchPage);

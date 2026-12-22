@@ -71,7 +71,7 @@ export function stageDirectory(destination){
     const path=join(destination,folder);
     return existsSync(path)?readdirSync(path).filter(f=>f.endsWith(".js")&&!f.startsWith("directory-")&&f!=="sw.js").map(f=>folder+f):[];
   });
-  for(const name of [main,"build/"+core,...modules,"equipment-guide.css","skill-guide.css"]){
+  for(const name of [main,"build/"+core,...modules,"equipment-guide.css","skill-guide.css","directory-extra.css"]){
     const body=readFileSync(join(destination,name));
     const revision=createHash("sha256").update(body).digest("hex").slice(0,12);
     const alias=name.replace(/[^/]+$/,base=>"directory-"+base);

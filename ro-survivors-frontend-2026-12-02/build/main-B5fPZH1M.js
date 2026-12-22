@@ -6602,14 +6602,98 @@ function renderSkillDirectory(openSkillGuide,hero,mount){
       tree:n=>yc[n.source]?.[n.branch]?.name, path:n=>yc[n.source]?.[n.branch]?.paths?.[n.path]?.name
     });
 }
-export async function mountCustomDirectory(gear,skills){
-  const [{openSkillGuide},response]=await Promise.all([import("../skill-guide.js"),fetch("./assets/manifest.json",{cache:"no-cache"})]);
+export async function mountCustomDirectory(gear,skills,stagesMount,cardsMount,navigate){
+  const [{openSkillGuide},stageMod,cardMod,antHell,response]=await Promise.all([
+    import("../skill-guide.js"),
+    stagesMount||cardsMount?import("../stage-guide.js"):Promise.resolve(null),
+    cardsMount?import("../card-guide.js"):Promise.resolve(null),
+    stagesMount||cardsMount?import("../standalone-ant-hell.js"):Promise.resolve(null),
+    fetch("./assets/manifest.json",{cache:"no-cache"})
+  ]);
   if(!response.ok)throw Error("manifest");
   re.manifest=await response.json();
   await loadLocalExtensions({ stages: pt, sprites: re.manifest.sprites, definitions: Xe, drops: qi, equipment: Ae });
   for(const [id,path] of Object.entries(re.manifest.icons))re.icons.set(id,"assets/"+path);
   renderGearDirectory(gear);
   renderSkillDirectory(openSkillGuide,null,skills);
+  const api={};
+  if(stageMod&&(stagesMount||cardsMount)){
+    const cardIconUrl=id=>menuCard(id===STANDALONE_ARENA_PRIZE_CARD?4147:id);
+    const mobTraits=id=>{const t=jr[id];return t?[e8[t.race],_u[t.element],t8[t.size]].filter(Boolean).map(n=>d(n)):[]};
+    const mobWeak=id=>{const t=jr[id];return t?n8(t.element).map(el=>d(_u[el])).join(" / "):""};
+    const petEggInfo=(mobId,stage)=>{
+      const p=$n[mobId];
+      if(!p||p.from)return null;
+      const fixed=mobId==="alice"&&stage?.id==="knights_hall"?`未持有固定 ${stageMod.formatDropRate(ALICE_PET.fixedEggChance)}`:p.chance?stageMod.formatDropRate(p.chance):"活動／頭目掉落";
+      return {name:d(p.petName??Xe[mobId]?.name??mobId)+" 寵物蛋",rateText:fixed};
+    };
+    const specialStages=[
+      {
+        id:"ant_hell",name:"螞蟻地獄 · 世界王／副本王",category:"special",categoryLabel:"特殊副本",
+        tier:4,storyOnly:false,levelsLabel:"Lv 70+",durationText:"15:00",
+        modes:["世界王（多人共圖）","副本王（單人／組隊）"],
+        requirements:["南門城牆旁「特殊副本」依場次進場"],
+        summaryNote:`鑽地階段有 ${stageMod.formatDropRate(antHell.WORLD_BOSS_BURROW_LOOT_CHANCE)} 機率掉落 T4 裝備；勝利時在場可得蟻后寵物蛋（已持有改得 T4 裝），討伐點前 10 名另得 T4 聖物。`,
+        mvps:[{
+          id:"maya",name:uu("maya"),kind:"mvp",kindLabel:"MVP",level:Xe.maya?.level??75,
+          spawnText:"進場即登場",note:"全服共享血條，鑽地機率掉裝，最後一擊獎勵蟻后卡片。",
+          traits:mobTraits("maya"),weak:mobWeak("maya"),
+          gear:MAYA_WORLD_LOOT.map(({id})=>({id,name:kt(id),icon:Ee(id),rate:antHell.WORLD_BOSS_BURROW_LOOT_CHANCE,rateText:`鑽地 ${stageMod.formatDropRate(antHell.WORLD_BOSS_BURROW_LOOT_CHANCE)} ／ 勝利池`})),
+          card:Zt[MAYA_CARD]?{id:MAYA_CARD,name:jt(MAYA_CARD),icon:cardIconUrl(MAYA_CARD),rate:null,rateText:"最後一擊獎勵"}:null,
+          ball:null,pet:{name:uu("maya")+" 寵物蛋",rateText:"勝利時在場 100%（未持有）"}
+        }],
+        minis:[],
+        normals:[...new Set((antHell.ANT_NEST_WORLD_WAVES??[]).flatMap(w=>w.pool??[]))].map(id=>({
+          id,name:uu(id),kind:"normal",kindLabel:"一般怪",level:antHell.ANT_HELL_MOB_LEVELS?.[id]??Xe[id]?.level??70,
+          spawnText:"",note:"",traits:mobTraits(id),weak:mobWeak(id),gear:[],card:null,ball:null,pet:null
+        })),
+        balls:[],rewards:[]
+      },
+      {
+        id:Ou,name:d("Desafío de Ms008"),category:"special",categoryLabel:"特殊副本",
+        tier:4,storyOnly:false,levelsLabel:"特殊挑戰",durationText:"",
+        modes:["單人挑戰"],requirements:["南門「特殊副本」進入"],
+        summaryNote:"前 45 秒擊倒波利取得高階強化，第 1 分鐘同時登場多位頭目，無一般掉寶與經驗。",
+        mvps:[],minis:[],normals:[],balls:[],
+        rewards:Zt[STANDALONE_ARENA_PRIZE_CARD]?[{kind:"card",id:STANDALONE_ARENA_PRIZE_CARD,name:jt(STANDALONE_ARENA_PRIZE_CARD),icon:cardIconUrl(STANDALONE_ARENA_PRIZE_CARD),mobId:"baphomet",mobName:d("Desafío de Ms008"),mobKind:"mvp",note:"首次通關必得（每份存檔 1 張）"}]:[]
+      }
+    ];
+    const stageCatalog=stageMod.buildStageCatalog({
+      stages:stageMenu,scripts:pt,enemies:Xe,gearDrops:qi,gearDefs:Ae,cardByMob:dg,cards:Zt,
+      dropRate:ry,cardRates:kl,easyCardFactor:Lk,
+      festivalBalls:id=>id==="louyang"?Xl:id===XMAS_STAGE?XMAS_BALL_IDS:[],
+      ballByMob:sR,ballCards:oR,
+      ballInfo:idx=>({name:d(Xs[idx]),icon:Ee(Fc[idx]),rate:localFestivalCardRates[idx],cost:XMAS_STOCKING.costs[idx]??$b.incense[idx]}),
+      partyStages:PARTY_STAGES,quickPartyStages:QUICK_PARTY_STAGES,
+      stageLevelsLabel:stageLevelLabel,stagePrevious:stagePrerequisite,stageEnemyDef:stageEnemyDefinition,
+      mobName:uu,mobTraits,mobWeak,itemName:kt,itemIcon:Ee,cardName:jt,cardIcon:cardIconUrl,
+      specialGear:Du,petEggInfo,jobWeapons:qE,jobName:id=>_e(id)?.name??id,
+      specialStages
+    });
+    let stageCtrl=null,cardCtrl=null;
+    if(stagesMount){
+      stageCtrl=stageMod.openStageGuide({
+        mount:stagesMount,stages:stageCatalog,
+        onOpenCard:id=>{cardCtrl?.focusCard(id);navigate?.("#cards");}
+      });
+      api.focusStage=id=>stageCtrl.focusStage(id);
+    }
+    if(cardsMount&&cardMod){
+      const cardCatalog=cardMod.buildCardCatalog({
+        cards:Zt,cardName:jt,cardBonuses:def=>wn(def.bonuses),cardIcon:cardIconUrl,
+        slotOrder:aK,slotLabel:slot=>G$[slot]?G$[slot]():slot,
+        stages:stageCatalog,cardByMob:dg,enemies:Xe,
+        mayaCardId:MAYA_CARD,arenaPrizeCardId:STANDALONE_ARENA_PRIZE_CARD
+      });
+      cardCtrl=cardMod.openCardGuide({
+        mount:cardsMount,cards:cardCatalog,slotOrder:aK,
+        slotLabel:slot=>G$[slot]?G$[slot]():slot,
+        onOpenStage:id=>{stageCtrl?.focusStage(id);navigate?.("#stages");}
+      });
+      api.focusCard=id=>cardCtrl.focusCard(id);
+    }
+  }
+  return api;
 }
 function wikiSkillIds(id) {
   return [...new Set([...(Rc[id] ?? []), ...(ug[id] ?? [])])].filter(key => we[key]);
