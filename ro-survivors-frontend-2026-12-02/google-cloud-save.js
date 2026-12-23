@@ -76,6 +76,18 @@ export async function installCloud(config, game, makeClient = createClient) {
     const n=Number(localStorage.getItem(pendingKey));
     return Number.isSafeInteger(n)&&n>0?n:0;
   }
+  // Only suspend automatic writes against the exact baseline that conflicted.
+  let reviewBase=null;
+  function needsReview(){
+    if(reviewBase!==localStorage.getItem(key))reviewBase=null;
+    return reviewBase!==null;
+  }
+  function requestReview(before){
+    if(!before||before!==localStorage.getItem(key))return;
+    reviewBase=before;
+    status("請比對");
+    message("雲端進度有差異，已暫停自動同步。請在選角畫面點「請比對」。");
+  }
   function resetPending(){localStorage.removeItem(pendingKey)}
   function message(text){
     const area=document.getElementById("go-stats");
@@ -114,7 +126,7 @@ export async function installCloud(config, game, makeClient = createClient) {
         const active=Number(b.value)===n;
         b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active));
       }
-      info.textContent=(n?"每 "+n+" 場備份，已累計 "+pending()+" 場。":"已關閉關卡備份。")+"選角畫面仍每 30 秒比對。換裝置前請等候「已同步」。";
+      info.textContent=(n?"每 "+n+" 場備份，已累計 "+pending()+" 場。":"已關閉關卡備份。")+"選角畫面每 30 秒比對，進度衝突時暫停自動同步。換裝置前請等候「已同步」。";
     };
     for(const n of intervals){
       const b=document.createElement("button");b.type="button";b.className="inv-chip";b.value=String(n);
@@ -129,7 +141,7 @@ export async function installCloud(config, game, makeClient = createClient) {
   }
   async function stageBackup(){
     const epoch=generation,before=localStorage.getItem(key);
-    if(!before||!interval()||pending()<interval()||paused()||blocked())return;
+    if(needsReview()||!before||!interval()||pending()<interval()||paused()||blocked())return;
     const user=await session(),base=user&&baseline(user);
     if(!base||generation!==epoch||before!==localStorage.getItem(key))return status("請比對");
     const safe=()=>generation===epoch&&!blocked()&&before===localStorage.getItem(key)&&interval()>0;
@@ -141,7 +153,11 @@ export async function installCloud(config, game, makeClient = createClient) {
     if(risk)throw invalid(risk+"，請回選角畫面比對。");
     if(!safe())return;
     status("備份中");message("正在備份本機進度…");
-    await upload(user,local,base.revision,safe,roundCount);
+    try{await upload(user,local,base.revision,safe,roundCount)}
+    catch(error){
+      if(error?.code==="PT409"&&safe())return requestReview(before);
+      throw error;
+    }
     message("雲端備份完成 · "+date(baseline(user)?.at??Date.now()));
   }
   window.addEventListener("ro-stage-settled",()=>{
@@ -150,7 +166,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       if(!every||!localStorage.getItem(key)||blocked())return;
       const n=pending()+1;
       localStorage.setItem(pendingKey,String(n));
-      if(n<every)return;
+      if(n<every||needsReview())return;
       if(paused()||busy){message("備份待處理，下次結算或回選角畫面時重試。");return}
       void run(stageBackup);
     }catch{status("請比對");message("備份設定無法寫入，請檢查本機空間。")}
@@ -214,6 +230,7 @@ export async function installCloud(config, game, makeClient = createClient) {
   }
   function remember(user, revision, hash, save, at, completed=pending()) {
     localStorage.setItem(key, JSON.stringify({owner:user.id, revision, hash, progress:progress(save),at:at||null}));
+    reviewBase=null;
     const left=Math.max(0,pending()-completed);
     if(left)localStorage.setItem(pendingKey,String(left));else resetPending();
     verified=undefined;
@@ -257,6 +274,7 @@ export async function installCloud(config, game, makeClient = createClient) {
   async function sync() {
     if (blocked()) return status("存檔失敗");
     if (!idle() || !localStorage.getItem(key)) return;
+    if(needsReview())return status("請比對");
     if (paused()) return status("離線存檔");
     const user = await session();
     if (!user) return status("請登入");
@@ -288,7 +306,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       return status("已同步");
     }
     if (choice === "upload") {
-      if(!base.progress||regression(base.progress,local)){status("請比對");if(safe())await open();return}
+      if(!base.progress||regression(base.progress,local)){if(safe())requestReview(before);return}
       return upload(user,local,remote.revision,safe);
     }
     if (choice === "download" || choice === "conflict") {
@@ -299,8 +317,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       }
       if (choice === "download" && !regression(progress(local),saved)) return download(user,saved,remote.revision,safe,remote.history[0].at);
     }
-    status("請比對");
-    if (safe()) await open();
+    if (safe()) requestReview(before);
   }
 
   async function open() {
@@ -441,6 +458,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     const localIssues=local?inspectProgress(local).errors:[];
     const cloudIssues=cloud?inspectProgress(cloud).errors:[];
     if(same){
+      reviewBase=null;
       if(base?.revision===remote.revision&&base.hash===localHash){
         if(!base.progress)remember(user,remote.revision,base.hash,local,remote.history[0].at);
         status("已同步");
@@ -452,6 +470,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       });
     }else{
       status("請比對");
+      if(mismatch)requestReview(localStorage.getItem(key));
       if(mismatch)notice("上次同步 v"+base.revision+"，雲端目前 v"+remote.revision+"。版本號不能判斷哪份遊戲進度較多，請比較後手動選擇。","save-warning");
       if(cloud&&hasLocal)notice("進度會整份取代，無法合併。手動覆蓋前會在此瀏覽器封存雙方，可在「版本命名與重要存檔」下載。","save-warning");
       if(local&&!hasLocal)notice("本機沒有角色，不能上傳空白進度。");

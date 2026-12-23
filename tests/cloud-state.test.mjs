@@ -102,3 +102,43 @@ test("paused runs preserve progress and use the destination display",()=>{
   assert.deepEqual(runPreferences(cloud,store({[plan]:{viewMode:1}})).data[key][name],{round:7,plan:{stage:"a",viewMode:1}});
   assert.equal(s.data[key][name].plan.viewMode,2);
 });
+
+test("presence distinguishes tabs from devices and ignores duplicate reconnects",async()=>{
+  const {presenceSummary}=await import("../ro-survivors-frontend-2026-12-02/local-archive.js");
+  const state={a:[{tab:"me"},{tab:"me"}],b:[{tab:"two"},{tab:"two",hidden:true}],c:[{tab:"three"}]};
+  assert.match(presenceSummary(state,"me"),/另有 2 個遊戲連線（前景 1、背景 1）/);
+  assert.match(presenceSummary({a:state.a},"me"),/未偵測/);
+  assert.match(presenceSummary({d:[{online:true}]},"me"),/狀態未知 1/);
+});
+
+test("round and selector conflicts stay silent and defer retries until a new baseline",async t=>{
+  const {installCloud}=await import("../ro-survivors-frontend-2026-12-02/google-cloud-save.js");
+  const url="https://fixture.supabase.co",key="ro.cloud.v1."+url,local=sample(),remote=sample();
+  local.data[roster][0].record.runs+=5;
+  const data=new Map(),events={},storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const base=revision=>JSON.stringify({owner:"me",revision,hash:"old",progress:progress(remote)});
+  let select=false,tick,button,requests=0,opened=0,applied=0;
+  const bind=(k,f)=>{events[k]=f};
+  const globals={window:{addEventListener:bind},document:{hidden:false,addEventListener:bind,createElement:()=>({setAttribute(){}}),
+    getElementById:()=>null,querySelector:()=>({classList:{contains:()=>true}})},navigator:{onLine:true},
+    location:{href:url},MutationObserver:class{observe(){}},setInterval:f=>{tick=f},localStorage:storage,sessionStorage:storage};
+  for(const [k,v] of Object.entries(globals)){
+    const old=Object.getOwnPropertyDescriptor(globalThis,k);
+    Object.defineProperty(globalThis,k,{value:v,configurable:true});
+    t.after(()=>old?Object.defineProperty(globalThis,k,old):delete globalThis[k]);
+  }
+  data.set(key,base(422));data.set(key+".interval","0");
+  await installCloud({url,publishableKey:"sb_publishable_demo"},{actions:{append:b=>button=b},isSelecting:()=>select,read:()=>local,
+    checkedSave:JSON.parse,openPanel(){opened++},apply(){applied++}},()=>({
+      auth:{onAuthStateChange(){},getSession:async()=>({data:{session:{user:{id:"me"}}}})},
+      rpc:async(_,args)=>{requests++;return args.upload?{error:{code:"PT409"}}:{data:{revision:424,payload:JSON.stringify(remote)}}}
+    }));
+  const settle=async()=>{events["ro-stage-settled"]();for(let i=0;button.disabled&&i<100;i++)await new Promise(r=>setTimeout(r,2))};
+  await settle();assert.equal(requests,0);
+  select=true;await tick();await tick();
+  assert.equal(button.textContent,"請比對");assert.equal(requests,1);
+  data.set(key+".interval","1");select=false;await settle();assert.equal(requests,1);
+  data.set(key,base(425));await settle();await settle();
+  assert.equal(requests,2);assert.equal(data.get(key),base(425));
+  assert.equal(opened,0);assert.equal(applied,0);
+});

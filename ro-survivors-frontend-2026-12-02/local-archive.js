@@ -25,12 +25,31 @@ export async function beforeUpgrade(){
   try{await backup?.();return true}
   catch{return confirm("更新前備份未完成，仍要重新載入嗎？建議先取消並手動匯出。")}
 }
+export function presenceSummary(state,self){
+  const tabs=new Map();
+  for(const [key,entries] of Object.entries(state)){
+    for(const item of entries){
+      if(item.tab===self)continue;
+      const id=item.tab||item.presence_ref||key;
+      tabs.set(id,item.tab?(item.hidden?"背景":"前景"):"狀態未知");
+    }
+  }
+  const counts=["前景","背景","狀態未知"].map(label=>{
+    const n=[...tabs.values()].filter(v=>v===label).length;
+    return n?label+" "+n:"";
+  }).filter(Boolean);
+  return tabs.size?"另有 "+tabs.size+" 個遊戲連線（"+counts.join("、")+"）。同一台裝置可有多個分頁，請避免同時遊玩。":"目前未偵測到其他遊戲連線。";
+}
 export function monitor(client){
-  let channel=null,active=null,sequence=0,message="尚未連線",count=0;
+  const tab=crypto.getRandomValues(new Uint32Array(4)).join('-');
+  let refresh;
+  let channel=null,active=null,sequence=0,message="尚未連線";
   const show=()=>{const p=document.getElementById("plus-peers");if(p)p.textContent=message};
   function reset(){
+    if(refresh)document.removeEventListener("visibilitychange",refresh);
+    refresh=null;
     sequence++;if(channel)client.removeChannel(channel).catch(()=>{});
-    active=channel=null;count=0;message="未連線";show()
+    active=channel=null;message="未連線";show()
   }
   async function start(id){
     if(!id||active===id||!client.channel)return;
@@ -43,16 +62,17 @@ export function monitor(client){
       const c=channel=client.channel("save-"+topic);
       c.on("presence",{event:"sync"},()=>{
         if(tag!==sequence)return;
-        const n=Math.max(0,Object.values(c.presenceState()).flat().length-1);
-        message=n?"另有 "+n+" 個裝置或分頁在線，請避免同時遊玩。":"目前未偵測到其他連線。";
-        if(n&&!count){
-          const tip=document.createElement("div");tip.className="plus-tip";tip.textContent=message;
-          document.body.append(tip);setTimeout(()=>tip.remove(),8000)
-        }
-        count=n;show();
+        message=presenceSummary(c.presenceState(),tab);
+        show();
       }).subscribe(status=>{
         if(tag!==sequence)return;
-        if(status==="SUBSCRIBED")c.track({online:true}).catch(()=>{});
+        if(status==="SUBSCRIBED"){
+          if(!refresh){
+            refresh=()=>c.track({online:true,tab,hidden:document.hidden}).catch(()=>{});
+            document.addEventListener("visibilitychange",refresh);
+          }
+          refresh();
+        }
         else {message="無法確認其他裝置是否在線。";show()}
       })
     }catch{message="此瀏覽器暫時無法偵測其他裝置。";show()}
