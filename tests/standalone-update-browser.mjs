@@ -84,13 +84,12 @@ try {
   await title.goto(url + '?scene=title');
   await title.waitForFunction(() => window.workerVersion && window.workerVersion('controller').then(value => value === 2));
   await page.waitForFunction(() => window.workerVersion('controller').then(value => value === 2));
-  await page.locator('#npc-dialog:not(.hidden)').waitFor();
+  assert.equal(await page.locator('#npc-dialog').isVisible(), false);
   assert.equal(navigations, 1, 'a quiet tab must not reload another tab in town');
   assert.equal(await page.evaluate(() => window.townSession), session);
   assert.equal(await page.evaluate(() => window.pageVersion), 1, 'the existing game continues running its current code');
   assert.equal(await page.locator('#draft').inputValue(), '尚未送出的聊天草稿');
   report.otherTabActivationPreservesTownAndDraft = true;
-  await page.getByRole('button', {name:'Más tarde'}).click();
   await title.close();
 
   await page.evaluate(() => window.setScene("battle"));
@@ -101,7 +100,7 @@ try {
   assert.equal(await currentVersion(page), 2);
   await page.evaluate(() => window.setScene("town"));
   await page.locator("#npc-dialog:not(.hidden)").waitFor({ timeout: 10000 });
-  assert.equal(await page.evaluate(() => window.notices.length), 3);
+  assert.equal(await page.evaluate(() => window.notices.length), 2);
   report.battleDeferredUntilTown = true;
   const acceptedNavigation = page.waitForNavigation();
   await page.getByRole('button', {name:'Recargar',exact:true}).click();

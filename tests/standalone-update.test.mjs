@@ -247,3 +247,32 @@ test("a battle started after accepting the update finishes before the reload", a
   await settle();
   assert.equal(f.reloads.length, 1);
 });
+
+test("auto-run results and loading gaps defer both notices and worker activation",async()=>{
+  const f=fixture("title"),api=f.context.__pwa;
+  let results=true;
+  f.document.getElementById=id=>({classList:{contains:()=>id!=="gameover"||!results}});
+  api.notify(f.worker);
+  await settle();
+  assert.equal(f.notices.length,0);
+  assert.deepEqual(f.messages,[]);
+  results=false;
+  api.setLoading(true);
+  f.timers.at(-1).callback();
+  assert.equal(api.activate(),false);
+  assert.equal(f.notices.length,0);
+  f.context.W={};api.setLoading(false);
+  f.timers.at(-1).callback();
+  assert.equal(f.notices.length,0);
+  f.context.W=null;f.context.ce={};
+  f.timers.at(-1).callback();
+  assert.equal(f.notices.length,1);
+  f.notices[0][2][0].run();
+  api.notify(f.worker);
+  await settle();
+  assert.equal(f.notices.length,1);
+  assert.equal(f.timers.some(t=>!t.cancelled&&t.delay===600000),false);
+  api.notify(worker("2.0.0"));
+  await settle();
+  assert.equal(f.notices.length,2);
+});
