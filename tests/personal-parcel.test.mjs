@@ -627,14 +627,14 @@ test("owner physical asura deviruchi hat requires verification on display and cl
     Ae:{5038:{slot:"head_top"}},
     we:{asura_strike:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.deviruchiAsuraInbox();
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
   assert.equal(inbox.mail[0].attach.gear.length,1);
   assert.equal(inbox.pending,oldIds.length+1);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.deviruchiAsuraInbox().pending,0);
+  assert.equal(ctx.deviruchiAsuraInbox().mail.length,0);
   assert.throws(()=>ctx.claimDeviruchiAsura());
   assert.equal(get("account").inventory.length,0);
   ctx.$wQ0Z=()=>true;
@@ -648,7 +648,40 @@ test("owner physical asura deviruchi hat requires verification on display and cl
   assert.deepEqual(items[0].affixes.map(a=>a.stat),["str","vit","cd","crit","skill"]);
   assert.deepEqual(items[0].affixes.map(a=>a.value),[4,4,.04,.04,.20]);
   assert.equal(items[0].affixes[4].skill,"asura_strike");
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.deviruchiAsuraInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimDeviruchiAsura());
+  assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner crit asura cape of ancient lord requires verification on display and claim, and leaves earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    Ae:{2507:{slot:"garment"}},
+    we:{asura_strike:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
+  assert.equal(inbox.mail[0].attach.gear.length,1);
+  assert.equal(inbox.pending,oldIds.length+1);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimCapeAsuraCrit());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimCapeAsuraCrit();
+  const items=get("account").inventory;
+  assert.deepEqual(items.map(g=>g.itemId),[2507]);
+  assert.equal(items[0].tier,4);
+  assert.equal(items[0].quality,5);
+  assert.equal(items[0].ilvl,72);
+  assert.equal(items[0].refine,0);
+  assert.deepEqual(items[0].affixes.map(a=>a.stat),["str","luk","cd","crit","skill"]);
+  assert.deepEqual(items[0].affixes.map(a=>a.value),[4,4,.04,.04,.20]);
+  assert.equal(items[0].affixes[4].skill,"asura_strike");
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimCapeAsuraCrit());
   assert.deepEqual(get("account").inventory,items);
 });
