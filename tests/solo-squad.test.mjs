@@ -144,3 +144,32 @@ test("ranged allies move away from nearby enemies and melee allies advance",()=>
   assert.ok(squad.members[1].x<0);
   assert.equal(squad.members[1].action,"拉開");
 });
+
+test("shield draws all four roles past nearby trash and releases them immediately",()=>{
+  const {game,squad,hits}=setup([tank,heal,strike,cover]);
+  game.hp=100;
+  const [mob,boss]=game.enemies;
+  boss.x=620;
+  game.raid={boss,state:{shield:1000}};
+  for(let i=0;i<30;i++)squad.step(.1);
+  assert.deepEqual(new Set(hits.map(h=>h.source.squadMid)),new Set([1,2,3,4]));
+  assert.ok(hits.every(h=>h.e===boss));
+  hits.length=0;
+  game.raid.state.shield=0;
+  squad.step(.1);
+  assert.ok(squad.members.every(m=>m.focus===mob&&m.x<600));
+  for(let i=0;i<30;i++)squad.step(.1);
+  assert.ok(hits.length&&hits.every(h=>h.e===mob));
+});
+
+test("the next companion resumes cover on the very hit that breaks the shield",()=>{
+  const {game,squad,hits}=setup([tank,cover]);
+  game.hp=100;
+  const [mob,boss]=game.enemies;
+  boss.x=100;
+  game.raid={boss,state:{shield:1}};
+  game.damageEnemy=e=>{hits.push(e);game.raid.state.shield=0};
+  squad.members[1].cd=0;
+  squad.step(.1);
+  assert.deepEqual(hits,[boss,mob]);
+});

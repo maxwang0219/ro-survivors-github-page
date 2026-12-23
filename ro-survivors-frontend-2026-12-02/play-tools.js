@@ -1567,7 +1567,11 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
       if(score<best){best=score;target=enemy}
       if(support&&d<195&&!enemy.def.boss&&inRange.length<7)inRange.push(enemy);
     }
+    // Keep normal role scoring (including focus memory) independent of shield duty.
     m.focus=target;
+    const boss=game.raid?.state?.shield>0?game.raid.boss:null;
+    const shield=boss&&!boss.dead&&!boss.removed&&!(boss.hp<=0)&&!(boss.hiddenUntil>game.time);
+    if(shield)target=boss;
     const side=i%2?1:-1;
     const unit=(from,to)=>{
       const dx=to.x-from.x,dy=to.y-from.y,d=Math.hypot(dx,dy);
@@ -1585,17 +1589,17 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
       const [ux,uy]=unit(anchor,target),gap=dist(anchor,target);
       const flank=side*(front?14:range<150?32:64);
       let advance=gap-range*(front?.44:.76);
-      if(healer||m.role==="aid")advance=Math.max(-145,Math.min(65,advance));
-      if(support)advance=Math.max(-65,Math.min(110,advance));
+      if(!shield&&(healer||m.role==="aid"))advance=Math.max(-145,Math.min(65,advance));
+      if(!shield&&support)advance=Math.max(-65,Math.min(110,advance));
       x=anchor.x+ux*advance-uy*flank;y=anchor.y+uy*advance+ux*flank;
       m.action=front?"接敵":support?"協防":healer?"支援":"進攻";
-      if(!front&&range>160&&nearest&&near<range*.46){
+      if((!shield||nearest===boss)&&!front&&range>160&&nearest&&near<range*.46){
         const [rx,ry]=unit(nearest,m);
         x=p.x+rx*90-ry*side*35;y=p.y+ry*90+rx*side*35;m.action="拉開";
       }
     }
     const radius=Math.hypot(x-player.x,y-player.y);
-    if(radius>405&&!m.rescue){
+    if(!shield&&radius>405&&!m.rescue){
       x=player.x+(x-player.x)*405/radius;y=player.y+(y-player.y)*405/radius;
     }
     // Slide along blocked routes before switching sides.
