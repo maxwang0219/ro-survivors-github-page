@@ -735,14 +735,14 @@ test("owner upstream-compliant ifrit rings pair requires verification on display
     Ae:{2678:{slot:"acc"},2679:{slot:"acc"}},
     we:{asura_strike:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.ifritRingsInbox();
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
   assert.equal(inbox.mail[0].attach.gear.length,2);
   assert.equal(inbox.pending,oldIds.length+1);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.ifritRingsInbox().pending,0);
+  assert.equal(ctx.ifritRingsInbox().mail.length,0);
   assert.throws(()=>ctx.claimIfritRings());
   assert.equal(get("account").inventory.length,0);
   ctx.$wQ0Z=()=>true;
@@ -765,7 +765,65 @@ test("owner upstream-compliant ifrit rings pair requires verification on display
     assert.equal(g.refine,0);
     assert.equal(g.affixes[4].skill,"asura_strike");
   }
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.ifritRingsInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimIfritRings());
+  assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner 16-class upstream-compliant ifrit ring bundle requires verification, avoids duplicate stats and discovery, and leaves earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  const expectedSkills=[
+    "pierce","grand_cross","meteor_storm","earth_spike",
+    "beast_strafing","arrow_vulcan","arrow_vulcan","magnus_exorcismus",
+    "sonic_blow","back_stab","axe_tornado","acid_terror",
+    "falling_star","esma","kunai","tracking"
+  ];
+  Object.assign(ctx,{
+    Ae:{2678:{slot:"acc"},2679:{slot:"acc"}},
+    we:Object.fromEntries(expectedSkills.map(s=>[s,{}])),
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
+  assert.equal(inbox.mail[0].attach.gear.length,32);
+  assert.equal(inbox.pending,oldIds.length+1);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimAllJobRings());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimAllJobRings();
+  const items=get("account").inventory;
+  assert.equal(items.length,32);
+  assert.equal(new Set(items.map(g=>g.uid)).size,32);
+  const allowedS4=new Map([["hp",20],["armor",1.6],["spd",.04],["flee",.04]]);
+  const primarySet=new Set(["str","agi","vit","int","dex","luk"]);
+  for(let i=0;i<16;i++){
+    const f=items[i*2],r=items[i*2+1];
+    assert.equal(f.itemId,2678);
+    assert.equal(r.itemId,2679);
+    const pairPrimaries=[f.affixes[0].stat,f.affixes[1].stat,r.affixes[0].stat,r.affixes[1].stat];
+    assert.equal(new Set(pairPrimaries).size,4);
+    for(const st of pairPrimaries)assert.ok(primarySet.has(st));
+    for(const g of [f,r]){
+      assert.equal(g.tier,4);
+      assert.equal(g.quality,5);
+      assert.equal(g.ilvl,72);
+      assert.equal(g.refine,0);
+      assert.equal(g.affixes[0].value,4);
+      assert.equal(g.affixes[1].value,4);
+      assert.equal(g.affixes[2].stat,"cd");
+      assert.equal(g.affixes[2].value,.04);
+      assert.notEqual(g.affixes[3].stat,"discovery");
+      assert.equal(g.affixes[3].value,allowedS4.get(g.affixes[3].stat));
+      assert.equal(g.affixes[4].stat,"skill");
+      assert.equal(g.affixes[4].skill,expectedSkills[i]);
+      assert.equal(g.affixes[4].value,.20);
+    }
+  }
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimAllJobRings());
   assert.deepEqual(get("account").inventory,items);
 });
