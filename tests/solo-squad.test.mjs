@@ -83,3 +83,15 @@ test("companion stance lowers incoming damage and attracts nearby bosses",()=>{
   assert.equal(member.hp,83);
   assert.equal(squad.attract(game.enemies[1]),member);
 });
+
+test("advanced party upgrades old choices without moving slots or changing roles",()=>{
+  const jobs=[{id:"lord_knight",base:"knight"},{id:"sniper",base:"hunter"},
+    {id:"clown",base:"bard",gender:"m"},{id:"gypsy",base:"bard",gender:"f"}];
+  const members=[{...tank,stance:true},{job:"archer",role:"strike"},{job:"bard",role:"aid"},{job:"clown",role:"cover"}];
+  const upgraded=soloRoster({enabled:true,count:5,members},jobs);
+  assert.deepEqual(upgraded.map(m=>m.job),["lord_knight","sniper","gypsy","clown"]);
+  assert.deepEqual(upgraded.map(m=>m.role),members.map(m=>m.role));
+  assert.equal(upgraded[0].stance,true);
+  assert.deepEqual(soloRoster({enabled:true,members:upgraded},jobs),upgraded);
+  assert.equal(members[0].job,"knight");
+});

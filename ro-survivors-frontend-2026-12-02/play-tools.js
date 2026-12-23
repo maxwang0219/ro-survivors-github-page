@@ -1413,22 +1413,33 @@ function squadStyle(id){
   if(["swordsman","knight","crusader","merchant","blacksmith"].includes(id))return "heavy";
   return "fast";
 }
+function squadChoice(job,index,jobs){
+  const exact=jobs.find(j=>j.id===job);
+  if(exact)return exact.id;
+  // Migrate legacy first jobs and classes without a promotion without shifting party slots.
+  const previous={swordsman:"knight",mage:"wizard",archer:"hunter",acolyte:"priest",
+    merchant:"blacksmith",thief:"assassin",gunslinger:"hunter",ninja:"assassin",
+    taekwon:"monk",soul_linker:"sage"};
+  if(Object.hasOwn(previous,job))job=previous[job];
+  // Earlier rosters derived the bard's appearance from its position.
+  return jobs.find(j=>j.base===job&&(!j.gender||j.gender===(index?"f":"m")))?.id;
+}
 export function soloRoster(config,jobs){
   if(config?.enabled!==true||!Array.isArray(config.members))return [];
-  return config.members.slice(0,Number.isInteger(config.count)?Math.min(4,Math.max(0,config.count-1)):4).filter(row=>row&&jobs.some(j=>j.id===row.job)&&Object.hasOwn(squadRoles,row.role))
+  return config.members.slice(0,Number.isInteger(config.count)?Math.min(4,Math.max(0,config.count-1)):4).map((row,i)=>row&&({...row,job:squadChoice(row.job,i,jobs)})).filter(row=>row&&jobs.some(j=>j.id===row.job)&&Object.hasOwn(squadRoles,row.role))
     .map(({job,role,stance})=>stance===true?{job,role,stance:true}:{job,role});
 }
 export function squadPanel(parent,hero,jobs,build){
   if(!parent||parent.querySelector(".solo-squad"))return;
   const key="squad."+hero.id, saved=readPref(key,null);
-  const slots=soloRoster({...saved,enabled:true},jobs);
+  const slots=soloRoster({...saved,enabled:true,count:5},jobs);
   const defaults=[["knight","tank"],["priest","heal"],["bard","aid"],["crusader","cover"]];
   const config={enabled:saved?.enabled===true,count:saved?.enabled?Math.max(2,Math.min(5,saved.count||slots.length+1)):1,
-    stance:saved?.stance===true,members:defaults.map(([job,role],i)=>slots[i]||{job:jobs.some(j=>j.id===job)?job:jobs[0].id,role,stance:role==="tank"})};
+    stance:saved?.stance===true,members:defaults.map(([job,role],i)=>slots[i]||{job:squadChoice(job,i,jobs)??jobs[0].id,role,stance:role==="tank"})};
   const area=el("div",parent,null,"solo-squad");
   const heading=parent.querySelector("[data-rounds]")?.previousElementSibling;
   if(heading)heading.before(area);
-  el("strong",area,"虛擬隊伍 · Base Lv "+hero.level+" · 人數含自己");
+  el("strong",area,"進階二轉隊伍 · Base Lv "+hero.level+" · 人數含自己");
   const group=el("div",area,null,"squad-count");
   function stance(parent,row,name){
     const label=el("label",parent,null,"squad-stance"),input=el("input",label);
@@ -1478,7 +1489,7 @@ export function squadPanel(parent,hero,jobs,build){
 }
 export function startSquad(game,hero,rows,actors,selfTank=false){
   const members=rows.map(({job,role,hp,down,build,stance=false},index)=>{
-    const actor=actors[index],style=squadStyle(job),level=hero.level;
+    const actor=actors[index],style=squadStyle(build?.c?.job??job),level=hero.level;
     const max=Math.max(1,Math.round(build?.stats.maxHp??game.stats.maxHp));
     const member={actor,mid:index+1,stance,job,role,level,style,build,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(12,Math.max(0,down)):0,cd:index*.24,aid:0,mirror:true,
       get x(){return actor.x},get y(){return actor.y},

@@ -12665,9 +12665,11 @@ function squadBuild(hero,row,index){
   }
   return squadCache.get(key);
 }
-function makeSquadBuild(hero,{job,role},index,alternate=false,promotedGear=false){
+function makeSquadBuild(hero,row,index,alternate=false,promotedGear=false){
+  const {role}=row;
+  const {base:job,gender,id:advancedJob}=squadJobs().find(j=>j.id===row.job);
   const level=hero.level,second=_e(job).rank===2;
-  const c={...OI(job),job,id:"npc-"+index,level,jobLevel:Math.max(1,Math.min(hero.jobLevel||1,second?100:50)),look:{gender:index?"f":"m",hair:index?3:1,hairColor:index?2:0,cloth:0},record:II()};
+  const c={...OI(job),job,advancedJob,id:"npc-"+index,level,jobLevel:Math.max(1,Math.min(hero.jobLevel||1,second?100:50)),look:{gender:gender??(index?"f":"m"),hair:index?3:1,hairColor:index?2:0,cloth:0},record:II()};
   const tank=role==="tank",heal=role==="heal"||role==="reserve",cover=role==="cover"||role==="aid";
   const magic=["mage","wizard","sage","priest","acolyte","soul_linker","alchemist"].includes(job);
   const primary=magic?"int":["hunter","archer","bard","gunslinger","ninja"].includes(job)?"dex":"str";
@@ -12722,17 +12724,18 @@ function makeSquadBuild(hero,{job,role},index,alternate=false,promotedGear=false
   const branches={swordsman:[2,2,0,1],mage:[1,2,1,0],archer:[2,1,2,0],thief:[2,2,2,0],merchant:[2,0,1,1],knight:[0,0,1,2],crusader:[2,1,2,0],wizard:[1,1,2,0],sage:[0,2,0,1],hunter:[1,0,1,2],bard:[1,2,0,0],priest:[0,0,2,1],monk:[1,0,0,2],assassin:[2,1,1,0],rogue:[2,1,2,0],blacksmith:[1,1,2,0],alchemist:[1,2,1,0],soul_linker:[2,2,1,0]};
   const focus=j=>branches[j]?.[tank?0:heal?1:cover?2:3]??0;
   if(second){
-    if(c.jobLevel>=100&&hero.advancedJob)c.advancedJob=glastAdvancement(c)?.id;
     c.spec=focus(job);c.secondarySpec=job==="knight"&&tank?1:(c.spec+(cover||tank?2:1))%3;
   }
   const weapon=Y5(c,"weapon")?.wtype,shield=Dc(c);
-  const selection=second?[c.spec,c.secondarySpec]:undefined;
+  const advanced=activeAdvancedTalents(c);
+  const selection=[c.spec,c.secondarySpec,...Array.from(advanced,t=>t.id)];
   for(const j of ao(job)){
     const priority=t=>(t.branch===focus(j)?10:0)+(AE(t,weapon,shield)?20:0)+(t.stat?4:0)+(t.learn?2:0);
-    const nodes=Object.values(It).filter(t=>t.job===j&&!t.advanced&&(!second||j!==job||selection.includes(t.branch)))
+    const nodes=Object.values(It).filter(t=>t.job===j&&(t.advanced?advanced.has(t):j!==job||selection.includes(t.branch)))
       .sort((a,b)=>Number(AE(b,weapon,shield))-Number(AE(a,weapon,shield))||Number(b.branch===focus(j))-Number(a.branch===focus(j))||a.row-b.row||priority(b)-priority(a));
     while(UP(job,c.jobLevel,c.talents,j)>0){
-      const t=nodes.find(t=>(c.talents[t.id]||0)<t.maxRank&&ob(t,job,c.jobLevel,c.talents,selection));
+      const available=t=>(c.talents[t.id]||0)<t.maxRank&&ob(t,job,c.jobLevel,c.talents,selection);
+      const t=nodes.find(t=>t.advanced&&available(t))||nodes.find(available);
       if(!t)break;
       c.talents[t.id]=Math.min(t.maxRank,UP(job,c.jobLevel,c.talents,j));
     }
@@ -12743,11 +12746,11 @@ function makeSquadBuild(hero,{job,role},index,alternate=false,promotedGear=false
   const pools=c.inventory.map(item=>new Set(gearRules.pool(item.itemId,job,tier)));
   const weaponIndex=c.inventory.findIndex(item=>Ae[item.itemId].slot==="weapon");
   const weight=id=>pools.reduce((n,p,i)=>n+(p.has(id)?i===weaponIndex?10:1:0),0);
-  const skill=choices.filter(id=>weight(id)>0).sort((x,y)=>weight(y)-weight(x)||Number(loadout.learned.includes(y))-Number(loadout.learned.includes(x)))[0];
+  const skill=choices.filter(id=>weight(id)>0).sort((x,y)=>Number(isAdvancedSkill(y))-Number(isAdvancedSkill(x))||weight(y)-weight(x)||Number(loadout.learned.includes(y))-Number(loadout.learned.includes(x)))[0];
   if(job==="bard"&&!alternate&&!pools[weaponIndex]?.has(skill)){
-    return makeSquadBuild(hero,{job,role},index,true,promotedGear);
+    return makeSquadBuild(hero,row,index,true,promotedGear);
   }
-  if(second&&tier<4&&!pools[weaponIndex]?.has(skill))return makeSquadBuild(hero,{job,role},index,alternate,true);
+  if(second&&tier<4&&!pools[weaponIndex]?.has(skill))return makeSquadBuild(hero,row,index,alternate,true);
   const skillName=skill?Wm(skill):d("Ataque básico");
   for(const [i,item] of c.inventory.entries()){
     if(skill&&pools[i].has(skill)&&quality>=gearRules.minimum){
@@ -12759,7 +12762,7 @@ function makeSquadBuild(hero,{job,role},index,alternate=false,promotedGear=false
   const attack=magic?stats.matk:primary==="dex"?stats.atkRanged:stats.atk;
   const lines=ao(job).map(j=>{
     const ranks=Object.entries(c.talents).filter(([key])=>It[key].job===j);
-    return La(_e(j),c.look.gender)+" · "+ranks.reduce((n,[,r])=>n+r,0)+" 點｜"+ranks.map(([key,r])=>It[key].name+" "+r).join("、");
+    return (j===job?Ju(c):La(_e(j),c.look.gender))+" · "+ranks.reduce((n,[,r])=>n+r,0)+" 點｜"+ranks.map(([key,r])=>It[key].name+" "+r).join("、");
   });
   for(const {slot,inst} of zo(c)){
     lines.push([a$(LE(Ae[inst.itemId].slot))+" · "+ea(inst),...inst.affixes.map(f=>Wm(f.skill)+" +"+Math.round(100*f.value)+"%"),...inst.cards.map(k=>jt(k)),...inst.jewels.map(k=>Yn(na(k)))].join(" · "));
@@ -12767,7 +12770,12 @@ function makeSquadBuild(hero,{job,role},index,alternate=false,promotedGear=false
   lines.unshift("主攻技能 · "+skillName+" ｜ 可精鍊武防 +10");
   return {c,stats,lines,tier,refine,attack,skill,skillName,skillFactor,haste:Hr(stats.haste)};
 }
-const squadJobs=()=>[...Wt,...za].filter(I1).map(job=>({id:job.id,name:La(job,"m")}));
+// The engine keeps the base job for equipment rules and a separate promotion for skills and sprites.
+const squadJobs=()=>[...Wt,...za].filter(I1).flatMap(({id:base})=>
+  (base==="bard"?["m","f"]:[null]).flatMap(gender=>{
+    const route=glastAdvancement({job:base,look:{gender}});
+    return route?[{id:route.id,base,gender,name:glastText(route.en,route.zh,route.pt)}]:[];
+  }));
 function squadSetup(node,hero){
   if(node&&isStandaloneGame()&&!en()&&!ce?.inParty())squadPanel(node,hero,squadJobs(),squadBuild);
 }
@@ -12776,11 +12784,11 @@ async function prepareSquad(hero,saved){
   const rows=soloRoster(config,jobs);
   const stance=saved?saved.squadStance===true:config?.stance===true; if(!rows.length&&!stance)return;
   const builds=rows.map((row,i)=>squadBuild(hero,row,i));
-  const sheets=await Promise.all(builds.map(({c})=>Ta(c.job,c.look,Qs(c,{}))));
+  const sheets=await Promise.all(builds.map(({c})=>Ta(c.job,characterSpriteLook(c),Qs(c,{}))));
   return game=>{
     const actors=rows.map(({job},i)=>{
-      const actor=new Cc(sheets[i],game.player.x,game.player.y,job);
-      actor.jobName=La(_e(job),i?"f":"m");return actor;
+      const actor=new Cc(sheets[i],game.player.x,game.player.y,builds[i].c.job);
+      actor.jobName=Ju(builds[i].c);return actor;
     });
     game.soloSquad=startSquad(game,hero,rows.map((row,i)=>({...row,build:builds[i],hp:saved?.soloSquad?.[i]?.hp,down:saved?.soloSquad?.[i]?.down})),actors,stance);
     if(game.raid)for(const member of game.soloSquad.members)if(member.stance)game.raid.tanks.add(member.mid);
