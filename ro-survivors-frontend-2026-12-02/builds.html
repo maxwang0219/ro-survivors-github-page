@@ -35,7 +35,8 @@ body{
   background:var(--sub);color:var(--text);text-decoration:none;font:inherit;font-size:14px;font-weight:700;cursor:pointer;
 }
 .btn.active{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
-.nav-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:sticky;top:max(6px,env(safe-area-inset-top));z-index:20;background:var(--bg);padding:6px 0}
+.nav-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;position:sticky;top:max(6px,env(safe-area-inset-top));z-index:20;background:var(--bg);padding:6px 0}
+.talent-frame{width:100%;height:76vh;height:76dvh;min-height:540px;border:1px solid var(--line);border-radius:14px;background:#fff}
 .muted{color:var(--muted);font-size:13px}
 h2{margin:0 0 10px;font-size:17px}
 h3{margin:0 0 8px;font-size:15px}
@@ -92,8 +93,9 @@ li{margin:3px 0}
   </header>
 
   <nav class="nav-tabs" role="tablist">
-    <button type="button" class="btn active" data-view="overview">📋 17 職業總覽</button>
-    <button type="button" class="btn" data-view="detail">🔍 單一職業配裝</button>
+    <button type="button" class="btn active" data-view="overview">📋 總覽</button>
+    <button type="button" class="btn" data-view="detail">🔍 配裝</button>
+    <button type="button" class="btn" data-view="talents">🌳 模擬天賦</button>
   </nav>
 
   <!-- OVERVIEW -->
@@ -173,6 +175,21 @@ li{margin:3px 0}
     </div>
     <div id="detail-body" class="wrap" style="padding:0"></div>
   </section>
+
+  <!-- TALENTS SIMULATOR -->
+  <section id="view-talents" class="wrap hidden" style="padding:0">
+    <div class="card" style="padding:12px;display:flex;flex-direction:column;gap:10px">
+      <div class="topbar" style="gap:8px">
+        <div>
+          <h2 style="margin:0;font-size:17px" id="sim-title">🌳 互動模擬天賦樹</h2>
+          <div class="muted" id="sim-hint">直接點選節點試算配點；上方可快速切換職業（進階二轉自動進入 100 點模式）。</div>
+        </div>
+        <a id="sim-fullscreen" href="./talents.html" target="_blank" rel="noopener" class="btn">另開全螢幕 ↗</a>
+      </div>
+      <div id="sim-pills" class="pill-strip"></div>
+      <iframe id="sim-frame" class="talent-frame" title="RO Survivors 模擬天賦樹" loading="lazy"></iframe>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -229,6 +246,7 @@ function renderDetail(){
       <button type="button" class="btn ${currentMode==="clear"?"active":""}" data-mode="clear">🗺️ 通關推圖流</button>
       <button type="button" class="btn ${currentMode==="boss"?"active":""}" data-mode="boss">👑 打王 MVP 流</button>
     </div>
+    <button type="button" class="btn" id="jump-sim-btn" style="width:100%">🌳 在下方開啟「${j.name}」互動模擬天賦樹（直接試點）</button>
 
     <div class="card" style="display:flex;flex-direction:column;gap:10px">
       <div class="badge" style="align-self:flex-start;border-radius:10px;padding:6px 10px">🌳 ${cfg.spec}</div>
@@ -269,13 +287,61 @@ function renderDetail(){
     </details>
   `;
   detailBody.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { currentMode = b.dataset.mode; renderDetail(); });
+  const jumpSim = document.getElementById("jump-sim-btn");
+  if(jumpSim) jumpSim.onclick = () => setView("talents");
 }
+
+
+const TALENT_URLS = {
+  lord_knight: "./talents.html?job=knight&node=advanced_spiral.mastery",
+  paladin: "./talents.html?job=crusader&node=advanced_martyr.mastery",
+  high_wizard: "./talents.html?job=wizard&node=advanced_gravity.mastery",
+  professor: "./talents.html?job=sage&node=advanced_double_casting.mastery",
+  sniper: "./talents.html?job=hunter&node=advanced_sharpshot.mastery",
+  clown: "./talents.html?job=bard&node=advanced_frost_joke.mastery",
+  gypsy: "./talents.html?job=bard&node=advanced_scream.mastery",
+  high_priest: "./talents.html?job=priest&node=advanced_assumptio.mastery",
+  champion: "./talents.html?job=monk&node=advanced_investigate.mastery",
+  assassin_cross: "./talents.html?job=assassin&node=advanced_soul_rend.mastery",
+  stalker: "./talents.html?job=rogue&node=advanced_full_strip.mastery",
+  whitesmith: "./talents.html?job=blacksmith&node=advanced_cart_termination.mastery",
+  creator: "./talents.html?job=alchemist&node=advanced_acid_bomb.mastery",
+  star_gladiator: "./talents.html?job=star_gladiator",
+  soul_linker: "./talents.html?job=soul_linker",
+  ninja: "./talents.html?job=ninja",
+  gunslinger: "./talents.html?job=gunslinger"
+};
+const viewTalents = document.getElementById("view-talents");
+const simPills = document.getElementById("sim-pills");
+const simFrame = document.getElementById("sim-frame");
+const simTitle = document.getElementById("sim-title");
+const simHint = document.getElementById("sim-hint");
+const simFullscreen = document.getElementById("sim-fullscreen");
+let loadedSimUrl = "";
+
+simPills.innerHTML = JOBS.map(j => `<button type="button" class="pill" data-sim="${j.id}">${j.name}</button>`).join("");
+
+function renderSimulator(){
+  const j = JOBS.find(x => x.id === currentId) || JOBS[0];
+  const url = TALENT_URLS[j.id] || "./talents.html";
+  simPills.querySelectorAll(".pill").forEach(p => p.classList.toggle("active", p.dataset.sim === j.id));
+  simTitle.textContent = "🌳 " + j.name + "｜互動模擬天賦樹";
+  simHint.textContent = "推薦專精：" + j.dualSummary;
+  simFullscreen.href = url;
+  if(loadedSimUrl !== url){
+    loadedSimUrl = url;
+    simFrame.src = url;
+  }
+}
+simPills.querySelectorAll("[data-sim]").forEach(p => p.onclick = () => { currentId = p.dataset.sim; renderSimulator(); });
 
 function setView(v){
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === v));
   viewOverview.classList.toggle("hidden", v !== "overview");
   viewDetail.classList.toggle("hidden", v !== "detail");
+  viewTalents.classList.toggle("hidden", v !== "talents");
   if(v === "detail"){ renderDetail(); window.scrollTo({top:0,behavior:"smooth"}); }
+  if(v === "talents"){ renderSimulator(); window.scrollTo({top:0,behavior:"smooth"}); }
 }
 
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
