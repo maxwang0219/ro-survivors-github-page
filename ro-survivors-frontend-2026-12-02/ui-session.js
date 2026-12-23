@@ -491,7 +491,7 @@ function trainingConsole(root,game,session,controls){
     const level=game.level||1,kills=game.kills||0,boss=game.bossKills||0,gear=game.runLoot?.length||0,cards=game.runCards?.length||0;
     const max=Math.max(1,Math.ceil(game.stats?.maxHp||1)),life=Math.max(0,Math.ceil(game.hp||0));
     const pct=Math.min(100,Math.floor(life*100/max)),bars=Math.round(pct/10);
-    write(state,status+"  ×"+pace);
+    write(state,(controls?.difficultyLabel?"難度 "+controls.difficultyLabel+" · ":"")+status+"  ×"+pace);
     write(title,(controls?.name?controls.name+" / ":"")+stage+"  ["+round+"/"+plan.rounds+"]");
     revives(game);
     write(hp,"HP ["+"#".repeat(bars)+"-".repeat(10-bars)+"] "+life+"/"+max+"  "+pct+"%");
@@ -613,14 +613,25 @@ function runDropPanel(host,bar,game,session,api,blocked){
 }
 function Rt(t,e,speed){if(!document.body?.append||!e.button?.addEventListener)return;const n=e.plan,o=h(document.body,"div",null,"ec-panel"),a=h(o,"div",null,"ec-overview"),i=h(a,"div",null,"ec-card");n.oled&&(a.style.background="#000",i.style.background="#000",i.style.boxShadow="none");const miniStatus=h(i,"small","\u6975\u7C21\u6A21\u5F0F\u3000\xB7\u3000\u81EA\u52D5\u7DF4\u529F\u4E2D");const s=h(i,"b"),f=h(i,"div",null,"ec-times"),l=h(i,"progress");l.max=1;const lifeLine=h(i,"div",null,"ec-life"),u=h(lifeLine,"span"),miniRevives=reviveLabel(lifeLine),k=h(i,"div",null,"ec-data"),terminal=h(a,"div",null,"ec-card term-root"),updateTerminal=trainingConsole(terminal,t,e,speed),c=h(o,"div",null,"ec-toolbar"),pause=h(c,"button","暫停","term-pause"),d=h(c,"button"),drawer=runDropPanel(o,c,t,e,speed?.loot,()=>n.guard||C||S||t._m7Q!==e||![2,4].includes(n.viewMode)),v=h(c,"button","\u9396\u5B9A"),w=h(o,"div",null,"ec-guard"),m=h(w,"button","\u9577\u6309 1.2 \u79D2\u89E3\u9396");for(const r of[d,v,m])r.type="button";
 pause.type="button";
+const exitRaid=speed?.quitRaid?h(c,"button","結束本局","term-exit"):null;
+if(exitRaid){
+  exitRaid.type="button";
+  exitRaid.onclick=()=>{
+    if(!S&&!C&&!n.guard&&t._m7Q===e&&t.state==="paused"&&[2,4].includes(n.viewMode))speed.quitRaid();
+  };
+}
 function syncPause(){
   const paused=t.state==="paused";
   const label=paused?"繼續":"暫停";
   if(pause.textContent!==label)pause.textContent=label;
   pause.disabled=!paused&&t.state!=="playing";
   d.disabled=paused;
+  if(exitRaid){
+    exitRaid.style.display=paused?"":"none";
+    d.style.display=paused?"none":"";
+  }
   v.disabled=paused&&!n.guard;
-  if(n.viewMode===2)miniStatus.textContent="極簡模式　·　"+(paused?"已暫停":"自動練功中");
+  if(n.viewMode===2)miniStatus.textContent=(speed?.difficultyLabel?"難度 "+speed.difficultyLabel+" · ":"")+"極簡模式　·　"+(paused?"已暫停":"自動練功中");
   if(speedBar)for(const button of speedBar.children)button.disabled=n.guard||paused;
 }
 pause.onclick=()=>{
