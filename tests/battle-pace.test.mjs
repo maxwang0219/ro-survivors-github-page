@@ -108,3 +108,25 @@ test("touch training holds render scale through settlement and releases it outsi
     assert.equal(p.resolution(2),2);
   }
 });
+
+test("touch hunts reduce pixels without changing shared updates, frame cap or saved pace", () => {
+  for (const patch of [{wbRun: {}}, {wbRun: {arena:true}}, {script:{worldRun:true}}]) {
+    const world = battle(patch), writes = [];
+    const pace = createBattlePace({storage:{getItem:()=> "3", setItem:()=>writes.push(1)}});
+    assert.equal(pace.supports(world), false);
+    assert.equal(run(pace, world, 16, 200, {base:60}), 60);
+    assert.equal(pace.resolution(1.5), 1);
+    assert.equal(pace.resolution(0.6), 0.6);
+    assert.equal(run(pace, world, 80, 100), 0);
+    assert.equal(pace.resolution(1.5), 0.75);
+    assert.equal(pace.level, 0);
+    assert.deepEqual(writes, []);
+    pace.frame(0, null, 1, 16);
+    assert.equal(pace.resolution(1.5), 1.5);
+    for (const options of [{isTouch:()=>false}, {enabled:false}]) {
+      const other = createBattlePace(options);
+      run(other, world, 80, 100);
+      assert.equal(other.resolution(1.5), 1.5);
+    }
+  }
+});

@@ -30,15 +30,15 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
 
   // Shared and replayed battles keep the original update order.
   const supports = world => enabled && !(world.coop || world.standaloneParty || world.guildWar ||
-    world.wbRun || world.pvp || world.deterministic);
+    world.wbRun || world.script?.worldRun || world.pvp || world.deterministic);
 
   function restart() {
     elapsed = frames = slow = warmup = 0;
   }
-  let trainingScale = Infinity;
+  let renderScale = Infinity;
   function setActive(value, scale) {
-    if (active === value && scale === trainingScale) return;
-    trainingScale = scale;
+    if (active === value && scale === renderScale) return;
+    renderScale = scale;
     active = value;
     restart();
     pace.notify?.();
@@ -51,7 +51,7 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
     supports,
     get level() { return active ? level : 0; },
     get cap() { return active ? PACE_LEVELS[level].fps : 0; },
-    resolution: value => Math.min(value, trainingScale, active ? PACE_LEVELS[level].resolution : Infinity),
+    resolution: value => Math.min(value, renderScale, active ? PACE_LEVELS[level].resolution : Infinity),
 
     // Advance only the timers of Monster.updateView. flush() draws the result.
     advanceEnemy(enemy, ms, now, fleeMs, fleeSpeed, dieMs) {
@@ -110,12 +110,14 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
     // Called once per rendered frame. Returns the frame cap to use, 0 for none.
     frame(base, world, speed, ms) {
       // Avoid reallocating full-size render targets between repeated touch battles.
-      if (pace.transitioning && !world?._m7Q) return base;
+      // Online hunts only reduce rendering cost. Keep all network ticks and the original cap.
+      const hunt = enabled && (world?.wbRun || world?.script?.worldRun) && isTouch();
+      if (!hunt && pace.transitioning && !world?._m7Q) return base;
       const touch = !!world && supports(world) && isTouch();
       const plan = touch && world._m7Q?.plan;
-      const scale = plan ? (plan.viewMode === 2 || plan.viewMode === 4 ? 0.75 : 1) : Infinity;
+      const scale = hunt ? Math.min(renderScale, 1) : plan ? (plan.viewMode === 2 || plan.viewMode === 4 ? 0.75 : 1) : Infinity;
       setActive(touch && speed > 1 && (world.state !== "over" || !!plan), scale);
-      if (!active) return base;
+      if (!active && !hunt) return base;
       const cap = pace.cap;
       const limit = cap && base > 0 ? Math.min(base, cap) : cap || base;
       if (world.state !== "playing" || globalThis.document?.hidden || world.world3d.loading ||
@@ -130,7 +132,11 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
       if (elapsed < 1000) return limit;
       const fps = frames * 1000 / elapsed;
       elapsed = frames = 0;
-      slow = fps < Math.min(limit || 60, 60) * 0.8 ? slow + 1 : 0;
+      slow = fps < Math.min(limit || 60, hunt ? 30 : 60) * 0.8 ? slow + 1 : 0;
+      if (hunt) {
+        if (slow >= SLOW_SECONDS) setActive(false, 0.75);
+        return base;
+      }
       if (slow >= SLOW_SECONDS && level < PACE_LEVELS.length - 1) {
         level++;
         restart();
