@@ -87,3 +87,24 @@ test("deferred drawing runs once with the final frame and the accumulated weathe
   pace.flush(world);
   assert.deepEqual(drawn, [[0, 7]]);
 });
+
+test("touch training holds render scale through settlement and releases it outside the batch",()=>{
+  const pace=createBattlePace(), world=battle({_m7Q:{plan:{viewMode:4}}});
+  run(pace,world,16,2,{speed:1});
+  assert.equal(pace.resolution(2),.75);
+  world.state="over";
+  run(pace,world,16,1,{speed:5});
+  pace.transitioning=true;
+  pace.frame(30,null,1,16);
+  assert.equal(pace.resolution(2),.75);
+  pace.transitioning=false;
+  world._m7Q.plan.viewMode=0;
+  run(pace,world,16,1);
+  assert.equal(pace.resolution(2),1);
+  pace.frame(30,null,1,16);
+  assert.equal(pace.resolution(2),2);
+  for(const p of [createBattlePace({isTouch:()=>false}),createBattlePace({enabled:false})]){
+    run(p,world,16,2);
+    assert.equal(p.resolution(2),2);
+  }
+});

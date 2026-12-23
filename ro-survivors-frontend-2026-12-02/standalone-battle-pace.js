@@ -35,8 +35,10 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
   function restart() {
     elapsed = frames = slow = warmup = 0;
   }
-  function setActive(value) {
-    if (active === value) return;
+  let trainingScale = Infinity;
+  function setActive(value, scale) {
+    if (active === value && scale === trainingScale) return;
+    trainingScale = scale;
     active = value;
     restart();
     pace.notify?.();
@@ -44,11 +46,12 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
 
   const pace = {
     batching: false,
+    transitioning: false,
     notify: null, // Set by the settings module; re-applies the resolution.
     supports,
     get level() { return active ? level : 0; },
     get cap() { return active ? PACE_LEVELS[level].fps : 0; },
-    resolution: value => active ? Math.min(value, PACE_LEVELS[level].resolution) : value,
+    resolution: value => Math.min(value, trainingScale, active ? PACE_LEVELS[level].resolution : Infinity),
 
     // Advance only the timers of Monster.updateView. flush() draws the result.
     advanceEnemy(enemy, ms, now, fleeMs, fleeSpeed, dieMs) {
@@ -106,7 +109,12 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
 
     // Called once per rendered frame. Returns the frame cap to use, 0 for none.
     frame(base, world, speed, ms) {
-      setActive(!!world && speed > 1 && world.state !== "over" && isTouch() && supports(world));
+      // Avoid reallocating full-size render targets between repeated touch battles.
+      if (pace.transitioning && !world?._m7Q) return base;
+      const touch = !!world && supports(world) && isTouch();
+      const plan = touch && world._m7Q?.plan;
+      const scale = plan ? (plan.viewMode === 2 || plan.viewMode === 4 ? 0.75 : 1) : Infinity;
+      setActive(touch && speed > 1 && (world.state !== "over" || !!plan), scale);
       if (!active) return base;
       const cap = pace.cap;
       const limit = cap && base > 0 ? Math.min(base, cap) : cap || base;

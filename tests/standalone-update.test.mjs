@@ -257,6 +257,11 @@ test("auto-run results and loading gaps defer both notices and worker activation
   assert.equal(f.notices.length,0);
   assert.deepEqual(f.messages,[]);
   results=false;
+  api.setTransition(true);
+  f.timers.at(-1).callback();
+  assert.equal(api.activate(),false);
+  assert.equal(f.notices.length,0);
+  api.setTransition(false);
   api.setLoading(true);
   f.timers.at(-1).callback();
   assert.equal(api.activate(),false);
