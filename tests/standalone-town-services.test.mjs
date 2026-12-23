@@ -126,3 +126,22 @@ test('a solo battle from the south gate asks before leaving a party and re-check
   party={room:{code:'ABC234'},leave:()=>false};requestSoloLaunch({getParty:()=>party,showDialog:show,title:'燈籠節',launch:guard=>launches.push(guard)});
   dialogs.at(-1).buttons[1].run();assert.equal(launches.length,2);assert.match(dialogs.at(-1).html,/隊伍正在出發/);
 });
+
+test("plaza hunt shortcuts only navigate once and never launch a run",async()=>{
+  const {runInNewContext}=await import("node:vm");
+  const src=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");
+  const start=src.indexOf("goButton.onclick=()=>{"), end=src.indexOf("if(chosen===TOWER_DEFENSE_STAGE)",start);
+  assert.ok(start>0&&end>start);
+  const script=src.slice(start,end)+"};goButton.onclick();goButton.onclick()";
+  for(const chosen of ["ant_nest","shared_boss"]){
+    const trips=[];
+    const context={chosen,huntModes:{ant_nest:"dungeon",shared_boss:"world"},online:false,
+      goButton:{},southGateOpening:false,W:null,X0:false,ce:{map:{name:"plaza"}},Hf:"plaza",
+      pc:"me",a:"me",close(){},enterStandaloneSouthGate(id,back,opt){trips.push([id,opt.huntStage])}};
+    runInNewContext(script,{...context,pc:"other"});
+    runInNewContext(script,{...context,southGateOpening:true});
+    assert.deepEqual(trips,[]);
+    runInNewContext(script,context);
+    assert.deepEqual(trips,[["me",chosen]]);
+  }
+});
