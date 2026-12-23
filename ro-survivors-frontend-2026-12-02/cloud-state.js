@@ -17,10 +17,6 @@ export async function fingerprint(save) {
 }
 
 // Portable data is unchanged. Cloud-only metadata stays outside save.data.
-export const intervals = [0,1,3,5,10,20,50];
-export function backupInterval(value) {
-  return intervals.includes(value) ? value : 10;
-}
 export function progress(save) {
   return save.data["ro-survivors.characters.v1"].map(c => ({
     id:c.id, level:c.level??1, runs:c.record?.runs??0, kills:c.record?.totalKills??0

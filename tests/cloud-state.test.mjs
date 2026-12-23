@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {direction,fingerprint,backupInterval,progress,regression,checkedCloud,encodeCloud} from "../ro-survivors-frontend-2026-12-02/cloud-state.js";
+import {direction,fingerprint,progress,regression,checkedCloud,encodeCloud} from "../ro-survivors-frontend-2026-12-02/cloud-state.js";
 const base = {revision: 6,hash:"A"};
 test("first login and missing or reset server never push silently", () => {
   for (const rev of [0,4,6,7]) assert.equal(direction(null,"B",rev,true),"choose");
@@ -26,10 +26,6 @@ function sample(){
     [stash]:{inventory:[{uid:"f"}],kafra:50,cards:{4001:1},jewels:{"g.str.4":2}}
   }};
 }
-test("the default is ten rounds and zero only disables stage uploads",()=>{
-  for(const n of [0,1,3,5,10,20,50])assert.equal(backupInterval(n),n);
-  for(const n of [undefined,null,55,-1,"1"])assert.equal(backupInterval(n),10);
-});
 test("an older roster, kill or stage counter cannot silently overwrite progress",()=>{
   const last=progress(sample());
   for(const edit of [c=>c.id="B",c=>c.level--,c=>c.record.runs--,c=>c.record.totalKills--]){
@@ -111,7 +107,7 @@ test("presence distinguishes tabs from devices and ignores duplicate reconnects"
   assert.match(presenceSummary({d:[{online:true}]},"me"),/狀態未知 1/);
 });
 
-test("round and selector conflicts stay silent and defer retries until a new baseline",async t=>{
+test("settlements never upload and late selector acknowledgements retain newer local progress",async t=>{
   const {installCloud}=await import("../ro-survivors-frontend-2026-12-02/google-cloud-save.js");
   const url="https://fixture.supabase.co",key="ro.cloud.v1."+url,local=sample(),remote=sample();
   local.data[roster][0].record.runs+=5;
@@ -127,18 +123,39 @@ test("round and selector conflicts stay silent and defer retries until a new bas
     Object.defineProperty(globalThis,k,{value:v,configurable:true});
     t.after(()=>old?Object.defineProperty(globalThis,k,old):delete globalThis[k]);
   }
-  data.set(key,base(422));data.set(key+".interval","0");
+  data.set(key,base(422));data.set(key+".interval","1");data.set(key+".pending","50");
+  let response=()=>({data:{revision:424,payload:JSON.stringify(remote)}});
   await installCloud({url,publishableKey:"sb_publishable_demo"},{actions:{append:b=>button=b},isSelecting:()=>select,read:()=>local,
     checkedSave:JSON.parse,openPanel(){opened++},apply(){applied++}},()=>({
       auth:{onAuthStateChange(){},getSession:async()=>({data:{session:{user:{id:"me"}}}})},
-      rpc:async(_,args)=>{requests++;return args.upload?{error:{code:"PT409"}}:{data:{revision:424,payload:JSON.stringify(remote)}}}
+      rpc:async(_,args)=>{requests++;return response(args)}
     }));
-  const settle=async()=>{events["ro-stage-settled"]();for(let i=0;button.disabled&&i<100;i++)await new Promise(r=>setTimeout(r,2))};
-  await settle();assert.equal(requests,0);
+  assert.equal(events["ro-stage-settled"],undefined);
+  await tick();assert.equal(requests,0);
   select=true;await tick();await tick();
   assert.equal(button.textContent,"請比對");assert.equal(requests,1);
-  data.set(key+".interval","1");select=false;await settle();assert.equal(requests,1);
-  data.set(key,base(425));await settle();await settle();
-  assert.equal(requests,2);assert.equal(data.get(key),base(425));
+  data.set(key,base(425));
+  const uploaded=await fingerprint(local);
+  response=args=>{
+    if(!args.upload)return {data:{revision:425}};
+    select=false;
+    return {data:{revision:426}};
+  };
+  await tick();
+  assert.equal(requests,3);
+  assert.equal(JSON.parse(data.get(key)).revision,426);
+  assert.equal(JSON.parse(data.get(key)).hash,uploaded);
+  assert.equal(button.textContent,"待同步");
+  local.data[roster][0].record.runs++;
+  await tick();assert.equal(requests,3);
+  select=true;
+  response=args=>{
+    if(!args.upload)return {data:{revision:426}};
+    data.set(key,base(428));
+    return {data:{revision:427}};
+  };
+  await tick();
+  assert.equal(requests,5);
+  assert.equal(data.get(key),base(428));
   assert.equal(opened,0);assert.equal(applied,0);
 });
