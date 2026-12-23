@@ -482,13 +482,13 @@ test("owner asura strike 6-piece set requires verification on display and claim,
     Ae:{1812:{slot:"weapon"},2114:{slot:"shield"},5090:{slot:"head_mid"},2367:{slot:"armor"},2507:{slot:"garment"},2418:{slot:"shoes"}},
     we:{asura_strike:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.asuraSetInbox();
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   assert.equal(inbox.mail[0].attach.gear.length,6);
   assert.equal(inbox.pending,oldIds.length+1);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.asuraSetInbox().pending,0);
+  assert.equal(ctx.asuraSetInbox().mail.length,0);
   assert.throws(()=>ctx.claimAsuraSet());
   assert.equal(get("account").inventory.length,0);
   ctx.$wQ0Z=()=>true;
@@ -519,7 +519,51 @@ test("owner asura strike 6-piece set requires verification on display and claim,
     assert.equal(g.refine,0);
     assert.equal(g.affixes[4].skill,"asura_strike");
   }
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.asuraSetInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimAsuraSet());
+  assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner earth spike 8-piece set requires verification on display and claim, and leaves earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    Ae:{5038:{slot:"head_top"},2333:{slot:"armor"},2234:{slot:"head_top"},5090:{slot:"head_mid"},2268:{slot:"head_low"},2507:{slot:"garment"},2419:{slot:"shoes"},1557:{slot:"weapon"}},
+    we:{earth_spike:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.equal(inbox.mail[0].attach.gear.length,8);
+  assert.equal(inbox.pending,oldIds.length+1);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimEarthSpikeSet());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimEarthSpikeSet();
+  const items=get("account").inventory;
+  assert.deepEqual(items.map(g=>g.itemId),[5038,2333,2234,5090,2268,2507,2419,1557]);
+  assert.equal(new Set(items.map(g=>g.uid)).size,8);
+  assert.deepEqual(items.map(g=>g.affixes.map(a=>a.stat)),[
+    ["str","luk","cd","area","skill"],
+    ["dex","int","cd","area","skill"],
+    ["vit","int","cd","area","skill"],
+    ["vit","dex","cd","area","skill"],
+    ["agi","int","cd","area","skill"],
+    ["dex","vit","cd","area","skill"],
+    ["int","vit","cd","area","skill"],
+    ["dex","int","cd","area","skill"]
+  ]);
+  for(const g of items){
+    assert.equal(g.tier,4);
+    assert.equal(g.quality,5);
+    assert.equal(g.ilvl,72);
+    assert.equal(g.refine,0);
+    assert.equal(g.affixes[4].skill,"earth_spike");
+    assert.deepEqual(g.affixes.map(a=>a.value),[4,4,.04,.04,.20]);
+  }
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimEarthSpikeSet());
   assert.deepEqual(get("account").inventory,items);
 });
