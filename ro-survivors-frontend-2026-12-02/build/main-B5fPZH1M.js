@@ -7118,7 +7118,8 @@ export async function mountCustomDirectory(gear,skills,stagesMount,cardsMount,na
       }
     ];
     const stageCatalog=stageMod.buildStageCatalog({
-      stages:stageMenu,scripts:pt,enemies:Xe,gearDrops:qi,gearDefs:Ae,cardByMob:dg,cards:Zt,
+      stages:[...stageMenu,...We.filter(stage=>isRaidStage(stage.id))],scripts:pt,enemies:Xe,gearDrops:qi,gearDefs:Ae,cardByMob:dg,cards:Zt,
+      isRaidStage,
       dropRate:ry,cardRates:kl,easyCardFactor:Lk,
       festivalBalls:id=>id==="louyang"?Xl:id===XMAS_STAGE?XMAS_BALL_IDS:[],
       ballByMob:sR,ballCards:oR,

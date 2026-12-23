@@ -36,7 +36,7 @@ export function buildStageCatalog({
   stageLevelsLabel, stagePrevious, stageEnemyDef,
   mobName, mobTraits, mobWeak, itemName, itemIcon, cardName, cardIcon,
   specialGear, petEggInfo, jobWeapons, jobName,
-  specialStages = [],
+  specialStages = [], isRaidStage = () => false,
 }) {
   const partySet = new Set(partyStages ?? []);
   const quickSet = new Set(quickPartyStages ?? []);
@@ -122,14 +122,19 @@ export function buildStageCatalog({
   for (const stage of stages) {
     if (!stage.map && !stage.storyOnly) continue;
     const script = scripts[stage.id] ?? {};
-    const category = stage.season ? "festival" : "expedition";
+    const raid = isRaidStage(stage.id);
+    const category = stage.season ? "festival" : raid ? "special" : "expedition";
     const prev = stagePrevious ? stagePrevious(stage) : null;
-    const modes = ["單人", partySet.has(stage.id) && "組隊", quickSet.has(stage.id) && "快速組隊"].filter(Boolean);
-    const requirements = [
-      prev ? "通關 " + prev.name + (prev.mvp ? "（" + mobName(prev.mvp.id) + "）" : "") : null,
-      stage.gsMin ? "GS " + stage.gsMin : null,
-      stage.jobLvMin ? "Job Lv " + stage.jobLvMin : null,
-    ].filter(Boolean);
+    const modes = raid
+      ? ["單人", "1～5 人大型遠征"]
+      : ["單人", partySet.has(stage.id) && "組隊", quickSet.has(stage.id) && "快速組隊"].filter(Boolean);
+    const requirements = raid
+      ? ["南門「特殊副本」進入（無門檻）"]
+      : [
+          prev ? "通關 " + prev.name + (prev.mvp ? "（" + mobName(prev.mvp.id) + "）" : "") : null,
+          stage.gsMin ? "GS " + stage.gsMin : null,
+          stage.jobLvMin ? "Job Lv " + stage.jobLvMin : null,
+        ].filter(Boolean);
 
     const mvps = [];
     const minis = [];
