@@ -2944,6 +2944,7 @@ function closeSharedHuntPick(game){
 }
 let worldBossArena;
 // Loaded when a shared hunt sets out, not on the title screen.
+let hideHuntPeerFx = readPref("hideHuntPeerFx", false) === true;
 async function loadWorldBossArena(){worldBossArena??=await import("../standalone-world-boss-arena.js")}
 // Join the map everyone shares. Only the parts that need the game's own classes
 // are here; the connection and its rules are in standalone-world-boss-arena.js.
@@ -2960,7 +2961,7 @@ function joinWorldBossArena(game,boss,run){
     frame:()=>run.partyChat?.frame(),
     leave:()=>run.partyChat?.clearBubbles(),
     cast:(enemy,index,seed,aim)=>nA(game,enemy,index,seed,aim),
-    room:()=>game.fxRoom(!0),
+    room:()=>!hideHuntPeerFx && game.fxRoom(!0),
     // The same description of a skill that party members send each other.
     act(weapon){
       const id=nc(weapon.id)&&game.weaponBasic?game.weaponBasic:game.coldClone(weapon.id)?"coldbolt":weapon.id;
@@ -5795,6 +5796,7 @@ function secondSpecializationLabel() {
   s.stemWormPct=validStemWormPct(t.sw)?t.sw:0,
   s.needEggs=validPartyEggNeeds(t.needEggs)?t.needEggs:undefined,
   s.busy=!!t.busy;const r=!!t.down;r!==s.down&&(s.down=r,r?(o=s.avatar.player)==null||o.die():(i=s.avatar.player)==null||i.revive(),n.events.onLoot(r?d("{name} ha caído. Quédate a su lado para levantarle.",{name:s.avatar.name}):d("{name} se ha levantado.",{name:s.avatar.name}))),s.rv=typeof t.rv=="number"?Math.max(0,Math.min(1,t.rv)):0,typeof t.dmg=="number"&&Number.isFinite(t.dmg)&&this.dmgOf.set(e,{name:s.avatar.name,total:Math.max(0,t.dmg)})}else if(t.k==="skills"&&Array.isArray(t.s)){const r=l=>Array.isArray(l)&&typeof l[0]=="string"&&l[0].length<=40&&typeof l[1]=="string"&&l[1].length<=60&&typeof l[2]=="number"&&Number.isFinite(l[2]);this.skillsOf.set(e,t.s.filter(r).slice(0,C$).map(([l,c,u])=>[l,c,Math.max(0,u)]))}else if(t.k==="mobs"&&e===this.host&&this.replica)this.applyMobs(t);else if(t.k==="hits"&&this.isHost){const r=this.byNid(),l=(...c)=>c.every(u=>typeof u=="number"&&Number.isFinite(u));for(const[c,u,h,m,f,g,y,sleep=0]of t.c??[]){const p=r.get(c);p&&l(u,h,m,f,g,y,sleep)&&n.netCC(p,u,h,m,f,g,y,sleep)}n.raid?.receive(e,t.raid);for(const[c,u]of t.h){const h=r.get(c);h&&l(u)&&n.netHit(h,u,e)}for(const c of Array.isArray(t.x)?t.x.slice(0,200):[]){const u=r.get(c);u&&n.netKilled(u,e)}for(const c of Array.isArray(t.z)?t.z.slice(0,200):[])Array.isArray(c)&&l(c[0],c[1],c[2])&&c[2]>0&&c[2]<=MU&&n.netZenyDrop(c[0],c[1],c[2])}else if(t.k==="t3"&&e===this.host&&this.replica&&Array.isArray(t.n)){const r=this.byNid();if(t.w===0){const l=r.get(t.n[0]);l&&n.netT3Pulse(l)}else if(t.w===1&&typeof t.x=="number"&&typeof t.y=="number"){const l=[];for(const c of t.n.slice(0,iA)){const u=r.get(c);u&&l.push(u)}n.netT3Revenge(l,t.x,t.y)}}else if(t.k==="cast"&&e===this.host&&this.replica){const r=this.byNid().get(t.nid);r&&typeof t.i=="number"&&typeof t.seed=="number"&&n.netBossCast(r,t.i,t.seed,t.to)}else if(t.k==="take"&&this.isHost){const r=new Set([t.nid,...Array.isArray(t.more)?t.more.slice(0,CU):[]]);for(const l of n.pickups.filter(c=>c.nid&&r.has(c.nid)))n.netTake(l,(c,u,h,m)=>this.link.send({k:"got",to:e,kind:c,value:u,ref:h,quality:m}))}else if(t.k==="got"&&e===this.host&&t.to===this.me)n.netGot(t.kind,t.value,t.ref,t.quality);else if(t.k==="help"&&t.h&&typeof t.h.src=="string"&&typeof t.x=="number"&&typeof t.y=="number")n.receiveParty(t.h,t.x,t.y,e);else if(t.k==="chest"&&e===this.host&&this.replica)n.openPartyChest(t.cost);else if(t.k==="bank"&&e===this.host&&this.replica&&n.banking)n.bankWanted=!0;else if(t.k==="win"&&e===this.host&&this.replica){syncPartyBossRewards(n,t);n.netVictory(t.secs);}else if(t.k==="go"&&e===this.host&&this.replica&&!this.started&&typeof t.secs=="number")t.rare===1&&n.partyRareJoin(),this.countFrom(t.secs);else if(t.k==="roll"&&e===this.host&&this.replica)typeof t.id=="number"&&typeof t.ref=="number"&&this.openRoll(t.id,t.kind,t.ref,t.quality,Math.min(wd,Math.max(1,t.secs)),typeof t.src=="string"?t.src.slice(0,40):"");else if(t.k==="rollPick"&&this.isHost)this.rollPicked(e,t.id,t.c);else if(t.k==="rolled"&&e===this.host&&this.replica&&Array.isArray(t.r))this.rollDone(t.id,t.r,t.win);else if(t.k==="acts"&&Array.isArray(t.a)){
+    if(hideHuntPeerFx && (n.wbRun || n.script?.worldRun))return;
     if(n.raid?.compact){if(t.a.length&&!s.down)s.avatar.player?.cast();return}
     const r=this.byNid();for(const l of t.a.slice(0,24))Array.isArray(l)&&s.ghost.play(l,r)}else t.k==="over"&&e===this.host?(syncPartyBossRewards(n,t),this.end(!!t.win)):t.k==="bye"&&e===this.host&&!this.over&&n.state!=="over"&&(this.hostGone=LU,this.hostWarned=!0)}}byNid(){const e=new Map;for(const t of this.game.enemies)t.nid&&e.set(t.nid,t);return e}applyMobs(e){const t=this.game;
   if(e.wbClosing&&e.wbClosing===t.wbRun?.eventId)t.wbClosing=e.wbClosing;
@@ -12611,12 +12613,19 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null,huntStage=null)
       <span class="stg-banner-mvp" data-mvp="maya">${bigNest?`<img src="${bigNest}" alt="">`:""}</span>
       <div class="stg-banner-text"><b>${bossTitle(mode,S)}</b><small>${antTitle}</small></div>
     </div>
-    ${sec(bossModeName(mode,S),online?`<div class="sd-world" data-world>${checking}</div><small class="diff-note" data-out="nest">${note}</small>`:`<p class="diff-note">${offline}</p>`)}
+    ${sec(bossModeName(mode,S),online?`<label style="display:flex;align-items:center;gap:10px;min-height:46px;cursor:pointer;font-size:15px;font-weight:700">
+    <input type="checkbox" data-hide-hunt-fx style="width:22px;height:22px;flex:none;margin:0;accent-color:#385cb0" ${hideHuntPeerFx?"checked":""}>
+    ${S("Ocultar efectos de otros jugadores","Hide other players’ skill effects","關閉其他玩家技能特效","Ocultar efeitos de outros jogadores","他プレイヤーのスキル演出を非表示")}</label><div class="sd-world" data-world>${checking}</div><small class="diff-note" data-out="nest">${note}</small>`:`<p class="diff-note">${offline}</p>`)}
     ${sec(S("Premios","Rewards","獎品","Prêmios","報酬"),mayaPrizesHtml(S,menuImage,mode))}
     ${sec(S("Reglas","Rules","挑戰規則","Regras","ルール"),`<ul class="sd-rules" data-nest-rules>${rules.map(t=>`<li>${t}</li>`).join("")}</ul>`)}
     ${sec(d("Jefes"),`<div class="stg-bosses">${nest.bosses.map(boss).join("")}</div>`)}
     ${sec(S("Monstruos","Monsters","怪物","Monstros","モンスター"),`<div class="stg-bosses">${mobs.map(id=>{const img=Tt(id);return`<div class="stg-boss" data-mob="${id}"><span class="stg-boss-face">${img?`<img src="${img}" alt="">`:"?"}</span><b>${jo(uu(id))}</b></div>`}).join("")}</div>`)}`;
     goButton.textContent=partyRoom()?S("Fijar destino","Set party target","設為隊伍目標","Definir destino","目的地に設定"):S("Partir","Depart","出發","Partir","出発");
+    const fxToggle=g("sd-detail").querySelector("[data-hide-hunt-fx]");
+    if(fxToggle)fxToggle.onchange=()=>{
+      hideHuntPeerFx=fxToggle.checked;
+      writePref("hideHuntPeerFx",hideHuntPeerFx);
+    };
     setNestState(online?checking:gateOnly,false);
     if(online)void queryNest();
     else {
