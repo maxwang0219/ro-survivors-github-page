@@ -1,3 +1,4 @@
+export const MAX_CRAFT_COUNT = 9999;
 /** Local transactions for the existing jeweler UI. Equipped jewels live in
  * inventory[].jewels; the quantities in stash.jewels are loose jewels only. */
 export class StandaloneJewelerError extends Error {
@@ -108,8 +109,8 @@ export function createStandaloneJeweler({
     }
   };
 
-  function craftBatch(spec, characterId, count) {
-    if (!Number.isInteger(count) || count < 1 || count > 10) fail("invalid");
+  function craftMany(spec, characterId, count) {
+    if (!Number.isInteger(count) || count < 1 || count > MAX_CRAFT_COUNT) fail("invalid");
     return transact((stash, loose) => {
       if (typeof spec !== "string") fail("invalid");
       const recipe = checkedJewel(`${spec}.0`);
@@ -146,9 +147,13 @@ export function createStandaloneJeweler({
   }
 
   return {
-    craftBatch,
+    craftMany,
+    craftBatch(spec, characterId, count) {
+      if (count > 10) fail("invalid");
+      return craftMany(spec, characterId, count);
+    },
     craft(spec, characterId) {
-      return craftBatch(spec, characterId, 1)[0];
+      return craftMany(spec, characterId, 1)[0];
     },
 
     breakJewels(selections) {
