@@ -1,5 +1,24 @@
 export const SOLO_SPEEDS = Object.freeze([1, 2, 3, 4, 5]);
 const SPEEDS = SOLO_SPEEDS;
+const abyssKey = id => "ro.abyss.speed.v1."+id;
+export function abyssSpeed(id, previous){
+  try {
+    const speed=Number(localStorage.getItem(abyssKey(id)));
+    if(SOLO_SPEEDS.includes(speed))return speed;
+  }catch{}
+  // Old plans always included 1, even when the player never opened this stage.
+  return previous>1 && SOLO_SPEEDS.includes(previous) ? previous : 3;
+}
+export function rememberAbyssSpeed(id, speed){
+  if(!id || !SOLO_SPEEDS.includes(speed))return;
+  try{localStorage.setItem(abyssKey(id),String(speed))}catch{}
+}
+export function soloAbyssDiff(choice,stage,raidTrip,validatePartyTrip){
+  // Validate all difficulty fields with the normal protocol, then apply the local clock.
+  const pace=SOLO_SPEEDS.includes(choice.pace)?choice.pace:3;
+  const trip=validatePartyTrip({stage,diff:{...choice,pace:1}})??raidTrip(stage);
+  return {...trip.diff,pace};
+}
 const COMPACT_KEY = "ro-survivors:battle-compact-drops";
 const AUTO_OPEN_KEY = "ro-survivors:battle-auto-open";
 const AUTO_SELL_KEY = "ro-survivors:battle-auto-sell";
@@ -92,7 +111,7 @@ export function canSimplifyBattleDrop(drop) {
 export function battleControlKeys(game) {
   // Party runs and world boss runs keep a fixed speed: no speed button.
   if (game.standaloneParty?.room?.pvpRules === "duel") return [];
-  return game.standaloneParty || game.script?.worldRun || game.script?.raid || game.script?.guildWar ? ["autoPick", "autoChest", "autoDeity", "autoSell"] : ["speed", "compact", "autoPick", "autoChest", "autoDeity", "autoSell"];
+  return game.standaloneParty || game.script?.worldRun || (game.script?.raid && game.stageId!=="abyss_03") || game.script?.guildWar ? ["autoPick", "autoChest", "autoDeity", "autoSell"] : ["speed", "compact", "autoPick", "autoChest", "autoDeity", "autoSell"];
 }
 
 // The tower has a minimap even though it doesn't use the battle shortcuts.
@@ -167,7 +186,7 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
     autoChest: text("Elige premios compatibles; los reemplazos se eligen a mano.", "Choose compatible rewards; select replacements by hand.", "自動選擇相容獎勵；需要替換現有物品時仍手動選擇。", "Escolhe prêmios compatíveis; trocas são manuais.", "適合する報酬を自動選択し、装備交換は手動で選びます。"),
     autoDeity: text("En Nv 20 la Deity va a la skill con más mejoras; en empate, a la enfocada.", "At Lv 20 the deity goes to your most-upgraded skill; a focused one wins a tie.", "Lv 20 時神祇自動放到升級次數最多的技能；同分時優先已標記的技能。", "No Nv 20 a Deity vai para a skill mais melhorada; no empate, a marcada.", "Lv 20 で神格を最も強化したスキルに付けます。同数なら指定したスキルを優先します。"),
     autoSell: text("Vende al Mercader de minerales el equipo de la calidad elegida o inferior al guardar la partida; las cartas no se venden. Pulsa otra vez para desactivarla.", "Sells gear of the chosen quality or lower to the Ore Merchant when the run is saved; cards are kept. Click again to turn it off.", "選擇品質後，該品質及以下的裝備會在結算時自動賣給礦石商人換卡普拉點數；卡片不會賣出。開啟時再點一次即關閉。", "Vende ao Mercador de minérios o equipamento da qualidade escolhida ou inferior ao salvar a partida; cartas não são vendidas. Toque de novo para desligar.", "選んだ品質以下の装備を、終了時に鉱石商人へ自動で売却します。カードは売却しません。もう一度押すとオフになります。"),
-    speed: text("Cambiar 1× → 2× → 3× → 1×", "Cycle 1× → 2× → 3× → 1×", "點擊切換 1× → 2× → 3× → 1×", "Alternar 1× → 2× → 3× → 1×", "1× → 2× → 3× → 1× の順に切り替え"),
+    speed: text("Cambiar 1× → 2× → 3× → 4× → 5× → 1×", "Cycle 1× → 2× → 3× → 4× → 5× → 1×", "點擊切換 1× → 2× → 3× → 4× → 5× → 1×", "Alternar 1× → 2× → 3× → 4× → 5× → 1×", "1× → 2× → 3× → 4× → 5× → 1× の順に切り替え"),
   };
   const buttons = new Map();
   const hud = root.closest("#hud");

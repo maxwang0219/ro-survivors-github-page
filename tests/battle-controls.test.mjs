@@ -167,3 +167,26 @@ test("an auto-sold drop is not a sell for rolls or unlock presentations", () => 
   assert.equal(canSimplifyBattleDrop({kind:"gear",autoSold:true}), true);
   assert.equal(canSimplifyBattleDrop({kind:"gear",autoSold:true,roll:{}}), false);
 });
+
+test("local Abyss speed preserves raid level, never extends the network protocol",async()=>{
+  const {soloAbyssDiff}=await import("../ro-survivors-frontend-2026-12-02/standalone-battle-controls.js");
+  const {ABYSS_RAID:stage,raidTrip,validatePartyTrip}=await import("../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js");
+  for(const raid of [0,1,2])for(const pace of [1,2,3,4,5]){
+    const trip=raidTrip(stage,{raid,pace});
+    assert.deepEqual(soloAbyssDiff(trip.diff,stage,raidTrip,validatePartyTrip),trip.diff);
+    assert.equal(Boolean(validatePartyTrip(trip)),pace<=3);
+  }
+});
+test("Abyss speed is per character and remembers an explicit 1x",async t=>{
+  const {abyssSpeed,rememberAbyssSpeed}=await import("../ro-survivors-frontend-2026-12-02/standalone-battle-controls.js");
+  const old=Object.getOwnPropertyDescriptor(globalThis,"localStorage"),map=new Map();
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}});
+  t.after(()=>old?Object.defineProperty(globalThis,"localStorage",old):delete globalThis.localStorage);
+  assert.equal(abyssSpeed("a",1),3);
+  assert.equal(abyssSpeed("a",2),2);
+  for(const pace of [5,4,1]){
+    rememberAbyssSpeed("a",pace);
+    assert.equal(abyssSpeed("a",3),pace);
+    assert.equal(abyssSpeed("b"),3);
+  }
+});
