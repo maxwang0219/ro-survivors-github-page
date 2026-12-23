@@ -470,6 +470,13 @@ function trainingConsole(root,game,session,controls){
   const state=h(header,"span");
   const data=h(root,"div",null,"term-data");
   const title=h(data,"div",null,"term-title"),hpLine=h(data,"div",null,"ec-life"),hp=h(hpLine,"span",null,"term-hp"),revives=reviveLabel(hpLine);
+  const location=h(title,"span"),progress=h(title,"span");
+  const difficulty=controls?.difficultyLabel;
+  if(difficulty){
+    const badge=h(progress,"span","● "+difficulty,"term-difficulty");
+    badge.style.color=({"簡單":"#83ef9d","普通":"#ffda73","標準":"#ffda73","困難":"#ff827c"})[difficulty]||"#72dcff";
+  }
+  const counter=h(progress,"span");
   const baseLine=h(data,"div",null,"term-xp term-base");
   const jobLine=h(data,"div",null,"term-xp term-job");
   let priorBase,priorJob;
@@ -491,8 +498,9 @@ function trainingConsole(root,game,session,controls){
     const level=game.level||1,kills=game.kills||0,boss=game.bossKills||0,gear=game.runLoot?.length||0,cards=game.runCards?.length||0;
     const max=Math.max(1,Math.ceil(game.stats?.maxHp||1)),life=Math.max(0,Math.ceil(game.hp||0));
     const pct=Math.min(100,Math.floor(life*100/max)),bars=Math.round(pct/10);
-    write(state,(controls?.difficultyLabel?"難度 "+controls.difficultyLabel+" · ":"")+status+"  ×"+pace);
-    write(title,(controls?.name?controls.name+" / ":"")+stage+"  ["+round+"/"+plan.rounds+"]");
+    write(state,status+"  ×"+pace);
+    write(location,(controls?.name?controls.name+" / ":"")+stage);
+    write(counter,"["+round+"/"+plan.rounds+"]");
     revives(game);
     write(hp,"HP ["+"#".repeat(bars)+"-".repeat(10-bars)+"] "+life+"/"+max+"  "+pct+"%");
     hp.style.color=pct<=25?"#ff827c":"";
