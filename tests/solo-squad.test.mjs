@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import {soloRoster,startSquad} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
 
 const tank={job:"knight",role:"tank"},heal={job:"priest",role:"heal"},strike={job:"assassin",role:"strike"},cover={job:"wizard",role:"cover"};
-test("companions require an explicit choice and occupy at most two slots",()=>{
+test("companions require an explicit choice and occupy at most four slots",()=>{
   const jobs=[{id:"knight"},{id:"priest"}];
   assert.deepEqual(soloRoster({members:[tank]},jobs),[]);
-  assert.deepEqual(soloRoster({enabled:true,members:[tank,heal,tank]},jobs),[tank,heal]);
+  assert.deepEqual(soloRoster({enabled:true,members:[tank,heal,tank,heal,tank]},jobs),[tank,heal,tank,heal]);
   assert.deepEqual(soloRoster({enabled:true,members:[strike,{job:"knight",role:"bad"}]},jobs),[]);
 });
 function setup(rows){
@@ -60,4 +60,26 @@ test("companion kit determines damage, durability and healing without serializin
   const h=setup([{...heal,build}]),base=setup([heal]);
   h.squad.step(.3);base.squad.step(.3);
   assert.ok(h.game.hp>base.game.hp);
+});
+
+test("one to five includes the hero, remembers the bench and never inflates levels",()=>{
+  const roles=["tank","heal","aid","cover","reserve"];
+  const members=roles.map((role,i)=>({job:"knight",role,stance:i===0}));
+  for(let count=1;count<=5;count++){
+    const rows=soloRoster({enabled:true,count,members},[{id:"knight"}]);
+    assert.equal(rows.length,count-1);
+    const {squad}=setup(rows);
+    squad.step(.2);
+    assert.ok(squad.members.every(m=>m.level===68&&m.max===100));
+    if(count>1)assert.equal(squad.snapshot()[0].stance,true);
+  }
+  assert.equal(soloRoster({enabled:true,members:[members[4]]},[{id:"knight"}])[0].role,"reserve");
+});
+test("companion stance lowers incoming damage and attracts nearby bosses",()=>{
+  const {game,squad}=setup([{...tank,stance:true}]);
+  squad.step(.2);
+  const member=squad.members[0];
+  member.hit(20);
+  assert.equal(member.hp,83);
+  assert.equal(squad.attract(game.enemies[1]),member);
 });

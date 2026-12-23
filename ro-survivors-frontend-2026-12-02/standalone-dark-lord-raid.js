@@ -149,6 +149,8 @@ export class DarkLordRaid {
   }
   actor(id) {
     if (id === this.me) return this.game.player.dead ? null : this.game.player;
+    const companion=this.game.soloSquad?.members.find(m=>m.mid===id);
+    if(companion)return companion.hp>0?companion:null;
     const mate = this.game.coop?.mates.get(id);
     return living(mate) ? mate.avatar : null;
   }
@@ -157,7 +159,7 @@ export class DarkLordRaid {
     if (s.until > s.time && this.actor(s.forced)) return s.target = s.forced;
     s.until = 0;
     let top = -1;
-    for (const id of [s.target, this.me, ...(this.game.coop?.mates.keys() ?? [])]) {
+    for (const id of [s.target, this.me, ...(this.game.coop?.mates.keys() ?? []),...(this.game.soloSquad?.members.map(m=>m.mid)??[])]) {
       if (!this.actor(id)) { this.threat.delete(id); continue; }
       const value = this.threat.get(id) ?? 0;
       if (value > top) { top = value; s.target = id; }
@@ -273,7 +275,11 @@ export class DarkLordRaid {
     const s = this.state, g = this.game, boss = this.boss;
     if (this.hitId >= s.hit || !boss) return;
     this.hitId = s.hit;
-    if (s.time - s.hitAt > 1 || g.player.dead || (s.attack === "heavy" && s.struck !== this.me)) return;
+    if (s.time - s.hitAt > 1 || g.player.dead) return;
+    if(g.soloSquad && attacks[s.attack])for(const m of g.soloSquad.members){
+      if(s.attack!=="heavy"||s.struck===m.mid)m.hit(boss.damage*this.impactFactor(s.attack));
+    }
+    if(s.attack==="heavy"&&s.struck!==this.me)return;
     if (!attacks[s.attack]) return;
     this.effects.strike?.(s.attack, g.player);
     g.hurtPlayer(Math.round(boss.damage * this.impactFactor(s.attack)), boss, false, s.attack !== "heavy");
@@ -323,7 +329,7 @@ export class DarkLordRaid {
     this.applyImpact();
     this.render();
   }
-  nameOf(id) { return id === this.me ? uiText("你") : this.game.coop?.mates.get(id)?.avatar.name ?? uiText("隊友"); }
+  nameOf(id) { return id === this.me ? uiText("你") : this.game.coop?.mates.get(id)?.avatar.name ?? this.game.soloSquad?.members.find(m=>m.mid===id)?.actor.jobName ?? uiText("隊友"); }
   render() {
     const s = this.state;
     if (!this.boss || !this.effects.status) return;

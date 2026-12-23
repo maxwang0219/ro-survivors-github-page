@@ -331,3 +331,14 @@ body:has(.ec-panel.ec-min .ec-overview:not([hidden])) #leiji-time{display:none!i
   .ec-bot .term-data{line-height:1.25}
   .ec-bot .term-head{padding-block:1px}
 }
+
+.solo-squad .squad-count{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:8px}
+.solo-squad .squad-count button{min-height:44px;min-width:0;justify-content:center;padding:3px;font-size:14px;white-space:nowrap}
+.solo-squad .squad-count button.active{background:#355aa9;color:white}
+.solo-squad .squad-member{margin-top:8px;padding:6px 0;border-top:1px solid #ced9f2}
+.solo-squad .squad-stance{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:bold}
+.solo-squad .squad-stance input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#335baa}
+.solo-squad .squad-kit{overflow-wrap:anywhere}
+#leiji-plan .solo-row:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#leiji-plan .solo-row label{min-width:0;display:block}
+#leiji-plan .solo-row select{width:100%;min-width:0}
