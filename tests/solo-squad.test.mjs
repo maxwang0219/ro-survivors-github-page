@@ -95,3 +95,19 @@ test("advanced party upgrades old choices without moving slots or changing roles
   assert.deepEqual(soloRoster({enabled:true,members:upgraded},jobs),upgraded);
   assert.equal(members[0].job,"knight");
 });
+
+test("plaza raid launch reads the visible stance or the squad setting without menu scope",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const {runInNewContext}=await import("node:vm");
+  const src=await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");
+  const launch=src.slice(src.indexOf("function K1(a,e,flow)"),src.indexOf("// Both festival hosts"));
+  for(const checked of [false,true,undefined]){
+    let result;
+    runInNewContext(launch+"} K1({id:'test'},'abyss_03')",{
+      document:{getElementById:()=>({querySelector:()=>checked===undefined?null:{checked}})},
+      isRaidStage:()=>true,abyssPick:{},raidTrip:()=>({diff:{pace:2}}),readPref:()=>({stance:true}),
+      Ws(){},Zi(hero,_,diff,stage){result=[hero.id,diff.raidTank,diff.pace,stage]}
+    });
+    assert.deepEqual(result,["test",checked??true,2,"abyss_03"]);
+  }
+});

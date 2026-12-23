@@ -12863,7 +12863,7 @@ let abyssPick={pace:1,raid:1};
 function K1(a,e,flow){
   if(isRaidStage(e)){
     // Only the solo launcher reads the per-visit checkbox. Parties use the ready roster.
-    const raidTank=g("sd-detail")?.querySelector("[data-raid-tank]")?.checked??(readPref("squad."+a.id,null)?.stance===true);
+    const raidTank=document.getElementById("sd-detail")?.querySelector("[data-raid-tank]")?.checked??(readPref("squad."+a.id,null)?.stance===true);
     const diff={...raidTrip(e,abyssPick).diff,raidTank};
     if(flow)return void flow(a,undefined,diff,e);
     Ws();return void Zi(a,undefined,diff,e);
