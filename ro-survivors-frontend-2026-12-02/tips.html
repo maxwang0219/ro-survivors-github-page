@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>RO Survivors 通關技巧與大型遠征攻略｜v2.8.0</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --bg2: #121c31;
+      --card: #16223b;
+      --card2: #1c2b4a;
+      --line: rgba(148, 163, 184, 0.18);
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --gold: #f5c451;
+      --cyan: #38bdf8;
+      --pink: #f472b6;
+      --purple: #a78bfa;
+      --coral: #fb7185;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: radial-gradient(1200px 600px at 15% -10%, #1d2d50 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.58;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(11, 18, 32, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 14px;
+    }
+    .topbar-inner {
+      max-width: 1040px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
+    .brand-badge {
+      background: linear-gradient(135deg, #f5c451, #f59e0b);
+      color: #111827; font-size: 11px; font-weight: 800;
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nav-pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      background: var(--card); border: 1px solid var(--line); color: var(--text);
+      transition: .15s;
+    }
+    .nav-pill:hover, .nav-pill.active {
+      background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 16px 14px 64px; }
+    .hero {
+      background: linear-gradient(135deg, rgba(245, 196, 81, 0.12), rgba(56, 189, 248, 0.1));
+      border: 1px solid rgba(245, 196, 81, 0.28);
+      border-radius: 18px; padding: 18px 18px 16px; margin-bottom: 16px;
+    }
+    .hero h1 { margin: 0 0 6px; font-size: clamp(20px, 4.5vw, 28px); letter-spacing: 0.3px; }
+    .hero p { margin: 0; color: var(--muted); font-size: 14px; }
+    .tabs {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 640px) { .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .tab-btn {
+      appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--text);
+      border-radius: 12px; padding: 11px 10px; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: .15s; text-align: center;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(56,189,248,.22), rgba(167,139,250,.22));
+      border-color: var(--cyan); color: #fff; box-shadow: 0 6px 18px rgba(56,189,248,.16);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px; font-size: 18px; display: flex; align-items: center; gap: 8px;
+    }
+    .card h3 { margin: 14px 0 8px; font-size: 15px; color: var(--gold); }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 780px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+
+    .stat-box {
+      background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+    }
+    .stat-box .label { font-size: 12px; color: var(--muted); }
+    .stat-box .val { font-size: 20px; font-weight: 800; margin: 2px 0; }
+    .stat-box .sub { font-size: 12px; color: #cbd5e1; }
+
+    /* Role badges matching the infographic */
+    .r {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 24px; height: 24px; padding: 0 6px; border-radius: 7px;
+      font-weight: 800; font-size: 13px; margin: 1px 2px; vertical-align: middle;
+    }
+    .r-tank { background: rgba(245, 196, 81, 0.2); color: #fcd34d; border: 1px solid rgba(245, 196, 81, 0.55); }
+    .r-heal { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5); }
+    .r-res  { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .r-hun  { background: rgba(96, 165, 250, 0.22); color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.5); }
+    .r-aid  { background: rgba(244, 114, 182, 0.2); color: #f9a8d4; border: 1px solid rgba(244, 114, 182, 0.5); }
+    .r-wiz  { background: rgba(167, 139, 250, 0.22); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.5); }
+    .r-sin  { background: rgba(251, 113, 133, 0.22); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.5); }
+
+    .callout {
+      border-radius: 12px; padding: 12px 14px; margin: 10px 0; font-size: 14px;
+      border-left: 4px solid var(--gold); background: rgba(245, 196, 81, 0.08);
+    }
+    .callout.cyan { border-left-color: var(--cyan); background: rgba(56, 189, 248, 0.08); }
+    .callout.danger { border-left-color: var(--coral); background: rgba(251, 113, 133, 0.09); }
+    .callout.green { border-left-color: var(--green); background: rgba(52, 211, 153, 0.08); }
+
+    /* Interactive party builder */
+    .picker-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    select, .chip-btn {
+      background: var(--bg2); color: var(--text); border: 1px solid var(--line);
+      border-radius: 10px; padding: 9px 12px; font-size: 14px; font-weight: 600;
+    }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip-btn { cursor: pointer; padding: 8px 14px; }
+    .chip-btn.active {
+      background: rgba(245, 196, 81, 0.22); border-color: var(--gold); color: var(--gold);
+    }
+    .result-box {
+      background: linear-gradient(135deg, #12203a, #192a4d);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 14px; padding: 14px;
+    }
+
+    /* Responsive table */
+    .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { color: var(--muted); font-weight: 700; font-size: 12.5px; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* Timeline visual */
+    .timeline {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0;
+    }
+    @media (max-width: 720px) { .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .tl-step {
+      background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+      position: relative;
+    }
+    .tl-time { font-size: 12px; font-weight: 800; color: var(--cyan); margin-bottom: 4px; }
+    .tl-title { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+    .tl-desc { font-size: 12.5px; color: #cbd5e1; }
+
+    ul.clean { margin: 6px 0; padding-left: 18px; }
+    ul.clean li { margin: 5px 0; font-size: 14px; }
+    .tag {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: rgba(148, 163, 184, 0.16); color: #e2e8f0; margin-right: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>🛡️ RO Survivors 通關攻略</span>
+        <span class="brand-badge">v2.8.0 引擎實測</span>
+      </div>
+      <nav class="nav-links">
+        <a class="nav-pill active" href="./tips.html?v=2.8.5">通關技巧＆遠征</a>
+        <a class="nav-pill" href="./builds.html?v=2.8.5">配裝＋天賦樹</a>
+        <a class="nav-pill" href="./guide.html?v=2.8.5">裝備／關卡圖鑑</a>
+        <a class="nav-pill" href="./talents.html">空白天賦模擬器</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>🐉 大型遠征・虛擬隊友・通關效率全攻略</h1>
+      <p>全部數值直接對應上游 <code>main (v2.8.0)</code> 與自訂版 <code>play-tools.js</code>／<code>standalone-abyss-raid.js</code> 引擎程式碼，專為手機／iPad 與電腦實戰整理。</p>
+    </section>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="abyss">🐉 深淵湖 3F 遠征</button>
+      <button class="tab-btn" data-tab="squad">🛡️ 1–5 人虛擬隊友</button>
+      <button class="tab-btn" data-tab="exp">📈 練等與經驗懲罰</button>
+      <button class="tab-btn" data-tab="combat">⚔️ 技能／寶石／卡片</button>
+    </div>
+
+    <!-- ==================== TAB 1: ABYSS LAKE 3F ==================== -->
+    <section class="panel active" id="panel-abyss">
+      <div class="card">
+        <h2>🐉 深淵湖地下洞穴 3 樓・真實機制時間軸</h2>
+        <div class="grid-4">
+          <div class="stat-box">
+            <div class="label">每層小怪時間</div>
+            <div class="val" style="color:var(--cyan)">180 秒</div>
+            <div class="sub">共 3 層，滿 3 分鐘出層主</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">層主限時</div>
+            <div class="val" style="color:var(--gold)">300 秒</div>
+            <div class="sub">打完休整 8 秒自動進下一層</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">護盾週期／血量</div>
+            <div class="val" style="color:var(--amber)">45 秒 / 4% HP</div>
+            <div class="sub">首盾 25 秒，限時 10 秒擊破</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">破盾賞罰</div>
+            <div class="val" style="color:var(--coral)">暈 5s / 2.6× 爆</div>
+            <div class="sub">破盾失敗吃 2.6 倍深淵爆發</div>
+          </div>
+        </div>
+
+        <div class="timeline">
+          <div class="tl-step">
+            <div class="tl-time">0:00 ～ 3:00</div>
+            <div class="tl-title">清小怪衝等級</div>
+            <div class="tl-desc">小怪強度鎖定在當前層數；戰敗也會<strong>保留全部掉落</strong>，放心刷卡與 T4 裝備！</div>
+          </div>
+          <div class="tl-step">
+            <div class="tl-time">王出現 +25s（之後每 45s）</div>
+            <div class="tl-title">護盾啟動（4% MaxHP）</div>
+            <div class="tl-desc">Boss 開盾期間停止普攻 10 秒；所有「主攻擊手」會自動鎖定集火護盾。</div>
+          </div>
+          <div class="tl-step" style="border-color:rgba(52,211,153,.45)">
+            <div class="tl-time" style="color:var(--green)">10 秒內擊破</div>
+            <div class="tl-title">破盾成功！暈眩 5 秒</div>
+            <div class="tl-desc">Boss 昏迷 5 秒任你打，這時候開爆發技（靈氣劍／狙殺瞄準／致命塗毒）灌滿傷害！</div>
+          </div>
+          <div class="tl-step" style="border-color:rgba(251,113,133,.45)">
+            <div class="tl-time" style="color:var(--coral)">10 秒未擊破</div>
+            <div class="tl-title">深淵爆發（2.6 倍傷害）</div>
+            <div class="tl-desc">全場重擊！務必站在主坦 <strong>200 距離內</strong>吃 25% 傷害分擔，並保留保命技。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🎯 深淵湖 3F 五人團・4 大實戰黃金陣容</h2>
+        <div class="callout">
+          <strong>鐵則：</strong>全隊<strong>只讓主坦 1 人開「坦克姿態」</strong>（傷害 -20% · 承傷 -15% · 仇恨 ×5），其他人全關！單人不帶隊友也請關閉坦克姿態。
+        </div>
+        <div class="grid-2">
+          <div class="stat-box">
+            <div class="label">① 開荒均衡（你負責輸出，自己關姿態）</div>
+            <div class="val"><span class="r r-tank">聖</span><span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-aid">舞</span></div>
+            <div class="sub">初次挑戰首選：聖殿主坦扛傷分擔 25%，神官穩血，神射手 390 射程穩破盾，舞姬提供全虛擬隊友 <strong>+11.1% 攻速</strong>。</div>
+          </div>
+          <div class="stat-box" style="border-color:rgba(96,165,250,.45)">
+            <div class="label">② 極限破盾（10 秒護盾差一點打不破）</div>
+            <div class="val"><span class="r r-tank">聖</span><span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-hun">獵</span></div>
+            <div class="sub"><strong>實測破盾最快！</strong>「輔助」不加速玩家自己，直接改雙神射手（主攻擊手）雙倍 390 射程集火護盾（同職業可重複、無懲罰！）。</div>
+          </div>
+          <div class="stat-box" style="border-color:rgba(167,139,250,.45)">
+            <div class="label">③ 清怪穩推（每層前 3 分鐘小怪海壓力大）</div>
+            <div class="val"><span class="r r-tank">聖</span><span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-wiz">巫</span></div>
+            <div class="sub">超魔導師（<code>magic</code>）每次攻擊對周圍 <strong>3 隻敵人濺射 55% 傷害</strong>，清三層小怪效率第一，同時保有神射手單體破盾。</div>
+          </div>
+          <div class="stat-box" style="border-color:rgba(52,211,153,.45)">
+            <div class="label">④ 防暴斃保命（能破盾，但隊友常倒地）</div>
+            <div class="val"><span class="r r-tank">聖</span><span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-res">援</span></div>
+            <div class="sub">「後援神官」在 <strong>HP &lt; 42%</strong> 時觸發 16% MaxHP 急救，而且<strong>沒有奶媽的 ×0.55 傷害懲罰</strong>，兼顧急救與輸出！</div>
+          </div>
+        </div>
+        <h3>🛡️ 如果「你自己當主坦（騎士領主／聖殿十字軍開姿態）」</h3>
+        <ul class="clean">
+          <li><strong>深淵湖極限破盾</strong>：<span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-hun">獵</span><span class="r r-aid">舞</span>（最穩，雙神射手＋舞姬加速全程遠程轟盾）</li>
+          <li><strong>兼顧清小怪</strong>：<span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-wiz">巫</span><span class="r r-aid">舞</span>（前 3 分鐘超快，進王房後也穩）</li>
+          <li><strong>自己拉王超穩想拚純單體</strong>：<span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-aid">舞</span><span class="r r-sin">刺</span>（十字刺客貼王理論秒傷最高，但射程僅 92 需主坦把王定住）</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: VIRTUAL SQUAD ==================== -->
+    <section class="panel" id="panel-squad">
+      <div class="card">
+        <h2>🎛️ 互動配隊速查器（選你的職業與人數）</h2>
+        <div class="picker-row">
+          <label for="jobSel" style="font-size:13px;color:var(--muted);font-weight:700;">你的職業：</label>
+          <select id="jobSel"></select>
+          <div class="chip-group" id="sizeChips">
+            <button type="button" class="chip-btn" data-n="2">2 人團</button>
+            <button type="button" class="chip-btn" data-n="3">3 人團</button>
+            <button type="button" class="chip-btn" data-n="4">4 人團</button>
+            <button type="button" class="chip-btn active" data-n="5">5 人團</button>
+          </div>
+        </div>
+        <div class="result-box" id="pickerResult"></div>
+      </div>
+
+      <div class="card">
+        <h2>📋 1–5 人虛擬隊友完整配隊表（金色為主坦）</h2>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>你的職業</th>
+                <th>2 人團</th>
+                <th>3 人團</th>
+                <th>4 人團</th>
+                <th>5 人團</th>
+              </tr>
+            </thead>
+            <tbody id="squadTableBody"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:#cbd5e1;">
+          <span><span class="r r-tank">聖</span> 聖殿十字軍・坦克（開姿態）</span>
+          <span><span class="r r-heal">補</span> 神官・奶媽</span>
+          <span><span class="r r-res">援</span> 神官・後援</span>
+          <span><span class="r r-hun">獵</span> 神射手・主攻擊手</span>
+          <span><span class="r r-aid">舞</span> 冷豔舞姬・輔助</span>
+          <span><span class="r r-wiz">巫</span> 超魔導師・主攻擊手</span>
+          <span><span class="r r-sin">刺</span> 十字刺客・主攻擊手</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>⚙️ 虛擬隊友底層引擎數值（<code>play-tools.js</code> 實測公開）</h2>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>分工（Role）</th><th>真實觸發條件與數值</th><th>實戰建議</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>坦克 (tank)</strong></td>
+                <td>前排站位、吸怪；活著且距你 <code>≤ 200</code> 時幫你<strong>分擔 25% 傷害</strong>；開姿態 <code>仇恨×5 / 承傷-15% / 傷害-20%</code></td>
+                <td>固定選聖殿十字軍（高 HP/DEF），每團只開 1 人姿態</td>
+              </tr>
+              <tr>
+                <td><strong>奶媽 (heal)</strong></td>
+                <td>隊員 HP <code>&lt; 94%</code> 立即補血量比例最低者，CD <code>3.2s × haste</code>；<strong>神官補 16% MaxHP</strong>（他職 12%），普攻傷害 <code>×0.55</code></td>
+                <td>唯一指定神官，3–5 人團必帶 1 隻</td>
+              </tr>
+              <tr>
+                <td><strong>後援 (reserve)</strong></td>
+                <td>隊員 HP <code>&lt; 42%</code> 才補血，CD <code>5.0s × haste</code>；神官一樣補 <strong>16% MaxHP</strong>，且<strong>無傷害懲罰（100% 輸出）</strong></td>
+                <td>深淵湖隊友易暴斃時當第 2 隻神官超神</td>
+              </tr>
+              <tr>
+                <td><strong>輔助 (aid)</strong></td>
+                <td>只要活著，全體<strong>虛擬隊友</strong>攻擊間隔 <code>×0.9</code>（+11.1% 攻速）；<strong>不疊加、不加速玩家自己</strong></td>
+                <td>4–5 人團帶 1 隻冷豔舞姬（390 射程最不易死），勿帶 2 隻</td>
+              </tr>
+              <tr>
+                <td><strong>主攻擊手 (strike)</strong></td>
+                <td>目標選擇對 <strong>Boss 權重 -600、菁英 -250</strong>，強制集火頭目與護盾</td>
+                <td>神射手／超魔導師／十字刺客必選此分工</td>
+              </tr>
+              <tr>
+                <td><strong>協防 (cover)</strong></td>
+                <td>對周圍 195 範圍內小怪緩速 1.5s（<strong>對 Boss 無效</strong>）＋ 備用分擔 25% 傷害</td>
+                <td>大型遠征打王效益低，建議改坦克／主攻擊手</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>🏹 5 種職業攻擊型態（決定射程與秒傷效率）</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>型態</th><th>代表職業</th><th>射程</th><th>攻速／倍率</th><th>定位優勢</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>遠程 ranged</strong></td><td>神射手、舞姬、搞笑藝人、神槍手、忍者</td><td class="mono">390</td><td class="mono">0.85s (1.18×/s)</td><td><strong>深淵湖破盾第一</strong>，零走位損耗、最不容易死</td></tr>
+              <tr><td><strong>魔法 magic</strong></td><td>超魔導師、智者、悟靈士、創造者</td><td class="mono">305</td><td class="mono">1.15s ＋ 3體 55% 濺射</td><td><strong>清小怪海最強</strong>，每層前 3 分鐘提速明顯</td></tr>
+              <tr><td><strong>近戰速攻 fast</strong></td><td>十字刺客、神行太保</td><td class="mono">92</td><td class="mono">0.48s × 0.66 (1.38×/s)</td><td>貼王理論秒傷最高，但易吃近戰技倒地（倒地 12 秒）</td></tr>
+              <tr><td><strong>輔助 support</strong></td><td>神官、武術宗師</td><td class="mono">230</td><td class="mono">0.85s / 補量 16%</td><td>全遊戲最高虛擬隊友補血係數</td></tr>
+              <tr><td><strong>重裝 heavy</strong></td><td>聖殿十字軍、騎士領主、神工匠</td><td class="mono">92</td><td class="mono">0.85s / 高 HP・DEF</td><td>最適合開坦克姿態站前排吃傷</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: EXP PENALTY ==================== -->
+    <section class="panel" id="panel-exp">
+      <div class="card">
+        <h2>📈 經驗等級懲罰機制（避免白掛圖！）</h2>
+        <div class="grid-2">
+          <div class="callout green">
+            <strong>Base EXP（角色等級）：越級打高怪「完全無懲罰」！</strong><br/>
+            只要你的等級 <strong>≤ 怪物等級</strong>，吃滿 100% 經驗；但<strong>高於怪物等級時，每高 1 級經驗折半（×0.5）</strong>，最低掉到 <code>1%</code>！
+          </div>
+          <div class="callout cyan">
+            <strong>Job EXP（職業等級）：看關卡 <code>jobCap</code> 上限！</strong><br/>
+            超過該關 <code>jobCap</code> 後，同階關卡每超 1 級 <code>×0.5</code>；若拿二轉／進階二轉回去刷一轉低階圖，每超 1 級直接 <code>×0.1</code>（幾乎 0 Job 經驗）！
+          </div>
+        </div>
+        <h3>⚡ 效率練等 4 個實戰原則</h3>
+        <ul class="clean">
+          <li><strong>永遠挑「怪物等級 ≥ 你目前 Base Lv」的最高圖</strong>：因為越級打怪沒懲罰，帶滿 5 人虛擬隊友越級刷高等圖（例如古城、鐘塔、生體研究所、深淵湖）升級速度會比低等圖快數十倍。</li>
+          <li><strong>二轉／進階二轉衝 Job 70 必刷高階圖</strong>：不要回頭刷一轉圖，直接找高 <code>jobCap</code> 的二轉／遠征圖搭配自動打怪場次。</li>
+          <li><strong>善用深淵湖「敗北保留掉落」特性</strong>：就算一時打不過 3 樓迪塔勒，前 2 層的小怪經驗、卡片與 T4 裝備一樣全部帶回家！</li>
+          <li><strong>自動打怪帶虛擬隊友不消耗背包物品</strong>：掛機刷圖直接開 5 人團（主坦開姿態＋神官奶媽＋超魔導師清怪＋神射手打王），穩又快。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: COMBAT & BUILD TIPS ==================== -->
+    <section class="panel" id="panel-combat">
+      <div class="card">
+        <h2>⚔️ RO 倖存者專屬通關 5 大核心心法</h2>
+        <div class="grid-2">
+          <div class="stat-box">
+            <div class="label">心法 1 · 5 格技能與「零浪費天賦」</div>
+            <div class="val" style="font-size:16px;color:var(--gold)">不點沒放進技能格的招！</div>
+            <div class="sub">
+              角色只能裝 <strong>5 個主動技能</strong>。進階二轉 <code>C6</code> 天賦 0 門檻且計入分支總點數，直接靠「中軸 7 顆永久全域被動＋進階技」衝到最底層，把點數全部投資在全域增傷／暴傷／王傷／CD 與有裝的 5 招！一轉 50 點則可<strong>自由跨三線</strong>全拿永久被動。
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="label">心法 2 · 雙手武器紅寶石「×2 雙倍收益」</div>
+            <div class="val" style="font-size:16px;color:var(--coral)">單顆 +24% 指定技傷！</div>
+            <div class="sub">
+              武器紅寶石支援<strong>進階二轉技能</strong>，且雙手武器直接享 <strong>2 倍效果</strong>（T4 聖物雙洞＝+48% 主力進階技傷）！飾品黃寶石優先 <code>+12% 冷卻加速 / +15% 範圍</code>，頭飾橘寶石優先 <code>+15% 暴傷 / +3% 暴擊</code>，防具藍寶石選 <code>-1.5% 減傷 / +45 HP</code>。
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="label">心法 3 · 進階二轉專精「三選二」不可跨三線</div>
+            <div class="val" style="font-size:16px;color:var(--cyan)">100 點可不對稱分配</div>
+            <div class="sub">
+              二轉限 1 條專精、進階二轉限 2 條專精，但 100 點<strong>不需要 50/50 平均分</strong>（例如智者 60/40、聖殿 45/55、神射手 52/48），把點數灌到主力分支收益最大化。詳見 <a href="./builds.html?v=2.8.5">配裝＋模擬天賦樹頁 ↗</a>。
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="label">心法 4 · 深淵湖 v2.8.0 必刷 T4 新卡</div>
+            <div class="val" style="font-size:16px;color:var(--green)">9 張龍族神卡全面升級</div>
+            <div class="sub">
+              推圖／打王優先鎖定：<strong>迪塔勒泰晤勒斯</strong>（全傷/爆發頂配）、<strong>三頭龍</strong>、<strong>紅貝勒斯</strong>、<strong>俄希托斯 / 灰俄希托斯</strong>、<strong>龍蛋</strong>；武器與防具則刷 T4 龍爪頭盔、赤紅蓮花劍、旋風等（全圖鑑見 <a href="./guide.html?v=2.8.5#stages">關卡掉落頁 ↗</a>）。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const BADGE = {
+      "聖": '<span class="r r-tank" title="聖殿十字軍・坦克（開姿態）">聖</span>',
+      "補": '<span class="r r-heal" title="神官・奶媽">補</span>',
+      "援": '<span class="r r-res" title="神官・後援">援</span>',
+      "獵": '<span class="r r-hun" title="神射手・主攻擊手">獵</span>',
+      "舞": '<span class="r r-aid" title="冷豔舞姬・輔助">舞</span>',
+      "巫": '<span class="r r-wiz" title="超魔導師・主攻擊手">巫</span>',
+      "刺": '<span class="r r-sin" title="十字刺客・主攻擊手">刺</span>',
+    };
+    const renderCode = s => [...s].map(c => BADGE[c] || c).join("");
+
+    const ROWS = [
+      { id: "lk_tank", label: "騎士領主（自己坦）", selfTank: true, p2: "補", p3: "補獵", p4: "補獵舞", p5: "補獵舞巫", abyss5: "補獵獵舞", tip: "自己開坦克姿態站前排吸王；深淵湖若 10 秒破盾吃力，可將巫換成第 2 隻神射手（補獵獵舞）。" },
+      { id: "pala_tank", label: "聖殿十字軍（自己坦）", selfTank: true, p2: "補", p3: "補獵", p4: "補獵舞", p5: "補獵舞刺", abyss5: "補獵獵舞", tip: "你本身持盾＋光之盾＋聖音最硬，開坦克姿態定王後，深淵湖推薦「補獵獵舞」拚破盾或「補獵舞刺」拚單體爆發。" },
+      { id: "melee_dps", label: "十字刺客／武術宗師／神工匠／創造者／忍者／拳聖／輸出騎士／輸出神官", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵舞", abyss5: "聖補獵獵", tip: "自己關坦克姿態全力輸出！保持在聖殿主坦 200 距離內吃 25% 傷害分擔；深淵湖破盾不足就換「聖補獵獵」。" },
+      { id: "stalker", label: "神行太保", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補巫", p5: "聖補獵舞", abyss5: "聖補獵獵", tip: "神行太保偏向單體／背刺爆發，4 人團配超魔導師補清怪，5 人團深淵湖用「聖補獵舞」或「聖補獵獵」。" },
+      { id: "ranged_dps", label: "神射手／神槍手", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補巫", p5: "聖補巫舞", abyss5: "聖補獵獵", tip: "你本身已是頂級遠程破盾手，一般推圖 5 人帶「聖補巫舞」讓超魔導清怪最快；深淵湖極限破盾也可直接帶「聖補獵獵」（同職無懲罰）。" },
+      { id: "clown", label: "搞笑藝人", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵巫", abyss5: "聖補獵獵", tip: "自己關姿態打奧義箭亂舞＋塔羅牌，5 人團配神射手＋超魔導兼顧清怪與打王。" },
+      { id: "gypsy_sage", label: "冷豔舞姬／智者／悟靈士", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵刺", abyss5: "聖補獵獵", tip: "自己關姿態輸出；深淵湖三樓因王招痛，建議將刺客換成第 2 隻神射手（聖補獵獵）或舞姬輔助（聖補獵舞）更穩。" },
+      { id: "hw", label: "超魔導師", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵舞", abyss5: "聖補獵獵", tip: "你清前 3 分鐘小怪海最快！王房 10 秒破盾交給你＋神射手（若破盾還差一點，直接「聖補獵獵」）。" },
+      { id: "hp_heal", label: "神官（自己補）", selfTank: false, p2: "聖", p3: "聖獵", p4: "聖獵巫", p5: "聖獵巫舞", abyss5: "聖獵獵舞", tip: "自己負責補血與光環（關坦克姿態），把 3 個位置全部交給輸出＋輔助！深淵湖推薦「聖獵獵舞」破盾超穩。" },
+    ];
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    // Populate table & picker
+    const tbody = document.getElementById("squadTableBody");
+    const sel = document.getElementById("jobSel");
+    ROWS.forEach((r, idx) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td><strong>${r.label}</strong></td><td>${renderCode(r.p2)}</td><td>${renderCode(r.p3)}</td><td>${renderCode(r.p4)}</td><td>${renderCode(r.p5)}</td>`;
+      tbody.appendChild(tr);
+      const opt = document.createElement("option");
+      opt.value = idx; opt.textContent = r.label;
+      sel.appendChild(opt);
+    });
+
+    let curN = 5;
+    const resBox = document.getElementById("pickerResult");
+    function updatePicker() {
+      const r = ROWS[Number(sel.value) || 0];
+      const code = r["p" + curN];
+      const stanceText = r.selfTank
+        ? '<span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d;">✅ 自己開坦克姿態（隊友全關）</span>'
+        : '<span class="tag" style="background:rgba(56,189,248,.18);color:#7dd3fc;">❌ 自己關姿態 · 只讓「聖」開坦克姿態</span>';
+      resBox.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+          <div style="font-size:15px;font-weight:800;">${r.label} · ${curN} 人團推薦隊友</div>
+          <div>${stanceText}</div>
+        </div>
+        <div style="font-size:20px;margin:6px 0 10px;">
+          一般／遠征推薦：${renderCode(code)}
+          ${curN === 5 ? ` &nbsp;｜&nbsp; 深淵湖 3F 極限破盾：${renderCode(r.abyss5)}` : ""}
+        </div>
+        <div style="font-size:13.5px;color:#cbd5e1;">💡 ${r.tip}</div>
+      `;
+    }
+    sel.addEventListener("change", updatePicker);
+    document.querySelectorAll("#sizeChips .chip-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#sizeChips .chip-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        curN = Number(b.dataset.n);
+        updatePicker();
+      });
+    });
+    updatePicker();
+  </script>
+</body>
+</html>
