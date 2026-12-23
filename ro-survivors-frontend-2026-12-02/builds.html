@@ -108,7 +108,7 @@ li{margin:3px 0}
       <div class="muted">嚴格遵守：進階二轉 3 選 2（絕不跨 3 分支）、二轉 3 選 1、覺醒 100 點；對齊 guide.html / talents.html / main 卡片庫。</div>
     </div>
     <div class="links">
-      <a class="btn" href="./tips.html?v=2.8.6">🐉 通關攻略 ↗</a>
+      <a class="btn" href="./tips.html?v=2.8.7">🐉 通關攻略 ↗</a>
       <a href="./guide.html">裝備/技能圖鑑 ↗</a>
       <a href="./talents.html">天賦樹 ↗</a>
       <button type="button" class="btn" id="theme-btn">🌓 深/淺色</button>
@@ -159,6 +159,18 @@ li{margin:3px 0}
           • <b style="color:#62e67c">🟢 綠寶石（任意部位皆可）</b>：六大主屬性 <code>STR/AGI/VIT/INT/DEX/LUK</code> 傳說 <b>+5</b>；適合捨命十字軍全堆 VIT，或差幾點達 <b>80 巨大白幽靈 / 77 瑞比歐</b> 門檻時補位。
         </div>
         <div style="font-size:12px;color:var(--gold)">※ T3/T4 一般～傳說為 1 孔，<b>T3/T4 聖物（Relic）為 2 孔</b>；單機自訂版可在珠寶商「拔除寶石」無損回收！</div>
+      </div>
+    </details>
+    <details class="card" style="margin-bottom:14px;border-color:rgba(52,211,153,.35)">
+      <summary style="cursor:pointer;font-weight:800;font-size:15px;color:#6ee7b7">🐾 寵物親密度 × 飾品 1.5 倍規則與全版本神寵速查（v2.8.0 引擎實算）</summary>
+      <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:#d6e4f7">
+        <p style="margin:0 0 8px"><strong>核心公式：</strong>最終加成 ＝ 親密度倍率（普通 0.5× ／ 親密 0.75× ／ <strong>忠誠 910+ 為 1.0×</strong>）× <strong>寵物飾品 1.5×</strong>（僅可戴飾品之寵物適用）。因此許多可戴飾品的平民／中階寵，滿配數值反而超越無飾品的稀有寵！</p>
+        <div class="grid2" style="gap:8px">
+          <div class="box"><strong>⚔️ 純輸出天花板：</strong><br/>• <b>哥布靈首領（忠誠＋飾品 1.5×）</b>：<code>+7.5% 全傷害</code>（全遊戲最高純增傷！）<br/>• <b>土波利（忠誠＋飾品 1.5×）</b>：<code>+6% 全傷害</code>（平民神寵，過渡首選）<br/>• <b>狂暴妖姬（無飾品 1.0×）</b>：<code>+4% 傷害 ＋ +5% 爆擊傷害</code></div>
+          <div class="box"><strong>⚡ 跑圖／技能／暴擊全能：</strong><br/>• <b>卡崙寶寶（雪季限定 1.0×）</b>：<code>+4% 傷害 ＋ +3 冷卻縮減 ＋ +4% 移速</code><br/>• <b>黑蛇王（隱藏寵 1.0×）</b>：<code>+4% 傷害 ＋ +3% 爆擊 ＋ +3% 移速</code><br/>• <b>月夜貓（1.0×）</b>：<code>+4% 爆擊 ＋ 移動回 0.6 HP/s ＋ +3% 移速</code></div>
+          <div class="box"><strong>🛡️ 坦克／捨命／高難生存：</strong><br/>• <b>瑪雅（1.0×）</b>：<code>+3 護甲 ＋ 最大 HP +8% ＋ +8 HP/秒</code>（深淵湖扛王神寵！）<br/>• <b>波波利（忠誠＋飾品 1.5×）</b>：<code>-4.5% 受到傷害 ＋ +3 LUK</code>（最高減傷%）<br/>• <b>妖道（進化自殭屍 1.0×）</b>：<code>+4 VIT ＋ -4% 受到傷害</code></div>
+          <div class="box"><strong>💚 補師／CD 過渡特化：</strong><br/>• <b>愛麗莎（進化自愛麗絲 1.0×）</b>：<code>+2 護甲 ＋ -2% 減傷 ＋ +6% 技能與肉類治療量</code><br/>• <b>沙漠幼狼（1.5×）</b>：<code>+3 INT ＋ +3 冷卻縮減</code>（法系 CD 過渡）<br/>• <b>小地龍（1.5×）</b>：<code>+3 AGI ＋ +3 冷卻縮減</code>（物理 CD 過渡）</div>
+        </div>
       </div>
     </details>
 
@@ -319,6 +331,7 @@ pillStrip.innerHTML = JOBS.map(j => `<button type="button" class="pill" data-job
 
 
 
+const PET_GUIDES = {"lord_knight":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）或 黑蛇王（+4%傷 / +3%暴 / +3%移速）","boss":"哥布靈首領（忠誠＋飾品 1.5×：+7.5% 全傷害）｜主坦深淵湖改帶 瑪雅（+3甲 / +8%HP / +8 HP/s）","budget":"土波利（1.5×：+6%傷）｜扛王改 波波利（1.5×：-4.5%減傷）","note":"輸出向狂怒之槍配哥布靈首領 +7.5% 傷爆發最高；若自己開坦克姿態扛深淵湖 3F，改帶瑪雅吃 +8% HP 與 +8 HP/s 續航最穩。"},"paladin":{"clear":"瑪雅（+3護甲 / +8%最大HP / +8 HP/s）","boss":"瑪雅（+3護甲 / +8%最大HP / +8 HP/s）｜純輸出捨命次選 哥布靈首領（1.5×：+7.5%傷）","budget":"波波利（1.5×：-4.5%減傷）或 小野豬（1.5×：+3 VIT / +60 HP）","note":"瑪雅是聖殿十字軍的「本命神寵」！+8% 最大 HP 直接放大捨命攻擊傷害，+8 HP/s 與 +3 護甲完美抵銷捨命耗血，開坦克姿態硬扛深淵湖首選。"},"high_wizard":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜缺暴擊改 黑蛇王（+4%傷 / +3%暴 / +3%移速）","budget":"土波利（1.5×：+6%傷）或 沙漠幼狼（1.5×：+3 INT / +3 CD）","note":"超魔導吃重念力連擊／隕石／暴風雪 CD 循環，推圖帶卡崙寶寶提速最順手，打王拚爆發換哥布靈首領 +7.5% 傷。"},"professor":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）或 黑蛇王（+4%傷 / +3%暴 / +3%移速）","budget":"沙漠幼狼（1.5×：+3 INT / +3 CD）或 土波利（1.5×：+6%傷）","note":"智者自帶雙倍投擲＋80% 高暴傷，清圖用卡崙寶寶縮短精神耗弱／崩裂 CD，打王用哥布靈首領或黑蛇王把地震術爆發拉滿。"},"sniper":{"clear":"黑蛇王（+4%傷 / +3%暴 / +3%移速）或 卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜滿暴未達標選 黑蛇王（+4%傷 / +3%暴）","budget":"土波利（1.5×：+6%傷）或 瘋兔（1.5×：+3%暴 / +3%傷）","note":"神射手擁有 +80% 暴傷與 +20% 雙重詠唱，打深淵湖 10 秒破盾首選哥布靈首領 +7.5% 純增傷；暴擊還沒堆滿時黑蛇王收益極高。"},"clown":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）或 黑蛇王（+4%傷 / +3%暴 / +3%移速）","budget":"土波利（1.5×：+6%傷）或 小地龍（1.5×：+3 AGI / +3 CD）","note":"奧義箭亂舞＋塔羅牌極吃冷卻加速，清圖推卡崙寶寶，打王換哥布靈首領衝單體傷害。"},"gypsy":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）或 黑蛇王（+4%傷 / +3%暴 / +3%移速）","budget":"土波利（1.5×：+6%傷）或 小地龍（1.5×：+3 AGI / +3 CD）","note":"與搞笑藝人相同，依靠奧義箭亂舞＋職人演奏家循環，卡崙寶寶跑圖最順、哥布靈首領打王最痛。"},"high_priest":{"clear":"哥布靈首領（1.5×：+7.5% 全傷害）或 卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"團補輔助向：愛麗莎（+2甲 / -2%減傷 / +6% 技能與肉類治療量）｜純驅魔輸出：哥布靈首領（+7.5%傷）","budget":"土波利（1.5×：+6%傷）｜生存補師選 波波利（1.5×：-4.5%減傷）","note":"組隊／深淵湖當奶媽必帶「愛麗莎」，直接放大治癒術與聖母/幸運續航；單刷十字驅魔輸出流則換哥布靈首領 +7.5% 傷。"},"champion":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜高難防暴斃改 瑪雅（+3甲 / +8%HP / +8 HP/s）","budget":"土波利（1.5×：+6%傷）或 波波利（1.5×：-4.5%減傷）","note":"武術宗師主打阿修羅霸凰拳＋浸透勁＋猛虎硬爬山核爆，哥布靈首領 +7.5% 傷直接放大一拳極限傷害；深淵湖若要扛壓改帶瑪雅。"},"assassin_cross":{"clear":"黑蛇王（+4%傷 / +3%暴 / +3%移速）或 卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜高暴傷流次選 狂暴妖姬（+4%傷 / +5%暴傷）","budget":"土波利（1.5×：+6%傷）或 瘋兔（1.5×：+3%暴 / +3%傷）","note":"心靈震波＋致命塗毒同時吃全域增傷與暴擊，哥布靈首領 +7.5% 傷對直傷與毒傷皆有效，推圖用黑蛇王加移速＋暴擊超滑順。"},"stalker":{"clear":"黑蛇王（+4%傷 / +3%暴 / +3%移速）或 月夜貓（+4%暴 / 移動回血 / +3%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）或 黑蛇王（+4%傷 / +3%暴）","budget":"瘋兔（1.5×：+3%暴 / +3%傷）或 土波利（1.5×：+6%傷）","note":"神行太保靠一轉「伏擊（暴擊濺射）」補清群，堆高暴擊率最關鍵！推圖帶黑蛇王／月夜貓狂觸發伏擊，打王帶哥布靈首領放大背刺傷害。"},"whitesmith":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜近戰貼王怕死改 瑪雅（+3甲 / +8%HP / +8 HP/s）","budget":"土波利（1.5×：+6%傷）或 波波利（1.5×：-4.5%減傷）","note":"手推車終結技＋凶砍最大值＋戰斧颶風極吃純傷與移速，卡崙寶寶刷圖極快，打王配哥布靈首領 +7.5% 傷直接衝破百萬輸出。"},"creator":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜組隊帶藥水投擲保隊友可選 愛麗莎（+6% 技能治療量）","budget":"土波利（1.5×：+6%傷）或 沙漠幼狼（1.5×：+3 INT / +3 CD）","note":"強酸火煙瓶投擲＋氣泡蟲召喚吃滿全域增傷與冷卻縮減，推圖帶卡崙寶寶、打王帶哥布靈首領 +7.5% 傷為絕對頂配。"},"star_gladiator":{"clear":"黑蛇王（+4%傷 / +3%暴 / +3%移速）或 卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜生存向改 瑪雅（+3甲 / +8%HP / +8 HP/s）","budget":"土波利（1.5×：+6%傷）或 瘋兔（1.5×：+3%暴 / +3%傷）","note":"太陽的溫暖／太陽爆發貼身旋轉最需要移速與純傷，黑蛇王跑圖黏怪最舒服，打王換哥布靈首領 +7.5% 傷。"},"soul_linker":{"clear":"卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）或 黑蛇王（+4%傷 / +3%暴 / +3%移速）","budget":"沙漠幼狼（1.5×：+3 INT / +3 CD）或 土波利（1.5×：+6%傷）","note":"艾斯麻／艾斯提連發吃冷卻與全域傷害，卡崙寶寶推圖最流暢，打王用哥布靈首領補最高純傷。"},"ninja":{"clear":"黑蛇王（+4%傷 / +3%暴 / +3%移速）或 卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）｜風箏流選 月夜貓（+4%暴 / 移動回血 / +3%移速）","budget":"土波利（1.5×：+6%傷）或 小地龍（1.5×：+3 AGI / +3 CD）","note":"覺醒忍者高頻苦無＋風魔＋雷擊碎吃滿全傷與暴擊，哥布靈首領打王最高傷，黑蛇王／月夜貓讓走位風箏更無敵。"},"gunslinger":{"clear":"黑蛇王（+4%傷 / +3%暴 / +3%移速）或 卡崙寶寶（+4%傷 / +3 CD / +4%移速）","boss":"哥布靈首領（1.5×：+7.5% 全傷害）","budget":"土波利（1.5×：+6%傷）或 瘋兔（1.5×：+3%暴 / +3%傷）","note":"亡命之徒清群＋百步穿楊神之鎚打王皆吃滿全域增傷，打王／破盾唯一推薦哥布靈首領 +7.5% 傷，推圖用卡崙寶寶或黑蛇王。"}};
 const JEWEL_GUIDES = {
   lord_knight: {
     red: "【武器+盾 共4孔】打王：紅・螺旋擊刺 ×4 (+48% 傷，v2.8.0 大上修必插！)；推圖：紅・怪物互擊 ×2 ＋ 紅・螺旋擊刺 ×2",
@@ -515,6 +528,19 @@ function renderDetail(){
         <div class="box"><strong style="color:#f5d04c">🟡 飾品 ×2（黃寶）：</strong>${JEWEL_GUIDES[j.id].yellow}</div>
         <div class="box"><strong style="color:#ffad57">🟠 頭上/中/下（橘寶）：</strong>${JEWEL_GUIDES[j.id].orange}</div>
         <div class="box"><strong style="color:#66c7ff">🔵 甲/披/鞋（藍/綠寶）：</strong>${JEWEL_GUIDES[j.id].blue}</div>
+      </div>
+    </div>` : ""}
+    ${PET_GUIDES[j.id] ? `
+    <div class="card" style="margin-top:12px;border-color:rgba(52,211,153,.4);background:linear-gradient(180deg,rgba(52,211,153,.08),rgba(20,30,52,.94))">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <h3 style="margin:0;font-size:16px">🐾 推薦攜帶寵物（忠誠滿親密度 · 含飾品 1.5× 實算）</h3>
+        <span class="pill" style="background:rgba(52,211,153,.18);color:#6ee7b7">v2.8.0 引擎實測</span>
+      </div>
+      <div class="grid2" style="gap:8px">
+        <div class="box"><strong style="color:#38bdf8">🌊 清圖／跑圖首選：</strong>${PET_GUIDES[j.id].clear}</div>
+        <div class="box"><strong style="color:#fbbf24">👑 打王／深淵湖首選：</strong>${PET_GUIDES[j.id].boss}</div>
+        <div class="box"><strong style="color:#6ee7b7">🌱 平民過渡首選：</strong>${PET_GUIDES[j.id].budget}</div>
+        <div class="box"><strong style="color:#c4b5fd">💡 選寵關鍵：</strong>${PET_GUIDES[j.id].note}</div>
       </div>
     </div>` : ""}
 
