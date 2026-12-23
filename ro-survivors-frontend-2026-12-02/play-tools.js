@@ -1487,36 +1487,72 @@ export function squadPanel(parent,hero,jobs,build){
   }
   draw();
 }
+function squadHud(members){
+  const hud=globalThis.document?.getElementById?.("hud");
+  if(!hud||!members.length||document.getElementById("run-party"))return {};
+  const panel=document.createElement("div");
+  panel.id="run-party";panel.className="raid-compact squad-live";
+  const rows=members.map(m=>{
+    const row=document.createElement("div");
+    row.className="rp-row";
+    row.innerHTML='<b></b><small></small><span></span><i role="progressbar"></i>';
+    const [name,job,status,fill]=row.children;
+    name.textContent=squadRoles[m.role];job.textContent=m.actor.jobName;
+    row.title=name.textContent+" · "+job.textContent;
+    panel.append(row);
+    let last="";
+    return ()=>{
+      const dead=!m.hp,percent=dead?Math.floor((3-m.down)*100/3):Math.max(1,Math.round(100*m.hp/m.max));
+      const text=dead?(percent?"救援 "+percent+"%":"倒地"):m.action+" "+percent+"%";
+      if(last===text)return;
+      last=status.textContent=text;
+      row.classList.toggle("down",dead);
+      row.dataset.health=dead?"down":percent<=30?"low":percent<=60?"wounded":"healthy";
+      fill.style.setProperty("--raid-fill",percent+"%");
+      fill.setAttribute("aria-label",row.title+(dead?" 救援進度":" 血量"));
+      fill.setAttribute("aria-valuenow",percent);
+    };
+  });
+  hud.append(panel);
+  let next=0;
+  return {remove:()=>panel.remove(),render(game,now){
+    const mode=game._m7Q?.plan.viewMode;
+    const hide=mode===2||mode===4||game.state==="over";
+    if(panel.hidden!==hide)panel.hidden=hide;
+    if(hide||now<next)return;
+    next=now+150;
+    for(const update of rows)update();
+  }};
+}
 export function startSquad(game,hero,rows,actors,selfTank=false){
   const members=rows.map(({job,role,hp,down,build,stance=false},index)=>{
     const actor=actors[index],style=squadStyle(build?.c?.job??job),level=hero.level;
     const max=Math.max(1,Math.round(build?.stats.maxHp??game.stats.maxHp));
-    const member={actor,mid:index+1,stance,job,role,level,style,build,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(12,Math.max(0,down)):0,cd:index*.24,aid:0,mirror:true,
+    const member={actor,mid:index+1,stance,job,role,level,style,build,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
       get x(){return actor.x},get y(){return actor.y},
       hit(amount){
         if(!this.hp||!Number.isFinite(amount))return;
         this.hp=Math.max(0,this.hp-Math.max(1,amount*(stance?.85:1)*(build?(1-build.stats.damageReduction)*100/(100+build.stats.armor+build.stats.def):1)));
-        if(!this.hp){this.down=12;actor.hold="dead"}
+        if(!this.hp){this.down=3;actor.hold="dead"}
       }};
-    if(!member.hp)actor.hold="dead";
+    if(!member.hp){actor.hold="dead";member.down||=3}
     game.entityLayer.addChild(actor.p.view);
     actor.update(0);
     return member;
   });
   const player=game.player;
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const health=v=>v===player?game.hp/game.stats.maxHp:v.hp/v.max;
+  const hud=squadHud(members);
   let clock=0,tank=null;
   function act(m,i,dt){
     const a=m.actor,p=a.p;
-    if(!m.hp){
-      m.down-=dt;
-      if(m.down>0){a.update(dt);return}
-      a.hold=null;m.hp=m.max;p.x=player.x;p.y=player.y;
-    }
+    if(!m.hp){a.update(dt);return}
     m.cd-=dt;m.aid-=dt;
     const backup=m.role==="reserve",healer=m.role==="heal"||backup,front=m.role==="tank"||m.stance,attack=m.role==="strike",support=m.role==="cover";
     const range=m.style==="ranged"?390:m.style==="magic"?305:m.style==="support"?230:92;
-    let target=null,best=Infinity;
+    let target=null,best=Infinity,nearest=null,near=Infinity;
+    const ally=healer||support||m.role==="aid"?[player,...members.filter(v=>v.hp&&v!==m)].reduce((a,b)=>health(a)<=health(b)?a:b):player;
     const inRange=[];
     for(const enemy of game.enemies){
       if(enemy.dead||enemy.removed||enemy.hiddenUntil>game.time)continue;
@@ -1524,34 +1560,69 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
       if(Math.abs(dx)>540||Math.abs(dy)>540)continue;
       const d=Math.hypot(dx,dy);
       if(d>540)continue;
-      const score=d-(attack?(enemy.def.boss?600:enemy.elite?250:0):0);
+      const personal=dist(enemy,m);
+      if(personal<near){nearest=enemy;near=personal}
+      const threat=support&&health(ally)<.6&&dist(ally,enemy)<135;
+      const score=personal*.6+d*.4-(threat?240:0)-(front&&enemy.def.boss?360:0)-(enemy===m.focus?35:0)-(attack?(enemy.def.boss?600:enemy.elite?250:0):0);
       if(score<best){best=score;target=enemy}
       if(support&&d<195&&!enemy.def.boss&&inRange.length<7)inRange.push(enemy);
     }
-    const side=(i%2?1:-1)*(i<2?1:1.8),reach=front?88:healer?58:148;
-    let x=player.x+side*48,y=player.y+(healer?55:front?-48:22);
-    if(target&&(!healer||range<200)){
-      const gap=dist(target,player)||1;
-      const step=Math.min(reach,Math.max(0,gap-range*.68));
-      x=player.x+(target.x-player.x)*step/gap+side*22;
-      y=player.y+(target.y-player.y)*step/gap;
+    m.focus=target;
+    const side=i%2?1:-1;
+    const unit=(from,to)=>{
+      const dx=to.x-from.x,dy=to.y-from.y,d=Math.hypot(dx,dy);
+      return d?[dx/d,dy/d]:[side,0];
+    };
+
+    const retreat=health(m)<.28&&!front;
+    const anchor=retreat?(members.find(v=>v.hp&&v.role==="heal"&&v!==m)||player):ally;
+    let x=anchor.x+side*(45+i*14),y=anchor.y+(healer?64:front?-64:20);
+    m.action=retreat?"退守":healer?"支援":support?"協防":"集結";
+    if(m.rescue){
+      x=m.rescue.x;y=m.rescue.y;m.action="施救";
+      if(dist(m,m.rescue)<55){x=p.x;y=p.y}
+    }else if(target&&!retreat){
+      const [ux,uy]=unit(anchor,target),gap=dist(anchor,target);
+      const flank=side*(front?14:range<150?32:64);
+      let advance=gap-range*(front?.44:.76);
+      if(healer||m.role==="aid")advance=Math.max(-145,Math.min(65,advance));
+      if(support)advance=Math.max(-65,Math.min(110,advance));
+      x=anchor.x+ux*advance-uy*flank;y=anchor.y+uy*advance+ux*flank;
+      m.action=front?"接敵":support?"協防":healer?"支援":"進攻";
+      if(!front&&range>160&&nearest&&near<range*.46){
+        const [rx,ry]=unit(nearest,m);
+        x=p.x+rx*90-ry*side*35;y=p.y+ry*90+rx*side*35;m.action="拉開";
+      }
     }
-    if(dist(m,player)>360){p.x=player.x;p.y=player.y}
-    const dx=x-p.x,dy=y-p.y,len=Math.hypot(dx,dy),walk=len>10;
+    const radius=Math.hypot(x-player.x,y-player.y);
+    if(radius>405&&!m.rescue){
+      x=player.x+(x-player.x)*405/radius;y=player.y+(y-player.y)*405/radius;
+    }
+    // Slide along blocked routes before switching sides.
+    const dx=x-p.x,dy=y-p.y,len=Math.hypot(dx,dy),walk=len>12;
+    let vx=0,vy=0;
     if(walk){
-      const scale=Math.min(1,dt*290/len);
-      let nx=p.x+dx*scale,ny=p.y+dy*scale;
-      if(game.walk)[nx,ny]=game.walk.resolveSwept(p.x,p.y,nx,ny);
-      else if(game.bounds){const b=game.bounds;nx=Math.min(b.x1,Math.max(b.x0,nx));ny=Math.min(b.y1,Math.max(b.y0,ny))}
+      const stride=Math.min(len,dt*290);
+      let nx=p.x+dx/len*stride,ny=p.y+dy/len*stride;
+      if(game.walk){
+        [nx,ny]=game.walk.resolveSwept(p.x,p.y,nx,ny);
+        if(Math.hypot(nx-p.x,ny-p.y)<stride*.2){
+          const turn=m.turn||side;
+          [nx,ny]=game.walk.resolveSwept(p.x,p.y,p.x-turn*dy/len*stride,p.y+turn*dx/len*stride);
+          if(Math.hypot(nx-p.x,ny-p.y)<stride*.2)m.turn=-turn;
+        }
+      }else if(game.bounds){const b=game.bounds;nx=Math.min(b.x1,Math.max(b.x0,nx));ny=Math.min(b.y1,Math.max(b.y0,ny))}
+      vx=(nx-p.x)/stride;vy=(ny-p.y)/stride;
       p.x=nx;p.y=ny;
     }
-    a.update(dt,walk?dx/len:0,walk?dy/len:0);
+    a.update(dt,vx,vy);
+    if(m.rescue)return;
     if(m.aid<=0&&healer){
       const low=[{hp:game.hp,max:game.stats.maxHp},...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
-      if(low.hp<low.max*(backup?.42:.94)){
+      if(low.hp<low.max*(backup?.42:.94)&&dist(m,low.actor?low:player)<300){
         const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2+(m.build?.stats.int||0)*.5);
         const effective=Math.min(amount,low.max-low.hp);if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else game.healPlayer(amount);
-        game.raid?.supportThreat?.(effective,m.mid);m.aid=(backup?5:3.2)*(m.build?.haste??1);a.face(player.x,player.y);p.attack();return;
+        game.raid?.supportThreat?.(effective,m.mid);m.aid=(backup?5:3.2)*(m.build?.haste??1);m.action="治療";a.face((low.actor?low:player).x,(low.actor?low:player).y);p.attack();return;
       }
     }
     if(support&&inRange.length&&m.aid<=0){
@@ -1572,16 +1643,42 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
       for(const enemy of game.enemies)if(enemy!==target&&!enemy.dead&&!enemy.removed&&dist(enemy,target)<86){hit(enemy,.55);if(!--left)break}
     }
   }
-  return {members,
+  return {members,render:hud.render,dispose:hud.remove,
+    regroup(){for(const m of members){m.actor.p.x=player.x;m.actor.p.y=player.y;m.focus=null}},
     step(dt){
       if(game.state!=="playing"||player.dead||game.timeStopUntil>game.time)return;
       clock+=dt;if(clock<.099)return;
       const elapsed=clock;clock=0;
+      for(const m of members)m.rescue=null;
+      for(const fallen of members){
+        if(fallen.hp)continue;
+        const near=dist(player,fallen)<80||members.some(v=>v.hp&&dist(v,fallen)<80);
+        fallen.down=near?fallen.down-elapsed:3;
+        if(fallen.down<=1e-6){
+          fallen.down=0;fallen.hp=Math.max(1,Math.round(fallen.max*.3));
+          fallen.actor.hold=null;fallen.action="回場";
+        }else if(dist(player,fallen)>=80){
+          let best=null,score=Infinity;
+          for(const v of members){
+            if(!v.hp||v.rescue)continue;
+            const cost=dist(v,fallen)+(dist(v,fallen)<80?-400:0)+(v.role==="tank"||v.stance?180:v.role==="reserve"?-90:0);
+            if(cost<score){best=v;score=cost}
+          }
+          if(best)best.rescue=fallen;
+        }
+      }
+
       for(let i=0;i<members.length&&game.state==="playing";i++)act(members[i],i,elapsed);
       tank=members.find(m=>m.hp&&m.stance)||members.find(m=>m.hp&&m.role==="tank")||members.find(m=>m.hp&&m.role==="cover");
     },
     attract(enemy){
-      if(!tank?.hp||!enemy?.def||((enemy.def.boss||enemy.def.t3)&&(!tank.stance||game.raid))||player.dead)return;
+      if(!enemy?.def||player.dead)return;
+      if(enemy.def.boss||enemy.def.t3){if(!tank?.hp||!tank.stance||game.raid)return}
+      else if(!tank?.hp||dist(tank,enemy)>=180){
+        let best,range=Math.min(180,dist(player,enemy)/(selfTank?5:1));
+        for(const m of members)if(m.hp){const d=dist(m,enemy);if(d<range){best=m;range=d}}
+        return best;
+      }
       if((selfTank||tank.stance)&&dist(tank,enemy)/(tank.stance?5:1)>=dist(player,enemy)/(selfTank?5:1))return;
       const dx=enemy.x-tank.x,dy=enemy.y-tank.y;
       if(dx*dx+dy*dy<180*180)return tank;

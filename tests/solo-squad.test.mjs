@@ -111,3 +111,36 @@ test("plaza raid launch reads the visible stance or the squad setting without me
     assert.deepEqual(result,["test",checked??true,2,"abyss_03"]);
   }
 });
+
+test("rescue requires uninterrupted proximity and returns 30 percent HP in place",()=>{
+  const {squad,game,hits}=setup([tank]);
+  const m=squad.members[0];
+  m.hit(9999);
+  const step=n=>{for(let i=0;i<n;i++)squad.step(.1)};
+  step(20);game.player.x=130;step(120);
+  assert.equal(m.hp,0);assert.equal(m.down,3);assert.equal(hits.length,0);
+  game.player.x=0;step(29);assert.equal(m.hp,0);
+  game.state="paused";step(40);assert.equal(m.hp,0);
+  game.state="playing";step(1);assert.equal(m.hp,30);assert.equal(m.actor.hold,null);
+});
+
+test("one teammate moves to rescue while others engage, floor changes regroup the team",()=>{
+  const {squad,game}=setup([tank,{job:"hunter",role:"reserve"},strike]);
+  const [down,reserve,dps]=squad.members;
+  down.actor.p.x=250;down.hit(9999);
+  squad.step(.1);
+  assert.equal(reserve.rescue,down);assert.ok(reserve.x>0);assert.equal(dps.rescue,null);
+  for(let i=0;i<42;i++)squad.step(.1);
+  assert.ok(down.hp>0);
+  game.player.x=1500;squad.regroup();
+  assert.ok(squad.members.every(v=>v.x===1500));
+});
+
+test("ranged allies move away from nearby enemies and melee allies advance",()=>{
+  const {squad,game}=setup([tank,{job:"hunter",role:"strike"}]);
+  game.enemies=[{x:100,y:0,def:{}}];
+  squad.step(.1);
+  assert.ok(squad.members[0].x>0);
+  assert.ok(squad.members[1].x<0);
+  assert.equal(squad.members[1].action,"拉開");
+});

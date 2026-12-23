@@ -345,3 +345,24 @@ body:has(.ec-panel.ec-min .ec-overview:not([hidden])) #leiji-time{display:none!i
 #leiji-plan .solo-row:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #leiji-plan .solo-row label{min-width:0;display:block}
 #leiji-plan .solo-row select{width:100%;min-width:0}
+
+
+#hud #run-party.squad-live[hidden],
+body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!important}
+#hud #run-party.squad-live:not([hidden]){
+  position:fixed;pointer-events:none;right:auto;bottom:calc(136px + env(safe-area-inset-bottom));
+  top:auto!important;left:calc(8px + env(safe-area-inset-left))!important;
+  width:min(46vw,178px)!important;height:auto!important;
+  display:flex!important;flex-flow:column nowrap!important;gap:3px!important
+}
+#hud #run-party.squad-live .rp-row{width:100%!important;flex:none;height:22px;display:flex;align-items:center;gap:4px;padding-inline:5px}
+#hud #run-party.squad-live small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#hud #run-party.squad-live b{flex:none}
+@media(orientation:landscape){
+  #hud #run-party.squad-live:not([hidden]){bottom:calc(60px + env(safe-area-inset-bottom));width:min(23vw,172px)!important}
+}
+@media(max-width:740px) and (orientation:landscape), (max-height:640px) and (orientation:portrait){
+  #hud #run-party.squad-live:not([hidden]){width:111px!important}
+  #hud #run-party.squad-live .rp-row{height:19px;font-size:11px}
+  #hud #run-party.squad-live small{display:none}
+}

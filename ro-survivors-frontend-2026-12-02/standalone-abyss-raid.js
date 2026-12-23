@@ -178,6 +178,7 @@ export function abyssBattle(Game, effects) {
       const turn = mids.indexOf(this.raid.me) / mids.length * Math.PI * 2, gap = mids.length > 1 ? 1.5 : 0;
       player.x = (start[0] + .5 + Math.cos(turn) * gap) * cell;
       player.y = (start[1] + .5 + Math.sin(turn) * gap) * cell;
+      this.soloSquad?.regroup?.();
       if (this.pet) [this.pet.x, this.pet.y] = [player.x, player.y];
       this.walk?.updateFlow(player.x, player.y);
       // Whatever is still on its way to the hero comes along.
