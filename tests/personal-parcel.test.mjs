@@ -932,14 +932,14 @@ test("owner creator BiS rings pair requires verification, follows upstream pools
     Ae:{2678:{slot:"acc"},2679:{slot:"acc"}},
     we:{acid_terror:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.creatorBiSRingsInbox();
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
   assert.equal(inbox.mail[0].attach.gear.length,2);
   assert.equal(inbox.pending,oldIds.length+1);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.creatorBiSRingsInbox().pending,0);
+  assert.equal(ctx.creatorBiSRingsInbox().mail.length,0);
   assert.throws(()=>ctx.claimCreatorBiSRings());
   assert.equal(get("account").inventory.length,0);
   ctx.$wQ0Z=()=>true;
@@ -962,7 +962,65 @@ test("owner creator BiS rings pair requires verification, follows upstream pools
     assert.equal(g.refine,0);
     assert.equal(g.affixes[4].skill,"acid_terror");
   }
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.creatorBiSRingsInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimCreatorBiSRings());
+  assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner high priest, soul linker, and ninja 11-piece BiS sets require verification, follow upstream pools, exclude STR/LUK/discovery, and leave earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    Ae:{1557:{slot:"weapon"},1613:{slot:"weapon"},13001:{slot:"weapon"},2115:{slot:"shield"},5038:{slot:"head_top"},2234:{slot:"head_top"},5090:{slot:"head_mid"},2292:{slot:"head_low"},2353:{slot:"armor"},2367:{slot:"armor"},2507:{slot:"garment"},2418:{slot:"shoes"},2678:{slot:"acc"},2679:{slot:"acc"}},
+    we:{magnus_exorcismus:{},esma:{},lightning_strike:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
+  assert.equal(inbox.mail[0].attach.gear.length,11);
+  assert.equal(inbox.mail[1].attach.gear.length,11);
+  assert.equal(inbox.mail[2].attach.gear.length,11);
+  const oldIds=Array.from(inbox.mail.slice(3),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimHighPriestBiS());
+  assert.throws(()=>ctx.claimSoulLinkerBiS());
+  assert.throws(()=>ctx.claimNinjaThunderBiS());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimHighPriestBiS();
+  ctx.claimSoulLinkerBiS();
+  ctx.claimNinjaThunderBiS();
+  const items=get("account").inventory;
+  assert.equal(items.length,33);
+  assert.equal(new Set(items.map(g=>g.uid)).size,33);
+  assert.deepEqual(items.slice(0,11).map(g=>g.itemId),[1557,2115,5038,2234,5090,2292,2353,2507,2418,2678,2679]);
+  assert.deepEqual(items.slice(11,22).map(g=>g.itemId),[1613,2115,5038,2234,5090,2292,2367,2507,2418,2678,2679]);
+  assert.deepEqual(items.slice(22,33).map(g=>g.itemId),[13001,2115,5038,2234,5090,2292,2367,2507,2418,2678,2679]);
+  const allowedStats=new Set(["int","dex","vit","agi"]);
+  const allowedS4=new Map([["hp",20],["armor",1.6],["spd",.04],["flee",.04]]);
+  items.forEach((g,idx)=>{
+    const expectedSkill=idx<11?"magnus_exorcismus":idx<22?"esma":"lightning_strike";
+    assert.equal(g.tier,4);
+    assert.equal(g.quality,5);
+    assert.equal(g.ilvl,72);
+    assert.equal(g.refine,0);
+    assert.ok(allowedStats.has(g.affixes[0].stat));
+    assert.ok(allowedStats.has(g.affixes[1].stat));
+    assert.notEqual(g.affixes[0].stat,g.affixes[1].stat);
+    assert.equal(g.affixes[0].value,4);
+    assert.equal(g.affixes[1].value,4);
+    assert.equal(g.affixes[2].stat,"cd");
+    assert.equal(g.affixes[2].value,.04);
+    assert.notEqual(g.affixes[3].stat,"discovery");
+    assert.equal(g.affixes[3].value,allowedS4.get(g.affixes[3].stat));
+    assert.equal(g.affixes[4].stat,"skill");
+    assert.equal(g.affixes[4].skill,expectedSkill);
+    assert.equal(g.affixes[4].value,.20);
+  });
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimHighPriestBiS());
+  assert.throws(()=>ctx.claimSoulLinkerBiS());
+  assert.throws(()=>ctx.claimNinjaThunderBiS());
   assert.deepEqual(get("account").inventory,items);
 });
