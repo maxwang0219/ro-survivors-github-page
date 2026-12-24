@@ -1533,15 +1533,15 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
   // Base gear stays cached. Only the current run contributes level bonuses.
   let runLevel=game.level??1;
   const maxAt=base=>Math.max(1,Math.round(base*(1+growth.hp*Math.max(0,runLevel-1))));
-  const members=rows.map(({job,role,hp,down,build,stance=false},index)=>{
+  const members=rows.map(({job,role,hp,down,build,stance=false,returnIn=15,immune=0},index)=>{
     const actor=actors[index],style=squadStyle(build?.c?.job??job),level=game.level??hero.level;
     const baseHp=build?.stats.maxHp??game.stats.maxHp,max=maxAt(baseHp);
-    const member={actor,mid:index+1,stance,job,role,level,style,build,baseHp,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
+    const member={actor,mid:index+1,stance,job,role,level,style,build,baseHp,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,returnIn:Number.isFinite(returnIn)?Math.min(15,Math.max(0,returnIn)):15,immune:hp>0&&Number.isFinite(immune)?Math.min(3,Math.max(0,immune)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
       get x(){return actor.x},get y(){return actor.y},
       hit(amount){
-        if(!this.hp||!Number.isFinite(amount))return;
+        if(!this.hp||this.immune>1e-6||!Number.isFinite(amount))return;
         this.hp=Math.max(0,this.hp-Math.max(1,amount*(stance?.85:1)*(build?(1-build.stats.damageReduction)*100/(100+build.stats.armor+build.stats.def):1)));
-        if(!this.hp){this.down=3;actor.hold="dead"}
+        if(!this.hp){this.down=3;this.returnIn=15;actor.hold="dead"}
       }};
     if(!member.hp){actor.hold="dead";member.down||=3}
     game.entityLayer.addChild(actor.p.view);
@@ -1567,6 +1567,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
   function act(m,i,dt){
     const a=m.actor,p=a.p;
     if(!m.hp){a.update(dt);return}
+    if(m.immune===3){a.update(dt);return}
     m.cd-=dt;m.aid-=dt;
     const backup=m.role==="reserve",healer=m.role==="heal"||backup,front=m.role==="tank"||m.stance,attack=m.role==="strike",support=m.role==="cover";
     const range=m.style==="ranged"?390:m.style==="magic"?305:m.style==="support"?230:92;
@@ -1671,17 +1672,24 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     step(dt){
       syncLevel();
       if(game.state!=="playing"||player.dead||game.timeStopUntil>game.time)return;
+      // Combat time only. Losing proximity resets rescue, never the fallback timer.
+      for(const m of members){
+        if(m.hp){m.immune=Math.max(0,m.immune-dt);continue}
+        const near=dist(player,m)<80||members.some(v=>v.hp&&dist(v,m)<80);
+        m.down=near?m.down-dt:3;
+        m.returnIn-=dt;
+        if(m.down>1e-6&&m.returnIn>1e-6)continue;
+        m.hp=Math.max(1,Math.round(m.max*(m.down<=1e-6?.5:.3)));
+        m.down=0;m.returnIn=15;m.immune=3;
+        m.actor.p.x=player.x;m.actor.p.y=player.y;
+        m.actor.hold=null;m.focus=null;m.action="回場";
+      }
       clock+=dt;if(clock<.099)return;
       const elapsed=clock;clock=0;
       for(const m of members)m.rescue=null;
       for(const fallen of members){
         if(fallen.hp)continue;
-        const near=dist(player,fallen)<80||members.some(v=>v.hp&&dist(v,fallen)<80);
-        fallen.down=near?fallen.down-elapsed:3;
-        if(fallen.down<=1e-6){
-          fallen.down=0;fallen.hp=Math.max(1,Math.round(fallen.max*.3));
-          fallen.actor.hold=null;fallen.action="回場";
-        }else if(dist(player,fallen)>=80){
+        if(dist(player,fallen)>=80){
           let best=null,score=Infinity;
           for(const v of members){
             if(!v.hp||v.rescue)continue;
@@ -1711,7 +1719,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       if(!tank?.hp||!Number.isFinite(amount)||amount<=0||dist(tank,player)>200)return amount;
       const share=Math.min(amount*.25,tank.hp);tank.hit(share);return amount-share;
     },
-    selfTank,snapshot(){syncLevel();return members.map(({job,role,hp,down,stance})=>({job,role,hp,down,stance}))}
+    selfTank,snapshot(){syncLevel();return members.map(({job,role,hp,down,stance,returnIn,immune})=>({job,role,hp,down,stance,...(!hp?{returnIn}:immune>0?{immune}:{})}))}
   };
 }
 

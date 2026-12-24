@@ -113,16 +113,16 @@ test("plaza raid launch reads the visible stance or the squad setting without me
   }
 });
 
-test("rescue requires uninterrupted proximity and returns 30 percent HP in place",()=>{
+test("rescue requires uninterrupted proximity and returns 50 percent HP by the player",()=>{
   const {squad,game,hits}=setup([tank]);
   const m=squad.members[0];
   m.hit(9999);
   const step=n=>{for(let i=0;i<n;i++)squad.step(.1)};
-  step(20);game.player.x=130;step(120);
+  step(20);game.player.x=130;step(90);
   assert.equal(m.hp,0);assert.equal(m.down,3);assert.equal(hits.length,0);
-  game.player.x=0;step(29);assert.equal(m.hp,0);
+  game.player.x=50;step(29);assert.equal(m.hp,0);
   game.state="paused";step(40);assert.equal(m.hp,0);
-  game.state="playing";step(1);assert.equal(m.hp,30);assert.equal(m.actor.hold,null);
+  game.state="playing";step(1);assert.equal(m.hp,50);assert.equal(m.x,50);assert.equal(m.actor.hold,null);
 });
 
 test("one teammate moves to rescue while others engage, floor changes regroup the team",()=>{
@@ -201,4 +201,28 @@ for(const auto of [false,true])test("follow dungeon levels through 50, resume an
   game.level=51;
   assert.equal(squad.snapshot()[0].hp,140);
   assert.ok(setup(rows,run,growth).squad.members.every(m=>m.level===1&&m.max===100));
+});
+
+for(const auto of [false,true])test("15s fallback and 3s protection for all downed allies: "+(auto?"auto":"manual"),()=>{
+  const run={level:70,hp:100,...(auto?{_m7Q:{plan:{viewMode:2}}}:{})};
+  const {game,squad}=setup([tank,strike,cover,tank],run);
+  for(const m of squad.members)m.hit(9999);
+  game.player.x=600;
+  const tick=n=>{for(let i=0;i<n;i++)squad.step(.05)};
+  game.player.dead=true;tick(310);game.player.dead=false;
+  tick(298);assert.ok(squad.members.every(m=>!m.hp));
+  const saved=squad.snapshot();
+  tick(2);
+  for(const m of squad.members){
+    assert.equal(m.level,70);assert.equal(m.hp,30);assert.equal(m.x,600);
+    assert.equal(m.actor.hold,null);
+  }
+  const restored=setup(saved,run).squad;
+  restored.step(.1);
+  assert.equal(restored.members[0].hp,30);
+  tick(59);
+  const m=squad.members[0];m.hit(999);assert.equal(m.hp,30);
+  const protectedMate=setup(squad.snapshot(),run).squad.members[0];
+  protectedMate.hit(999);assert.equal(protectedMate.hp,30);
+  tick(1);m.hit(999);assert.equal(m.hp,0);assert.equal(m.returnIn,15);
 });
