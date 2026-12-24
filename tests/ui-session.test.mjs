@@ -612,3 +612,16 @@ test("terminal XP aligns Base and Job bars and reserves MAX for capped levels",a
   assert.ok(terminalExp("Job",49,99999,100000).endsWith("99.9%"));
   assert.ok(terminalExp("Base",61,0,2500).endsWith("0.0%"));
 });
+
+test("manual stop distinguishes round 156 in flight from 156 settled without changing totals",async()=>{
+  const {stoppedTrainingText}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const s={round:156,plan:{rounds:200},timing:{count:155,total:155000,current:300},kept:{weapon:4},report:{rounds:155}};
+  const copy=structuredClone(s);
+  assert.match(stoppedTrainingText(s,"manual"),/155／200 場.*第 156 場改為手動/s);
+  assert.doesNotMatch(stoppedTrainingText(s,"manual"),/undefined/);
+  assert.match(stoppedTrainingText(s,"between"),/156／200 場/);
+  assert.match(stoppedTrainingText({...s,round:157},"queued"),/156／200 場/);
+  assert.match(stoppedTrainingText(s,"retreat"),/撤退收益另計/);
+  assert.match(stoppedTrainingText({...s,round:1},"manual"),/尚無已結算/);
+  assert.deepEqual(s,copy);
+});
