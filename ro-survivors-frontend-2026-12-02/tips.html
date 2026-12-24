@@ -177,9 +177,9 @@
         <span class="brand-badge">v2.9.0 引擎實測</span>
       </div>
       <nav class="nav-links">
-        <a class="nav-pill active" href="./tips.html?v=2.9.2">通關技巧＆遠征</a>
-        <a class="nav-pill" href="./builds.html?v=2.9.2">配裝＋天賦樹</a>
-        <a class="nav-pill" href="./guide.html?v=2.9.2">裝備／關卡圖鑑</a>
+        <a class="nav-pill active" href="./tips.html?v=2.9.3">通關技巧＆遠征</a>
+        <a class="nav-pill" href="./builds.html?v=2.9.3">配裝＋天賦樹</a>
+        <a class="nav-pill" href="./guide.html?v=2.9.3">裝備／關卡圖鑑</a>
         <a class="nav-pill" href="./talents.html">空白天賦模擬器</a>
       </nav>
     </div>
@@ -408,23 +408,72 @@
     <!-- ==================== TAB 3: EXP PENALTY ==================== -->
     <section class="panel" id="panel-exp">
       <div class="card">
-        <h2>📈 經驗等級懲罰機制（避免白掛圖！）</h2>
+        <h2>📈 經驗等級懲罰機制（v2.9.0 引擎公式實測）</h2>
         <div class="grid-2">
           <div class="callout green">
             <strong>Base EXP（角色等級）：越級打高怪「完全無懲罰」！</strong><br/>
-            只要你的等級 <strong>≤ 怪物等級</strong>，吃滿 100% 經驗；但<strong>高於怪物等級時，每高 1 級經驗折半（×0.5）</strong>，最低掉到 <code>1%</code>！
+            公式 <code>GQ(玩家Lv, 怪Lv)</code>：只要 <strong>Base Lv ≤ 怪物等級</strong>，吃滿 <strong>100%</strong> 經驗！<br/>
+            <strong>高於怪物等級時，每高 1 級經驗直接砍半（×0.5）</strong>：高 1 級 <code>50%</code>、高 2 級 <code>25%</code>、高 3 級 <code>12.5%</code>、高 4 級 <code>6.25%</code>、高 7 級以上觸底 <code>1%</code>！
           </div>
           <div class="callout cyan">
-            <strong>Job EXP（職業等級）：看關卡 <code>jobCap</code> 上限！</strong><br/>
-            超過該關 <code>jobCap</code> 後，同階關卡每超 1 級 <code>×0.5</code>；若拿二轉／進階二轉回去刷一轉低階圖，每超 1 級直接 <code>×0.1</code>（幾乎 0 Job 經驗）！
+            <strong>Job EXP（職業等級）：達關卡 <code>jobCap</code> 當級起折半！</strong><br/>
+            在同階關卡（一轉打 T1–T2、二轉/進階打 T3–T4），達到 <strong>Job Lv ≥ jobCap</strong> 當級起每級 <code>×0.5</code>；若二轉／進階／覺醒角色回頭打 T1–T2 一轉圖，每級直接 <code>×0.1</code>（幾乎 0 Job 經驗）！<br/>
+            <strong>T4 關卡全為 <code>Job Cap 100</code></strong>，進階二轉＆覺醒拳聖／悟靈士一路練到滿級都不懲罰！
           </div>
         </div>
+        <div class="callout" style="margin-top:10px;border-left-color:var(--coral);background:rgba(251,113,133,.10)">
+          <strong>⚠️ 活動關卡經驗陷阱（洛陽元宵燈會／薑餅城聖誕慶典）：</strong>這兩張活動圖的引擎設定 <code>charExp = 0.02</code>，角色 Base/Job 經驗只有 <strong>2%</strong>，專門刷活動卡與扭蛋用，千萬別拿來練等！
+        </div>
+
+        <h3>🗺️ 全關卡最佳練等區間＆經驗懲罰速查表（v2.9.0 完整對照）</h3>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">
+          💡 判讀方式：<strong>「Base 開始懲罰」</strong>列顯示「部分低等小怪開始折半」→「<strong>全小怪折半（該換圖）</strong>」的門檻。越級打高等圖（Base Lv 低於表列下限）完全 100% 滿額！
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>階級</th>
+                <th>關卡名稱</th>
+                <th>小怪／頭目 Lv</th>
+                <th>最佳練等 Base Lv</th>
+                <th>Base 開始懲罰（部分→全小怪）</th>
+                <th>Job 懲罰起點（jobCap）</th>
+                <th>小怪倍率／備註</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="tag">T1</span></td><td><strong>普隆德拉南門原野</strong></td><td>怪 1–8 ／ 王 3–8</td><td><strong>Lv 1 – 8</strong></td><td>Lv 2 起 → <strong>Lv 9 全怪折半</strong></td><td>一轉 Job <strong>12</strong> 起</td><td>1.0× · 新手起步</td></tr>
+              <tr><td><span class="tag">T1</span></td><td><strong>普隆德拉地下水道</strong></td><td>怪 9–12 ／ 王 10–12</td><td><strong>Lv 9 – 12</strong></td><td>Lv 10 起 → <strong>Lv 13 全怪折半</strong></td><td>一轉 Job <strong>20</strong> 起</td><td>1.0× · 裝分 20</td></tr>
+              <tr><td><span class="tag">T1</span></td><td><strong>沉沒之船</strong></td><td>怪 13–14 ／ 王 13–15</td><td><strong>Lv 13 – 14</strong></td><td>Lv 14 起 → <strong>Lv 15 全怪折半</strong></td><td>一轉 Job <strong>25</strong> 起</td><td>1.0× · 裝分 40</td></tr>
+              <tr><td><span class="tag">T2</span></td><td><strong>柏伊亞嵐島（海洞）</strong></td><td>怪 16–20 ／ 王 17–20</td><td><strong>Lv 15 – 20</strong></td><td>Lv 17 起 → <strong>Lv 21 全怪折半</strong></td><td>一轉 Job <strong>31</strong> 起</td><td>1.0× · 裝分 110</td></tr>
+              <tr><td><span class="tag">T2</span></td><td><strong>斐揚森林</strong></td><td>怪 21–25 ／ 王 22–25</td><td><strong>Lv 21 – 25</strong></td><td>Lv 22 起 → <strong>Lv 26 全怪折半</strong></td><td>一轉 Job <strong>38</strong> 起</td><td>1.0× · 裝分 135</td></tr>
+              <tr><td><span class="tag">T2</span></td><td><strong>斐揚洞穴</strong></td><td>怪 21–30 ／ 王 27–30</td><td><strong>Lv 26 – 30</strong></td><td>Lv 22 起 → <strong>Lv 31 全怪折半</strong></td><td>一轉 Job <strong>49</strong> 起</td><td>1.0× · 一轉衝 Job 50 終點</td></tr>
+              <tr><td><span class="tag" style="background:rgba(56,189,248,.22);color:#7dd3fc">T3</span></td><td><strong>吉芬原野</strong></td><td>怪 31–34 ／ 王 33–34</td><td><strong>Lv 31 – 34</strong></td><td>Lv 32 起 → <strong>Lv 35 全怪折半</strong></td><td>二轉/進階 Job <strong>20</strong> 起</td><td>1.0× · 二轉第一站（裝分 280）</td></tr>
+              <tr><td><span class="tag" style="background:rgba(56,189,248,.22);color:#7dd3fc">T3</span></td><td><strong>哥布靈營地</strong></td><td>怪 34–37 ／ 王 36–37</td><td><strong>Lv 34 – 37</strong></td><td>Lv 35 起 → <strong>Lv 38 全怪折半</strong></td><td>二轉/進階 Job <strong>26</strong> 起</td><td>1.0× · 裝分 310</td></tr>
+              <tr><td><span class="tag" style="background:rgba(56,189,248,.22);color:#7dd3fc">T3</span></td><td><strong>哥布靈王座</strong></td><td>怪 31–37 ／ 王 40</td><td><strong>Lv 37 – 40</strong></td><td>Lv 32 起 → <strong>Lv 38 全怪折半</strong></td><td>二轉/進階 Job <strong>32</strong> 起</td><td>1.0× · 裝分 340（王 Lv 40）</td></tr>
+              <tr><td><span class="tag" style="background:rgba(56,189,248,.22);color:#7dd3fc">T3</span></td><td><strong>夢羅克金字塔</strong></td><td>怪 44 ／ 王 44</td><td><strong>Lv 38 – 44</strong></td><td><strong>Lv 45 起全怪折半</strong></td><td>二轉/進階 Job <strong>38</strong> 起</td><td><strong>2.25×</strong> · 全怪統一 Lv 44 超好練！</td></tr>
+              <tr><td><span class="tag" style="background:rgba(56,189,248,.22);color:#7dd3fc">T3</span></td><td><strong>獸人村落</strong></td><td>怪 44–48 ／ 王 46–48</td><td><strong>Lv 44 – 48</strong></td><td>Lv 45 起 → <strong>Lv 49 全怪折半</strong></td><td>二轉/進階 Job <strong>42</strong> 起</td><td>1.35× · 裝分 400</td></tr>
+              <tr><td><span class="tag" style="background:rgba(56,189,248,.22);color:#7dd3fc">T3</span></td><td><strong>迷藏森林</strong></td><td>怪 48–52 ／ 王 50–52</td><td><strong>Lv 48 – 52</strong></td><td>Lv 49 起 → <strong>Lv 53 全怪折半</strong></td><td>二轉/進階 Job <strong>46</strong> 起</td><td>1.94× · 裝分 430</td></tr>
+              <tr><td><span class="tag" style="background:rgba(56,189,248,.22);color:#7dd3fc">T3</span></td><td><strong>克雷斯特漢姆古城</strong></td><td>怪 52–56 ／ 王 56</td><td><strong>Lv 52 – 56</strong></td><td>Lv 53 起 → <strong>Lv 57 全怪折半</strong></td><td>二轉/進階 Job <strong>50</strong> 起</td><td>1.78× · 二轉衝 Job 50 門檻</td></tr>
+              <tr><td><span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d">T4</span></td><td><strong>吉芬地下迷宮 2 樓</strong></td><td>怪 56–60 ／ 王 58–60</td><td><strong>Lv 56 – 60</strong></td><td>Lv 57 起 → <strong>Lv 61 全怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td>2.46× · 進階二轉練等起點（裝分 490）</td></tr>
+              <tr><td><span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d">T4</span></td><td><strong>艾爾帕蘭鐘塔</strong></td><td>怪 60–64 ／ 王 62–64</td><td><strong>Lv 60 – 64</strong></td><td>Lv 61 起 → <strong>Lv 65 全怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td>2.60× · 裝分 520</td></tr>
+              <tr><td><span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d">T4</span></td><td><strong>雷根貝勒研究所 B1</strong></td><td>怪 64–67 ／ 王 66–68</td><td><strong>Lv 64 – 67</strong></td><td>Lv 65 起 → <strong>Lv 68 全怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td>2.90× · 裝分 550</td></tr>
+              <tr><td><span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d">T4</span></td><td><strong>古城騎士團 1 樓</strong></td><td>怪 68–71 ／ 王 70–72</td><td><strong>Lv 68 – 71</strong></td><td>Lv 69 起 → <strong>Lv 72 全怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td>3.15× · 裝分 580</td></tr>
+              <tr><td><span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d">T4</span></td><td><strong>古城監獄 1 樓</strong></td><td>怪 72–75 ／ 王 74–76</td><td><strong>Lv 72 – 75</strong></td><td>Lv 73 起 → <strong>Lv 76 全怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td>3.40× · 裝分 610</td></tr>
+              <tr style="background:rgba(245,196,81,.08)"><td><span class="tag" style="background:rgba(245,196,81,.32);color:#fde68a">T4 頂</span></td><td><strong>人面獅身像 地下 5 樓</strong></td><td>怪 76–79 ／ 王 80–84</td><td><strong>Lv 76 – 99</strong></td><td>Lv 77 起 → <strong>Lv 80 全小怪折半</strong>（王至 Lv 84）</td><td><strong>Job 100（無懲罰）</strong></td><td><strong>3.80×（全遊戲最高！）</strong>· Lv 80+ 唯一最佳練功點</td></tr>
+              <tr style="background:rgba(52,211,153,.07)"><td><span class="tag" style="background:rgba(52,211,153,.24);color:#6ee7b7">遠征</span></td><td><strong>深淵湖地下洞穴 3 樓</strong></td><td>怪 76–79 ／ 王 78–80</td><td><strong>Lv 60 – 79</strong></td><td>Lv 77 起 → <strong>Lv 80 全小怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td><strong>3.65×</strong> · 無裝分門檻、敗北保留掉落，越級神圖！</td></tr>
+              <tr><td><span class="tag" style="background:rgba(251,113,133,.22);color:#fda4af">活動</span></td><td><strong>洛陽元宵燈會／薑餅城聖誕</strong></td><td>怪 26–30 ／ 68–72</td><td><strong>不建議練等</strong></td><td><code>charExp = 0.02</code>（僅 2% 經驗）</td><td>49（僅 2% 經驗）</td><td>專刷活動卡片／扭蛋道具用</td></tr>
+            </tbody>
+          </table>
+        </div>
+
         <h3>⚡ 效率練等 4 個實戰原則</h3>
         <ul class="clean">
-          <li><strong>永遠挑「怪物等級 ≥ 你目前 Base Lv」的最高圖</strong>：因為越級打怪沒懲罰，多人組隊越級刷高等圖（例如古城、鐘塔、生體研究所、深淵湖）升級速度會比低等圖快數十倍。</li>
-          <li><strong>二轉／進階二轉衝 Job 70 必刷高階圖</strong>：不要回頭刷一轉圖，直接找高 <code>jobCap</code> 的二轉／遠征圖搭配自動打怪場次。</li>
-          <li><strong>善用深淵湖「敗北保留掉落」特性</strong>：就算一時打不過 3 樓迪塔勒，前 2 層的小怪經驗、卡片與 T4 裝備一樣全部帶回家！</li>
-          <li><strong>多人組隊分工刷高等圖</strong>：主坦開坦克姿態拉怪、神官顧全隊血線、範圍職清怪＋遠程職打王，推圖與農裝效率最高。</li>
+          <li><strong>永遠挑「怪物最高等級 ≥ 你目前 Base Lv」的最高圖</strong>：越級打怪完全無懲罰！只要隊伍扛得住，直接跳級打<strong>深淵湖 3F（無裝分門檻、3.65× 小怪經驗、敗北保留掉落）</strong>或<strong>夢羅克金字塔（全怪 Lv 44、2.25×）</strong>升級速度比同級圖快數十倍。</li>
+          <li><strong>一轉 / 二轉衝 Job 50 別卡低階圖</strong>：一轉衝 Job 50 刷<strong>斐揚洞穴（Job Cap 49）</strong>；二轉衝 Job 50 刷<strong>古城（Job Cap 50）</strong>；進階二轉＆覺醒拳聖／悟靈士直接進任一 <strong>T4 圖或深淵湖（Job Cap 100）</strong>一路吃滿！</li>
+          <li><strong>Base Lv 80–99 終局衝等唯一解</strong>：目前 v2.9.0 最高小怪為 Lv 79，因此 Base Lv 80 起全遊戲小怪皆會開始折半；<strong>人面獅身像 地下 5 樓</strong>擁有全遊戲最高小怪倍率 <code>3.80×</code>＋最高等頭目（法老王 Lv 84），是目前衝 99 級最佳選擇。</li>
+          <li><strong>多人組隊分工刷高等圖</strong>：主坦開坦克姿態拉怪、神官顧全隊血線、範圍職清怪＋遠程職打王，搭配 <a href="./guide.html?v=2.9.3#stages">關卡與掉落圖鑑 ↗</a> 即時查看各關最新等級與掉落。</li>
         </ul>
       </div>
     </section>
@@ -466,14 +515,14 @@
             <div class="label">心法 3 · 進階二轉專精「三選二」不可跨三線</div>
             <div class="val" style="font-size:16px;color:var(--cyan)">100 點可不對稱分配</div>
             <div class="sub">
-              二轉限 1 條專精、進階二轉限 2 條專精，但 100 點<strong>不需要 50/50 平均分</strong>（例如智者 60/40、聖殿 45/55、神射手 52/48），把點數灌到主力分支收益最大化。詳見 <a href="./builds.html?v=2.9.2">配裝＋模擬天賦樹頁 ↗</a>。
+              二轉限 1 條專精、進階二轉限 2 條專精，但 100 點<strong>不需要 50/50 平均分</strong>（例如智者 60/40、聖殿 45/55、神射手 52/48），把點數灌到主力分支收益最大化。詳見 <a href="./builds.html?v=2.9.3">配裝＋模擬天賦樹頁 ↗</a>。
             </div>
           </div>
           <div class="stat-box">
             <div class="label">心法 4 · 深淵湖 v2.9.0 必刷 T4 新卡</div>
             <div class="val" style="font-size:16px;color:var(--green)">9 張龍族神卡全面升級</div>
             <div class="sub">
-              推圖／打王優先鎖定：<strong>迪塔勒泰晤勒斯</strong>（全傷/爆發頂配）、<strong>三頭龍</strong>、<strong>紅貝勒斯</strong>、<strong>俄希托斯 / 灰俄希托斯</strong>、<strong>龍蛋</strong>；武器與防具則刷 T4 龍爪頭盔、赤紅蓮花劍、旋風等（全圖鑑見 <a href="./guide.html?v=2.9.2#stages">關卡掉落頁 ↗</a>）。
+              推圖／打王優先鎖定：<strong>迪塔勒泰晤勒斯</strong>（全傷/爆發頂配）、<strong>三頭龍</strong>、<strong>紅貝勒斯</strong>、<strong>俄希托斯 / 灰俄希托斯</strong>、<strong>龍蛋</strong>；武器與防具則刷 T4 龍爪頭盔、赤紅蓮花劍、旋風等（全圖鑑見 <a href="./guide.html?v=2.9.3#stages">關卡掉落頁 ↗</a>）。
             </div>
           </div>
         </div>
@@ -505,15 +554,24 @@
       { id: "hp_heal", label: "神官（自己補）", selfTank: false, p2: "聖", p3: "聖獵", p4: "聖獵巫", p5: "聖獵巫舞", abyss5: "聖獵獵舞", tip: "自己負責補血與光環（關坦克姿態），把 3 個位置全部交給輸出＋輔助！深淵湖推薦「聖獵獵舞」破盾超穩。" },
     ];
 
-    // Tabs
+    // Tabs (with URL hash support e.g. #exp)
+    function activateTab(tabId) {
+      const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+      const panel = document.getElementById("panel-" + tabId);
+      if (!btn || !panel) return;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      panel.classList.add("active");
+    }
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+        activateTab(btn.dataset.tab);
+        history.replaceState(null, "", "#" + btn.dataset.tab);
       });
     });
+    if (location.hash) activateTab(location.hash.slice(1));
+    window.addEventListener("hashchange", () => { if (location.hash) activateTab(location.hash.slice(1)); });
 
     // Populate table & picker
     const tbody = document.getElementById("squadTableBody");

@@ -218,6 +218,37 @@ export function buildStageCatalog({
       };
     }) : [];
 
+    const normList = uniqueBy(normals, m => m.id);
+    const miniList = uniqueBy(minis, m => m.id);
+    const mvpList = uniqueBy(mvps, m => m.id);
+    const mobLvs = normList.map(m => m.level).filter(Number.isFinite);
+    const bossLvs = [...miniList, ...mvpList].map(m => m.level).filter(Number.isFinite);
+    const minMobLv = mobLvs.length ? Math.min(...mobLvs) : null;
+    const maxMobLv = mobLvs.length ? Math.max(...mobLvs) : null;
+    const maxBossLv = bossLvs.length ? Math.max(...bossLvs) : maxMobLv;
+    const jobCap = Number.isFinite(script.jobCap) ? script.jobCap : null;
+    const stageJobRank = (stage.tier ?? 1) >= 3 ? 2 : 1;
+    const charExp = Number.isFinite(script.charExp) ? script.charExp : 1;
+    let expSummary = "";
+    let expNote = "";
+    if (!stage.storyOnly) {
+      if (charExp < 1) {
+        expSummary = `角色經驗 ${Math.round(charExp * 100)}%`;
+        expNote = `⚠️ 活動關卡角色經驗僅 ${Math.round(charExp * 100)}%（專門刷活動卡／扭蛋，不建議拿來練等）。`;
+      } else if (minMobLv != null && maxMobLv != null) {
+        const jobLabel = stageJobRank >= 2 ? "二轉/進階 Job上限" : "一轉 Job上限";
+        const penaltyPart = minMobLv === maxMobLv
+          ? `Base Lv ≥ ${maxMobLv + 1} 全小怪經驗折半（×0.5/級）`
+          : `Base Lv ≥ ${minMobLv + 1} 低等怪折半、≥ ${maxMobLv + 1} 全小怪折半`;
+        const bossPart = maxBossLv && maxBossLv > maxMobLv ? `（頭目最高 Lv.${maxBossLv}）` : "";
+        const jobPart = jobCap != null
+          ? ` ｜ ${jobLabel} ${jobCap}${jobCap >= 100 ? "（滿級不懲罰）" : `（達 Job Lv.${jobCap} 起折半）`}`
+          : "";
+        expSummary = `練等 ≤Lv.${maxMobLv}` + (jobCap != null ? ` · JobCap ${jobCap}` : "");
+        expNote = `📈 最佳練等：Base Lv ≤ ${maxMobLv}${bossPart}（越級打怪 100% 無懲罰；${penaltyPart}）${jobPart}`;
+      }
+    }
+
     catalog.push({
       id: stage.id,
       name: stage.name,
@@ -227,11 +258,13 @@ export function buildStageCatalog({
       storyOnly: !!stage.storyOnly,
       levelsLabel: stageLevelsLabel ? stageLevelsLabel(stage) : "",
       durationText: !stage.storyOnly && script.runLength ? formatClock(script.runLength) : "",
+      expSummary,
+      expNote,
       modes,
       requirements,
-      mvps: uniqueBy(mvps, m => m.id),
-      minis: uniqueBy(minis, m => m.id),
-      normals: uniqueBy(normals, m => m.id),
+      mvps: mvpList,
+      minis: miniList,
+      normals: normList,
       balls,
       rewards,
     });
@@ -396,6 +429,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
     const subParts = [
       `T${stage.tier}`,
       stage.levelsLabel,
+      stage.expSummary,
       stage.durationText ? `時長 ${stage.durationText}` : "",
       stage.modes.join(" / "),
     ].filter(Boolean);
@@ -409,6 +443,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
       const body = el("div", null, "dir-stage-body");
       const reqText = stage.requirements.length ? `進場門檻：${stage.requirements.join(" ＋ ")}` : "進場門檻：無限制";
       body.append(el("p", reqText + (stage.storyOnly ? "（純劇情關卡）" : ""), "dir-req"));
+      if (stage.expNote) body.append(el("p", stage.expNote, "dir-note"));
       if (stage.summaryNote) body.append(el("p", stage.summaryNote, "dir-note"));
 
       const groups = [

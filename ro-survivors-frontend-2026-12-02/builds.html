@@ -138,8 +138,8 @@ li{margin:3px 0}
       <div class="muted">嚴格遵守：進階二轉 3 選 2（絕不跨 3 分支）、二轉 3 選 1、覺醒 100 點；對齊 guide.html / talents.html / main 卡片庫。</div>
     </div>
     <div class="links">
-      <a class="btn" href="./tips.html?v=2.9.2">🐉 通關攻略 ↗</a>
-      <a href="./guide.html">裝備/技能圖鑑 ↗</a>
+      <a class="btn" href="./tips.html?v=2.9.3">🐉 通關攻略 ↗</a>
+      <a href="./guide.html?v=2.9.3">裝備/技能圖鑑 ↗</a>
       <a href="./talents.html">天賦樹 ↗</a>
       <button type="button" class="btn" id="theme-btn">🌓 深/淺色</button>
     </div>
@@ -186,6 +186,44 @@ li{margin:3px 0}
         <div><b style="color:var(--txt)">3. 坦克姿態＆直射投射速度整合（v2.7.0＋v2.8.0）</b>：<br>
           • 大型遠征出發前可開<b>坦克姿態</b>（仇恨 ×5、減傷 -15%、傷害 -20%），劍士挑釁／鐵匠大聲吶喊可嘲諷頭目 5 秒。<br>
           • 直射類技能（箭矢、苦無、手裡劍、毒刃、法杖/槍/樂器普攻）的投射速度已併入傷害升級卡（普通 +15% / 傳說 +45%），選卡更集中。
+        </div>
+      </div>
+    </details>
+
+    <details class="card card-cyan" style="margin-bottom:14px">
+      <summary class="sum-cyan" style="cursor:pointer;font-weight:800;font-size:15px">📈 全關卡最佳練等區間＆經驗懲罰速查表（v2.9.0 引擎公式 · 越級無懲罰！）</summary>
+      <div style="margin-top:10px;font-size:13px;line-height:1.65;color:var(--txt)">
+        <div class="grid2" style="gap:8px;margin-bottom:10px">
+          <div class="box"><strong>🟢 Base EXP 規則（<code>GQ</code>）：</strong><strong>Base Lv ≤ 怪物等級 → 100% 滿額（越級打高怪完全無懲罰！）</strong>；超過怪物等級每高 1 級直接折半（<code>×0.5</code>，高 1 級 50%、高 2 級 25%…最低 1%）。</div>
+          <div class="box"><strong>🔵 Job EXP 規則（<code>jobCap</code>）：</strong>達關卡 <code>jobCap</code> 當級起每級 <code>×0.5</code>（二轉／進階回打 T1–T2 一轉圖直接 <code>×0.1</code>！）。<strong>T4 關卡＆深淵湖全為 <code>Job Cap 100</code></strong>；活動圖（洛陽／聖誕）角色經驗僅 <code>2%</code>！</div>
+        </div>
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:600px">
+            <thead>
+              <tr style="border-bottom:2px solid var(--line);text-align:left">
+                <th style="padding:6px">階級</th>
+                <th style="padding:6px">關卡名稱</th>
+                <th style="padding:6px">小怪／王 Lv</th>
+                <th style="padding:6px">最佳練等 Base Lv</th>
+                <th style="padding:6px">Base 全怪懲罰起點</th>
+                <th style="padding:6px">JobCap 上限</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T1</td><td style="padding:5px 6px"><b>普隆德拉南門</b> → <b>水道</b> → <b>沉沒之船</b></td><td style="padding:5px 6px">1–8 / 9–12 / 13–14</td><td style="padding:5px 6px"><b>Lv 1–8 / 9–12 / 13–14</b></td><td style="padding:5px 6px">Lv 9 / 13 / 15</td><td style="padding:5px 6px">一轉 12 / 20 / 25</td></tr>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T2</td><td style="padding:5px 6px"><b>海洞</b> → <b>斐揚森林</b> → <b>斐揚洞穴</b></td><td style="padding:5px 6px">16–20 / 21–25 / 21–30</td><td style="padding:5px 6px"><b>Lv 15–20 / 21–25 / 26–30</b></td><td style="padding:5px 6px">Lv 21 / 26 / 31</td><td style="padding:5px 6px">一轉 31 / 38 / <b>49</b></td></tr>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T3</td><td style="padding:5px 6px"><b>吉芬原野</b> → <b>哥布靈營地</b> → <b>王座</b></td><td style="padding:5px 6px">31–34 / 34–37 / 31–37(王40)</td><td style="padding:5px 6px"><b>Lv 31–34 / 34–37 / 37–40</b></td><td style="padding:5px 6px">Lv 35 / 38 / 38</td><td style="padding:5px 6px">二轉 20 / 26 / 32</td></tr>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T3</td><td style="padding:5px 6px"><b>夢羅克金字塔</b>（全怪 Lv 44 · 2.25×）</td><td style="padding:5px 6px">44 ／ 王 44</td><td style="padding:5px 6px"><b>Lv 38 – 44</b></td><td style="padding:5px 6px"><b>Lv 45</b></td><td style="padding:5px 6px">二轉 38</td></tr>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T3</td><td style="padding:5px 6px"><b>獸人村落</b> → <b>迷藏森林</b> → <b>古城</b></td><td style="padding:5px 6px">44–48 / 48–52 / 52–56</td><td style="padding:5px 6px"><b>Lv 44–48 / 48–52 / 52–56</b></td><td style="padding:5px 6px">Lv 49 / 53 / 57</td><td style="padding:5px 6px">二轉 42 / 46 / <b>50</b></td></tr>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T4</td><td style="padding:5px 6px"><b>吉芬地下 2F</b> → <b>鐘塔</b> → <b>研究所 B1</b></td><td style="padding:5px 6px">56–60 / 60–64 / 64–67</td><td style="padding:5px 6px"><b>Lv 56–60 / 60–64 / 64–67</b></td><td style="padding:5px 6px">Lv 61 / 65 / 68</td><td style="padding:5px 6px"><b>100（無懲罰）</b></td></tr>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T4</td><td style="padding:5px 6px"><b>古城騎士團 1F</b> → <b>古城監獄 1F</b></td><td style="padding:5px 6px">68–71 / 72–75</td><td style="padding:5px 6px"><b>Lv 68–71 / 72–75</b></td><td style="padding:5px 6px">Lv 72 / 76</td><td style="padding:5px 6px"><b>100（無懲罰）</b></td></tr>
+              <tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 6px">T4 頂</td><td style="padding:5px 6px"><b>人面獅身像 地下 5 樓</b>（3.80× 最高！）</td><td style="padding:5px 6px">76–79 ／ 王 80–84</td><td style="padding:5px 6px"><b>Lv 76 – 99</b></td><td style="padding:5px 6px"><b>Lv 80</b>（王至 84）</td><td style="padding:5px 6px"><b>100（無懲罰）</b></td></tr>
+              <tr><td style="padding:5px 6px">遠征</td><td style="padding:5px 6px"><b>深淵湖地下洞穴 3F</b>（無裝分門檻 · 3.65×）</td><td style="padding:5px 6px">76–79 ／ 王 78–80</td><td style="padding:5px 6px"><b>Lv 60 – 79 越級神圖</b></td><td style="padding:5px 6px"><b>Lv 80</b></td><td style="padding:5px 6px"><b>100（無懲罰）</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top:8px;font-size:12.5px;color:var(--muted)">
+          👉 完整逐關細表（含部分怪開始折半門檻、活動圖提醒）請見 <a href="./tips.html?v=2.9.3#exp">通關攻略・練等與經驗懲罰頁 ↗</a>，各關即時動態掉落＆經驗提示請見 <a href="./guide.html?v=2.9.3#stages">關卡與掉落圖鑑 ↗</a>。
         </div>
       </div>
     </details>
