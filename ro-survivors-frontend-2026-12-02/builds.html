@@ -94,6 +94,36 @@ li{margin:3px 0}
 .t-info{background:var(--card);border:1px solid var(--pri);border-radius:12px;padding:12px;font-size:13px}
 .t-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted)}
 
+
+  /* High-contrast theme-aware accent cards & labels (Light + Dark) */
+  .card-gold{background:var(--card);border-color:rgba(217,119,6,.45)}
+  .card-green{background:var(--card);border-color:rgba(5,150,105,.4)}
+  .card-cyan{background:var(--card);border-color:rgba(2,132,199,.4)}
+  .sum-gold{color:#92400e}
+  .sum-green{color:#065f46}
+  .sum-cyan{color:#075985}
+  .lbl-red{color:#b91c1c}
+  .lbl-amber{color:#b45309}
+  .lbl-orange{color:#c2410c}
+  .lbl-blue{color:#0369a1}
+  .lbl-green{color:#047857}
+  .lbl-purple{color:#6d28d9}
+  .pill-gold{background:rgba(217,119,6,.15);color:#92400e;border:1px solid rgba(217,119,6,.35)}
+  .pill-green{background:rgba(5,150,105,.15);color:#065f46;border:1px solid rgba(5,150,105,.35)}
+  [data-theme="dark"] .card-gold{border-color:rgba(251,191,36,.45)}
+  [data-theme="dark"] .card-green{border-color:rgba(52,211,153,.4)}
+  [data-theme="dark"] .card-cyan{border-color:rgba(56,189,248,.4)}
+  [data-theme="dark"] .sum-gold{color:#fcd34d}
+  [data-theme="dark"] .sum-green{color:#6ee7b7}
+  [data-theme="dark"] .sum-cyan{color:#7dd3fc}
+  [data-theme="dark"] .lbl-red{color:#ff7b82}
+  [data-theme="dark"] .lbl-amber{color:#fbbf24}
+  [data-theme="dark"] .lbl-orange{color:#ffad57}
+  [data-theme="dark"] .lbl-blue{color:#66c7ff}
+  [data-theme="dark"] .lbl-green{color:#6ee7b7}
+  [data-theme="dark"] .lbl-purple{color:#c4b5fd}
+  [data-theme="dark"] .pill-gold{background:rgba(251,191,36,.18);color:#fcd34d;border-color:rgba(251,191,36,.4)}
+  [data-theme="dark"] .pill-green{background:rgba(52,211,153,.18);color:#6ee7b7;border-color:rgba(52,211,153,.4)}
 </style>
 </head>
 <body>
@@ -108,7 +138,7 @@ li{margin:3px 0}
       <div class="muted">嚴格遵守：進階二轉 3 選 2（絕不跨 3 分支）、二轉 3 選 1、覺醒 100 點；對齊 guide.html / talents.html / main 卡片庫。</div>
     </div>
     <div class="links">
-      <a class="btn" href="./tips.html?v=2.9.1">🐉 通關攻略 ↗</a>
+      <a class="btn" href="./tips.html?v=2.9.2">🐉 通關攻略 ↗</a>
       <a href="./guide.html">裝備/技能圖鑑 ↗</a>
       <a href="./talents.html">天賦樹 ↗</a>
       <button type="button" class="btn" id="theme-btn">🌓 深/淺色</button>
@@ -125,9 +155,9 @@ li{margin:3px 0}
   <section id="view-overview" class="wrap" style="padding:0">
     
     
-    <details class="card" open style="margin-bottom:14px;border-color:rgba(251,191,36,.55);background:linear-gradient(135deg,rgba(251,191,36,.12),rgba(20,30,52,.95))">
-      <summary style="cursor:pointer;font-weight:800;font-size:15px;color:#fcd34d">🆕 v2.9.0 版本更新重點（2026/12/24 · 人面獅身像 5F · 7 張新卡 · 拳聖／悟靈士覺醒 · 深淵湖噩夢）</summary>
-      <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:#d6e4f7">
+    <details class="card card-gold" open style="margin-bottom:14px">
+      <summary class="sum-gold" style="cursor:pointer;font-weight:800;font-size:15px">🆕 v2.9.0 版本更新重點（2026/12/24 · 人面獅身像 5F · 7 張新卡 · 拳聖／悟靈士覺醒 · 深淵湖噩夢）</summary>
+      <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:var(--txt)">
         <div class="grid2" style="gap:8px">
           <div class="box"><strong>🏛️ 1. 新遠征「人面獅身像 地下 5 樓」（T4 · Lv 76–84 · 裝分 ≥ 650）：</strong><br/>過古城監獄 2F 艾斯恩魔女後解鎖，<code>jobCap: 100</code>，依序挑戰米洛斯→安畢斯→法老王。掉落法老王專屬書本 <code>#1558</code>、忍者風魔手裡劍 <code>#13301</code>、巴基力盾 <code>#2115</code> 等 T4 裝。</div>
           <div class="box"><strong>🃏 2. 全新 7 張卡片（含獨立乘區物理神卡）：</strong><br/>• <b>法老王 (#4148 頭飾)</b>：<code>DEX +3 / 冷卻 +6%</code>（遠程＆縮詠唱新神卡）<br/>• <b>米洛斯 (#4126 武器)</b>：<code>STR +1 / 大型怪與王物傷 +15%</code>（<strong>獨立乘區！</strong>深淵×3＋米洛斯×1＝<code>+101.25%</code> 勝過深淵×4！）<br/>• <b>安畢斯 (#4138 盾)</b>：<code>物傷 -10%</code> ｜ <b>馬爾杜克 (#4112 頭)</b>：<code>VIT+1 / 全傷 -3%</code><br/>• <b>帕莎納 (#4099 甲)</b>：<code>甲+1 / 火傷 -20%</code> ｜ <b>諾可伊 (#4104 武)</b>：<code>物傷 +6%</code> ｜ <b>傑洛米 (#4064 飾)</b>：<code>DEX+3</code></div>
@@ -137,7 +167,7 @@ li{margin:3px 0}
       </div>
     </details>
     <details class="card" open style="margin-bottom:14px;border-left:4px solid var(--gold)">
-      <summary style="cursor:pointer;font-weight:800;font-size:15px;color:var(--gold)">📜 v2.8.0 歷史更新重點（深淵湖 9 張新卡 · 31 招進階技大上修 · 坦克姿態）</summary>
+      <summary class="sum-gold" style="cursor:pointer;font-weight:800;font-size:15px">📜 v2.8.0 歷史更新重點（深淵湖 9 張新卡 · 31 招進階技大上修 · 坦克姿態）</summary>
       <div style="margin-top:10px;font-size:13px;line-height:1.65;color:var(--muted)">
         <div style="margin-bottom:8px"><b style="color:var(--txt)">1. 進階二轉 31 招攻擊技能基礎傷害全面上修（1.5×～3×，不含公會戰）</b>：<br>
           • <b>神射手</b>：銳利射擊 <code>74 → 210.9</code>（+185%）、獵鷹突擊 <code>20 → 51</code>、陷阱類 <code>+140%～200%</code>，單體打王 <code>0.8 → 1.9×</code>。<br>
@@ -161,21 +191,21 @@ li{margin:3px 0}
     </details>
 
     <details class="card" style="margin-bottom:14px;border-left:4px solid #3aa8e8">
-      <summary style="cursor:pointer;font-weight:800;font-size:15px;color:#7fd4ff">💎 鑲嵌寶石規則與傳說數值速查（T3/T4 聖物 2 孔 · 雙手武器 ×2）</summary>
+      <summary class="sum-cyan" style="cursor:pointer;font-weight:800;font-size:15px">💎 鑲嵌寶石規則與傳說數值速查（T3/T4 聖物 2 孔 · 雙手武器 ×2）</summary>
       <div style="margin-top:10px;font-size:13px;line-height:1.65;color:var(--muted)">
         <div style="margin-bottom:8px">
-          • <b style="color:#ff7b82">🔴 紅寶石（武器 / 盾牌）</b>：指定單一技能傷害，傳說 <b>+12%</b>（<b>雙手武器效果 ×2 ＝ +24%！</b>）。<b style="color:var(--gold)">裝備詞綴洗不到的「進階二轉攻擊技」，可用紅/黃寶石直接強化！</b><br>
-          • <b style="color:#f5d04c">🟡 黃寶石（飾品 ×2，共 4 孔）</b>：指定單一技能功能詞條，傳說 <b>冷卻加速 +12%</b> ／ <b>範圍 +15%</b> ／ <b>持續 +15%</b> ／ <b>距離 +15%</b> ／ <b>貫穿 +5%</b>。<br>
-          • <b style="color:#ffad57">🟠 橘寶石（頭上/中/下，共 6 孔）</b>：傳說 <b>冷卻加速 +6%</b> ／ <b>暴擊率 +3%</b> ／ <b>暴擊傷害 +15%</b> ／ <b>技能範圍 +9%</b>。<br>
-          • <b style="color:#66c7ff">🔵 藍寶石（甲/披/鞋，共 6 孔）</b>：傳說 <b>減傷 +1.5%</b>（6 孔共 +9%！）／ <b>最大 HP +45</b> ／ <b>生命回復 +1.5/s</b>。<br>
+          • <b class="lbl-red">🔴 紅寶石（武器 / 盾牌）</b>：指定單一技能傷害，傳說 <b>+12%</b>（<b>雙手武器效果 ×2 ＝ +24%！</b>）。<b style="color:var(--gold)">裝備詞綴洗不到的「進階二轉攻擊技」，可用紅/黃寶石直接強化！</b><br>
+          • <b class="lbl-amber">🟡 黃寶石（飾品 ×2，共 4 孔）</b>：指定單一技能功能詞條，傳說 <b>冷卻加速 +12%</b> ／ <b>範圍 +15%</b> ／ <b>持續 +15%</b> ／ <b>距離 +15%</b> ／ <b>貫穿 +5%</b>。<br>
+          • <b class="lbl-orange">🟠 橘寶石（頭上/中/下，共 6 孔）</b>：傳說 <b>冷卻加速 +6%</b> ／ <b>暴擊率 +3%</b> ／ <b>暴擊傷害 +15%</b> ／ <b>技能範圍 +9%</b>。<br>
+          • <b class="lbl-blue">🔵 藍寶石（甲/披/鞋，共 6 孔）</b>：傳說 <b>減傷 +1.5%</b>（6 孔共 +9%！）／ <b>最大 HP +45</b> ／ <b>生命回復 +1.5/s</b>。<br>
           • <b style="color:#62e67c">🟢 綠寶石（任意部位皆可）</b>：六大主屬性 <code>STR/AGI/VIT/INT/DEX/LUK</code> 傳說 <b>+5</b>；適合捨命十字軍全堆 VIT，或差幾點達 <b>80 巨大白幽靈 / 77 瑞比歐</b> 門檻時補位。
         </div>
         <div style="font-size:12px;color:var(--gold)">※ T3/T4 一般～傳說為 1 孔，<b>T3/T4 聖物（Relic）為 2 孔</b>；單機自訂版可在珠寶商「拔除寶石」無損回收！</div>
       </div>
     </details>
     <details class="card" style="margin-bottom:14px;border-color:rgba(52,211,153,.35)">
-      <summary style="cursor:pointer;font-weight:800;font-size:15px;color:#6ee7b7">🐾 寵物親密度 × 飾品 1.5 倍規則與全版本神寵速查（v2.9.0 引擎實算）</summary>
-      <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:#d6e4f7">
+      <summary class="sum-green" style="cursor:pointer;font-weight:800;font-size:15px">🐾 寵物親密度 × 飾品 1.5 倍規則與全版本神寵速查（v2.9.0 引擎實算）</summary>
+      <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:var(--txt)">
         <p style="margin:0 0 8px"><strong>核心公式：</strong>最終加成 ＝ 親密度倍率（普通 0.5× ／ 親密 0.75× ／ <strong>忠誠 910+ 為 1.0×</strong>）× <strong>寵物飾品 1.5×</strong>（僅可戴飾品之寵物適用）。因此許多可戴飾品的平民／中階寵，滿配數值反而超越無飾品的稀有寵！</p>
         <div class="grid2" style="gap:8px">
           <div class="box"><strong>⚔️ 純輸出天花板：</strong><br/>• <b>哥布靈首領（忠誠＋飾品 1.5×）</b>：<code>+7.5% 全傷害</code>（全遊戲最高純增傷！）<br/>• <b>土波利（忠誠＋飾品 1.5×）</b>：<code>+6% 全傷害</code>（平民神寵，過渡首選）<br/>• <b>狂暴妖姬（無飾品 1.0×）</b>：<code>+4% 傷害 ＋ +5% 爆擊傷害</code></div>
@@ -186,8 +216,8 @@ li{margin:3px 0}
       </div>
     </details>
     <details class="card" style="margin-bottom:14px;border-color:rgba(245,196,81,.4)">
-      <summary style="cursor:pointer;font-weight:800;font-size:15px;color:#fcd34d">✨ Lv 20 職業神祇（Deity）系統規則與「四合一」鎖死公式（v2.9.0 引擎實測）</summary>
-      <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:#d6e4f7">
+      <summary class="sum-gold" style="cursor:pointer;font-weight:800;font-size:15px">✨ Lv 20 職業神祇（Deity）系統規則與「四合一」鎖死公式（v2.9.0 引擎實測）</summary>
+      <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:var(--txt)">
         <p style="margin:0 0 8px"><strong>核心機制（<code>m.d1</code>）：</strong>關卡內達到 <strong>Lv 20</strong> 時可為任 1 招已學會的主動技綁定「神祇（Rank 1）」，之後<strong>每 10 級（Lv 30 / 40 / 50 / 60 / 70 / 80）自動升 1 階</strong>，70–80 級可達 <strong>Rank 6–7</strong>！且支援所有一轉／二轉／進階二轉技！</p>
         <div class="grid2" style="gap:8px">
           <div class="box"><strong>💥 單體技（single）神祇：</strong>每階 <code>+20% 傷害</code>（70 級 +120%！）＋ <code>160 範圍 20%+1%/階 濺射</code>（單體打王技直接變清群濺射！）</div>
@@ -441,15 +471,15 @@ function renderDetail(){
 
     
     ${DEITY_GUIDES[j.id] ? `
-    <div class="card" style="margin-top:12px;border-color:rgba(245,196,81,.45);background:linear-gradient(180deg,rgba(245,196,81,.09),rgba(20,30,52,.94))">
+    <div class="card" style="margin-top:12px;border-color:rgba(217,119,6,.45)">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
         <h3 style="margin:0;font-size:16px">✨ Lv 20 職業神祇（Deity）推薦（每 10 級自動升 1 階 · 70–80 級達 Rank 6–7）</h3>
-        <span class="pill" style="background:rgba(245,196,81,.2);color:#fcd34d">與專注／紅寶四合一鎖死</span>
+        <span class="pill pill-gold">與專注／紅寶四合一鎖死</span>
       </div>
       <div class="grid2" style="gap:8px">
-        <div class="box" style="${currentMode==='clear'?'border-color:rgba(56,189,248,.65);background:rgba(56,189,248,.08)':''}"><strong style="color:#38bdf8">🌊 推圖清群神祇：</strong>${DEITY_GUIDES[j.id].clear}</div>
-        <div class="box" style="${currentMode==='hybrid'?'border-color:rgba(52,211,153,.75);background:rgba(52,211,153,.1)':''}"><strong style="color:#34d399">⚡ 推圖打王兼顧神祇：</strong>${DEITY_GUIDES[j.id].hybrid || DEITY_GUIDES[j.id].boss}</div>
-        <div class="box" style="${currentMode==='boss'?'border-color:rgba(245,196,81,.65);background:rgba(245,196,81,.08)':''}"><strong style="color:#fbbf24">👑 極限打王神祇：</strong>${DEITY_GUIDES[j.id].boss}</div>
+        <div class="box" style="${currentMode==='clear'?'border-color:rgba(56,189,248,.65);background:rgba(56,189,248,.08)':''}"><strong class="lbl-blue">🌊 推圖清群神祇：</strong>${DEITY_GUIDES[j.id].clear}</div>
+        <div class="box" style="${currentMode==='hybrid'?'border-color:rgba(52,211,153,.75);background:rgba(52,211,153,.1)':''}"><strong class="lbl-green">⚡ 推圖打王兼顧神祇：</strong>${DEITY_GUIDES[j.id].hybrid || DEITY_GUIDES[j.id].boss}</div>
+        <div class="box" style="${currentMode==='boss'?'border-color:rgba(245,196,81,.65);background:rgba(245,196,81,.08)':''}"><strong class="lbl-amber">👑 極限打王神祇：</strong>${DEITY_GUIDES[j.id].boss}</div>
       </div>
       <div class="muted" style="margin-top:6px;font-size:12.5px">💡 ${DEITY_GUIDES[j.id].tip}</div>
     </div>` : ""}
@@ -460,23 +490,23 @@ function renderDetail(){
         <span class="badge outline">紅傷+12% · 雙手×2 · 可強化進階技</span>
       </div>
       <div class="grid grid-2" style="font-size:13px">
-        <div class="box"><strong style="color:#ff7b82">🔴 武器 / 盾牌（紅寶）：</strong>${JEWEL_GUIDES[j.id].red}</div>
-        <div class="box"><strong style="color:#f5d04c">🟡 飾品 ×2（黃寶）：</strong>${JEWEL_GUIDES[j.id].yellow}</div>
-        <div class="box"><strong style="color:#ffad57">🟠 頭上/中/下（橘寶）：</strong>${JEWEL_GUIDES[j.id].orange}</div>
-        <div class="box"><strong style="color:#66c7ff">🔵 甲/披/鞋（藍/綠寶）：</strong>${JEWEL_GUIDES[j.id].blue}</div>
+        <div class="box"><strong class="lbl-red">🔴 武器 / 盾牌（紅寶）：</strong>${JEWEL_GUIDES[j.id].red}</div>
+        <div class="box"><strong class="lbl-amber">🟡 飾品 ×2（黃寶）：</strong>${JEWEL_GUIDES[j.id].yellow}</div>
+        <div class="box"><strong class="lbl-orange">🟠 頭上/中/下（橘寶）：</strong>${JEWEL_GUIDES[j.id].orange}</div>
+        <div class="box"><strong class="lbl-blue">🔵 甲/披/鞋（藍/綠寶）：</strong>${JEWEL_GUIDES[j.id].blue}</div>
       </div>
     </div>` : ""}
     ${PET_GUIDES[j.id] ? `
-    <div class="card" style="margin-top:12px;border-color:rgba(52,211,153,.4);background:linear-gradient(180deg,rgba(52,211,153,.08),rgba(20,30,52,.94))">
+    <div class="card" style="margin-top:12px;border-color:rgba(5,150,105,.4)">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
         <h3 style="margin:0;font-size:16px">🐾 推薦攜帶寵物（忠誠滿親密度 · 含飾品 1.5× 實算）</h3>
-        <span class="pill" style="background:rgba(52,211,153,.18);color:#6ee7b7">v2.9.0 引擎實測</span>
+        <span class="pill pill-green">v2.9.0 引擎實測</span>
       </div>
       <div class="grid2" style="gap:8px">
-        <div class="box"><strong style="color:#38bdf8">🌊 清圖／跑圖首選：</strong>${PET_GUIDES[j.id].clear}</div>
-        <div class="box"><strong style="color:#fbbf24">👑 打王／深淵湖首選：</strong>${PET_GUIDES[j.id].boss}</div>
-        <div class="box"><strong style="color:#6ee7b7">🌱 平民過渡首選：</strong>${PET_GUIDES[j.id].budget}</div>
-        <div class="box"><strong style="color:#c4b5fd">💡 選寵關鍵：</strong>${PET_GUIDES[j.id].note}</div>
+        <div class="box"><strong class="lbl-blue">🌊 清圖／跑圖首選：</strong>${PET_GUIDES[j.id].clear}</div>
+        <div class="box"><strong class="lbl-amber">👑 打王／深淵湖首選：</strong>${PET_GUIDES[j.id].boss}</div>
+        <div class="box"><strong class="lbl-green">🌱 平民過渡首選：</strong>${PET_GUIDES[j.id].budget}</div>
+        <div class="box"><strong class="lbl-purple">💡 選寵關鍵：</strong>${PET_GUIDES[j.id].note}</div>
       </div>
     </div>` : ""}
 
