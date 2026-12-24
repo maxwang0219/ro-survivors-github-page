@@ -974,15 +974,15 @@ test("owner high priest, soul linker, and ninja 11-piece BiS sets require verifi
     Ae:{1557:{slot:"weapon"},1613:{slot:"weapon"},13001:{slot:"weapon"},2115:{slot:"shield"},5038:{slot:"head_top"},2234:{slot:"head_top"},5090:{slot:"head_mid"},2292:{slot:"head_low"},2353:{slot:"armor"},2367:{slot:"armor"},2507:{slot:"garment"},2418:{slot:"shoes"},2678:{slot:"acc"},2679:{slot:"acc"}},
     we:{magnus_exorcismus:{},esma:{},lightning_strike:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.ninjaThunderBiSInbox();
   assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
   assert.equal(inbox.mail[0].attach.gear.length,11);
   assert.equal(inbox.mail[1].attach.gear.length,11);
   assert.equal(inbox.mail[2].attach.gear.length,11);
   const oldIds=Array.from(inbox.mail.slice(3),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.ninjaThunderBiSInbox().pending,0);
+  assert.equal(ctx.ninjaThunderBiSInbox().mail.length,0);
   assert.throws(()=>ctx.claimHighPriestBiS());
   assert.throws(()=>ctx.claimSoulLinkerBiS());
   assert.throws(()=>ctx.claimNinjaThunderBiS());
@@ -1018,9 +1018,71 @@ test("owner high priest, soul linker, and ninja 11-piece BiS sets require verifi
     assert.equal(g.affixes[4].skill,expectedSkill);
     assert.equal(g.affixes[4].value,.20);
   });
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.ninjaThunderBiSInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimHighPriestBiS());
   assert.throws(()=>ctx.claimSoulLinkerBiS());
   assert.throws(()=>ctx.claimNinjaThunderBiS());
+  assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner clown, gypsy, lord knight, and paladin BiS sets require verification, follow upstream pools, exclude unused stats and discovery, and leave earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    Ae:{1913:{slot:"weapon"},1964:{slot:"weapon"},1466:{slot:"weapon"},1138:{slot:"weapon"},2115:{slot:"shield"},5038:{slot:"head_top"},2234:{slot:"head_top"},5090:{slot:"head_mid"},2292:{slot:"head_low"},2367:{slot:"armor"},2353:{slot:"armor"},2507:{slot:"garment"},2418:{slot:"shoes"},2678:{slot:"acc"},2679:{slot:"acc"}},
+    we:{arrow_vulcan:{},pierce:{},holy_cross:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
+  assert.deepEqual(Array.from(inbox.mail.slice(0,4),l=>l.attach.gear.length),[11,10,11,11]);
+  const oldIds=Array.from(inbox.mail.slice(4),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimClownBiS());
+  assert.throws(()=>ctx.claimGypsyBiS());
+  assert.throws(()=>ctx.claimLordKnightBiS());
+  assert.throws(()=>ctx.claimPaladinBiS());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimClownBiS();
+  ctx.claimGypsyBiS();
+  ctx.claimLordKnightBiS();
+  ctx.claimPaladinBiS();
+  const items=get("account").inventory;
+  assert.equal(items.length,43);
+  assert.equal(new Set(items.map(g=>g.uid)).size,43);
+  assert.deepEqual(items.slice(0,11).map(g=>g.itemId),[1913,2115,5038,2234,5090,2292,2367,2507,2418,2678,2679]);
+  assert.deepEqual(items.slice(11,22).map(g=>g.itemId),[1964,2115,5038,2234,5090,2292,2367,2507,2418,2678,2679]);
+  assert.deepEqual(items.slice(22,32).map(g=>g.itemId),[1466,5038,2234,5090,2292,2367,2507,2418,2678,2679]);
+  assert.deepEqual(items.slice(32,43).map(g=>g.itemId),[1138,2115,5038,2234,5090,2292,2353,2507,2418,2678,2679]);
+  const bardStats=new Set(["dex","int","agi","vit"]);
+  const meleeStats=new Set(["str","vit","agi","luk"]);
+  const allowedS4=new Map([["hp",20],["armor",1.6],["spd",.04],["flee",.04]]);
+  items.forEach((g,idx)=>{
+    const expectedSkill=idx<22?"arrow_vulcan":idx<32?"pierce":"holy_cross";
+    const statsAllowed=idx<22?bardStats:meleeStats;
+    assert.equal(g.tier,4);
+    assert.equal(g.quality,5);
+    assert.equal(g.ilvl,72);
+    assert.equal(g.refine,0);
+    assert.ok(statsAllowed.has(g.affixes[0].stat));
+    assert.ok(statsAllowed.has(g.affixes[1].stat));
+    assert.notEqual(g.affixes[0].stat,g.affixes[1].stat);
+    assert.equal(g.affixes[0].value,4);
+    assert.equal(g.affixes[1].value,4);
+    assert.equal(g.affixes[2].stat,"cd");
+    assert.equal(g.affixes[2].value,.04);
+    assert.notEqual(g.affixes[3].stat,"discovery");
+    assert.equal(g.affixes[3].value,allowedS4.get(g.affixes[3].stat));
+    assert.equal(g.affixes[4].stat,"skill");
+    assert.equal(g.affixes[4].skill,expectedSkill);
+    assert.equal(g.affixes[4].value,.20);
+  });
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimClownBiS());
+  assert.throws(()=>ctx.claimGypsyBiS());
+  assert.throws(()=>ctx.claimLordKnightBiS());
+  assert.throws(()=>ctx.claimPaladinBiS());
   assert.deepEqual(get("account").inventory,items);
 });
