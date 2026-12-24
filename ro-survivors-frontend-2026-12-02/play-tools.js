@@ -1492,6 +1492,9 @@ function squadHud(members){
   if(!hud||!members.length||document.getElementById("run-party"))return {};
   const panel=document.createElement("div");
   panel.id="run-party";panel.className="raid-compact squad-live";
+  const badge=document.createElement("b");
+  badge.style.cssText="align-self:flex-start;background:#102137dc;color:white;padding:0 5px;font-size:11px;border-radius:4px";
+  panel.append(badge);
   const rows=members.map(m=>{
     const row=document.createElement("div");
     row.className="rp-row";
@@ -1521,14 +1524,19 @@ function squadHud(members){
     if(panel.hidden!==hide)panel.hidden=hide;
     if(hide||now<next)return;
     next=now+150;
+    const label="全隊 Lv."+members[0].level;
+    if(badge.textContent!==label)badge.textContent=label;
     for(const update of rows)update();
   }};
 }
-export function startSquad(game,hero,rows,actors,selfTank=false){
+export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0,hp:0}){
+  // Base gear stays cached. Only the current run contributes level bonuses.
+  let runLevel=game.level??1;
+  const maxAt=base=>Math.max(1,Math.round(base*(1+growth.hp*Math.max(0,runLevel-1))));
   const members=rows.map(({job,role,hp,down,build,stance=false},index)=>{
-    const actor=actors[index],style=squadStyle(build?.c?.job??job),level=hero.level;
-    const max=Math.max(1,Math.round(build?.stats.maxHp??game.stats.maxHp));
-    const member={actor,mid:index+1,stance,job,role,level,style,build,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
+    const actor=actors[index],style=squadStyle(build?.c?.job??job),level=game.level??hero.level;
+    const baseHp=build?.stats.maxHp??game.stats.maxHp,max=maxAt(baseHp);
+    const member={actor,mid:index+1,stance,job,role,level,style,build,baseHp,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
       get x(){return actor.x},get y(){return actor.y},
       hit(amount){
         if(!this.hp||!Number.isFinite(amount))return;
@@ -1543,6 +1551,17 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
   const player=game.player;
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const health=v=>v===player?game.hp/game.stats.maxHp:v.hp/v.max;
+  function syncLevel(){
+    if(game.level==null||game.level===runLevel)return;
+    runLevel=game.level;
+    for(const m of members){
+      const max=maxAt(m.baseHp);
+      // Preserve missing HP and never revive a downed teammate on level-up.
+      if(m.hp)m.hp=Math.max(1,m.hp+max-m.max);
+      m.max=max;
+      m.level=runLevel;
+    }
+  }
   const hud=squadHud(members);
   let clock=0,tank=null;
   function act(m,i,dt){
@@ -1639,7 +1658,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
     const kit=m.build,v=kit?.stats;
     m.cd*=(kit?.haste??1)*(members.some(b=>b.hp&&b.role==="aid")?.9:1);
     const base=kit?kit.attack*v.damageMult*(1+Math.min(1,v.critChance)*(v.critMult-1))*(v.ext.jobDmg??1):Math.max(game.stats.atk||0,game.stats.matk||0,1);
-    const power=base*(kit?.skillFactor??1)*(m.stance?.8:1)*(healer&&!backup?.55:1)*(m.style==="fast"?.66:1);
+    const power=base*(1+growth.damage*Math.max(0,runLevel-1))*(kit?.skillFactor??1)*(m.stance?.8:1)*(healer&&!backup?.55:1)*(m.style==="fast"?.66:1);
     const hit=(enemy,scale)=>game.damageEnemy(enemy,power*scale*(kit&&(enemy.def.boss||enemy.elite)?v.bossEliteMult:1),{final:!!kit,squadMid:m.mid,part:squadRoles[m.role]+" · "+a.jobName+(kit?.skillName?" · "+kit.skillName:""),fromX:p.x,fromY:p.y});
     hit(target,1);
     if(m.style==="magic"){
@@ -1647,9 +1666,10 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
       for(const enemy of game.enemies)if(enemy!==target&&!enemy.dead&&!enemy.removed&&dist(enemy,target)<86){hit(enemy,.55);if(!--left)break}
     }
   }
-  return {members,render:hud.render,dispose:hud.remove,
+  return {members,syncLevel,render:hud.render,dispose:hud.remove,
     regroup(){for(const m of members){m.actor.p.x=player.x;m.actor.p.y=player.y;m.focus=null}},
     step(dt){
+      syncLevel();
       if(game.state!=="playing"||player.dead||game.timeStopUntil>game.time)return;
       clock+=dt;if(clock<.099)return;
       const elapsed=clock;clock=0;
@@ -1691,7 +1711,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false){
       if(!tank?.hp||!Number.isFinite(amount)||amount<=0||dist(tank,player)>200)return amount;
       const share=Math.min(amount*.25,tank.hp);tank.hit(share);return amount-share;
     },
-    selfTank,snapshot:()=>members.map(({job,role,hp,down,stance})=>({job,role,hp,down,stance}))
+    selfTank,snapshot(){syncLevel();return members.map(({job,role,hp,down,stance})=>({job,role,hp,down,stance}))}
   };
 }
 

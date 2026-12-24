@@ -9,13 +9,14 @@ test("companions require an explicit choice and occupy at most four slots",()=>{
   assert.deepEqual(soloRoster({enabled:true,members:[tank,heal,tank,heal,tank]},jobs),[tank,heal,tank,heal]);
   assert.deepEqual(soloRoster({enabled:true,members:[strike,{job:"knight",role:"bad"}]},jobs),[]);
 });
-function setup(rows){
+function setup(rows,run={},growth){
   const hits=[];
   const game={state:"playing",player:{x:0,y:0},hp:45,stats:{maxHp:100,atk:45},time:1,
     enemies:[{x:10,y:4,def:{}},{x:43,y:8,def:{boss:"mvp"}}],
     entityLayer:{addChild(){}},damageEnemy:(e,d,source)=>hits.push({e,d,source}),healPlayer(n){this.hp+=n}};
   const actors=rows.map(({job})=>({jobName:job,p:{x:0,y:0,attack(){}},get x(){return this.p.x},get y(){return this.p.y},face(){},update(){}}));
-  return {game,hits,squad:startSquad(game,{level:68},rows,actors)};
+  Object.assign(game,run);
+  return {game,hits,squad:startSquad(game,{level:68},rows,actors,false,growth)};
 }
 test("tank draws non-boss aggro and takes part of the hit, healer prioritizes player",()=>{
   const {game,squad}=setup([tank,heal]);
@@ -172,4 +173,32 @@ test("the next companion resumes cover on the very hit that breaks the shield",(
   squad.members[1].cd=0;
   squad.step(.1);
   assert.deepEqual(hits,[boss,mob]);
+});
+
+for(const auto of [false,true])test("follow dungeon levels through 50, resume and reset: "+(auto?"auto":"manual"),()=>{
+  const run={level:1,hp:100,...(auto?{_m7Q:{plan:{viewMode:2}}}:{})};
+  const growth={damage:.02,hp:.01},rows=[tank,heal,strike,cover];
+  const {game,squad,hits}=setup(rows,run,growth);
+  assert.ok(squad.members.every(m=>m.level===1));
+  squad.step(.1);
+  const damage=hits[0].d;
+  squad.members[1].aid=3; // Isolate HP growth from priest healing.
+  squad.members[0].hit(10);
+  squad.members[3].hit(999);
+  game.level=49;
+  squad.syncLevel();
+  game.level=50;
+  squad.members[0].cd=0;hits.length=0;
+  squad.step(.1);
+  assert.ok(squad.members.every(m=>m.level===50&&m.max===149));
+  assert.equal(squad.members[0].hp,139);
+  assert.equal(squad.members[3].hp,0);
+  assert.equal(hits[0].d,damage*1.98);
+  const saved=squad.snapshot();
+  const restored=setup(saved,{...run,level:50},growth).squad;
+  assert.deepEqual(restored.snapshot(),saved);
+  assert.ok(restored.members.every(m=>m.level===50&&m.max===149));
+  game.level=51;
+  assert.equal(squad.snapshot()[0].hp,140);
+  assert.ok(setup(rows,run,growth).squad.members.every(m=>m.level===1&&m.max===100));
 });
