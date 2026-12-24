@@ -1268,12 +1268,12 @@ test("owner champion missing bossing gear (valkyrie shield + crown) requires ver
     Ae:{2115:{slot:"shield"},2234:{slot:"head_top"}},
     we:{asura_strike:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.champBossMissingInbox();
   assert.equal(inbox.mail[0].attach.gear.length,2);
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.champBossMissingInbox().pending,0);
+  assert.equal(ctx.champBossMissingInbox().mail.length,0);
   assert.throws(()=>ctx.claimChampBossMissing());
   assert.equal(get("account").inventory.length,0);
   ctx.$wQ0Z=()=>true;
@@ -1301,7 +1301,60 @@ test("owner champion missing bossing gear (valkyrie shield + crown) requires ver
     assert.equal(g.affixes[4].skill,"asura_strike");
     assert.equal(g.affixes[4].value,.20);
   }
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.champBossMissingInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimChampBossMissing());
+  assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner 14-piece welding mask upgrade parcel requires verification, follows upstream pools, excludes unused stats and discovery, and leaves earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  const expectedSkills=["asura_strike","earth_spike","mammonite","tracking","sonic_blow","falling_star","bowling_bash","storm_gust","axe_tornado","phantasmic_arrow","grimtooth","solar_burst","estin","huuma"];
+  Object.assign(ctx,{
+    Ae:{2292:{slot:"head_low"}},
+    we:Object.fromEntries(expectedSkills.map(s=>[s,{}])),
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.mail[0].attach.gear.length,14);
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimWeldingSwap());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimWeldingSwap();
+  const items=get("account").inventory;
+  assert.equal(items.length,14);
+  assert.deepEqual(items.map(g=>g.affixes[4].skill),expectedSkills);
+  const magicSkills=new Set(["earth_spike","storm_gust","estin"]);
+  items.forEach((g,idx)=>{
+    assert.equal(g.itemId,2292);
+    assert.equal(g.tier,4);
+    assert.equal(g.quality,5);
+    assert.equal(g.ilvl,72);
+    assert.equal(g.refine,0);
+    assert.notEqual(g.affixes[0].stat,g.affixes[1].stat);
+    assert.equal(g.affixes[0].value,4);
+    assert.equal(g.affixes[1].value,4);
+    assert.equal(g.affixes[2].stat,"cd");
+    assert.equal(g.affixes[2].value,.04);
+    assert.notEqual(g.affixes[3].stat,"discovery");
+    if(idx<6){
+      assert.equal(g.affixes[3].stat,"armor");
+      assert.equal(g.affixes[3].value,1.6);
+    }else{
+      assert.equal(g.affixes[3].stat,"spd");
+      assert.equal(g.affixes[3].value,.04);
+    }
+    if(magicSkills.has(g.affixes[4].skill)){
+      assert.ok(!["str","luk"].includes(g.affixes[0].stat)&&!["str","luk"].includes(g.affixes[1].stat));
+    }else{
+      assert.ok(!["int"].includes(g.affixes[0].stat)&&!["int"].includes(g.affixes[1].stat));
+    }
+    assert.equal(g.affixes[4].value,.20);
+  });
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimWeldingSwap());
   assert.deepEqual(get("account").inventory,items);
 });
