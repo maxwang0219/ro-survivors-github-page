@@ -1564,7 +1564,6 @@ function clearGroup1Gear(){
   return buildClearSet([
     [1138,2115,2268,2367,2507,2419,"str","vit","agi","luk","bowling_bash"],
     [1138,2115,2292,2353,2515,2418,"vit","str","agi","luk","grand_cross"],
-    [1557,2115,2268,2353,2507,2419,"int","dex","vit","agi","magnus_exorcismus"],
     [1813,2115,2292,2367,2507,2419,"str","vit","agi","luk","finger_offensive"]
   ]);
 }
@@ -1572,15 +1571,12 @@ function clearGroup2Gear(){
   return buildClearSet([
     [1613,2115,2268,2353,2507,2418,"int","dex","vit","agi","storm_gust"],
     [1557,2115,2292,2353,2515,2418,"int","dex","vit","agi","heavens_drive"],
-    [1304,2115,2268,2367,2507,2419,"str","vit","agi","luk","axe_tornado"],
-    [1528,2115,2268,2353,2507,2418,"int","dex","vit","agi","acid_terror"]
+    [1304,2115,2268,2367,2507,2419,"str","vit","agi","luk","axe_tornado"]
   ]);
 }
 function clearGroup3Gear(){
   return buildClearSet([
     [1722,null,2268,2367,2515,2419,"dex","luk","agi","vit","phantasmic_arrow"],
-    [1913,2115,2268,2367,2515,2419,"dex","int","agi","vit","arrow_vulcan"],
-    [1964,2115,2292,2367,2515,2419,"dex","int","agi","vit","arrow_vulcan"],
     [1262,null,2268,2367,2507,2419,"str","luk","agi","vit","grimtooth"],
     [1265,2115,2292,2367,2515,2419,"str","dex","agi","vit","raid"]
   ]);
@@ -1625,8 +1621,8 @@ function clearGroup3Inbox(){
   if(parcelData().account.unlocks?.includes(clearGroup3Key))return inbox;
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:clearGroup3Id,kind:"gift",at:1798141200000,read:true,claimed:false,
-    title:text("T4 聖物通關推圖流 · 弓手與盜賊系（5 職 53 件）"),
-    body:text("全數符合上游分池規則、保留固定詞條、+4% 冷卻縮減、煙斗／鋼鐵面具混搭、無無用屬性與掉寶率：\n① 神射手：貝利斯塔強弩｜幻影箭 +20%（10 件）\n② 搞笑藝人：電吉他＋巴基力亞鋼盾｜奧義箭亂舞 +20%（11 件）\n③ 冷豔舞姬：克梅提之鞭＋巴基力亞鋼盾｜奧義箭亂舞 +20%（11 件）\n④ 十字刺客：洛奇的指甲｜無影之牙 +20%（10 件）\n⑤ 神行太保：血之咆哮＋巴基力亞鋼盾｜潛擊 +20%（11 件）\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    title:text("T4 聖物通關推圖流 · 弓手與盜賊系（3 職 31 件）"),
+    body:text("全數符合上游分池規則、保留固定詞條、+4% 冷卻縮減、煙斗／鋼鐵面具與哥夫內／迪塔樂混搭、無無用屬性與掉寶率（藝人/舞姬已派過同技能故不重複）：\n① 神射手：貝利斯塔強弩｜幻影箭 +20%（10 件）\n② 十字刺客：洛奇的指甲｜無影之牙 +20%（10 件）\n③ 神行太保：血之咆哮＋巴基力亞鋼盾｜潛擊 +20%（11 件）\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:clearGroup3Gear()}});
   inbox.pending++;
   return inbox;
@@ -1637,8 +1633,8 @@ function clearGroup2Inbox(){
   if(parcelData().account.unlocks?.includes(clearGroup2Key))return inbox;
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:clearGroup2Id,kind:"gift",at:1798141000000,read:true,claimed:false,
-    title:text("T4 聖物通關推圖流 · 法師與商人系（4 職 44 件）"),
-    body:text("全數符合上游分池規則、保留固定詞條、+4% 冷卻縮減、煙斗／鋼鐵面具混搭、無無用屬性與掉寶率：\n① 超魔導師：威力之杖＋巴基力亞鋼盾｜暴風雪 +20%（11 件）\n② 智者：默示錄＋巴基力亞鋼盾｜崩裂術 +20%（11 件）\n③ 神工匠：狂斧＋巴基力亞鋼盾｜戰斧颶風 +20%（11 件）\n④ 創造者：聖鎚 十字星＋巴基力亞鋼盾｜強酸攻擊 +20%（11 件）\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    title:text("T4 聖物通關推圖流 · 法師與商人系（3 職 33 件）"),
+    body:text("全數符合上游分池規則、保留固定詞條、+4% 冷卻縮減、煙斗／鋼鐵面具與哥夫內／迪塔樂混搭、無無用屬性與掉寶率（創造者已派過強酸故不重複）：\n① 超魔導師：威力之杖＋巴基力亞鋼盾｜暴風雪 +20%（11 件）\n② 智者：默示錄＋巴基力亞鋼盾｜崩裂術 +20%（11 件）\n③ 神工匠：狂斧＋巴基力亞鋼盾｜戰斧颶風 +20%（11 件）\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:clearGroup2Gear()}});
   inbox.pending++;
   return inbox;
@@ -1649,8 +1645,8 @@ function clearGroup1Inbox(){
   if(parcelData().account.unlocks?.includes(clearGroup1Key))return inbox;
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:clearGroup1Id,kind:"gift",at:1798140800000,read:true,claimed:false,
-    title:text("T4 聖物通關推圖流 · 劍士與服事系（4 職 44 件）"),
-    body:text("全數符合上游分池規則、保留固定詞條、+4% 冷卻縮減、煙斗／鋼鐵面具混搭、無無用屬性與掉寶率：\n① 騎士領主：魔劍米斯特汀＋巴基力亞鋼盾｜怪物互擊 +20%（11 件）\n② 聖殿十字軍：魔劍米斯特汀＋巴基力亞鋼盾｜聖十字審判 +20%（11 件）\n③ 神官：默示錄＋巴基力亞鋼盾｜十字驅魔攻擊 +20%（11 件）\n④ 武術宗師：凱薩拳套＋巴基力亞鋼盾｜彈指神通 +20%（11 件）\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    title:text("T4 聖物通關推圖流 · 劍士與服事系（3 職 33 件）"),
+    body:text("全數符合上游分池規則、保留固定詞條、+4% 冷卻縮減、煙斗／鋼鐵面具與哥夫內／迪塔樂混搭、無無用屬性與掉寶率（神官已派過十字驅魔故不重複）：\n① 騎士領主：魔劍米斯特汀＋巴基力亞鋼盾｜怪物互擊 +20%（11 件）\n② 聖殿十字軍：魔劍米斯特汀＋巴基力亞鋼盾｜聖十字審判 +20%（11 件）\n③ 武術宗師：凱薩拳套＋巴基力亞鋼盾｜彈指神通 +20%（11 件）\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:clearGroup1Gear()}});
   inbox.pending++;
   return inbox;

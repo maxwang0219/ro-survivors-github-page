@@ -1087,18 +1087,18 @@ test("owner clown, gypsy, lord knight, and paladin BiS sets require verification
   assert.deepEqual(get("account").inventory,items);
 });
 
-test("owner 17-class clear-build 4-mail bundle requires verification, mixes pipe & welding mask, excludes discovery, and leaves earlier gifts intact",()=>{
+test("owner 13-class non-duplicate clear-build 4-mail bundle requires verification, mixes pipe/welding & boots, excludes discovery, and leaves earlier gifts intact",()=>{
   const {ctx,get}=fixture();
   let uid=0;
-  const slots={1138:"weapon",1557:"weapon",1813:"weapon",1613:"weapon",1304:"weapon",1528:"weapon",1722:"weapon",1913:"weapon",1964:"weapon",1262:"weapon",1265:"weapon",13303:"weapon",13160:"weapon",2115:"shield",5038:"head_top",2234:"head_top",5090:"head_mid",2268:"head_low",2292:"head_low",2367:"armor",2353:"armor",2507:"garment",2515:"garment",2418:"shoes",2419:"shoes",2678:"acc",2679:"acc"};
-  const skills=["bowling_bash","grand_cross","magnus_exorcismus","finger_offensive","storm_gust","heavens_drive","axe_tornado","acid_terror","phantasmic_arrow","arrow_vulcan","grimtooth","raid","solar_burst","estin","huuma","desperado"];
+  const slots={1138:"weapon",1557:"weapon",1813:"weapon",1613:"weapon",1304:"weapon",1722:"weapon",1262:"weapon",1265:"weapon",13303:"weapon",13160:"weapon",2115:"shield",5038:"head_top",2234:"head_top",5090:"head_mid",2268:"head_low",2292:"head_low",2367:"armor",2353:"armor",2507:"garment",2515:"garment",2418:"shoes",2419:"shoes",2678:"acc",2679:"acc"};
+  const skills=["bowling_bash","grand_cross","finger_offensive","storm_gust","heavens_drive","axe_tornado","phantasmic_arrow","grimtooth","raid","solar_burst","estin","huuma","desperado"];
   Object.assign(ctx,{
     Ae:Object.fromEntries(Object.entries(slots).map(([id,slot])=>[id,{slot}])),
     we:Object.fromEntries(skills.map(s=>[s,{}])),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
   assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
-  assert.deepEqual(Array.from(inbox.mail.slice(0,4),l=>l.attach.gear.length),[42,53,44,44]);
+  assert.deepEqual(Array.from(inbox.mail.slice(0,4),l=>l.attach.gear.length),[42,31,33,33]);
   const oldIds=Array.from(inbox.mail.slice(4),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
@@ -1114,10 +1114,12 @@ test("owner 17-class clear-build 4-mail bundle requires verification, mixes pipe
   ctx.claimClearGroup3();
   ctx.claimClearGroup4();
   const items=get("account").inventory;
-  assert.equal(items.length,183);
-  assert.equal(new Set(items.map(g=>g.uid)).size,183);
+  assert.equal(items.length,139);
+  assert.equal(new Set(items.map(g=>g.uid)).size,139);
   assert.ok(items.some(g=>g.itemId===2268));
   assert.ok(items.some(g=>g.itemId===2292));
+  assert.ok(items.some(g=>g.itemId===2418));
+  assert.ok(items.some(g=>g.itemId===2419));
   const allowedS4=new Map([["hp",20],["armor",1.6],["spd",.04],["flee",.04]]);
   for(const g of items){
     assert.equal(g.tier,4);
