@@ -226,3 +226,44 @@ for(const auto of [false,true])test("15s fallback and 3s protection for all down
   protectedMate.hit(999);assert.equal(protectedMate.hp,30);
   tick(1);m.hit(999);assert.equal(m.hp,0);assert.equal(m.returnIn,15);
 });
+
+test("a boss target holds position while another companion goes to rescue",()=>{
+  const {game,squad}=setup([tank,cover,strike]);
+  const [front,down,helper]=squad.members;
+  game.raid={boss:game.enemies[1],state:{target:front.mid}};
+  down.actor.p.x=360;down.hit(1000);
+  helper.actor.p.x=-300;
+  squad.step(.1);
+  assert.equal(front.rescue,null);
+  assert.equal(helper.rescue,down);
+});
+test("stance leaves the raw hit for the engine to reduce exactly once",()=>{
+  const a=setup([tank]),b=setup([{...tank,stance:true}]);
+  a.squad.step(.1);b.squad.step(.1);
+  assert.equal(a.hits[0].d,b.hits[0].d);
+  assert.equal(b.hits[0].source.squadMid,1);
+});
+import {DarkLordRaid,threatBattle} from "../ro-survivors-frontend-2026-12-02/standalone-dark-lord-raid.js";
+
+test("virtual threat rings follow live members and healing is credited once",()=>{
+  const {game,squad}=setup([tank,heal,cover,strike]);
+  const Battle=threatBattle(class {healPlayer(n){this.hp=Math.min(100,this.hp+n)}});
+  delete game.healPlayer;
+  Object.setPrototypeOf(game,Battle.prototype);
+  game.soloSquad=squad;
+  game.bosses=[{def:{id:"dark_lord"}}];
+  const raid=game.raid=new DarkLordRaid(game,{});
+  for(const m of squad.members)m.threatRow={id:m.mid};
+  raid.add(1,100);raid.select();
+  squad.step(.1);
+  assert.equal(raid.threat.get(2),(game.hp-45)/2);
+  assert.equal(raid.threat.get(0)??0,0);
+  assert.equal(raid.standings().length,5);
+  assert.equal(raid.standings()[1].row,squad.members[0].threatRow);
+  squad.members[0].hit(999);
+  raid.select();
+  assert.equal(raid.standings().length,4);
+  assert.equal(raid.state.target,2);
+  game.bosses=[];
+  assert.deepEqual(raid.standings(),[]);
+});

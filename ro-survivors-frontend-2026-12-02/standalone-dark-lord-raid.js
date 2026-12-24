@@ -292,20 +292,22 @@ export class DarkLordRaid {
   // someone else can already have more, which still reads as a full ring.
   standings() {
     const {target} = this.state;
-    const ids = [this.me, ...(this.game.coop?.mates.keys() ?? [])].filter(id => this.actor(id));
+    const squad=this.game.soloSquad?.members;
+    const ids = [this.me, ...(this.game.coop?.mates.keys() ?? []),...(squad?.map(m=>m.mid)??[])].filter(id => this.actor(id));
     if (!this.boss || ids.length < 2 || !ids.includes(target)) return [];
     const top = this.threat.get(target) ?? 0;
     return ids.map(id => {
       const mine = this.threat.get(id) ?? 0;
       const share = id === target ? 100 : mine ? Math.min(100, top ? Math.floor(mine / top * 100) : 100) : 0;
       const kind = id === target ? "target" : share >= THREAT_WARNING ? "near" : "safe";
-      return {id, share, kind, row:id === this.me ? null : this.game.coop.mates.get(id).row};
+      return {id, share, kind, row:id === this.me ? null : this.game.coop?.mates.get(id)?.row ?? squad?.find(m=>m.mid===id)?.threatRow};
     });
   }
   render() {
     const s = this.state;
-    if (!this.boss || !this.effects.status) return;
+    if (!this.effects.status) return;
     this.effects.standings?.(this.standings());
+    if (!this.boss) return;
     const name = id => this.nameOf(id);
     const left = end => Math.max(0,end - s.time).toFixed(1) + uiText(" 秒");
     const lock = uiText(s.shout ? "吶喊" : "挑釁");
@@ -356,6 +358,12 @@ export function threatBattle(Game) {
       this.healer = source;
       try { super.receiveParty(effect, x, y); }
       finally { this.healer = undefined; }
+    }
+    healFromSquad(amount,mid) {
+      const previous=this.healer;
+      this.healer=mid;
+      try { this.healPlayer(amount); }
+      finally { this.healer=previous; }
     }
     healPlayer(amount) {
       const before = this.hp;

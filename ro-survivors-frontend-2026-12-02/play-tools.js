@@ -1497,6 +1497,7 @@ function squadHud(members){
   panel.append(badge);
   const rows=members.map(m=>{
     const row=document.createElement("div");
+    m.threatRow=row;
     row.className="rp-row";
     row.innerHTML='<b></b><small></small><span></span><i role="progressbar"></i>';
     const [name,job,status,fill]=row.children;
@@ -1645,8 +1646,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       const low=[{hp:game.hp,max:game.stats.maxHp},...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
       if(low.hp<low.max*(backup?.42:.94)&&dist(m,low.actor?low:player)<300){
         const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2+(m.build?.stats.int||0)*.5);
-        const effective=Math.min(amount,low.max-low.hp);if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else game.healPlayer(amount);
-        game.raid?.supportThreat?.(effective,m.mid);m.aid=(backup?5:3.2)*(m.build?.haste??1);m.action="治療";a.face((low.actor?low:player).x,(low.actor?low:player).y);p.attack();return;
+        const effective=Math.min(amount,low.max-low.hp);if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else if(game.healFromSquad)game.healFromSquad(amount,m.mid);else game.healPlayer(amount);
+        if(low.actor||!game.healFromSquad)game.raid?.supportThreat?.(effective,m.mid);
+        m.aid=(backup?5:3.2)*(m.build?.haste??1);m.action="治療";a.face((low.actor?low:player).x,(low.actor?low:player).y);p.attack();return;
       }
     }
     if(support&&inRange.length&&m.aid<=0){
@@ -1659,7 +1661,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const kit=m.build,v=kit?.stats;
     m.cd*=(kit?.haste??1)*(members.some(b=>b.hp&&b.role==="aid")?.9:1);
     const base=kit?kit.attack*v.damageMult*(1+Math.min(1,v.critChance)*(v.critMult-1))*(v.ext.jobDmg??1):Math.max(game.stats.atk||0,game.stats.matk||0,1);
-    const power=base*(1+growth.damage*Math.max(0,runLevel-1))*(kit?.skillFactor??1)*(m.stance?.8:1)*(healer&&!backup?.55:1)*(m.style==="fast"?.66:1);
+    // The engine applies stance once in limitFuryDamage using squadMid.
+    const power=base*(1+growth.damage*Math.max(0,runLevel-1))*(kit?.skillFactor??1)*(healer&&!backup?.55:1)*(m.style==="fast"?.66:1);
     const hit=(enemy,scale)=>game.damageEnemy(enemy,power*scale*(kit&&(enemy.def.boss||enemy.elite)?v.bossEliteMult:1),{final:!!kit,squadMid:m.mid,part:squadRoles[m.role]+" · "+a.jobName+(kit?.skillName?" · "+kit.skillName:""),fromX:p.x,fromY:p.y});
     hit(target,1);
     if(m.style==="magic"){
@@ -1693,6 +1696,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
           let best=null,score=Infinity;
           for(const v of members){
             if(!v.hp||v.rescue)continue;
+            // Hold the boss away from casualties. Nearby allies still rescue passively.
+            if(game.raid?.boss&&game.raid.state?.target===v.mid&&dist(v,fallen)>=80)continue;
             const cost=dist(v,fallen)+(dist(v,fallen)<80?-400:0)+(v.role==="tank"||v.stance?180:v.role==="reserve"?-90:0);
             if(cost<score){best=v;score=cost}
           }
