@@ -1208,13 +1208,13 @@ test("owner remaining 3 bossing sets and sage shield require verification, exclu
     Ae:{1262:{slot:"weapon"},1265:{slot:"weapon"},1813:{slot:"weapon"},2115:{slot:"shield"},5038:{slot:"head_top"},2234:{slot:"head_top"},5090:{slot:"head_mid"},2268:{slot:"head_low"},2292:{slot:"head_low"},2367:{slot:"armor"},2507:{slot:"garment"},2515:{slot:"garment"},2418:{slot:"shoes"},2419:{slot:"shoes"},2678:{slot:"acc"},2679:{slot:"acc"}},
     we:{sonic_blow:{},back_stab:{},falling_star:{},earth_spike:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.profShieldBossInbox();
   assert.equal(new Set(Array.from(inbox.mail,letter=>letter.id)).size,inbox.mail.length);
   assert.deepEqual(Array.from(inbox.mail.slice(0,4),l=>l.attach.gear.length),[1,11,11,10]);
   const oldIds=Array.from(inbox.mail.slice(4),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.profShieldBossInbox().pending,0);
+  assert.equal(ctx.profShieldBossInbox().mail.length,0);
   assert.throws(()=>ctx.claimSinCrossBoss());
   assert.throws(()=>ctx.claimStalkerBoss());
   assert.throws(()=>ctx.claimStarGladBoss());
@@ -1253,10 +1253,55 @@ test("owner remaining 3 bossing sets and sage shield require verification, exclu
     assert.equal(g.affixes[4].skill,expectedSkill);
     assert.equal(g.affixes[4].value,.20);
   });
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.profShieldBossInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimSinCrossBoss());
   assert.throws(()=>ctx.claimStalkerBoss());
   assert.throws(()=>ctx.claimStarGladBoss());
   assert.throws(()=>ctx.claimProfShieldBoss());
+  assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner champion missing bossing gear (valkyrie shield + crown) requires verification, excludes int/dex/discovery, and leaves earlier gifts intact",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    Ae:{2115:{slot:"shield"},2234:{slot:"head_top"}},
+    we:{asura_strike:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.mail[0].attach.gear.length,2);
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.customInbox().mail.length,0);
+  assert.throws(()=>ctx.claimChampBossMissing());
+  assert.equal(get("account").inventory.length,0);
+  ctx.$wQ0Z=()=>true;
+  ctx.claimChampBossMissing();
+  const items=get("account").inventory;
+  assert.equal(items.length,2);
+  assert.deepEqual(items.map(g=>g.itemId),[2115,2234]);
+  const allowedStats=new Set(["str","vit","luk"]);
+  const allowedS4=new Map([["armor",1.6],["spd",.04]]);
+  for(const g of items){
+    assert.equal(g.tier,4);
+    assert.equal(g.quality,5);
+    assert.equal(g.ilvl,72);
+    assert.equal(g.refine,0);
+    assert.ok(allowedStats.has(g.affixes[0].stat));
+    assert.ok(allowedStats.has(g.affixes[1].stat));
+    assert.notEqual(g.affixes[0].stat,g.affixes[1].stat);
+    assert.equal(g.affixes[0].value,4);
+    assert.equal(g.affixes[1].value,4);
+    assert.equal(g.affixes[2].stat,"cd");
+    assert.equal(g.affixes[2].value,.04);
+    assert.notEqual(g.affixes[3].stat,"discovery");
+    assert.equal(g.affixes[3].value,allowedS4.get(g.affixes[3].stat));
+    assert.equal(g.affixes[4].stat,"skill");
+    assert.equal(g.affixes[4].skill,"asura_strike");
+    assert.equal(g.affixes[4].value,.20);
+  }
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimChampBossMissing());
   assert.deepEqual(get("account").inventory,items);
 });
