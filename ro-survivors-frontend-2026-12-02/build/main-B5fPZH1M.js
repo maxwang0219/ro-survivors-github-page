@@ -13805,18 +13805,21 @@ lobby.$uP10Q=$uP10Q;
         saves:()=>{if(ce!==lobby)return;Ws();jc();requestAnimationFrame(()=>document.getElementById("google-cloud-save")?.click())}
       })
     };
-    lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-65,584,5,openGearGuide);
-    lobby.addNpc("skill-guide","npc_minister","技能調查員","查詢技能與天賦",65,584,5,async()=>{
-      if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
-      const {openSkillGuide}=await import("../skill-guide.js");
-      if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
-      const hero=st(a);
-      renderSkillDirectory(openSkillGuide,hero);
-    });
-    re.loadSheets(["npc_counselor"]).catch(()=>{}).then(()=>{
+    const styleNpcLabel=(id,color)=>{const n=lobby.npcs.find(x=>x.id===id);if(n?.label){n.label.style.color=color;n.label.style.fontWeight="700";n.label.style.textShadow="0 1px 2px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.85)"}};
+    re.loadSheets(["npc_counselor","npc_lab_director","npc_bishop","npc_butler"]).catch(()=>{}).then(()=>{
       if(ce!==lobby||!$wQ0Z())return;
+      lobby.addNpc("equipment-guide",re.sheetInfo("npc_lab_director")?"npc_lab_director":"npc_librarian","裝備","查詢裝備與技能詞綴",-65,584,5,openGearGuide);
+      styleNpcLabel("equipment-guide","#38bdf8");
+      lobby.addNpc("skill-guide",re.sheetInfo("npc_bishop")?"npc_bishop":"npc_minister","技能","查詢技能與天賦",65,584,5,async()=>{
+        if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
+        const {openSkillGuide}=await import("../skill-guide.js");
+        if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
+        const hero=st(a);
+        renderSkillDirectory(openSkillGuide,hero);
+      });
+      styleNpcLabel("skill-guide","#c084fc");
       lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",-195,584,5,showDesk);
-      lobby.addNpc("loadout-manager",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","更換裝備員","一鍵切換流派裝備、卡片與天賦",195,584,5,()=>{
+      lobby.addNpc("loadout-manager",re.sheetInfo("npc_butler")?"npc_butler":re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","配裝","一鍵切換流派裝備、卡片與天賦",195,584,5,()=>{
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         const hero=st(a);
         openLoadoutManager({
@@ -13850,6 +13853,7 @@ lobby.$uP10Q=$uP10Q;
           notifyCloudCheckpoint,
         });
       });
+      styleNpcLabel("loadout-manager","#34d399");
     });
   };
   syncOwnerNpcs=mountOwnerNpcs;
