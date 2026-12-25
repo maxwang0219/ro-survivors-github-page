@@ -26,9 +26,13 @@ export function resolveLoadoutJobId(character) {
   return byBase ? byBase.id : null;
 }
 
-function readCustomStore(storage, keyFor) {
+function readCustomStore(ctx) {
+  const accountStore = ctx.readAccount?.()?.customLoadouts;
+  if (accountStore && typeof accountStore === "object" && !Array.isArray(accountStore)) {
+    return accountStore;
+  }
   try {
-    const raw = storage.getItem(keyFor(CUSTOM_KEY));
+    const raw = ctx.storage.getItem(ctx.keyFor(CUSTOM_KEY));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
@@ -37,9 +41,16 @@ function readCustomStore(storage, keyFor) {
   }
 }
 
-function writeCustomStore(storage, keyFor, data, notify) {
-  storage.setItem(keyFor(CUSTOM_KEY), JSON.stringify(data));
-  notify?.();
+function writeCustomStore(ctx, data) {
+  try {
+    ctx.storage.setItem(ctx.keyFor(CUSTOM_KEY), JSON.stringify(data));
+  } catch {}
+  if (ctx.readAccount && ctx.writeAccount) {
+    const acc = ctx.readAccount();
+    ctx.writeAccount({ ...acc, customLoadouts: data });
+  } else {
+    ctx.notifyCloudCheckpoint?.();
+  }
 }
 
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
@@ -458,7 +469,7 @@ export function openLoadoutManager(ctx) {
   const orderedJobs = [...LOADOUT_JOBS].sort((a, b) => (a.id === activeJobId ? -1 : b.id === activeJobId ? 1 : 0));
 
   const render = () => {
-    const customStore = readCustomStore(ctx.storage, ctx.keyFor);
+    const customStore = readCustomStore(ctx);
     const listEl = dialog.querySelector("#lm-list");
     listEl.innerHTML = orderedJobs.map(job => {
       const target = resolveTarget(job);
@@ -483,18 +494,19 @@ export function openLoadoutManager(ctx) {
 
       const customCards = [0, 1].map(slotIdx => {
         const preset = customSlots[slotIdx];
-        const desc = preset
-          ? `已儲存 ${Object.keys(preset.equipped || {}).length} 件裝備、${Object.values(preset.talents || {}).reduce((a, b) => a + b, 0)} 點天賦`
+        const hasGear = !!preset?.equipped && Object.keys(preset.equipped).length > 0;
+        const desc = hasGear
+          ? `已儲存 ${Object.keys(preset.equipped).length} 件裝備、${Object.values(preset.talents || {}).reduce((a, b) => a + b, 0)} 點天賦`
           : "尚未儲存任何配裝（預留欄位）";
         return `
           <div class="lm-card">
             <h4><span>⭐ ${esc(preset?.name || `自定義組合 ${slotIdx + 1}`)}</span></h4>
             <div class="lm-meta">${esc(desc)}</div>
             <div class="lm-actions">
-              <button type="button" class="lm-btn primary" data-act="apply-custom" data-job="${job.id}" data-slot="${slotIdx}" ${target && preset ? "" : "disabled"}>一鍵套用</button>
+              <button type="button" class="lm-btn primary" data-act="apply-custom" data-job="${job.id}" data-slot="${slotIdx}" ${target && hasGear ? "" : "disabled"}>一鍵套用</button>
               <button type="button" class="lm-btn" data-act="save-custom" data-job="${job.id}" data-slot="${slotIdx}" ${target ? "" : "disabled"}>儲存目前配裝</button>
-              <button type="button" class="lm-btn" data-act="rename-custom" data-job="${job.id}" data-slot="${slotIdx}" ${preset ? "" : "disabled"}>改名</button>
-              <button type="button" class="lm-btn" data-act="clear-custom" data-job="${job.id}" data-slot="${slotIdx}" ${preset ? "" : "disabled"}>清空</button>
+              <button type="button" class="lm-btn" data-act="rename-custom" data-job="${job.id}" data-slot="${slotIdx}">改名</button>
+              <button type="button" class="lm-btn" data-act="clear-custom" data-job="${job.id}" data-slot="${slotIdx}" ${hasGear ? "" : "disabled"}>清空</button>
             </div>
           </div>
         `;
@@ -534,7 +546,7 @@ export function openLoadoutManager(ctx) {
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount} 張、寶石 ${res.jewelCount} 顆、天賦 ${res.talentTotal} 點。${extra}`);
       } else if (act === "apply-custom") {
-        const store = readCustomStore(ctx.storage, ctx.keyFor);
+        const store = readCustomStore(ctx);
         const preset = store[job.id]?.[Number(btn.dataset.slot)];
         const res = applyCustomLoadout(ctx, job, preset, target);
         const extra = [
@@ -545,31 +557,34 @@ export function openLoadoutManager(ctx) {
       } else if (act === "save-custom") {
         if (!target) throw new Error(`帳號中沒有「${job.name}」角色。`);
         const slotIdx = Number(btn.dataset.slot);
-        const store = readCustomStore(ctx.storage, ctx.keyFor);
+        const store = readCustomStore(ctx);
         const arr = Array.isArray(store[job.id]) ? store[job.id] : [null, null];
         const prevName = arr[slotIdx]?.name || `自定義組合 ${slotIdx + 1}`;
         arr[slotIdx] = captureCustomLoadout(target, prevName);
         store[job.id] = arr;
-        writeCustomStore(ctx.storage, ctx.keyFor, store, ctx.notifyCloudCheckpoint);
-        showStatus(`💾 已將 <b>${esc(job.name)}</b> 目前配裝儲存至「<b>${esc(prevName)}</b>」。`);
+        writeCustomStore(ctx, store);
+        showStatus(`💾 已將 <b>${esc(job.name)}</b> 目前配裝儲存至「<b>${esc(prevName)}</b>」（已同步記錄於存檔）。`);
         render();
       } else if (act === "rename-custom") {
         const slotIdx = Number(btn.dataset.slot);
-        const store = readCustomStore(ctx.storage, ctx.keyFor);
-        const arr = store[job.id];
-        const cur = arr?.[slotIdx];
-        if (!cur) return;
+        const store = readCustomStore(ctx);
+        const arr = Array.isArray(store[job.id]) ? store[job.id] : [null, null];
+        const cur = arr[slotIdx] ?? { name: `自定義組合 ${slotIdx + 1}` };
         const nextName = window.prompt("輸入自定義組合名稱：", cur.name || `自定義組合 ${slotIdx + 1}`);
         if (nextName === null) return;
         cur.name = nextName.trim().slice(0, 20) || `自定義組合 ${slotIdx + 1}`;
-        writeCustomStore(ctx.storage, ctx.keyFor, store, ctx.notifyCloudCheckpoint);
+        arr[slotIdx] = cur;
+        store[job.id] = arr;
+        writeCustomStore(ctx, store);
+        showStatus(`✏️ 已將欄位 ${slotIdx + 1} 改名為「<b>${esc(cur.name)}</b>」。`);
         render();
       } else if (act === "clear-custom") {
         const slotIdx = Number(btn.dataset.slot);
-        const store = readCustomStore(ctx.storage, ctx.keyFor);
-        if (Array.isArray(store[job.id])) {
-          store[job.id][slotIdx] = null;
-          writeCustomStore(ctx.storage, ctx.keyFor, store, ctx.notifyCloudCheckpoint);
+        const store = readCustomStore(ctx);
+        if (Array.isArray(store[job.id]) && store[job.id][slotIdx]) {
+          const keepName = store[job.id][slotIdx].name;
+          store[job.id][slotIdx] = keepName && keepName !== `自定義組合 ${slotIdx + 1}` ? { name: keepName } : null;
+          writeCustomStore(ctx, store);
           render();
         }
       }
