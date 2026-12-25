@@ -680,7 +680,7 @@ export function openLoadoutManager(ctx) {
               const pKey = `leiji.plan.v1.${target.id}`;
               const prev = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
               const nextSkills = rec.skill ? [rec.skill, ...(prev.skills || []).filter(s => s !== rec.skill)].slice(0, 5) : prev.skills;
-              ls?.setItem?.(pKey, JSON.stringify({ ...prev, ...(nextSkills ? { skills: nextSkills } : {}), focus: rec.skill || prev.focus || "", strategy: rec.mode === "clear" ? "crowd" : "boss" }));
+              ls?.setItem?.(pKey, JSON.stringify({ ...prev, ...(nextSkills ? { skills: nextSkills } : {}), focus: rec.skill || prev.focus || "", deity: rec.skill || prev.deity || "", strategy: rec.mode === "clear" ? "crowd" : "boss" }));
             }
           } catch {}
         }
