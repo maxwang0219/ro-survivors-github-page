@@ -60,10 +60,26 @@ def cards_for(jid, mode, two_hand):
         s = []
     elif mode == "clear":
         s = [4277, 4277] if jid in ("clown", "gypsy") else [4243, 4138]
-    elif mode == "hybrid":
+    elif mode in ("hybrid", "raid"):
         s = [4253, 4277] if jid in ("clown", "gypsy") else [4253, 4138]
     else:
         s = [4253, 4277] if jid in ("clown", "gypsy") else ([4253, 95102] if jid == "star_gladiator" else [4253, 4146])
+
+    if mode == "raid":
+        if is_magic or jid in ("sniper", "gunslinger", "clown", "gypsy", "ninja", "creator"):
+            head = {"head_top": [4148, 4372], "head_mid": [4148, 4330], "head_low": [4112, 4372]}
+        else:
+            head = {"head_top": [4330, 4330], "head_mid": [4372, 4112], "head_low": [4372, 4112]}
+        return {
+            "weapon": w,
+            "shield": s,
+            **head,
+            "armor": [4386, 4099],
+            "garment": [4133, 4174],
+            "shoes": [4131, 4168],
+            "acc1": [4384, 4144],
+            "acc2": [4225, 4187] if jid in ("sniper", "gunslinger") else [4324, 4187],
+        }
 
     head = (
         {"head_top": [4109, 4330], "head_mid": [4372, 4379], "head_low": [4109, 4330]}
@@ -81,6 +97,11 @@ def cards_for(jid, mode, two_hand):
 def main():
     txt = BUILDS_HTML.read_text(encoding="utf-8")
     jobs = json.loads(re.search(r"const JOBS = (\[.*?\]);", txt).group(1))
+    raid_m = re.search(r"const RAID_BUILDS = (\{.*?\});\s*let currentRaid", txt, re.S)
+    raid_abyss = {}
+    if raid_m:
+        for jid_m in re.finditer(r"(\w+)\s*:\s*\{\s*base:\s*\"(\w+)\",\s*role:\s*\"([^\"]+)\"", raid_m.group(1)):
+            raid_abyss[jid_m.group(1)] = {"base": jid_m.group(2), "role": jid_m.group(3)}
     all_trees = json.loads(re.search(r"const ALL_TREES = (\{.*?\});", txt).group(1))
     hybrid_trees = json.loads(re.search(r"const HYBRID_TREES = (\{.*?\});", txt).group(1))
     boss_trees = json.loads(re.search(r"const BOSS_TREES = (\{.*?\});", txt).group(1))
@@ -103,7 +124,36 @@ def main():
             },
             "modes": {},
         }
-        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流")]:
+        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流"), ("raid", "大型副本推圖流（深淵湖 3F）")]:
+            if mode == "raid":
+                rj = raid_abyss.get(jid, {"base": "hybrid", "role": "大型遠征"})
+                base_mode = rj["base"]
+                b = j.get(base_mode) or j["hybrid"]
+                is_boss = base_mode == "boss"
+                two_hand = meta.get("2hBoss", meta["2h"]) if is_boss else meta["2h"]
+                w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
+                s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
+                entry["modes"][mode] = {
+                    "label": label,
+                    "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
+                    "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
+                    "skill": meta[f"{base_mode}Skill"],
+                    "twoHand": two_hand,
+                    "gear": {
+                        "weapon": w_ids,
+                        "shield": s_ids,
+                        "head_top": [5038, 2234],
+                        "head_mid": [5090],
+                        "head_low": [2292, 2268],
+                        "armor": [2353, 2367] if jid in MAGIC_JOBS else [2367, 2353],
+                        "garment": [2527, 2507, 2515],
+                        "shoes": [2418, 2419],
+                        "acc1": [2678],
+                        "acc2": [2679],
+                    },
+                    "cards": cards_for(jid, "raid", two_hand),
+                }
+                continue
             b = j[mode]
             is_boss = mode == "boss"
             two_hand = meta.get("2hBoss", meta["2h"]) if is_boss else meta["2h"]

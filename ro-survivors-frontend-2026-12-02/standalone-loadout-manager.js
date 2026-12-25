@@ -1,6 +1,7 @@
 import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
+const CUSTOM_MIGRATE_KEY = "ro-survivors.loadout-custom.migrated-v2912";
 const SLOTS = ["weapon", "shield", "head_top", "head_mid", "head_low", "armor", "garment", "shoes", "acc1", "acc2"];
 const SLOT_LABELS = {
   weapon: "武器",
@@ -40,17 +41,35 @@ export function resolveLoadoutJobId(character) {
 
 function readCustomStore(ctx) {
   const accountStore = ctx.readAccount?.()?.customLoadouts;
+  let store = null;
   if (accountStore && typeof accountStore === "object" && !Array.isArray(accountStore)) {
-    return accountStore;
+    store = accountStore;
+  } else {
+    try {
+      const raw = ctx.storage.getItem(ctx.keyFor(CUSTOM_KEY));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) store = parsed;
+      }
+    } catch {}
   }
+  store ??= {};
   try {
-    const raw = ctx.storage.getItem(ctx.keyFor(CUSTOM_KEY));
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+    const migKey = ctx.keyFor ? ctx.keyFor(CUSTOM_MIGRATE_KEY) : CUSTOM_MIGRATE_KEY;
+    if (ctx.storage && !ctx.storage.getItem(migKey)) {
+      let changed = false;
+      for (const [jid, arr] of Object.entries(store)) {
+        if (!Array.isArray(arr)) continue;
+        const slot2 = arr[1] ?? null;
+        if (slot2 && slot2.name === "自定義組合 2") slot2.name = "自定義組合 1";
+        store[jid] = [slot2, null];
+        changed = true;
+      }
+      ctx.storage.setItem(migKey, "1");
+      if (changed) writeCustomStore(ctx, store);
+    }
+  } catch {}
+  return store;
 }
 
 function writeCustomStore(ctx, data) {
@@ -89,7 +108,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if (jobEntry.trees.first && firstJobId && firstJobId !== target.job) {
     assignTree(jobEntry.trees.first, firstJobId);
   }
-  const mainTree = jobEntry.trees[mode] || jobEntry.trees.clear;
+  const mainTree = jobEntry.trees[mode] || jobEntry.trees.hybrid || jobEntry.trees.clear;
   assignTree(mainTree, target.job);
 
   const chosenSpecs = (mainTree?.specs ?? []).slice(0, ctx.specializationLimit(target));
@@ -554,7 +573,7 @@ export function openLoadoutManager(ctx) {
       const isCurrent = job.id === activeJobId;
       const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null, null];
 
-      const modeCards = ["clear", "hybrid", "boss"].map(mode => {
+      const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
         const m = job.modes[mode];
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         return `

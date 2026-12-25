@@ -8,13 +8,13 @@ import {
   applyCustomLoadout,
 } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 
-test("loadout data covers all 17 jobs with clear, hybrid, and boss presets and valid trees", () => {
+test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets and valid trees", () => {
   assert.equal(LOADOUT_JOBS.length, 17);
   for (const job of LOADOUT_JOBS) {
     assert.ok(job.id && job.name && job.baseJob);
-    for (const mode of ["clear", "hybrid", "boss"]) {
+    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
       assert.ok(job.modes[mode], `${job.id} missing ${mode}`);
-      assert.ok(job.trees[mode]?.nodes?.length > 0, `${job.id} missing ${mode} tree`);
+      if (mode !== "raid") assert.ok(job.trees[mode]?.nodes?.length > 0, `${job.id} missing ${mode} tree`);
     }
   }
   assert.equal(resolveLoadoutJobId({ job: "bard", look: { gender: "m" } }), "clown");
