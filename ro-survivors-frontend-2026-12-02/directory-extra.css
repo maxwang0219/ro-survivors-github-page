@@ -214,6 +214,8 @@
 }
 .dir-chip-card:hover { background: #ffefc9; }
 .dir-chip-card em { color: #a85908; }
+.dir-chip-gear { cursor: pointer; }
+.dir-chip-gear:hover { background: #eaf1ff; border-color: #829fd8; }
 .dir-chip-ball {
   background: #f3efff;
   border-color: #c2b2f2;

@@ -303,7 +303,7 @@ export function filterStages(catalog, { category = "all", tier = 0, query = "" }
   });
 }
 
-export function openStageGuide({ mount, stages, onOpenCard }) {
+export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
   const root = document.createElement("div");
   root.id = "stage-guide";
   root.className = "dir-panel";
@@ -478,7 +478,8 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
       drops.append(chip);
     }
     for (const g of mob.gear) {
-      const chip = el("span", null, "dir-chip dir-chip-gear");
+      const chip = el("button", null, "dir-chip dir-chip-gear");
+      chip.type = "button";
       if (g.icon) {
         const img = new Image(22, 22);
         img.alt = "";
@@ -487,6 +488,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
         chip.append(img);
       }
       chip.append(el("span", g.name), el("em", g.rateText));
+      if (onOpenGear) chip.onclick = () => onOpenGear(g.id);
       drops.append(chip);
     }
     if (!drops.children.length) drops.append(el("small", "無一般裝備／卡片掉落", "dir-empty"));
@@ -581,8 +583,8 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
         sec.append(el("h4", "關卡固定／特殊獎勵"));
         const drops = el("div", null, "dir-drops");
         for (const r of stage.rewards) {
-          const chip = r.kind === "card" ? el("button", null, "dir-chip dir-chip-card") : el("span", null, "dir-chip dir-chip-gear");
-          if (r.kind === "card") chip.type = "button";
+          const chip = el("button", null, r.kind === "card" ? "dir-chip dir-chip-card" : "dir-chip dir-chip-gear");
+          chip.type = "button";
           if (r.icon) {
             const img = new Image(r.kind === "card" ? 20 : 22, r.kind === "card" ? 26 : 22);
             img.alt = "";
@@ -592,6 +594,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
           }
           chip.append(el("span", r.name), el("em", r.note));
           if (r.kind === "card") bindCardChipPreview(chip, r.id, r.name, r.note, r.icon);
+          if (r.kind === "gear" && onOpenGear) chip.onclick = () => onOpenGear(r.id);
           drops.append(chip);
         }
         sec.append(drops);

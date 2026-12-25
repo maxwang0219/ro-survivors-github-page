@@ -8474,7 +8474,8 @@ export async function mountCustomDirectory(gear,skills,stagesMount,cardsMount,na
     if(stagesMount){
       stageCtrl=stageMod.openStageGuide({
         mount:stagesMount,stages:stageCatalog,
-        onOpenCard:id=>{cardCtrl?.focusCard(id);navigate?.("#cards");}
+        onOpenCard:id=>{cardCtrl?.focusCard(id);navigate?.("#cards");},
+        onOpenGear:id=>navigate?.("#equipment:"+id)
       });
       api.focusStage=id=>stageCtrl.focusStage(id);
     }
