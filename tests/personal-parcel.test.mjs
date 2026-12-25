@@ -1424,17 +1424,40 @@ test("owner stalker daggers (4 pcs: 1228, 13046, 1234) require verification and 
     Ae:{1228:{slot:"weapon"},13046:{slot:"weapon"},1234:{slot:"weapon"}},
     we:{back_stab:{},raid:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.stalkerDaggersInbox();
   assert.equal(inbox.mail[0].attach.gear.length,4);
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.stalkerDaggersInbox().pending,0);
   assert.throws(()=>ctx.claimStalkerDaggers());
   ctx.$wQ0Z=()=>true;
   ctx.claimStalkerDaggers();
   const items=get("account").inventory;
   assert.equal(items.length,4);
   assert.deepEqual(items.map(g=>g.itemId),[1228,1228,13046,1234]);
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.stalkerDaggersInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimStalkerDaggers());
+});
+
+test("owner v2.9.10 LK spears and Stalker stiletto (4 pcs) require verification and claim cleanly",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:{1477:{slot:"weapon"},1416:{slot:"weapon"},1216:{slot:"weapon"}},
+    we:{pierce:{},back_stab:{},raid:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.mail[0].attach.gear.length,4);
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2910Weapons());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimV2910Weapons();
+  const items=get("account").inventory;
+  assert.equal(items.length,4);
+  assert.deepEqual(items.map(g=>g.itemId),[1477,1416,1216,1216]);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimV2910Weapons());
 });
