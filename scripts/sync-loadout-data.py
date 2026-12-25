@@ -45,6 +45,9 @@ def compact_tree(tree):
     return {"specs": specs, "nodes": nodes}
 
 
+CRIT_CLEAR_JOBS = {"lord_knight", "sniper", "champion", "assassin_cross", "stalker"}
+
+
 def cards_for(jid, mode, two_hand):
     is_magic = jid in MAGIC_JOBS
     if is_magic:
@@ -52,9 +55,13 @@ def cards_for(jid, mode, two_hand):
     elif jid == "creator" and mode == "boss":
         w = [4137, 4137, 4140, 4140]
     elif jid == "clown" and mode == "clear":
-        w = [4147, 4318, 4323, 4323]
+        w = [4305, 4147, 4318, 4323]
+    elif mode == "clear":
+        w = [4305, 4246, 4147, 4115] if jid in CRIT_CLEAR_JOBS else [4305, 4147, 4318, 4115]
+    elif mode in ("hybrid", "raid"):
+        w = [4140, 4305, 4147, 4115]
     else:
-        w = [4147, 4147, 4318, 4115] if mode == "clear" else ([4140, 4140, 4147, 4115] if mode == "hybrid" else [4140, 4140, 4140, 4126])
+        w = [4140, 4140, 4140, 4126]
 
     if two_hand:
         s = []
@@ -90,7 +97,7 @@ def cards_for(jid, mode, two_hand):
     garment = [4303, 4174] if mode == "clear" else [4133, 4174]
     shoes = [300297, 4123] if mode == "clear" else [4131, 4168]
     acc1 = [4225, 4324] if mode == "clear" else [4324, 4144]
-    acc2 = [4144, 4225] if mode == "clear" else ([4384, 4385] if is_magic else [4187, 4283])
+    acc2 = ([4144, 4225] if is_magic else [4144, 4331]) if mode == "clear" else ([4384, 4385] if is_magic else [4187, 4283])
     return {"weapon": w, "shield": s, **head, "armor": armor, "garment": garment, "shoes": shoes, "acc1": acc1, "acc2": acc2}
 
 
