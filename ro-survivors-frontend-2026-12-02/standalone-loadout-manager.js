@@ -741,7 +741,7 @@ export function openLoadoutManager(ctx) {
                 ? [...new Set([rec.skill, ...slotSkills])].slice(0, 5)
                 : (slotSkills.length ? [...new Set(slotSkills)].slice(0, 5) : prev.skills);
               const nextFocus = rec.skill || prev.focus || "";
-              const nextDeity = rec.gearSkill || rec.skill || prev.deity || "";
+              const nextDeity = rec.skill || prev.deity || "";
               ls?.setItem?.(pKey, JSON.stringify(syncLeijiPlan(prev, {
                 ...(nextSkills ? { skills: nextSkills } : {}),
                 slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
