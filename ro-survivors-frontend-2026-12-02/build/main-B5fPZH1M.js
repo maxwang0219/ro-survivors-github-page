@@ -13224,7 +13224,7 @@ lobby.$uP10Q=$uP10Q;
     })
   };
   re.loadSheets(["npc_counselor"]).catch(()=>{}).then(()=>{
-    if(ce===lobby)lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",-514,835,5,showDesk)
+    if(ce===lobby)lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",132,596,5,showDesk)
   })
 }
 document.getElementById("lobby-char").onclick=()=>A3(a),$uP2Q(e,a),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
