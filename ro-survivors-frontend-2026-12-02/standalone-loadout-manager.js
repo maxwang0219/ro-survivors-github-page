@@ -549,7 +549,10 @@ export function openLoadoutManager(ctx) {
       .lm-badge.cur{background:#664b17;color:#ffe082;border:1px solid #c99a3a}
       .lm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:12px}
       .lm-card{background:#12151f;border:1px solid #2a3042;border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:7px}
+      .lm-card.equipped{background:#10261e;border:1.5px solid #34d399;box-shadow:0 0 0 1px rgba(52,211,153,.22),0 6px 18px rgba(16,185,129,.12)}
       .lm-card h4{margin:0;font-size:14px;color:#ffd86b;display:flex;align-items:center;justify-content:space-between;gap:6px}
+      .lm-card.equipped h4{color:#6ee7b7}
+      .lm-eq-tag{font-size:11px;padding:2px 8px;border-radius:999px;background:#065f46;color:#a7f3d0;border:1px solid #34d399;font-weight:700;white-space:nowrap}
       .lm-meta{font-size:12px;color:#9aa5bf;line-height:1.45}
       .lm-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
       .lm-btn{border:1px solid #3c4663;background:#252c3f;color:#eef1f7;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer}
@@ -595,6 +598,29 @@ export function openLoadoutManager(ctx) {
     statusEl.className = `lm-status show${isErr ? " err" : ""}`;
   };
 
+  const ACTIVE_KEY = "ro-survivors.loadout-active.v1";
+  const getActiveLoadoutKey = (target, jobId) => {
+    if (!target) return "";
+    const ls = ctx.storage ?? globalThis.localStorage;
+    try {
+      const map = JSON.parse(ls?.getItem?.(ACTIVE_KEY) || "null");
+      if (map && typeof map === "object" && typeof map[target.id] === "string") return map[target.id];
+      const rec = JSON.parse(ls?.getItem?.(`leiji.loadout.v1.${target.id}`) || "null");
+      if (rec && rec.jobId === jobId && typeof rec.mode === "string") return rec.mode;
+    } catch {}
+    return "";
+  };
+  const setActiveLoadoutKey = (target, key) => {
+    if (!target) return;
+    const ls = ctx.storage ?? globalThis.localStorage;
+    try {
+      const map = JSON.parse(ls?.getItem?.(ACTIVE_KEY) || "{}") || {};
+      if (key) map[target.id] = key;
+      else delete map[target.id];
+      ls?.setItem?.(ACTIVE_KEY, JSON.stringify(map));
+    } catch {}
+  };
+
   const orderedJobs = [...LOADOUT_JOBS].sort((a, b) => (a.id === activeJobId ? -1 : b.id === activeJobId ? 1 : 0));
 
   const render = () => {
@@ -603,15 +629,17 @@ export function openLoadoutManager(ctx) {
     listEl.innerHTML = orderedJobs.map(job => {
       const target = resolveTarget(job);
       const isCurrent = job.id === activeJobId;
+      const activeKey = getActiveLoadoutKey(target, job.id);
       const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null, null];
 
       const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
         const m = job.modes[mode];
+        const isEquipped = activeKey === mode;
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         return `
-          <div class="lm-card">
-            <h4><span>${esc(m.label)}</span></h4>
+          <div class="lm-card${isEquipped ? " equipped" : ""}">
+            <h4><span>${esc(m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).join("、"))}</div>
@@ -626,12 +654,13 @@ export function openLoadoutManager(ctx) {
       const customCards = [0, 1].map(slotIdx => {
         const preset = customSlots[slotIdx];
         const hasGear = !!preset?.equipped && Object.keys(preset.equipped).length > 0;
+        const isEquipped = hasGear && activeKey === `custom:${slotIdx}`;
         const desc = hasGear
           ? `已儲存 ${Object.keys(preset.equipped).length} 件裝備、${Object.values(preset.talents || {}).reduce((a, b) => a + b, 0)} 點天賦`
           : "尚未儲存任何配裝（預留欄位）";
         return `
-          <div class="lm-card">
-            <h4><span>⭐ ${esc(preset?.name || `自定義組合 ${slotIdx + 1}`)}</span></h4>
+          <div class="lm-card${isEquipped ? " equipped" : ""}">
+            <h4><span>⭐ ${esc(preset?.name || `自定義組合 ${slotIdx + 1}`)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta">${esc(desc)}</div>
             <div class="lm-actions">
               <button type="button" class="lm-btn primary" data-act="apply-custom" data-job="${job.id}" data-slot="${slotIdx}" ${target && hasGear ? "" : "disabled"}>一鍵套用</button>
@@ -671,6 +700,7 @@ export function openLoadoutManager(ctx) {
     try {
       if (act === "apply-builtin") {
         const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
+        setActiveLoadoutKey(target, btn.dataset.mode);
         if (dialog.querySelector("#lm-sync-leiji")?.checked && target) {
           try {
             const ls = ctx.storage ?? globalThis.localStorage;
@@ -716,10 +746,12 @@ export function openLoadoutManager(ctx) {
           res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount + (res.alreadyCards ?? 0)} 張（新插 ${res.socketedCount}）、寶石 ${res.jewelCount + (res.alreadyJewels ?? 0)} 顆（新鑲 ${res.jewelCount}）、天賦 ${res.talentTotal} 點。${extra}`);
+        render();
       } else if (act === "apply-custom") {
         const store = readCustomStore(ctx);
         const preset = store[job.id]?.[Number(btn.dataset.slot)];
         const res = applyCustomLoadout(ctx, job, preset, target);
+        setActiveLoadoutKey(target, `custom:${Number(btn.dataset.slot)}`);
         if (dialog.querySelector("#lm-sync-leiji")?.checked && target && preset?.leiji) {
           try {
             const ls = ctx.storage ?? globalThis.localStorage;
@@ -752,6 +784,7 @@ export function openLoadoutManager(ctx) {
           res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount} 張、寶石 ${res.jewelCount ?? 0} 顆、天賦 ${res.talentTotal} 點。${extra}`);
+        render();
       } else if (act === "save-custom") {
         if (!target) throw new Error(`帳號中沒有「${job.name}」角色。`);
         const slotIdx = Number(btn.dataset.slot);
@@ -761,6 +794,7 @@ export function openLoadoutManager(ctx) {
         arr[slotIdx] = captureCustomLoadout(target, prevName, ctx.storage ?? globalThis.localStorage);
         store[job.id] = arr;
         writeCustomStore(ctx, store);
+        setActiveLoadoutKey(target, `custom:${slotIdx}`);
         showStatus(`💾 已將 <b>${esc(job.name)}</b> 目前配裝儲存至「<b>${esc(prevName)}</b>」（已同步記錄於存檔）。`);
         render();
       } else if (act === "rename-custom") {
@@ -783,6 +817,7 @@ export function openLoadoutManager(ctx) {
           const keepName = store[job.id][slotIdx].name;
           store[job.id][slotIdx] = keepName && keepName !== `自定義組合 ${slotIdx + 1}` ? { name: keepName } : null;
           writeCustomStore(ctx, store);
+          if (getActiveLoadoutKey(target, job.id) === `custom:${slotIdx}`) setActiveLoadoutKey(target, "");
           render();
         }
       }
