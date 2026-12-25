@@ -381,7 +381,30 @@ function rescueHeading(game){
   if(range<65)return [0,0];
   return [(chosen.x-p.x)/range,(chosen.y-p.y)/range];
 }
+function moonHeading(game,bell){
+  const p=game.player,dest=bell.open?bell:bell.cat;
+  if(!dest)return;
+  const stop=bell.open?16:52;
+  if(J(p,dest)<=stop&&Z(game,dest.x,dest.y))return [0,0];
+  let goal=dest;
+  if(!Z(game,dest.x,dest.y)&&game.walk){
+    if(bell.goal!==dest||!(game.time<bell.retry)){
+      const end=game.walk.nearestWalkable(dest.x,dest.y);
+      bell.path=end&&game.walk.pathTo(p.x,p.y,...end);
+      bell.goal=dest;bell.retry=game.time+.25;
+    }
+    const path=bell.path;
+    while(path?.length>1&&(J(p,path[0])<10||Z(game,path[1].x,path[1].y)))path.shift();
+    goal=path?.[0]||dest;
+  }
+  const len=J(p,goal);
+  return len?[(goal.x-p.x)/len,(goal.y-p.y)/len]:[0,0];
+}
 function Ot(t){
+  if(t._m7Q&&t.moonBell&&!t.moonBell.owner.dead){
+    const move=moonHeading(t,t.moonBell);
+    if(move){st.delete(t);return move}
+  }
   const e=t.player,n=t.time??0;
   if(t._m7Q&&t.soloSquad){
     const rescue=rescueHeading(t);

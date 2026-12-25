@@ -336,3 +336,66 @@ test("shield keeps one attacker and rescue switches away from a blocked route",(
   game.raid.state.shield=0;squad.step(.1);
   assert.equal(right.rescue,down);
 });
+
+// Run the shipped bell attack with inert rendering and audio.
+const moonSource=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");
+const moonAttack=Function(`
+const ee=Math.cos,Q=Math.sin,ye=Math.hypot,H={play(){}},d=x=>x,sF=d,ze=()=>null;
+class qN{toll(){}finish(){}}
+class pw{anchor={set(){}};style={}}
+class be{addChild(){}}
+${moonSource.slice(moonSource.indexOf("const Sp=150,aF=999;function hv"),moonSource.indexOf("function sF(a)"))}
+return hv`)();
+for(const size of [1,2,3,4,5])test("Moonlight bell: party "+size+" fights, shelters and releases",()=>{
+  for(const scenario of ["sealed","open","late"]){
+    const {game,squad,hits}=setup([tank,heal,strike,cover].slice(0,size-1),{hp:100,_m7Q:{plan:{strategy:"crowd"}},pickups:[]});
+    if(size>1)game.soloSquad=squad;
+    let fx,cat,damage=0;
+    const owner={x:0,y:0,sprite:{},def:{}};
+    Object.assign(game,{events:{onAnnounce(){}},fx3d(){},shake(){},addFx(v){if(v?.update)fx=v},
+      schedule(delay,fn){if(delay===.6)fn()},spawnBoss(id,x,y){cat={x,y,def:{hp:100,id,boss:true}};game.enemies.push(cat);return cat},
+      hurtPlayer(n){damage+=n}});
+    const sealed=scenario!=="open";
+    moonAttack(sealed?23:9,sealed?{id:"cat_o_nine_tail",secs:20,hp:175000}:null)(game,owner,{aim:()=>({x:0,y:0}),rnd:()=>0});
+    const bell=game.moonBell;
+    function step(){
+      game.time+=.05;fx.update(50);
+      if(!game.moonBell)return;
+      const [x,y]=leijiMove(game);
+      game.player.x+=x*9;game.player.y+=y*9;
+      if(size>1)squad.step(.05);
+    }
+    if(sealed){
+      for(let i=0;i<(scenario==="late"?420:409);i++)step();
+      assert.equal(bell.open,false);
+      assert.ok(game.player.x>bell.x+150);
+      if(size>1)assert.ok(hits.some(h=>h.e===cat));
+      cat.dead=true;step();
+    }
+    const inside=()=>[game.player,...(game.soloSquad?.members||[])].every(p=>Math.hypot(p.x-bell.x,p.y-bell.y)<146);
+    let held=0;
+    for(let i=0;i<200&&game.moonBell;i++){
+      step();
+      if(game.moonBell&&bell.open&&(held||inside())){assert.ok(inside());held++}
+    }
+    assert.ok(!game.moonBell);
+    if(scenario==="late"){assert.equal(damage,999);continue}
+    assert.ok(held>5);assert.equal(damage,0);
+    if(size>1){squad.step(.1);assert.ok(squad.members.every(m=>m.action!=="避難"))}
+    assert.ok(leijiMove(game).every(Number.isFinite));
+  }
+});
+
+test("Moonlight steers around a wall and overrides a rescue until the toll",()=>{
+  const game={time:1,player:{x:0,y:0},hp:100,stats:{maxHp:100},enemies:[],pickups:[],_m7Q:{plan:{}},
+    soloSquad:{members:[{x:-100,y:0,hp:0,down:10,returnIn:10}]},
+    walk:{lineClear:(x,y,a,b)=>y>60||a<100,nearestWalkable:(x,y)=>[x,y],pathTo:()=>[{x:0,y:90},{x:320,y:0}]},
+    moonBell:{open:true,owner:{},x:320,y:0}};
+  assert.deepEqual(leijiMove(game),[0,1]);
+  game.player.y=90;
+  assert.ok(leijiMove(game)[0]>.9);
+  game.player={x:320,y:0};game.walk=null;
+  assert.deepEqual(leijiMove(game),[0,0]);
+  delete game.moonBell;game.player.x=0;
+  assert.equal(leijiMove(game)[0],-1);
+});

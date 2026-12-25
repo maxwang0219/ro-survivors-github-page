@@ -1688,7 +1688,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     }
     // Keep normal role scoring (including focus memory) independent of shield duty.
     m.focus=target;
-    const boss=game.raid?.state?.shield>0?game.raid.boss:null;
+    const bell=game.moonBell;
+    const shelter=bell?.open&&!bell.owner.dead?bell:null;
+    const boss=bell?.cat||(game.raid?.state?.shield>0?game.raid.boss:null);
     const shield=boss&&!boss.dead&&!boss.removed&&!(boss.hp<=0)&&!(boss.hiddenUntil>game.time);
     if(shield)target=boss;
     if(target&&!m.rescue&&!shield&&game._m7Q&&members.length>1)
@@ -1703,7 +1705,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const anchor=retreat?(members.find(v=>v.hp&&v.role==="heal"&&v!==m)||player):ally;
     let x=anchor.x+side*(45+i*14),y=anchor.y+(healer?64:front?-64:20);
     m.action=retreat?"退守":healer?"支援":support?"協防":"集結";
-    if(m.rescue){
+    if(shelter){
+      x=shelter.x;y=shelter.y;m.action="避難";nearThreats.length=0;
+    }else if(m.rescue){
       x=m.rescue.x;y=m.rescue.y;m.action="施救";
       if(dist(m,m.rescue)<55){x=p.x;y=p.y}
     }else if(target&&!retreat){
@@ -1720,12 +1724,12 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       }
     }
     const radius=Math.hypot(x-player.x,y-player.y);
-    if(!shield&&radius>405&&!m.rescue){
+    if(!shelter&&!shield&&radius>405&&!m.rescue){
       x=player.x+(x-player.x)*405/radius;y=player.y+(y-player.y)*405/radius;
     }
     // Regi-style optimized pathing: A* detour around walls + multi-angle crowd/wall steering + smooth heading.
     const walkable=(wx,wy)=>(!game.bounds||wx>=game.bounds.x0&&wx<=game.bounds.x1&&wy>=game.bounds.y0&&wy<=game.bounds.y1)&&(!game.walk||game.walk.lineClear(p.x,p.y,wx,wy));
-    const destination=m.rescue||(retreat?anchor:target||anchor);
+    const destination=shelter||m.rescue||(retreat?anchor:target||anchor);
     if(m.destination!==destination){
       resetRoute(m);
       m.destination=destination;
@@ -1746,7 +1750,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     if(walk){
       let steerAngle=Math.atan2(dy,dx);
       const angles=[0,.38,-.38,.78,-.78,1.18,-1.18,1.57,-1.57,2,-2,2.55,-2.55,Math.PI];
-      const nearby=game._m7Q&&!m.rescue&&!shield?members.filter(v=>v!==m&&v.hp&&dist(m,v)<44):null;
+      const nearby=!shelter&&game._m7Q&&!m.rescue&&!shield?members.filter(v=>v!==m&&v.hp&&dist(m,v)<44):null;
       let bestSteer=-Infinity,chosen=steerAngle;
       for(const off of angles){
         const cand=steerAngle+off,ca=Math.cos(cand),sa=Math.sin(cand);
@@ -1797,7 +1801,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         m.aid=(backup?5:3.2)*(m.build?.haste??1);m.action="治療";a.face((low.actor?low:player).x,(low.actor?low:player).y);p.attack();return;
       }
     }
-    if(m.rescue)return;
+    if(shelter||m.rescue)return;
     if(support&&inRange.length&&m.aid<=0){
       for(const enemy of inRange)enemy.slowUntil=Math.max(enemy.slowUntil||0,game.time+1.5);
       m.aid=2.5*(m.build?.haste??1);
@@ -1841,6 +1845,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       const fallenTeam=members.filter(v=>!v.hp).sort((a,b)=>a.down-b.down||b.returnIn-a.returnIn);
       let available=members.length-fallenTeam.length;
       for(const fallen of fallenTeam){
+        if(game.moonBell?.open||game.moonBell?.cat)break;
         if(game.raid?.state?.shield>0&&available<=1)break;
         if(game._m7Q&&fallen.returnIn<fallen.down-1e-6)continue;
         if(dist(player,fallen)>=80){
