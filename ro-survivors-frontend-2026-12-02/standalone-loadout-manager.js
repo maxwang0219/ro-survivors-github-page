@@ -693,6 +693,7 @@ export function openLoadoutManager(ctx) {
                 ? Object.fromEntries(Object.entries(prev.profiles).map(([st, prof]) => [st, {
                     ...prof,
                     ...(nextSkills ? { skills: nextSkills } : {}),
+                    slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
                     focus: nextFocus,
                     deity: nextDeity,
                   }]))
@@ -700,6 +701,7 @@ export function openLoadoutManager(ctx) {
               ls?.setItem?.(pKey, JSON.stringify({
                 ...prev,
                 ...(nextSkills ? { skills: nextSkills } : {}),
+                slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
                 ...(nextProfiles ? { profiles: nextProfiles } : {}),
                 focus: nextFocus,
                 deity: nextDeity,
