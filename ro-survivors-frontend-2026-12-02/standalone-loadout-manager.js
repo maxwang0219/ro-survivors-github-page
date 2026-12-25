@@ -607,6 +607,14 @@ const canonicalSkill = id => id === "beast_strafe" ? "beast_strafing" : id;
 // Record the new selection only after the plan and any squad changes were saved.
 export function syncTraining(storage,id,settings,squad){
   const key="leiji.plan.v1."+id, squadKey="ro.custom.tools.v1.squad."+id;
+  // A squad-only custom preset has no skill recommendation to apply.
+  if (!settings.skills?.length && !settings.focus) {
+    if (squad) {
+      const prior=JSON.parse(storage.getItem(squadKey)||"null");
+      storage.setItem(squadKey,JSON.stringify(syncSquadConfig(prior,squad)));
+    }
+    return;
+  }
   const prev=JSON.parse(storage.getItem(key)||"{}");
   const current="leiji.loadout.v1."+id;
   const rec=JSON.parse(storage.getItem(current)||"null");

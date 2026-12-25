@@ -445,3 +445,16 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
     }
   }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old}
 });
+
+test("squad-only custom presets preserve manual skills and team size",async()=>{
+  const {syncTraining}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const plan="leiji.plan.v1.hero",key="ro.custom.tools.v1.squad.hero";
+  const state=new Map([[plan,'{"skills":["manual"]}'],[key,'{"enabled":true,"count":3}']]);
+  const storage={getItem:k=>state.get(k),setItem:(k,v)=>state.set(k,v)};
+  syncTraining(storage,"hero",{},{selfStance:true,members:[{job:"priest",role:"heal"}]});
+  assert.equal(state.get(plan),'{"skills":["manual"]}');
+  const squad=JSON.parse(state.get(key));
+  assert.equal(squad.count,3);
+  assert.equal(squad.stance,true);
+  assert.equal(squad.members[0].job,"priest");
+});
