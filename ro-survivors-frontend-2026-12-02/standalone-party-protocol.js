@@ -25,6 +25,17 @@ export function validateSharedPartyLoot(value) {
     ...(value.src ? {src:partyText(value.src,40)} : {})};
 }
 
+// A costume is a name for the viewer's MODs to draw. Servers and players without
+// that MOD pass it on or show the normal look, so new ones need no update here.
+export function costumeFields(look) {
+  if (typeof look?.costume !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(look.costume)) return {};
+  return {costume:look.costume,...look.costumeFx === false ? {costumeFx:false} : {}};
+}
+export function withoutCostume(look) {
+  const {costume, costumeFx, ...plain} = look;
+  return plain;
+}
+
 export function validatePartyProfile(value) {
   const name = partyText(value?.name,16), look = value?.look;
   if (!/^[\p{L}\p{N} _-]{2,16}$/u.test(name) || !record(look) || !jobs.has(look.job) || !["m", "f"].includes(look.gender)) return null;
@@ -41,6 +52,7 @@ export function validatePartyProfile(value) {
   if (look.peco === true) result.look.peco = true;
   if (look.advancedOutfit === true) result.look.advancedOutfit = true;
   if (look.hideShield === true) result.look.hideShield = true;
+  Object.assign(result.look,costumeFields(look));
   if (look.pet !== undefined) {
     if (typeof look.pet !== "string" || !/^[a-z0-9_]{1,64}$/.test(look.pet)) return null;
     result.look.pet = look.pet;
@@ -58,7 +70,7 @@ export function validatePartyProfile(value) {
 // story stays in the solo picker, only its regular expedition is a party trip.
 // The Snow Festival (xmas) runs its boss skills, ice and weather through the same
 // replicated boss casts as the Lantern Festival.
-const extraExpeditions = ["pyramid","orc_village","labyrinth","glast_heim","geffen_dungeon","gl_knt01","gl_prison1","in_sphinx5"];
+const extraExpeditions = ["pyramid","orc_village","labyrinth","glast_heim","geffen_dungeon","gl_knt01","gl_prison1","in_sphinx5","tur_dun01"];
 // Festival boss balls carried in party battle packets: the Lantern Festival's 0–2 and
 // the Snow Festival's 3–5 (standalone-xmas.js XMAS_BALL_IDS).
 export const FESTIVAL_BALLS = Object.freeze([0,1,2,3,4,5]);
@@ -135,6 +147,18 @@ const sharedBossTrip = value => value.diff?.world === 1
   ? {stage:PARTY_SHARED_BOSS_STAGE,diff:{...STANDARD_DIFF, world:1, pace:WORLD_BOSS_PACE}} : null;
 export const PARTY_SHARED_BOSS_TRIP = Object.freeze(sharedBossTrip({diff:{world:1}}));
 
+// The PK arena (extensions/pk-arena) works the same way: the party enters one of
+// its rooms together and fights there as one team. code: that room's code, in the
+// form pkTag() gives it, or absent for a public room.
+export const PARTY_PK_ARENA_STAGE = "pk_arena";
+const ROOM_TAG = /^(?! )[\p{L}\p{N} _-]{1,12}(?<! )$/u;
+const pkArenaTrip = ({code}) => code === undefined || typeof code === "string" && ROOM_TAG.test(code)
+  ? {stage:PARTY_PK_ARENA_STAGE,diff:{...STANDARD_DIFF, pace:1},...code === undefined ? {} : {code}} : null;
+export const PARTY_PK_ARENA_TRIP = Object.freeze(pkArenaTrip({}));
+
+// The trips whose fight runs outside the party's room, which waits in the lobby.
+export const partyHuntTrip = stage => ({[PARTY_SHARED_BOSS_STAGE]:PARTY_SHARED_BOSS_TRIP,[PARTY_PK_ARENA_STAGE]:PARTY_PK_ARENA_TRIP}[stage] ?? null);
+
 // Who may remove a member that dropped out: the leader, or while the leader is
 // offline the first member who is not. members: [{mid, online}] in join order.
 export const partyDecider = (leader, members) =>
@@ -152,6 +176,7 @@ export function validatePartyTrip(value) {
   }
   if (record(value) && value.stage === PARTY_WORLD_BOSS_STAGE) return worldBossTrip(value);
   if (record(value) && value.stage === PARTY_SHARED_BOSS_STAGE) return sharedBossTrip(value);
+  if (record(value) && value.stage === PARTY_PK_ARENA_STAGE) return pkArenaTrip(value);
   if (!record(value) || !partyStageAllowed(value.stage) || !record(value.diff)) return null;
   const diff = {};
   for (const [key,max] of Object.entries(PARTY_DIFF_LIMITS)) {
