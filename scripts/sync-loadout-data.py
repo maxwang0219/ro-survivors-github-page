@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1] / "ro-survivors-frontend-2026-12-02"
@@ -48,8 +49,126 @@ def compact_tree(tree):
 CRIT_CLEAR_JOBS = {"lord_knight", "sniper", "champion", "assassin_cross", "stalker"}
 
 
+RANGED_JOBS = {"sniper", "clown", "gypsy", "ninja", "gunslinger"}
+RAID_BOSS_WEAPON_JOBS = {"lord_knight", "sniper", "clown", "gypsy", "assassin_cross", "ninja"}
+
+
+def parse_card_map(txt):
+    m = re.search(r"const CARD_LINK_MAP = (\{.*?\});", txt, re.S)
+    if not m:
+        return {}
+    raw = re.sub(r"//.*", "", m.group(1))
+    pairs = re.findall(r'"([^"]+)"\s*:\s*(\d+)', raw)
+    return {k: int(v) for k, v in pairs}
+
+
+def extract_cards(seg, card_names, card_map):
+    primary = re.split(r"(?:^|\s)或\s+", seg)[0]
+    pat = "|".join(re.escape(n) for n in card_names)
+    out = []
+    pos = 0
+    for m in re.finditer(rf"({pat})(?:\s*\(#\d+\))?(?:\s*[×x]\s*(\d+))?", primary):
+        if m.start() < pos:
+            continue
+        cid = card_map[m.group(1)]
+        cnt = int(m.group(2)) if m.group(2) else 1
+        out.extend([cid] * cnt)
+        pos = m.end()
+    return out
+
+
+def fit_cards(cards, n, fallback):
+    res = list(cards)
+    if not res:
+        res = list(fallback)
+    while len(res) < n and res:
+        res.append(res[-1])
+    return res[:n]
+
+
+def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
+    def split_notes(s):
+        parts = s.split("｜")
+        return parts[0], "｜".join(parts[1:])
+
+    w_main, w_notes = split_notes(src.get("weapon", ""))
+    w = extract_cards(w_main, card_names, card_map)
+    if mode == "clear" and "4305" in w_notes and 4305 not in w:
+        if w.count(4147) >= 2:
+            idx = len(w) - 1 - w[::-1].index(4147)
+            w[idx] = 4305
+        elif 4323 in w:
+            w[w.index(4323)] = 4305
+        elif len(w) >= 2:
+            w[1] = 4305
+        if jid in CRIT_CLEAR_JOBS and "4246" in w_notes and 4246 not in w:
+            if 4318 in w:
+                w[w.index(4318)] = 4246
+            elif 4626 in w:
+                w[w.index(4626)] = 4246
+    elif mode == "hybrid" and "4305" in w_notes and 4305 not in w and w.count(4140) >= 2:
+        w[1] = 4305
+    w = fit_cards(w, 4, fb["weapon"])
+
+    if two_hand:
+        s = []
+    else:
+        s_main, s_notes = split_notes(src.get("shield", ""))
+        s = extract_cards(s_main, card_names, card_map)
+        if "4138" in s_notes and 4138 not in s:
+            if 4136 in s:
+                s[s.index(4136)] = 4138
+            elif 4146 in s:
+                s[s.index(4146)] = 4138
+            elif len(s) >= 2:
+                s[1] = 4138
+        s = fit_cards(s, 2, fb["shield"])
+
+    h_main, h_notes = split_notes(src.get("head", ""))
+    h = extract_cards(h_main, card_names, card_map)
+    if "4148" in h_notes and 4330 in h:
+        h = [4148 if c == 4330 else c for c in h]
+    h = fit_cards(h, 6, fb["head_top"] + fb["head_mid"] + fb["head_low"])
+
+    arm_txt = src.get("armor", "")
+    a_seg = re.search(r"護甲：([^｜]+)", arm_txt)
+    g_seg = re.search(r"披肩：([^｜]+)", arm_txt)
+    sh_seg = re.search(r"鞋：([^｜]+)", arm_txt)
+    a = extract_cards(a_seg.group(1) if a_seg else "", card_names, card_map)
+    if mode == "raid" and "4099" in arm_txt and "4386" in arm_txt:
+        a = [4386, 4099]
+    elif "4099" in arm_txt and 4099 not in a and len(a) >= 2 and mode != "clear":
+        a[1] = 4099
+    a = fit_cards(a, 2, fb["armor"])
+    g = fit_cards(extract_cards(g_seg.group(1) if g_seg else "", card_names, card_map), 2, fb["garment"])
+    sh = fit_cards(extract_cards(sh_seg.group(1) if sh_seg else "", card_names, card_map), 2, fb["shoes"])
+
+    acc_main, acc_notes = split_notes(src.get("acc", ""))
+    acc = extract_cards(acc_main, card_names, card_map)
+    if mode == "clear" and jid not in MAGIC_JOBS and "4331" in acc_notes and 4331 not in acc:
+        if len(acc) >= 4:
+            acc[3] = 4331
+        else:
+            acc.append(4331)
+    acc = fit_cards(acc, 4, fb["acc1"] + fb["acc2"])
+
+    return {
+        "weapon": w,
+        "shield": s,
+        "head_top": h[0:2],
+        "head_mid": h[2:4],
+        "head_low": h[4:6],
+        "armor": a,
+        "garment": g,
+        "shoes": sh,
+        "acc1": acc[0:2],
+        "acc2": acc[2:4],
+    }
+
+
 def cards_for(jid, mode, two_hand):
     is_magic = jid in MAGIC_JOBS
+    is_ranged = jid in RANGED_JOBS
     if is_magic:
         w = [4625, 4147, 4147, 4318] if mode == "clear" else ([4251, 4251, 4625, 4147] if mode == "hybrid" else [4251, 4251, 4251, 4625])
     elif jid == "creator" and mode == "boss":
@@ -62,8 +181,10 @@ def cards_for(jid, mode, two_hand):
         w = [4305, 4147, 4318, 4323]
     elif mode == "clear":
         w = [4305, 4246, 4147, 4115] if jid in CRIT_CLEAR_JOBS else [4305, 4147, 4318, 4115]
-    elif mode in ("hybrid", "raid"):
+    elif mode == "hybrid":
         w = [4140, 4305, 4147, 4115]
+    elif mode == "raid":
+        w = [4140, 4140, 4305, 4126] if jid in RAID_BOSS_WEAPON_JOBS else [4140, 4305, 4147, 4115]
     else:
         w = [4140, 4140, 4140, 4126]
 
@@ -77,23 +198,26 @@ def cards_for(jid, mode, two_hand):
         s = [4253, 4277] if jid in ("clown", "gypsy") else ([4253, 95102] if jid == "star_gladiator" else [4253, 4138])
 
     if mode == "raid":
-        if is_magic or jid in ("sniper", "gunslinger", "clown", "gypsy", "ninja", "creator"):
-            head = {"head_top": [4148, 4148], "head_mid": [4148, 4372], "head_low": [4112, 4372]}
+        if is_magic or is_ranged or jid == "creator":
+            head = {"head_top": [4148, 4148], "head_mid": [4148, 4372], "head_low": [4148, 4372]}
         else:
             head = {"head_top": [4148, 4148], "head_mid": [4372, 4112], "head_low": [4372, 4112]}
+        shoes = [4168, 4123] if is_magic else [300297, 4123]
+        acc1 = [4384, 4324]
+        acc2 = [4297, 4144] if is_ranged else [4225, 4144]
         return {
             "weapon": w,
             "shield": s,
             **head,
             "armor": [4386, 4099],
-            "garment": [4133, 4174],
-            "shoes": [4131, 4168],
-            "acc1": [4384, 4144],
-            "acc2": [4225, 4187] if jid in ("sniper", "gunslinger") else [4324, 4187],
+            "garment": [4303, 4174],
+            "shoes": shoes,
+            "acc1": acc1,
+            "acc2": acc2,
         }
 
     if mode == "clear":
-        if is_magic or jid in ("creator", "sniper", "clown", "gypsy", "gunslinger"):
+        if is_magic or is_ranged or jid == "creator":
             head = {"head_top": [4148, 4148], "head_mid": [4372, 4148], "head_low": [4372, 4148]}
         else:
             head = {"head_top": [4109, 4148], "head_mid": [4372, 4148], "head_low": [4109, 4148]}
@@ -102,21 +226,34 @@ def cards_for(jid, mode, two_hand):
     else:
         head = {"head_top": [4148, 4148], "head_mid": [4148, 4372], "head_low": [4148, 4372]}
     armor = [4299, 4417] if mode == "clear" else [4299, 4386]
-    garment = [4303, 4174] if mode == "clear" else [4133, 4174]
-    shoes = [300297, 4123] if mode == "clear" else [4131, 4168]
-    acc1 = [4225, 4324] if mode == "clear" else [4324, 4144]
-    acc2 = ([4144, 4225] if is_magic else [4144, 4331]) if mode == "clear" else ([4384, 4385] if is_magic else [4187, 4283])
+    garment = [4303, 4174]
+    shoes = [4168, 4123] if is_magic else ([300297, 300297] if mode == "boss" else [300297, 4123])
+    if mode == "clear":
+        acc1 = [4297, 4324] if is_ranged else [4225, 4324]
+        acc2 = [4144, 4225] if is_magic else [4144, 4331]
+    elif mode == "hybrid":
+        acc1 = [4297, 4324] if is_ranged else [4225, 4324]
+        acc2 = [4384, 4385] if is_magic else [4144, 4297 if is_ranged else 4225]
+    else:
+        acc1 = [4297, 4187] if is_ranged else [4225, 4187]
+        acc2 = [4384, 4385] if is_magic else [4144, 4297 if is_ranged else 4187]
     return {"weapon": w, "shield": s, **head, "armor": armor, "garment": garment, "shoes": shoes, "acc1": acc1, "acc2": acc2}
 
 
 def main():
     txt = BUILDS_HTML.read_text(encoding="utf-8")
+    card_map = parse_card_map(txt)
+    card_names = sorted(card_map.keys(), key=len, reverse=True)
     jobs = json.loads(re.search(r"const JOBS = (\[.*?\]);", txt).group(1))
     raid_m = re.search(r"const RAID_BUILDS = (\{.*?\});\s*let currentRaid", txt, re.S)
     raid_abyss = {}
     if raid_m:
-        for jid_m in re.finditer(r"(\w+)\s*:\s*\{\s*base:\s*\"(\w+)\",\s*role:\s*\"([^\"]+)\"", raid_m.group(1)):
-            raid_abyss[jid_m.group(1)] = {"base": jid_m.group(2), "role": jid_m.group(3)}
+        parsed_raid = json.loads(subprocess.check_output(
+            ["node", "-e", "const fs=require('fs');const h=fs.readFileSync(process.argv[1],'utf8');const m=h.match(/const RAID_BUILDS = (\\{[\\s\\S]*?\\});\\s*let currentRaid/);const R=eval('('+m[1]+')');console.log(JSON.stringify(R.abyss_03.jobs));", str(BUILDS_HTML)],
+            text=True,
+            encoding="utf-8",
+        ))
+        raid_abyss = parsed_raid
     all_trees = json.loads(re.search(r"const ALL_TREES = (\{.*?\});", txt).group(1))
     hybrid_trees = json.loads(re.search(r"const HYBRID_TREES = (\{.*?\});", txt).group(1))
     boss_trees = json.loads(re.search(r"const BOSS_TREES = (\{.*?\});", txt).group(1))
@@ -174,7 +311,7 @@ def main():
                         "acc1": [2678],
                         "acc2": [2679],
                     },
-                    "cards": cards_for(jid, "raid", two_hand),
+                    "cards": cards_from_builds(jid, "raid", two_hand, rj, card_names, card_map, cards_for(jid, "raid", two_hand)),
                 }
                 continue
             b = j[mode]
@@ -202,7 +339,7 @@ def main():
                     "acc1": [2678],
                     "acc2": [2679],
                 },
-                "cards": cards_for(jid, mode, two_hand),
+                "cards": cards_from_builds(jid, mode, two_hand, b, card_names, card_map, cards_for(jid, mode, two_hand)),
             }
         out_jobs.append(entry)
 

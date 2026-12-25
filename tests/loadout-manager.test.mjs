@@ -207,4 +207,31 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
         `${bj.id}.${mode} focus ${lj.modes[mode].skill} (${zh}) does not match builds.html`);
     }
   }
+  const RAID_BUILDS = eval("(" + html.match(/const RAID_BUILDS = (\{[\s\S]*?\});\s*let currentRaid/)[1] + ")");
+  const CARD_MAP = eval("(" + html.match(/const CARD_LINK_MAP = (\{[\s\S]*?\});/)[1] + ")");
+  const ALIAS = { 4115: ["獵人蒼蠅", "赤蒼蠅"], 300297: ["哥布林王", "哥布靈王"], 4144: ["歐西里斯", "俄塞里斯"], 4148: ["法老王", "黑蛇王"] };
+  const ID_TO_NAMES = {};
+  for (const [k, v] of Object.entries(CARD_MAP)) (ID_TO_NAMES[v] ??= []).push(k);
+  for (const [k, v] of Object.entries(ALIAS)) ID_TO_NAMES[k] = [...new Set([...(ID_TO_NAMES[k] || []), ...v])];
+  for (const lj of LOADOUT_JOBS) {
+    const bj = jobs.find(x => x.id === lj.id);
+    const rj = RAID_BUILDS.abyss_03.jobs[lj.id];
+    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+      const src = mode === "raid" ? rj : bj[mode];
+      const c = lj.modes[mode].cards;
+      for (const [slotName, text, ids] of [
+        ["weapon", src.weapon, c.weapon],
+        ["shield", src.shield, c.shield],
+        ["head", src.head, [...c.head_top, ...c.head_mid, ...c.head_low]],
+        ["armor", src.armor, [...c.armor, ...c.garment, ...c.shoes]],
+        ["acc", src.acc, [...c.acc1, ...c.acc2]],
+      ]) {
+        for (const cid of [...new Set(ids)]) {
+          const names = ID_TO_NAMES[cid] || [];
+          assert.ok(text.includes("#" + cid) || names.some(n => text.includes(n)),
+            `${lj.id}.${mode}.${slotName} card #${cid} (${names[0] || "?"}) not in builds.html`);
+        }
+      }
+    }
+  }
 });
