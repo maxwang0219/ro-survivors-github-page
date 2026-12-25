@@ -2,6 +2,14 @@
 const KIND_LABEL = Object.freeze({ normal: "一般怪", mini: "小王", mvp: "MVP" });
 const CATEGORY_LABEL = Object.freeze({ expedition: "遠征關卡", festival: "活動關卡", special: "特殊副本" });
 
+const cardPreviewCatalog = new Map();
+export function registerCardPreviewCatalog(cardList) {
+  cardPreviewCatalog.clear();
+  for (const c of cardList ?? []) {
+    if (c && c.id != null) cardPreviewCatalog.set(Number(c.id), c);
+  }
+}
+
 export function formatDropRate(rate) {
   if (!Number.isFinite(rate) || rate <= 0) return "—";
   const pct = Math.min(100, rate * 100);
@@ -325,6 +333,74 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
   let tier = 0;
   let focusStageId = "";
 
+  // In-place card preview modal (shows card slot + bonuses without leaving stage drops)
+  const previewBackdrop = document.createElement("div");
+  previewBackdrop.className = "dir-card-popover-bg";
+  previewBackdrop.hidden = true;
+  previewBackdrop.innerHTML = `<div class="dir-card-popover" role="dialog" aria-modal="true" aria-label="卡片效果預覽">
+    <div class="dir-cp-head">
+      <img class="dir-cp-img" width="48" height="62" alt="" hidden>
+      <div class="dir-cp-title">
+        <div class="dir-cp-badges"></div>
+        <strong class="dir-cp-name"></strong>
+        <small class="dir-cp-rate"></small>
+      </div>
+      <button type="button" class="dir-cp-x" aria-label="關閉">✕</button>
+    </div>
+    <div class="dir-cp-bonuses"></div>
+    <div class="dir-cp-actions">
+      <button type="button" class="dir-cp-jump">🔍 在卡片搜尋庫查看全部掉落 ↗</button>
+      <button type="button" class="dir-cp-close">關閉</button>
+    </div>
+  </div>`;
+  let previewCardId = null;
+  const closePreview = () => { previewBackdrop.hidden = true; previewCardId = null; };
+  previewBackdrop.addEventListener("click", e => { if (e.target === previewBackdrop) closePreview(); });
+  previewBackdrop.querySelector(".dir-cp-x").onclick = closePreview;
+  previewBackdrop.querySelector(".dir-cp-close").onclick = closePreview;
+  previewBackdrop.querySelector(".dir-cp-jump").onclick = () => {
+    const id = previewCardId;
+    closePreview();
+    if (id != null && onOpenCard) onOpenCard(id);
+  };
+  root.append(previewBackdrop);
+
+  function bindCardChipPreview(chip, cardId, fallbackName, rateText, fallbackIcon) {
+    const numId = Number(cardId);
+    const applyHover = () => {
+      const info = cardPreviewCatalog.get(numId);
+      if (!info) return;
+      const eff = info.bonuses?.length ? info.bonuses.join(" · ") : "無額外屬性說明";
+      chip.title = `鑲嵌部位：${info.slotName} ｜ 效果：${eff}`;
+    };
+    chip.addEventListener("pointerenter", applyHover, { once: true });
+    chip.onclick = () => {
+      const info = cardPreviewCatalog.get(numId);
+      if (!info) {
+        if (onOpenCard) onOpenCard(numId);
+        return;
+      }
+      previewCardId = numId;
+      const img = previewBackdrop.querySelector(".dir-cp-img");
+      const src = info.icon || fallbackIcon || "";
+      if (src) { img.src = src; img.hidden = false; } else { img.hidden = true; }
+      const badges = previewBackdrop.querySelector(".dir-cp-badges");
+      badges.replaceChildren(
+        el("span", info.rankLabel, `dir-badge dir-badge-${info.rank}`),
+        el("span", `鑲嵌部位：${info.slotName}`, "dir-badge dir-badge-slot"),
+        el("small", `#${numId}`, "dir-card-id"),
+      );
+      previewBackdrop.querySelector(".dir-cp-name").textContent = info.name || fallbackName || `#${numId}`;
+      previewBackdrop.querySelector(".dir-cp-rate").textContent = rateText ? `本關掉率：${rateText}` : "";
+      const bonusesEl = previewBackdrop.querySelector(".dir-cp-bonuses");
+      bonusesEl.replaceChildren();
+      const lines = info.bonuses?.length ? info.bonuses : ["無額外屬性說明"];
+      for (const line of lines) bonusesEl.append(el("div", `• ${line}`, "dir-cp-line"));
+      if (info.unique) bonusesEl.append(el("div", "※ 同名卡片效果只計一次", "dir-cp-unique"));
+      previewBackdrop.hidden = false;
+    };
+  }
+
   const catOptions = [
     ["all", "全部關卡"],
     ["expedition", "遠征隊長"],
@@ -381,7 +457,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
         chip.append(img);
       }
       chip.append(el("span", mob.card.name), el("em", mob.card.rateText));
-      if (onOpenCard) chip.onclick = () => onOpenCard(mob.card.id);
+      bindCardChipPreview(chip, mob.card.id, mob.card.name, mob.card.rateText, mob.card.icon);
       drops.append(chip);
     }
     if (mob.ball) {
@@ -491,7 +567,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
               chip.append(img);
             }
             chip.append(el("span", c.name), el("em", c.rateText));
-            if (onOpenCard) chip.onclick = () => onOpenCard(c.id);
+            bindCardChipPreview(chip, c.id, c.name, c.rateText, c.icon);
             drops.append(chip);
           }
           box.append(drops);
@@ -515,7 +591,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
             chip.append(img);
           }
           chip.append(el("span", r.name), el("em", r.note));
-          if (r.kind === "card" && onOpenCard) chip.onclick = () => onOpenCard(r.id);
+          if (r.kind === "card") bindCardChipPreview(chip, r.id, r.name, r.note, r.icon);
           drops.append(chip);
         }
         sec.append(drops);
@@ -542,7 +618,7 @@ export function openStageGuide({ mount, stages, onOpenCard }) {
     const evtCount = results.length - expCount;
     find("count").textContent = `${results.length} 個關卡 · 遠征 ${expCount} ／ 活動與特殊 ${evtCount}`;
     find("hint").textContent = results.length
-      ? "點開關卡查看一般怪、小王、MVP、裝備與卡片的基礎掉落率；點擊卡片可直接跳轉卡片搜尋庫。實際掉落率會隨難度與幸運發現加成提高。"
+      ? "點開關卡查看一般怪、小王、MVP、裝備與卡片的基礎掉落率；點擊卡片可直接預覽「鑲嵌部位與效果」（再按按鈕可跳轉卡片搜尋庫）。"
       : "找不到符合條件的關卡或掉落物，請嘗試其他分類或關鍵字。";
 
     const list = find("list");

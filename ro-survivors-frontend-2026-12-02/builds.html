@@ -112,6 +112,10 @@ li{margin:3px 0}
   .pill-green{background:rgba(5,150,105,.15);color:#065f46;border:1px solid rgba(5,150,105,.35)}
   .gear-link{color:#1d4ed8;font-weight:700;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
   .gear-link:hover{text-decoration-style:solid;color:#1e40af}
+  .card-link{color:#9a3412;font-weight:700;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+  .card-link:hover{text-decoration-style:solid;color:#7c2d12}
+  .search-bar{display:flex;gap:8px;align-items:center;margin:10px 0 12px;flex-wrap:wrap}
+  .search-bar input{flex:1;min-width:200px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sub);color:var(--text);font-size:14px}
   .affix-pill{margin-top:6px;padding:4px 8px;border-radius:8px;font-size:12px;font-weight:700;background:rgba(2,132,199,.10);border:1px solid rgba(2,132,199,.28);color:#075985}
   [data-theme="dark"] .card-gold{border-color:rgba(251,191,36,.45)}
   [data-theme="dark"] .card-green{border-color:rgba(52,211,153,.4)}
@@ -129,6 +133,8 @@ li{margin:3px 0}
   [data-theme="dark"] .pill-green{background:rgba(52,211,153,.18);color:#6ee7b7;border-color:rgba(52,211,153,.4)}
   [data-theme="dark"] .gear-link{color:#7dd3fc}
   [data-theme="dark"] .gear-link:hover{color:#bae6fd}
+  [data-theme="dark"] .card-link{color:#fcd34d}
+  [data-theme="dark"] .card-link:hover{color:#fef08a}
   [data-theme="dark"] .affix-pill{background:rgba(56,189,248,.13);border-color:rgba(56,189,248,.35);color:#7dd3fc}
 </style>
 </head>
@@ -144,8 +150,9 @@ li{margin:3px 0}
       <div class="muted">嚴格遵守：進階二轉 3 選 2（絕不跨 3 分支）、二轉 3 選 1、覺醒 100 點；對齊 guide.html / talents.html / main 卡片庫。</div>
     </div>
     <div class="links">
-      <a class="btn" href="./tips.html?v=2.9.11">🐉 通關攻略 ↗</a>
-      <a href="./guide.html?v=2.9.11">裝備/技能圖鑑 ↗</a>
+      <a class="btn" href="./tips.html?v=2.9.12">🐉 通關攻略 ↗</a>
+      <a class="btn" href="./tips.html?v=2.9.12#pets">🐾 寵物圖鑑 ↗</a>
+      <a href="./guide.html?v=2.9.12">裝備/技能圖鑑 ↗</a>
       <a href="./talents.html">天賦樹 ↗</a>
       <button type="button" class="btn" id="theme-btn">🌓 深/淺色</button>
     </div>
@@ -229,7 +236,7 @@ li{margin:3px 0}
           </table>
         </div>
         <div style="margin-top:8px;font-size:12.5px;color:var(--muted)">
-          👉 完整逐關細表（含部分怪開始折半門檻、活動圖提醒）請見 <a href="./tips.html?v=2.9.11#exp">通關攻略・練等與經驗懲罰頁 ↗</a>，各關即時動態掉落＆經驗提示請見 <a href="./guide.html?v=2.9.11#stages">關卡與掉落圖鑑 ↗</a>。
+          👉 完整逐關細表（含部分怪開始折半門檻、活動圖提醒）請見 <a href="./tips.html?v=2.9.12#exp">通關攻略・練等與經驗懲罰頁 ↗</a>，各關即時動態掉落＆經驗提示請見 <a href="./guide.html?v=2.9.12#stages">關卡與掉落圖鑑 ↗</a>。
         </div>
       </div>
     </details>
@@ -297,6 +304,11 @@ li{margin:3px 0}
 
     <div class="card">
       <h2>📊 點選職業查看完整 5 格技能與滿洞配裝</h2>
+      <div class="search-bar">
+        <input type="search" id="global-search" placeholder="🔍 快速搜尋職業、技能、裝備或卡片（例：米洛斯、法老王、無影之牙、伯爵斗篷）">
+        <button type="button" class="btn" id="global-search-clear">清除</button>
+        <small id="global-search-count" class="muted" style="font-size:12.5px"></small>
+      </div>
       <div id="job-cards" class="grid grid-2"></div>
     </div>
 
@@ -306,14 +318,14 @@ li{margin:3px 0}
         <table>
           <thead><tr><th>部位</th><th>輸出／推圖首選</th><th>生存／撐血／冷卻首選</th></tr></thead>
           <tbody>
-            <tr><td><strong>🎩 頭上 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:5038" target="_blank" rel="noopener">小惡魔帽 (#5038)</a> +8%傷害+3%爆擊（吉芬2F）<br><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2234" target="_blank" rel="noopener">后冠 (#2234)</a> +4冷卻縮減+2%爆擊（世界王／副本王）<br><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2255" target="_blank" rel="noopener">惡魔髮圈 (#2255)</a> / <a class="gear-link" href="./guide.html?v=2.9.11#equipment:2256" target="_blank" rel="noopener">山羊頭盔 (#2256)</a> ★+4 STR</td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:18893" target="_blank" rel="noopener">龍之爪頭盔 (#18893)</a> ★-4%受到傷害（深淵湖）<br><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2282" target="_blank" rel="noopener">光環 (#2282)</a> ★-4%受到傷害（深淵湖）<br><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2254" target="_blank" rel="noopener">天使髮圈 (#2254)</a> ★+4 AGI+4 LUK / <a class="gear-link" href="./guide.html?v=2.9.11#equipment:5019" target="_blank" rel="noopener">海盜船長帽 (#5019)</a> ★+4 VIT</td></tr>
-            <tr><td><strong>👓 頭中 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:5090" target="_blank" rel="noopener">哥布靈首領面具 (#5090)</a> ★+12%王與不死傷（監獄1F）<br><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2212" target="_blank" rel="noopener">獨眼龍眼罩 (#2212)</a> ★+4%爆擊（監獄1F）</td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2286" target="_blank" rel="noopener">妖精長耳朵飾 (#2286)</a> ★+4 DEX（監獄1F）<br><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2260" target="_blank" rel="noopener">迷你眼鏡 (#2260)</a> ★+4 INT（鐘塔） / <a class="gear-link" href="./guide.html?v=2.9.11#equipment:2263" target="_blank" rel="noopener">蘇洛面具 (#2263)</a> ★+4%迴避</td></tr>
-            <tr><td><strong>🚬 頭下 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:5113" target="_blank" rel="noopener">憤怒之嘴 (#5113)</a> ★+12%毒/燃燒/流血傷（監獄1F）</td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2292" target="_blank" rel="noopener">鋼鐵面具 (#2292)</a> / <a class="gear-link" href="./guide.html?v=2.9.11#equipment:2268" target="_blank" rel="noopener">煙斗 (#2268)</a> ★-4%受到傷害（監獄1F）</td></tr>
-            <tr><td><strong>🧥 護甲 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2367" target="_blank" rel="noopener">剪裁服裝 (#2367)</a> +5%暴+3%傷</td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2353" target="_blank" rel="noopener">奧丁的祝福 (#2353)</a> +50HP+0.6回血+1護甲</td></tr>
-            <tr><td><strong>🧣 披肩 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2507" target="_blank" rel="noopener">伯爵斗篷 (#2507)</a> +6%傷+2%暴</td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2515" target="_blank" rel="noopener">老鷹之翅膀 (#2515)</a> / <a class="gear-link" href="./guide.html?v=2.9.11#equipment:2527" target="_blank" rel="noopener">龍的呼吸 (#2527)</a></td></tr>
-            <tr><td><strong>👢 鞋子 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2419" target="_blank" rel="noopener">哥夫內軍靴 (#2419)</a> +2護甲+5%移速</td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2418" target="_blank" rel="noopener">迪塔樂長靴 (#2418)</a> +70HP+3%移速</td></tr>
-            <tr><td><strong>🛡️ 盾牌 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2114" target="_blank" rel="noopener">石製圓盾 (#2114)</a> / <a class="gear-link" href="./guide.html?v=2.9.11#equipment:2108" target="_blank" rel="noopener">鏡盾 (#2108)</a></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2115" target="_blank" rel="noopener">巴基力亞鋼盾 (#2115)</a>（人面獅身5F T4）</td></tr>
-            <tr><td><strong>💍 飾品 ×2 [4]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2678" target="_blank" rel="noopener">火焰國王戒指 (#2678)</a> +8%傷+5%範圍</td><td><a class="gear-link" href="./guide.html?v=2.9.11#equipment:2679" target="_blank" rel="noopener">共鳴戒指 (#2679)</a> +50HP+4冷卻縮減</td></tr>
+            <tr><td><strong>🎩 頭上 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:5038" target="_blank" rel="noopener">小惡魔帽 (#5038)</a> +8%傷害+3%爆擊（吉芬2F）<br><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2234" target="_blank" rel="noopener">后冠 (#2234)</a> +4冷卻縮減+2%爆擊（世界王／副本王）<br><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2255" target="_blank" rel="noopener">惡魔髮圈 (#2255)</a> / <a class="gear-link" href="./guide.html?v=2.9.12#equipment:2256" target="_blank" rel="noopener">山羊頭盔 (#2256)</a> ★+4 STR</td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:18893" target="_blank" rel="noopener">龍之爪頭盔 (#18893)</a> ★-4%受到傷害（深淵湖）<br><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2282" target="_blank" rel="noopener">光環 (#2282)</a> ★-4%受到傷害（深淵湖）<br><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2254" target="_blank" rel="noopener">天使髮圈 (#2254)</a> ★+4 AGI+4 LUK / <a class="gear-link" href="./guide.html?v=2.9.12#equipment:5019" target="_blank" rel="noopener">海盜船長帽 (#5019)</a> ★+4 VIT</td></tr>
+            <tr><td><strong>👓 頭中 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:5090" target="_blank" rel="noopener">哥布靈首領面具 (#5090)</a> ★+12%王與不死傷（監獄1F）<br><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2212" target="_blank" rel="noopener">獨眼龍眼罩 (#2212)</a> ★+4%爆擊（監獄1F）</td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2286" target="_blank" rel="noopener">妖精長耳朵飾 (#2286)</a> ★+4 DEX（監獄1F）<br><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2260" target="_blank" rel="noopener">迷你眼鏡 (#2260)</a> ★+4 INT（鐘塔） / <a class="gear-link" href="./guide.html?v=2.9.12#equipment:2263" target="_blank" rel="noopener">蘇洛面具 (#2263)</a> ★+4%迴避</td></tr>
+            <tr><td><strong>🚬 頭下 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:5113" target="_blank" rel="noopener">憤怒之嘴 (#5113)</a> ★+12%毒/燃燒/流血傷（監獄1F）</td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2292" target="_blank" rel="noopener">鋼鐵面具 (#2292)</a> / <a class="gear-link" href="./guide.html?v=2.9.12#equipment:2268" target="_blank" rel="noopener">煙斗 (#2268)</a> ★-4%受到傷害（監獄1F）</td></tr>
+            <tr><td><strong>🧥 護甲 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2367" target="_blank" rel="noopener">剪裁服裝 (#2367)</a> +5%暴+3%傷</td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2353" target="_blank" rel="noopener">奧丁的祝福 (#2353)</a> +50HP+0.6回血+1護甲</td></tr>
+            <tr><td><strong>🧣 披肩 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2507" target="_blank" rel="noopener">伯爵斗篷 (#2507)</a> +6%傷+2%暴</td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2515" target="_blank" rel="noopener">老鷹之翅膀 (#2515)</a> / <a class="gear-link" href="./guide.html?v=2.9.12#equipment:2527" target="_blank" rel="noopener">龍的呼吸 (#2527)</a></td></tr>
+            <tr><td><strong>👢 鞋子 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2419" target="_blank" rel="noopener">哥夫內軍靴 (#2419)</a> +2護甲+5%移速</td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2418" target="_blank" rel="noopener">迪塔樂長靴 (#2418)</a> +70HP+3%移速</td></tr>
+            <tr><td><strong>🛡️ 盾牌 [2]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2114" target="_blank" rel="noopener">石製圓盾 (#2114)</a> / <a class="gear-link" href="./guide.html?v=2.9.12#equipment:2108" target="_blank" rel="noopener">鏡盾 (#2108)</a></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2115" target="_blank" rel="noopener">巴基力亞鋼盾 (#2115)</a>（人面獅身5F T4）</td></tr>
+            <tr><td><strong>💍 飾品 ×2 [4]</strong></td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2678" target="_blank" rel="noopener">火焰國王戒指 (#2678)</a> +8%傷+5%範圍</td><td><a class="gear-link" href="./guide.html?v=2.9.12#equipment:2679" target="_blank" rel="noopener">共鳴戒指 (#2679)</a> +50HP+4冷卻縮減</td></tr>
           </tbody>
         </table>
       </div>
@@ -482,18 +494,38 @@ const GEAR_LINK_MAP = {
   // 飾品
   "火焰國王戒指":2678,"共鳴戒指":2679
 };
+const CARD_LINK_MAP = {
+  "迪塔勒泰晤勒斯":4386,"迪塔勒":4386,"三頭龍":4384,"龍蛋":4385,"灰俄希托斯":4379,"俄希托斯":4378,
+  "紅色貝勒斯":4380,"紅貝勒斯":4380,"綠色貝勒斯":4381,"綠貝勒斯":4381,"諾博斯":4383,
+  "法老王":4148,"米洛斯":4126,"安畢斯":4138,"馬爾杜克":4112,"帕莎納":4099,"諾可伊":4104,"傑洛米":4064,
+  "聖誕南瓜先生":4109,"墨蛇君":4330,"黑蛇王":4330,"白素貞":4372,"巴風特":4147,"深淵騎士":4140,"深淵":4140,
+  "冰暴騎士":4318,"冰暴":4318,"死靈":4142,"紙妖":4172,"獵人蒼蠅":4115,"赤蒼蠅":4115,
+  "愛麗絲女僕":4253,"安東尼奧":4243,"卡利斯格":4136,"瑪雅":4146,"蟻后":4146,"艾斯恩魔女":4277,
+  "憤怒古鐘魔":4626,"古鐘魔":4299,"冰巨人":4417,"瑞比歐":4194,"邪惡使者":4268,"阿修羅狂戰士":4329,
+  "巨大白幽靈":4303,"惡魔波利":4174,"哥布林王":300297,"哥布靈王":300297,"虎王":4123,
+  "黑暗之王":4168,"迷幻之王":4169,"雪獸":4415,"朽魔":4313,"月夜貓":4131,
+  "時間支配者":4625,"邪靈魔導士":4251,"幽靈弓箭手":4187,"玩具士兵":4297,"石砲火樹":4225,
+  "卡崙寶寶":4323,"卡崙":4324,"歐西里斯":4144,"俄塞里斯":4144,"劍魚":4077,"海盜之王":4137,
+  "黃金蟲":4128,"波利之王":4197,"哥布靈首領":4155,"獸人弓箭手":4256,"飛行魔書":4185
+};
+const ALL_LINK_ENTRIES = [
+  ...Object.keys(GEAR_LINK_MAP).map(k => [k, "gear", GEAR_LINK_MAP[k]]),
+  ...Object.keys(CARD_LINK_MAP).filter(k => !(k in GEAR_LINK_MAP)).map(k => [k, "card", CARD_LINK_MAP[k]])
+].sort((a, b) => b[0].length - a[0].length);
+const ALL_LINK_LOOKUP = new Map(ALL_LINK_ENTRIES.map(([k, t, id]) => [k, { t, id }]));
 const GEAR_LINK_RE = new RegExp(
-  Object.keys(GEAR_LINK_MAP)
-    .sort((a, b) => b.length - a.length)
-    .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|"),
+  ALL_LINK_ENTRIES.map(([s]) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
   "g"
 );
 function linkGearText(str){
   if(!str) return "";
   return String(str).replace(GEAR_LINK_RE, m => {
-    const id = GEAR_LINK_MAP[m];
-    return `<a class="gear-link" href="./guide.html?v=2.9.11#equipment:${id}" target="_blank" rel="noopener" title="前往裝備查詢員查看 #${id}">${m}</a>`;
+    const hit = ALL_LINK_LOOKUP.get(m);
+    if(!hit) return m;
+    if(hit.t === "card"){
+      return `<a class="card-link" href="./guide.html?v=2.9.12#cards:${hit.id}" target="_blank" rel="noopener" title="前往卡片搜尋庫查看 #${hit.id}">${m}</a>`;
+    }
+    return `<a class="gear-link" href="./guide.html?v=2.9.12#equipment:${hit.id}" target="_blank" rel="noopener" title="前往裝備查詢員查看 #${hit.id}">${m}</a>`;
   });
 }
 
@@ -708,9 +740,10 @@ function renderDetail(){
       <button type="button" class="btn ${currentMode==="hybrid"?"active":""}" data-mode="hybrid">⚡ 推圖打王兼顧流</button>
       <button type="button" class="btn ${currentMode==="boss"?"active":""}" data-mode="boss">👑 極限打王 MVP 流</button>
     </div>
-    <div class="grid grid-2" style="gap:8px">
+    <div class="grid grid-3" style="gap:8px">
       <button type="button" class="btn" id="jump-first-btn" style="width:100%${FIRST_TREES[j.id]?"":";display:none"}">🌱 查看「${FIRST_TREES[j.id]?.firstJobLabel || "一轉"}」最佳 50 點天賦樹</button>
-      <button type="button" class="btn" id="jump-sim-btn" style="width:100%">🌳 查看「${j.name}」進階二轉推薦天賦樹</button>
+      <button type="button" class="btn" id="jump-sim-btn" style="width:100%">🌳 查看「${j.name}」推薦天賦樹</button>
+      <button type="button" class="btn" id="copy-build-btn" style="width:100%">📋 複製本流派配裝清單</button>
     </div>
 
     <div class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -724,7 +757,7 @@ function renderDetail(){
       </div>
 
       <div class="grid grid-2">
-        <div class="box"><h3>⚔️ 武器 [4 洞] <small class="muted" style="font-weight:400;font-size:11px">（點裝備名直達圖鑑 ↗）</small></h3><div class="muted">${linkGearText(cfg.weapon)}</div>${slotAffixTag(j.id, currentMode, "weapon")}</div>
+        <div class="box"><h3>⚔️ 武器 [4 洞] <small class="muted" style="font-weight:400;font-size:11px">（點裝備／卡片名直達圖鑑 ↗）</small></h3><div class="muted">${linkGearText(cfg.weapon)}</div>${slotAffixTag(j.id, currentMode, "weapon")}</div>
         <div class="box"><h3>🛡️ 盾牌 [2 洞]</h3><div class="muted">${linkGearText(cfg.shield)}</div>${slotAffixTag(j.id, currentMode, "shield", cfg.shield)}</div>
         <div class="box"><h3>🎩 頭上/中/下 [共 6 洞 · 全 T4 實刷帶技能詞綴]</h3><div class="muted" style="margin-bottom:4px">${linkGearText("頭上：小惡魔帽(#5038 +8%傷+3%暴) / 后冠(#2234 +4冷卻+2%暴) / 龍之爪頭盔(#18893 ★-4%減傷) / 光環(#2282 ★-4%減傷) ＋ 頭中：哥布靈首領面具(#5090 ★+12%王傷) / 獨眼龍眼罩(#2212 ★+4%暴) / 妖精長耳朵飾(#2286 ★+4 DEX) / 迷你眼鏡(#2260 ★+4 INT) ＋ 頭下：鋼鐵面具(#2292 ★-4%減傷) / 煙斗(#2268 ★-4%減傷) / 憤怒之嘴(#5113 ★+12%持續傷)")}</div><div class="muted">${linkGearText(cfg.head)}</div>${slotAffixTag(j.id, currentMode, "head")}</div>
         <div class="box"><h3>🧥 護甲/披肩/鞋子 [各 2 洞]</h3><div class="muted">${linkGearText(cfg.armor)}</div>${slotAffixTag(j.id, currentMode, "armor")}</div>
@@ -751,9 +784,42 @@ function renderDetail(){
       </div>
     </details>
   `;
-  detailBody.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { currentMode = b.dataset.mode; renderDetail(); });
+  detailBody.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { currentMode = b.dataset.mode; renderDetail(); syncHash("detail"); });
   const jumpSim = document.getElementById("jump-sim-btn");
   if(jumpSim) jumpSim.onclick = () => { currentSimTier = currentMode === "boss" ? "boss" : (currentMode === "hybrid" ? "hybrid" : "clear"); setView("talents"); };
+  const jumpFirst = document.getElementById("jump-first-btn");
+  if(jumpFirst) jumpFirst.onclick = () => { currentSimTier = "first"; setView("talents"); };
+  const copyBtn = document.getElementById("copy-build-btn");
+  if(copyBtn) copyBtn.onclick = async () => {
+    const modeName = currentMode === "boss" ? "👑 極限打王 MVP 流" : (currentMode === "hybrid" ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流");
+    const af = AFFIX_POOLS[j.id]?.[currentMode];
+    const jw = JEWEL_GUIDES[j.id];
+    const pt = PET_GUIDES[j.id];
+    const dt = DEITY_GUIDES[j.id];
+    const lines = [
+      `【RO Survivors v2.9.0】${j.name} · ${modeName}`,
+      `專精：${cfg.spec}`,
+      `5 格技能：${(cfg.slots5 || []).join(" / ")}`,
+      `武器：${cfg.weapon}`,
+      `盾牌：${cfg.shield}`,
+      `頭飾：${cfg.head}`,
+      `防具：${cfg.armor}`,
+      `飾品：${cfg.acc}`,
+      af ? `武器詞綴：${af.w}` : "",
+      af ? `防具詞綴：${af.d}` : "",
+      dt ? `Lv20 神祇：${dt[currentMode] || dt.boss}` : "",
+      jw ? `寶石：紅=${jw.red}｜黃=${jw.yellow}｜橘=${jw.orange}｜藍=${jw.blue}` : "",
+      pt ? `寵物：推圖=${pt.clear}｜打王=${pt.boss}` : "",
+      `直達連結：${location.origin}${location.pathname}#${j.id}/${currentMode}`
+    ].filter(Boolean).join("\n");
+    try {
+      await navigator.clipboard.writeText(lines);
+      copyBtn.textContent = "✅ 已複製到剪貼簿！";
+      setTimeout(() => { copyBtn.textContent = "📋 複製本流派配裝清單"; }, 1800);
+    } catch {
+      prompt("請複製以下配裝清單：", lines);
+    }
+  };
 }
 
 
@@ -878,18 +944,65 @@ function renderSimulator(){
 }
 simPills.querySelectorAll("[data-sim]").forEach(p => p.onclick = () => { currentId = p.dataset.sim; renderSimulator(); });
 
-function setView(v){
+function syncHash(view){
+  try {
+    if(view === "detail") history.replaceState(null, "", `#${currentId}/${currentMode}`);
+    else if(view === "talents") history.replaceState(null, "", `#talents/${currentId}/${currentSimTier}`);
+    else history.replaceState(null, "", location.pathname + location.search);
+  } catch {}
+}
+
+function setView(v, skipHash){
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === v));
   viewOverview.classList.toggle("hidden", v !== "overview");
   viewDetail.classList.toggle("hidden", v !== "detail");
   viewTalents.classList.toggle("hidden", v !== "talents");
   if(v === "detail"){ renderDetail(); window.scrollTo({top:0,behavior:"smooth"}); }
   if(v === "talents"){ renderSimulator(); window.scrollTo({top:0,behavior:"smooth"}); }
+  if(!skipHash) syncHash(v);
 }
 
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
 jobCards.querySelectorAll("[data-jump]").forEach(c => c.onclick = () => { currentId = c.dataset.jump; setView("detail"); });
-pillStrip.querySelectorAll("[data-job]").forEach(p => p.onclick = () => { currentId = p.dataset.job; renderDetail(); });
+pillStrip.querySelectorAll("[data-job]").forEach(p => p.onclick = () => { currentId = p.dataset.job; renderDetail(); syncHash("detail"); });
+simPills.querySelectorAll("[data-sim]").forEach(p => p.onclick = () => { currentId = p.dataset.sim; renderSimulator(); syncHash("talents"); });
+
+// Global search filter on overview job cards
+const gSearch = document.getElementById("global-search");
+const gClear = document.getElementById("global-search-clear");
+const gCount = document.getElementById("global-search-count");
+function runGlobalSearch(){
+  const q = (gSearch?.value || "").trim().toLowerCase();
+  let shown = 0;
+  for(const card of jobCards.querySelectorAll("[data-jump]")){
+    const j = JOBS.find(x => x.id === card.dataset.jump);
+    const hay = j ? JSON.stringify([j, AFFIX_POOLS[j.id], JEWEL_GUIDES[j.id], PET_GUIDES[j.id], DEITY_GUIDES[j.id]]).toLowerCase() : "";
+    const ok = !q || hay.includes(q);
+    card.classList.toggle("hidden", !ok);
+    if(ok) shown++;
+  }
+  if(gCount) gCount.textContent = q ? `找到 ${shown} / ${JOBS.length} 個符合職業` : "";
+}
+if(gSearch) gSearch.oninput = runGlobalSearch;
+if(gClear) gClear.onclick = () => { if(gSearch) gSearch.value = ""; runGlobalSearch(); };
+
+// Restore job/mode/view from URL hash (e.g. #sniper/boss or #talents/lord_knight/boss)
+function applyHash(){
+  const raw = location.hash.replace(/^#/, "");
+  if(!raw) return;
+  const parts = raw.split("/");
+  if(parts[0] === "talents" && JOBS.some(x => x.id === parts[1])){
+    currentId = parts[1];
+    if(["clear","hybrid","boss","first"].includes(parts[2])) currentSimTier = parts[2];
+    setView("talents", true);
+  } else if(JOBS.some(x => x.id === parts[0])){
+    currentId = parts[0];
+    if(["clear","hybrid","boss"].includes(parts[1])) currentMode = parts[1];
+    setView("detail", true);
+  }
+}
+applyHash();
+window.addEventListener("hashchange", applyHash);
 
 const savedTheme = localStorage.getItem("ro-builds-theme");
 if(savedTheme === "dark" || (!savedTheme && matchMedia("(prefers-color-scheme:dark)").matches)) document.documentElement.dataset.theme = "dark";

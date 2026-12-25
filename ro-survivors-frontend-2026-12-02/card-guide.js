@@ -1,5 +1,5 @@
 // Read-only card catalog with monster-rank (一般/小王/MVP) and compound-slot filtering.
-import { formatDropRate } from "./stage-guide.js";
+import { formatDropRate, registerCardPreviewCatalog } from "./stage-guide.js";
 
 const RANK_ORDER = Object.freeze({ normal: 0, mini: 1, mvp: 2 });
 const RANK_LABEL = Object.freeze({ normal: "一般", mini: "小王", mvp: "MVP" });
@@ -133,6 +133,7 @@ export function buildCardCatalog({
     ((slotIndex.get(a.compound) ?? 99) - (slotIndex.get(b.compound) ?? 99)) ||
     (a.id - b.id)
   );
+  registerCardPreviewCatalog(result);
   return result;
 }
 
@@ -143,7 +144,7 @@ export function filterCards(catalog, { rank = "all", slot = "", query = "" } = {
     if (slot && card.compound !== slot) return false;
     if (!term) return true;
     const hay = [
-      card.name, String(card.id), card.rankLabel, card.slotName,
+      card.name, String(card.id), "#" + card.id, card.rankLabel, card.slotName,
       ...card.bonuses,
       ...card.sources.flatMap(s => [s.stageName, s.mobName, s.viaBall, s.rateText]),
     ].filter(Boolean).join(" ").toLowerCase();
