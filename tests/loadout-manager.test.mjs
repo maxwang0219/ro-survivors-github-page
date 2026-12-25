@@ -185,3 +185,26 @@ test("Leiji stage profiles use the new strategy and five slots without losing ro
   }
   assert.equal(prev.profiles.a.strategy,"safe");
 });
+
+test("standalone-loadout-data.js stays synced with builds.html slots5 and focus skills", async () => {
+  const fs = await import("node:fs");
+  const html = fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html", "utf8");
+  const jobs = JSON.parse(html.match(/const JOBS = (\[.*?\]);/)[1]);
+  const lm = fs.readFileSync("ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js", "utf8");
+  const SKILL_ZH = eval("(" + lm.match(/const SKILL_ZH = (\{[\s\S]*?\n\});/)[1] + ")");
+  const aliases = { "流星墜落": "流星隕落", "投擲風魔飛鏢": "風魔手裡劍投擲" };
+  for (const bj of jobs) {
+    const lj = LOADOUT_JOBS.find(x => x.id === bj.id);
+    assert.ok(lj, `missing job ${bj.id}`);
+    for (const mode of ["clear", "hybrid", "boss"]) {
+      const bSlots = (bj[mode].slots5 || []).map(x => Array.isArray(x) ? x[0] : x);
+      assert.deepEqual(lj.modes[mode].slots5, bSlots, `${bj.id}.${mode} slots5 out of sync with builds.html`);
+      const zh = SKILL_ZH[lj.modes[mode].skill];
+      assert.ok(zh, `missing SKILL_ZH for ${lj.modes[mode].skill}`);
+      const alt = aliases[zh] || zh;
+      const focusTxt = bj[mode].skills || "";
+      assert.ok(focusTxt.includes(zh) || focusTxt.includes(alt) || (bSlots[0] || "").includes(zh) || (bSlots[0] || "").includes(alt),
+        `${bj.id}.${mode} focus ${lj.modes[mode].skill} (${zh}) does not match builds.html`);
+    }
+  }
+});
