@@ -7487,7 +7487,7 @@ function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
       }
     } else _=`<div class="empty-note">${d("Tu job no tiene gemas de skill.")}</div>`;const F=T(),V=F?na(`${F}.0`):null,J=($wQ9Z=$wQ5Z()).map((fe,De)=>{const he=V?{...V,quality:De}:null;return`<div class="jw-odd"><span style="color:${JA(De)}">${Yt(Ue[De].name)}</span><b>${Qe(fe,1)}%</b><small>${he?Yt(yi(he)):""}</small></div>`}).join(""),oe=(wallet.dust??0)>=Tr*craftCount,Ie=wallet.kafra>=Ar*craftCount;
     if (local) {
-      const choices = Array.from({length:10}, (_, index) => index + 1);
+      const choices = [...Array.from({length:10}, (_, index) => index + 1), 20, 50, 100];
       Dt("jw-total").innerHTML = `<label>製作數量 <select class="inv-chip" id="jw-count" ${br || u ? "disabled" : ""}>
         ${choices.map(value => `<option value="${value}" ${value === craftCount ? "selected" : ""}>${value} 顆</option>`).join("")}
       </select></label>`;
