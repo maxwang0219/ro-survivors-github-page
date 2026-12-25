@@ -1370,12 +1370,12 @@ test("owner 17-class hybrid gear (184 pcs) and 100x cards + jewels (+10 reserve)
     we:Object.fromEntries(hybridSkills.map(s=>[s,{}])),
     skillJewels:{lookup:()=>({dmg:true,utils:["haste","area"]})},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.loadoutSupplyInbox();
   assert.equal(inbox.mail[0].attach.cards.length,38);
   assert.equal(inbox.mail[1].attach.gear.length,184);
   const oldIds=Array.from(inbox.mail.slice(2),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.loadoutSupplyInbox().pending,0);
   assert.throws(()=>ctx.claimHybridAll17());
   assert.throws(()=>ctx.claimLoadoutSupply());
   ctx.$wQ0Z=()=>true;
@@ -1388,7 +1388,30 @@ test("owner 17-class hybrid gear (184 pcs) and 100x cards + jewels (+10 reserve)
   assert.equal(acc.jewels["b.dr.4"],17*3*3+10);
   assert.equal(acc.jewels["b.hp.4"],17*3*3+10);
   assert.equal(acc.jewels["o.cd.4"],17*3*3+10);
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.loadoutSupplyInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimHybridAll17());
   assert.throws(()=>ctx.claimLoadoutSupply());
+});
+
+test("owner builds.html v2.9+ abyss alt gear (12 pcs) requires verification and claims cleanly",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  const skills=["bowling_bash","pierce","grand_cross","holy_cross","storm_gust","meteor_storm","esma","beast_strafe","tracking","desperado"];
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:{13420:{slot:"weapon"},1648:{slot:"weapon"},2527:{slot:"garment"},13152:{slot:"weapon"}},
+    we:Object.fromEntries(skills.map(s=>[s,{}])),
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.mail[0].attach.gear.length,12);
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimAbyssAlt());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimAbyssAlt();
+  const items=get("account").inventory;
+  assert.equal(items.length,12);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimAbyssAlt());
 });
