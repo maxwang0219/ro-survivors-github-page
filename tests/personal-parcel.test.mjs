@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { LOADOUT_JOBS } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
 import vm from "node:vm";
 import {readFileSync} from "node:fs";
 const file = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", import.meta.url),"utf8");
@@ -1314,12 +1315,12 @@ test("owner 14-piece welding mask upgrade parcel requires verification, follows 
     Ae:{2292:{slot:"head_low"}},
     we:Object.fromEntries(expectedSkills.map(s=>[s,{}])),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.weldingSwapInbox();
   assert.equal(inbox.mail[0].attach.gear.length,14);
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
-  assert.equal(ctx.customInbox().mail.length,0);
+  assert.equal(ctx.weldingSwapInbox().pending,0);
+  assert.equal(ctx.weldingSwapInbox().mail.length,0);
   assert.throws(()=>ctx.claimWeldingSwap());
   assert.equal(get("account").inventory.length,0);
   ctx.$wQ0Z=()=>true;
@@ -1354,7 +1355,40 @@ test("owner 14-piece welding mask upgrade parcel requires verification, follows 
     }
     assert.equal(g.affixes[4].value,.20);
   });
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.weldingSwapInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimWeldingSwap());
   assert.deepEqual(get("account").inventory,items);
+});
+
+test("owner 17-class hybrid gear (184 pcs) and 100x cards + jewels (+10 reserve) supply require verification and claim cleanly",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  const hybridSkills=["bowling_bash","grand_cross","meteor_storm","earth_spike","beast_strafe","arrow_vulcan","magnus_exorcismus","asura_strike","sonic_blow","back_stab","mammonite","acid_terror","falling_star","esma","kunai","tracking"];
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:{1138:{slot:"weapon"},1613:{slot:"weapon"},1557:{slot:"weapon"},1722:{slot:"weapon"},1913:{slot:"weapon"},1964:{slot:"weapon"},1813:{slot:"weapon"},1262:{slot:"weapon"},1265:{slot:"weapon"},1304:{slot:"weapon"},1528:{slot:"weapon"},13303:{slot:"weapon"},13160:{slot:"weapon"},2115:{slot:"shield"},5038:{slot:"head_top"},2234:{slot:"head_top"},5090:{slot:"head_mid"},2292:{slot:"head_low"},2367:{slot:"armor"},2353:{slot:"armor"},2507:{slot:"garment"},2515:{slot:"garment"},2418:{slot:"shoes"},2419:{slot:"shoes"},2678:{slot:"acc"},2679:{slot:"acc"}},
+    we:Object.fromEntries(hybridSkills.map(s=>[s,{}])),
+    skillJewels:{lookup:()=>({dmg:true,utils:["haste","area"]})},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.mail[0].attach.cards.length,38);
+  assert.equal(inbox.mail[1].attach.gear.length,184);
+  const oldIds=Array.from(inbox.mail.slice(2),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimHybridAll17());
+  assert.throws(()=>ctx.claimLoadoutSupply());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimHybridAll17();
+  ctx.claimLoadoutSupply();
+  const acc=get("account");
+  assert.equal(acc.inventory.length,184);
+  assert.equal(acc.cards[4140],100);
+  assert.equal(acc.cards[4147],100);
+  assert.equal(acc.jewels["b.dr.4"],17*3*3+10);
+  assert.equal(acc.jewels["b.hp.4"],17*3*3+10);
+  assert.equal(acc.jewels["o.cd.4"],17*3*3+10);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimHybridAll17());
+  assert.throws(()=>ctx.claimLoadoutSupply());
 });
