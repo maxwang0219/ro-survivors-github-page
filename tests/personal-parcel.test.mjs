@@ -1521,19 +1521,20 @@ test("owner v2.10.0 Turtle Island 7 cards x100 require verification and claim cl
   assert.throws(()=>ctx.claimV2100TurtleCards());
 });
 
-test("owner v2.10.7 36 headgears (2212, 2260, 5113, 18893) require verification and claim cleanly",()=>{
+test("owner v2.10.7 32 valid headgears (2212, 5113, 18893) require verification and claim cleanly",()=>{
   const {ctx,get}=fixture();
   let uid=0;
   const skills=["bowling_bash","grand_cross","phantasmic_arrow","arrow_vulcan","finger_offensive","grimtooth","raid","axe_tornado","acid_terror","solar_burst","huuma","desperado","storm_gust","heavens_drive","magnus_exorcismus","estin","sonic_blow","meteor_storm","earth_spike","beast_strafe","asura_strike","back_stab","mammonite","esma","kunai","tracking"];
   Object.assign(ctx,{
     LOADOUT_JOBS,
-    Ae:{2212:{slot:"head_mid"},2260:{slot:"head_mid"},5113:{slot:"head_low"},18893:{slot:"head_top"}},
+    Ae:{2212:{slot:"head_mid"},5113:{slot:"head_low"},18893:{slot:"head_top"}},
     we:Object.fromEntries(skills.map(s=>[s,{}])),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
   const g=inbox.mail[0].attach.gear;
-  assert.equal(g.length,36);
+  assert.equal(g.length,32);
   for(const it of g){
+    assert.ok(it.itemId!==2260);
     assert.equal(it.tier,4);
     assert.equal(it.quality,5);
     assert.equal(it.refine,0);
@@ -1544,10 +1545,10 @@ test("owner v2.10.7 36 headgears (2212, 2260, 5113, 18893) require verification 
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
-  assert.throws(()=>ctx.claimV2107Headgear());
+  assert.throws(()=>ctx.claimV2107HeadgearV2());
   ctx.$wQ0Z=()=>true;
-  ctx.claimV2107Headgear();
-  assert.equal(get("account").inventory.length,36);
+  ctx.claimV2107HeadgearV2();
+  assert.equal(get("account").inventory.length,32);
   assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
-  assert.throws(()=>ctx.claimV2107Headgear());
+  assert.throws(()=>ctx.claimV2107HeadgearV2());
 });
