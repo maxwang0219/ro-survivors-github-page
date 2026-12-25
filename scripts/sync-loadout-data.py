@@ -61,14 +61,14 @@ def cards_for(jid, mode, two_hand):
     elif mode == "clear":
         s = [4277, 4277] if jid in ("clown", "gypsy") else [4243, 4138]
     elif mode == "hybrid":
-        s = [4253, 4277] if jid in ("clown", "gypsy") else [4253, 4243]
+        s = [4253, 4277] if jid in ("clown", "gypsy") else [4253, 4138]
     else:
         s = [4253, 4277] if jid in ("clown", "gypsy") else ([4253, 95102] if jid == "star_gladiator" else [4253, 4146])
 
     head = (
         {"head_top": [4109, 4330], "head_mid": [4372, 4379], "head_low": [4109, 4330]}
         if mode == "clear"
-        else {"head_top": [4148, 4372], "head_mid": [4148, 4330], "head_low": [4372, 4169]}
+        else {"head_top": [4148, 4372], "head_mid": [4148, 4330], "head_low": [4112, 4372] if (jid == "paladin" and mode == "boss") else [4372, 4169]}
     )
     armor = [4299, 4417] if mode == "clear" else [4299, 4386]
     garment = [4303, 4174] if mode == "clear" else [4133, 4174]
