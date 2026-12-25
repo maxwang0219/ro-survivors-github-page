@@ -1891,7 +1891,7 @@ function claimV2107HeadgearV2(){
 }
 function customInbox(){
   if(!$wQ0Z())return {pending:0,mail:[]};
-  const inbox=v2100TurtleInbox();
+  const inbox=v2107HeadgearInbox();
   if(parcelData().account.unlocks?.includes(v2107HeadgearV2Key))return inbox;
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:v2107HeadgearV2Id,kind:"gift",at:1798156000000,read:true,claimed:false,
