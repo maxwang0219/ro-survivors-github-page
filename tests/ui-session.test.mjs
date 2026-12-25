@@ -488,7 +488,7 @@ test("a ranged fighter retreats from a flanking boss, escapes along walls, then 
 test("training distance survives custom cloud backup and validation",async()=>{
   const {withProfile,checkProfile}=await import("../ro-survivors-frontend-2026-12-02/cloud-profile.js");
   const save={data:{"ro-survivors.characters.v1":[{id:"example"}]}};
-  const plan={distance:"auto",stage:"field",rounds:10,skills:[],targets:[],profiles:{field:{distance:"ranged",skills:[],targets:[]}}};
+  const plan={distance:"auto",skipGreedyLoot:false,stage:"field",rounds:10,skills:[],targets:[],profiles:{field:{distance:"ranged",skipGreedyLoot:true,skills:[],targets:[]}}};
   const result=withProfile(save,{getItem:key=>key.endsWith(".plan.v1.example")?JSON.stringify(plan):null});
   assert.deepEqual(checkProfile(result)[0][2],plan);
   result.customV1[0][2].profiles.field.distance="invalid";

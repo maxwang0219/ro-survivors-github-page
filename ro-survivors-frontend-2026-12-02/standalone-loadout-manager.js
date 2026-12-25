@@ -377,6 +377,23 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
 
   ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
   if (ctx.hero && target.id === ctx.hero.id) ctx.refreshAvatar?.(target.id);
+  try {
+    const ls = ctx.storage ?? globalThis.localStorage;
+    const key = `leiji.loadout.v1.${target.id}`;
+    if (preset.leiji && (preset.leiji.skills?.length || preset.leiji.focus)) {
+      ls?.setItem?.(key, JSON.stringify({
+        jobId: jobEntry.id,
+        jobName: jobEntry.name,
+        mode: preset.leiji.strategy === "crowd" ? "clear" : "boss",
+        label: preset.name || "自定義組合",
+        skill: preset.leiji.focus || null,
+        slots5: preset.leiji.skills ?? [],
+        at: Date.now(),
+      }));
+    } else {
+      ls?.removeItem?.(key);
+    }
+  } catch {}
 
   return {
     jobName: jobEntry.name,
@@ -394,7 +411,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   };
 }
 
-export function captureCustomLoadout(target, name) {
+export function captureCustomLoadout(target, name, storage = globalThis.localStorage) {
   const equipped = {};
   const cards = {};
   const jewels = {};
@@ -407,6 +424,21 @@ export function captureCustomLoadout(target, name) {
     cards[item.uid] = [...(item.cards ?? [])];
     if (Array.isArray(item.jewels)) jewels[item.uid] = [...item.jewels];
   }
+  let leiji = null;
+  try {
+    const raw = storage?.getItem?.(`leiji.plan.v1.${target.id}`);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && typeof p === "object") {
+        leiji = {
+          skills: Array.isArray(p.skills) ? p.skills.slice() : [],
+          focus: p.focus ?? "",
+          deity: p.deity ?? "",
+          strategy: p.strategy || "boss",
+        };
+      }
+    }
+  } catch {}
   return {
     name: name || "自定義組合",
     at: Date.now(),
@@ -416,6 +448,7 @@ export function captureCustomLoadout(target, name) {
     equipped,
     cards,
     jewels,
+    leiji,
   };
 }
 
@@ -584,7 +617,7 @@ export function openLoadoutManager(ctx) {
         const store = readCustomStore(ctx);
         const arr = Array.isArray(store[job.id]) ? store[job.id] : [null, null];
         const prevName = arr[slotIdx]?.name || `自定義組合 ${slotIdx + 1}`;
-        arr[slotIdx] = captureCustomLoadout(target, prevName);
+        arr[slotIdx] = captureCustomLoadout(target, prevName, ctx.storage ?? globalThis.localStorage);
         store[job.id] = arr;
         writeCustomStore(ctx, store);
         showStatus(`💾 已將 <b>${esc(job.name)}</b> 目前配裝儲存至「<b>${esc(prevName)}</b>」（已同步記錄於存檔）。`);

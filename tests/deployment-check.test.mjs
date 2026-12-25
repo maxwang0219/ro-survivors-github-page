@@ -7,6 +7,8 @@ import {join,dirname} from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 
+const PYTHON=["python3","python"].find(cmd=>spawnSync(cmd,["--version"],{encoding:"utf8"}).status===0)||"python3";
+
 function fixture(run){
   const root=mkdtempSync(join(tmpdir(),"ro-deployment-"));
   const files={
@@ -19,12 +21,12 @@ function fixture(run){
     mkdirSync(dirname(join(root,name)),{recursive:true});writeFileSync(join(root,name),body);
   }
   writeFileSync(join(root,"sw.js"),TEMPLATE);
-  const check=()=>spawnSync("python3",[fileURLToPath(new URL("../scripts/check-deployment.py",import.meta.url)),"--root",root],{encoding:"utf8"});
+  const check=()=>spawnSync(PYTHON,[fileURLToPath(new URL("../scripts/check-deployment.py",import.meta.url)),"--root",root],{encoding:"utf8"});
   try{run({root,check});}finally{rmSync(root,{recursive:true,force:true});}
 }
 const TEMPLATE="const SHELL = 'ro-shell-__SHELL__';\nconst ASSETS = 'ro-assets-__ASSETS__';\nconst PRECACHE = JSON.parse(atob('__PRECACHE__'));\nconst RELEASE = '__RELEASE__';\n";
 const render=root=>{
-  const result=spawnSync("python3",[fileURLToPath(new URL("../scripts/precache.py",import.meta.url)),"--root",root],{encoding:"utf8"});
+  const result=spawnSync(PYTHON,[fileURLToPath(new URL("../scripts/precache.py",import.meta.url)),"--root",root],{encoding:"utf8"});
   assert.equal(result.status,0,result.stderr);
   const shell=result.stdout.match(/ro-shell-([0-9a-f]{12})/)[1],assets=result.stdout.match(/ro-assets-([0-9a-f]{12})/)[1];
   return {shell,assets,precache:JSON.parse(Buffer.from(result.stdout.match(/atob\('([^']+)'\)/)[1],"base64"))};
@@ -58,7 +60,7 @@ test("a same-size change to a shell file or an asset gets a new cache version",(
 
 test("sw.js carries the release.json version, or none without a release",()=>fixture(({root})=>{
   const release=()=>{
-    const result=spawnSync("python3",[fileURLToPath(new URL("../scripts/precache.py",import.meta.url)),"--root",root],{encoding:"utf8"});
+    const result=spawnSync(PYTHON,[fileURLToPath(new URL("../scripts/precache.py",import.meta.url)),"--root",root],{encoding:"utf8"});
     assert.equal(result.status,0,result.stderr);
     return JSON.parse(result.stdout.match(/const RELEASE = ("[^"\n]*");/)[1]);
   };

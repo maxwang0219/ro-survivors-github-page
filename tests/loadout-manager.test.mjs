@@ -119,7 +119,9 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.equal(savedRec.mode, "boss");
   assert.ok(savedRec.skill);
 
-  const custom = captureCustomLoadout(hero, "自訂打王");
+  ctx.storage.setItem(`leiji.plan.v1.${hero.id}`, JSON.stringify({ skills: ["skill_a"], focus: "skill_a", strategy: "crowd" }));
+  const custom = captureCustomLoadout(hero, "自訂打王", ctx.storage);
+  assert.equal(custom.leiji.focus, "skill_a");
   hero.equipped = {};
   hero.talents = {};
   for (const it of hero.inventory) it.jewels = [null, null];
@@ -127,4 +129,7 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.equal(res2.equippedCount, 10);
   assert.equal(res2.jewelCount, 20);
   assert.equal(res2.modeLabel, "自訂打王");
+  const customRec = JSON.parse(ctx.storage.getItem(`leiji.loadout.v1.${hero.id}`));
+  assert.equal(customRec.mode, "clear");
+  assert.equal(customRec.skill, "skill_a");
 });
