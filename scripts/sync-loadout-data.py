@@ -1,0 +1,143 @@
+"""Regenerate standalone-loadout-data.js from builds.html for the 更換裝備員 NPC."""
+
+import json
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1] / "ro-survivors-frontend-2026-12-02"
+BUILDS_HTML = ROOT / "builds.html"
+OUT_JS = ROOT / "standalone-loadout-data.js"
+
+JOB_META = {
+    "lord_knight": {"base": "knight", "clearSkill": "bowling_bash", "hybridSkill": "bowling_bash", "bossSkill": "pierce", "w": [1138, 13420], "s": [2115, 2114], "2h": False},
+    "paladin": {"base": "crusader", "clearSkill": "grand_cross", "hybridSkill": "grand_cross", "bossSkill": "holy_cross", "w": [1138, 13420], "s": [2115, 2114], "2h": False},
+    "high_wizard": {"base": "wizard", "clearSkill": "storm_gust", "hybridSkill": "meteor_storm", "bossSkill": "meteor_storm", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
+    "professor": {"base": "sage", "clearSkill": "heavens_drive", "hybridSkill": "earth_spike", "bossSkill": "earth_spike", "w": [1557], "s": [2115, 2114], "2h": False},
+    "sniper": {"base": "hunter", "clearSkill": "phantasmic_arrow", "hybridSkill": "beast_strafe", "bossSkill": "beast_strafe", "w": [1722], "s": [], "2h": True},
+    "clown": {"base": "bard", "gender": "m", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1913], "s": [2115, 2114], "2h": False},
+    "gypsy": {"base": "bard", "gender": "f", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1964], "s": [2115, 2114], "2h": False},
+    "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1557], "s": [2115, 2114], "2h": False},
+    "champion": {"base": "monk", "clearSkill": "finger_offensive", "hybridSkill": "asura_strike", "bossSkill": "asura_strike", "w": [1813, 1812], "wBoss": [1812, 1813], "s": [2115, 2114], "2h": False},
+    "assassin_cross": {"base": "assassin", "clearSkill": "grimtooth", "hybridSkill": "sonic_blow", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
+    "stalker": {"base": "rogue", "clearSkill": "raid", "hybridSkill": "back_stab", "bossSkill": "back_stab", "w": [1265], "s": [2115, 2114], "2h": False},
+    "whitesmith": {"base": "blacksmith", "clearSkill": "axe_tornado", "hybridSkill": "mammonite", "bossSkill": "mammonite", "w": [1304], "wBoss": [1528, 1304], "s": [2115, 2114], "2h": False},
+    "creator": {"base": "alchemist", "clearSkill": "acid_terror", "hybridSkill": "acid_terror", "bossSkill": "acid_terror", "w": [1528], "s": [2115, 2114], "2h": False},
+    "star_gladiator": {"base": "star_gladiator", "clearSkill": "solar_burst", "hybridSkill": "falling_star", "bossSkill": "falling_star", "w": [1813], "s": [2115, 2114], "2h": False},
+    "soul_linker": {"base": "soul_linker", "clearSkill": "estin", "hybridSkill": "esma", "bossSkill": "esma", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
+    "ninja": {"base": "ninja", "clearSkill": "huuma", "hybridSkill": "kunai", "bossSkill": "kunai", "w": [13303], "wBoss": [13001, 13303], "s": [], "sBoss": [2115, 2114], "2h": True, "2hBoss": False},
+    "gunslinger": {"base": "gunslinger", "clearSkill": "desperado", "hybridSkill": "tracking", "bossSkill": "tracking", "w": [13160, 13152], "s": [], "2h": True},
+}
+
+MAGIC_JOBS = {"high_wizard", "professor", "high_priest", "soul_linker"}
+
+
+def compact_tree(tree):
+    if not tree:
+        return None
+    specs = [b["branch"] for b in tree.get("branches", []) if b.get("spent", 0) > 0]
+    nodes = [
+        [b["branch"], n["r"], n["c"], n["pts"]]
+        for b in tree.get("branches", [])
+        for n in b.get("nodes", [])
+        if n.get("pts", 0) > 0
+    ]
+    return {"specs": specs, "nodes": nodes}
+
+
+def cards_for(jid, mode, two_hand):
+    is_magic = jid in MAGIC_JOBS
+    if is_magic:
+        w = [4625, 4147, 4147, 4318] if mode == "clear" else ([4251, 4251, 4625, 4147] if mode == "hybrid" else [4251, 4251, 4251, 4625])
+    elif jid == "creator" and mode == "boss":
+        w = [4137, 4137, 4140, 4140]
+    elif jid == "clown" and mode == "clear":
+        w = [4147, 4318, 4323, 4323]
+    else:
+        w = [4147, 4147, 4318, 4115] if mode == "clear" else ([4140, 4140, 4147, 4115] if mode == "hybrid" else [4140, 4140, 4140, 4142])
+
+    if two_hand:
+        s = []
+    elif mode == "clear":
+        s = [4277, 4277] if jid in ("clown", "gypsy") else [4243, 4138]
+    elif mode == "hybrid":
+        s = [4253, 4277] if jid in ("clown", "gypsy") else [4253, 4243]
+    else:
+        s = [4253, 4277] if jid in ("clown", "gypsy") else ([4253, 95102] if jid == "star_gladiator" else [4253, 4146])
+
+    head = (
+        {"head_top": [4109, 4330], "head_mid": [4372, 4379], "head_low": [4109, 4330]}
+        if mode == "clear"
+        else {"head_top": [4148, 4372], "head_mid": [4148, 4330], "head_low": [4372, 4169]}
+    )
+    armor = [4299, 4417] if mode == "clear" else [4299, 4386]
+    garment = [4303, 4174] if mode == "clear" else [4133, 4174]
+    shoes = [300297, 4123] if mode == "clear" else [4131, 4168]
+    acc1 = [4225, 4324] if mode == "clear" else [4324, 4144]
+    acc2 = [4144, 4225] if mode == "clear" else ([4384, 4385] if is_magic else [4187, 4283])
+    return {"weapon": w, "shield": s, **head, "armor": armor, "garment": garment, "shoes": shoes, "acc1": acc1, "acc2": acc2}
+
+
+def main():
+    txt = BUILDS_HTML.read_text(encoding="utf-8")
+    jobs = json.loads(re.search(r"const JOBS = (\[.*?\]);", txt).group(1))
+    all_trees = json.loads(re.search(r"const ALL_TREES = (\{.*?\});", txt).group(1))
+    hybrid_trees = json.loads(re.search(r"const HYBRID_TREES = (\{.*?\});", txt).group(1))
+    boss_trees = json.loads(re.search(r"const BOSS_TREES = (\{.*?\});", txt).group(1))
+    first_trees = json.loads(re.search(r"const FIRST_TREES = (\{.*?\});", txt).group(1))
+
+    out_jobs = []
+    for j in jobs:
+        jid = j["id"]
+        meta = JOB_META[jid]
+        entry = {
+            "id": jid,
+            "name": j["name"],
+            "baseJob": meta["base"],
+            "gender": meta.get("gender"),
+            "trees": {
+                "first": compact_tree(first_trees.get(jid)),
+                "clear": compact_tree(all_trees.get(jid)),
+                "hybrid": compact_tree(hybrid_trees.get(jid)),
+                "boss": compact_tree(boss_trees.get(jid)),
+            },
+            "modes": {},
+        }
+        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流")]:
+            b = j[mode]
+            is_boss = mode == "boss"
+            two_hand = meta.get("2hBoss", meta["2h"]) if is_boss else meta["2h"]
+            w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
+            s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
+            entry["modes"][mode] = {
+                "label": label,
+                "spec": b.get("spec", ""),
+                "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
+                "skill": meta[f"{mode}Skill"],
+                "twoHand": two_hand,
+                "gear": {
+                    "weapon": w_ids,
+                    "shield": s_ids,
+                    "head_top": [5038, 2234],
+                    "head_mid": [5090],
+                    "head_low": [2292, 2268],
+                    "armor": [2353, 2367] if jid in MAGIC_JOBS else [2367, 2353],
+                    "garment": [2507, 2515, 2527],
+                    "shoes": [2418, 2419] if is_boss else [2419, 2418],
+                    "acc1": [2678],
+                    "acc2": [2679],
+                },
+                "cards": cards_for(jid, mode, two_hand),
+            }
+        out_jobs.append(entry)
+
+    OUT_JS.write_text(
+        "// Auto-generated from builds.html for 更換裝備員 NPC\nexport const LOADOUT_JOBS = "
+        + json.dumps(out_jobs, ensure_ascii=False, separators=(",", ":"))
+        + ";\n",
+        encoding="utf-8",
+    )
+    print(f"Synced {OUT_JS} ({len(out_jobs)} jobs)")
+
+
+if __name__ == "__main__":
+    main()
