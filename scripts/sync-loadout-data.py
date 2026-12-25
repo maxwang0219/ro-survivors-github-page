@@ -13,11 +13,11 @@ JOB_META = {
     "lord_knight": {"base": "knight", "clearSkill": "bowling_bash", "hybridSkill": "bowling_bash", "bossSkill": "pierce", "w": [1138, 13420], "wBoss": [1466, 1477, 1416], "s": [2115, 2114], "2h": False},
     "paladin": {"base": "crusader", "clearSkill": "grand_cross", "hybridSkill": "grand_cross", "bossSkill": "holy_cross", "w": [1138, 13420], "s": [2115, 2114], "2h": False},
     "high_wizard": {"base": "wizard", "clearSkill": "storm_gust", "hybridSkill": "meteor_storm", "bossSkill": "meteor_storm", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
-    "professor": {"base": "sage", "clearSkill": "heavens_drive", "hybridSkill": "earth_spike", "bossSkill": "earth_spike", "w": [1557], "s": [2115, 2114], "2h": False},
+    "professor": {"base": "sage", "clearSkill": "heavens_drive", "hybridSkill": "earth_spike", "bossSkill": "earth_spike", "w": [1558, 1557], "s": [2115, 2114], "2h": False},
     "sniper": {"base": "hunter", "clearSkill": "phantasmic_arrow", "hybridSkill": "beast_strafe", "bossSkill": "beast_strafe", "w": [1722], "s": [], "2h": True},
     "clown": {"base": "bard", "gender": "m", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1913], "s": [2115, 2114], "2h": False},
     "gypsy": {"base": "bard", "gender": "f", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1964], "s": [2115, 2114], "2h": False},
-    "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1557], "s": [2115, 2114], "2h": False},
+    "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1558, 1557], "s": [2115, 2114], "2h": False},
     "champion": {"base": "monk", "clearSkill": "finger_offensive", "hybridSkill": "asura_strike", "bossSkill": "asura_strike", "w": [1813, 1812], "wBoss": [1812, 1813], "s": [2115, 2114], "2h": False},
     "assassin_cross": {"base": "assassin", "clearSkill": "grimtooth", "hybridSkill": "sonic_blow", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
     "stalker": {"base": "rogue", "clearSkill": "raid", "hybridSkill": "back_stab", "bossSkill": "back_stab", "w": [1265, 1216, 13046, 1234, 1228], "s": [2115, 2114], "2h": False},
@@ -25,7 +25,7 @@ JOB_META = {
     "creator": {"base": "alchemist", "clearSkill": "acid_terror", "hybridSkill": "acid_terror", "bossSkill": "acid_terror", "w": [1528], "s": [2115, 2114], "2h": False},
     "star_gladiator": {"base": "star_gladiator", "clearSkill": "solar_burst", "hybridSkill": "falling_star", "bossSkill": "falling_star", "w": [1813], "s": [2115, 2114], "2h": False},
     "soul_linker": {"base": "soul_linker", "clearSkill": "estin", "hybridSkill": "esma", "bossSkill": "esma", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
-    "ninja": {"base": "ninja", "clearSkill": "huuma", "hybridSkill": "kunai", "bossSkill": "kunai", "w": [13303], "wBoss": [13001, 13303], "s": [], "sBoss": [2115, 2114], "2h": True, "2hBoss": False},
+    "ninja": {"base": "ninja", "clearSkill": "huuma", "hybridSkill": "kunai", "bossSkill": "kunai", "w": [13301, 13303], "wBoss": [13001, 13301, 13303], "s": [], "sBoss": [2115, 2114], "2h": True, "2hBoss": False},
     "gunslinger": {"base": "gunslinger", "clearSkill": "desperado", "hybridSkill": "tracking", "bossSkill": "tracking", "w": [13160, 13152], "s": [], "2h": True},
 }
 
@@ -54,7 +54,7 @@ def cards_for(jid, mode, two_hand):
     elif jid == "clown" and mode == "clear":
         w = [4147, 4318, 4323, 4323]
     else:
-        w = [4147, 4147, 4318, 4115] if mode == "clear" else ([4140, 4140, 4147, 4115] if mode == "hybrid" else [4140, 4140, 4140, 4142])
+        w = [4147, 4147, 4318, 4115] if mode == "clear" else ([4140, 4140, 4147, 4115] if mode == "hybrid" else [4140, 4140, 4140, 4126])
 
     if two_hand:
         s = []
