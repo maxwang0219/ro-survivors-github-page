@@ -379,6 +379,13 @@ export function makeTools(api){
     }
     const controls=el("div",body,null,"pt-wrap");
     btn(controls,"套用篩選",()=>{options.multi=[...chosen];close();apply()},true);
+    btn(controls,"勾選不符合交集出售",()=>{
+      if(!chosen.size)return alert("請先選擇至少一種詞綴條件。");
+      const worn=api.worn(),want=[...chosen];
+      const rows=visible().filter(i=>!worn.has(i.uid)&&!protectedGear(i)&&!i.unid&&!i.owner&&!i.cards?.some(Boolean)&&!passes(i,want));
+      if(!rows.length)return alert("目前篩選沒有符合條件的可出售裝備。");
+      close();sell(rows);
+    });
     btn(controls,"清除交集",()=>{options.multi=[];close();apply()});
     btn(controls,"配裝方案",()=>{close();plans(hero,save)});
     btn(controls,"卡片建議",()=>{close();guide(hero,"建議")});
@@ -724,6 +731,7 @@ export function saleRule(i,slot,foreign,skills,base,r=policies()){
   const v=skillRolls(i);
   if(matchesKeep(i,r)||
     r.perfect&&v.some(x=>x.value>=.2&&skills.has(x.skill))||i.tier===4&&i.quality===5&&rank(i)==="👑")return 0;
+  if(r.requirePair===true&&r.pair?.length&&!passes(i,r.pair))return -1;
   if(r.foreign&&foreign&&v.length&&v.every(x=>x.skill&&x.value>0&&x.value<=.2))return -1;
   return r.slots?.[slot]||base;
 }
@@ -784,14 +792,16 @@ function limits(api){
   const items=multiList(body,"保留指定裝備",Object.keys(api.gear).filter(k=>api.gear[k]?.slot).map(k=>[+k,api.gearName(+k)+" #"+k]),r.items);
   const pair=multiList(body,"保留符合所選屬性的裝備（選 1～2 種，需全部符合）",Object.entries(attrs),r.pair);
   const minRoll=select(body,"上述屬性的最低技能加成",[[0,"不限"],...saleLevels.map(v=>[v,v+"%"])],r.minRoll||0);
+  const requirePair=toggle(body,"不符合上述屬性組合時自動出售（不含 T4 皇冠與保護裝）",r.requirePair===true);
   const perfect=toggle(body,"保留本職業 20% 技能",r.perfect);
   const other=toggle(body,"自售其他職業限定的技能裝備，忽略百分比門檻",r.foreign);
   note(body,"傳說寶石、收藏、精煉、T4 聖物皇冠及手動保護優先。未鑑定裝備不適用聖物篩選。");
   btn(body,"儲存規則",()=>{
     if(pair.size>2||(!pair.size&&+minRoll.value))return alert("請選一至兩種屬性，或將最低技能加成設為不限。");
+    if(requirePair.checked&&!pair.size)return alert("啟用「不符合屬性組合自動出售」時，請先選擇至少一種屬性。");
     if(other.checked&&!r.foreign&&!confirm("其他職業限定裝備可能包含高詞綴，確定要自動出售嗎？"))return;
     if(relic.checked&&!r.t4Only&&!confirm("所有角色的手動與掛機結算都會出售低於 T4 聖物的新掉落裝備，即使符合指定保留條件。確定啟用？"))return;
-    const next={...r,t4Only:relic.checked,slots:Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,+v.value])),skills:[...skills],items:[...items],pair:[...pair],minRoll:+minRoll.value,perfect:perfect.checked,foreign:other.checked};
+    const next={...r,t4Only:relic.checked,slots:Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,+v.value])),skills:[...skills],items:[...items],pair:[...pair],minRoll:+minRoll.value,requirePair:requirePair.checked,perfect:perfect.checked,foreign:other.checked};
     if(!writePref("saleRules",next))return alert("儲存失敗");policy=next;close()
   },true)
 }

@@ -24,7 +24,7 @@ function valid(type,v){
   if(type==="wishes")return Array.isArray(v)&&v.length<=30&&v.every(w=>record(w)&&count(w.id)&&typeof w.skill==="string"&&typeof w.attr==="string"&&count(w.min)&&w.min<=20);
   if(type==="favorites")return Array.isArray(v)&&v.every(scalar);
   if(type==="labels")return record(v)&&Object.entries(v).every(([k,x])=>/^\d+$/.test(k)&&typeof x==="string"&&x.length<=32);
-  if(type==="rules")return record(v)&&(v.strict19===undefined||typeof v.strict19==="boolean")&&(v.t4Only===undefined||typeof v.t4Only==="boolean")&&record(v.slots)&&Object.values(v.slots).every(x=>x===0||count(x)&&x>=15&&x<=20)&&
+  if(type==="rules")return record(v)&&(v.strict19===undefined||typeof v.strict19==="boolean")&&(v.t4Only===undefined||typeof v.t4Only==="boolean")&&(v.requirePair===undefined||typeof v.requirePair==="boolean")&&record(v.slots)&&Object.values(v.slots).every(x=>x===0||count(x)&&x>=15&&x<=20)&&
     [v.items,v.skills,v.pair].every(a=>Array.isArray(a)&&a.every(scalar))&&[0,1,2].includes(v.pair.length)&&(v.minRoll===undefined||[0,15,16,17,18,19,20].includes(v.minRoll))&&typeof v.perfect==="boolean"&&typeof v.foreign==="boolean";
   if(type==="combat")return Array.isArray(v)&&v.length<=10&&v.every(x=>record(x)&&Number.isFinite(x.dps)&&Array.isArray(x.sums)&&x.sums.every(r=>Array.isArray(r)&&typeof r[0]==="string"&&Number.isFinite(r[1])));
   if(type==="sale")return count(v)&&v>=15&&v<=20;

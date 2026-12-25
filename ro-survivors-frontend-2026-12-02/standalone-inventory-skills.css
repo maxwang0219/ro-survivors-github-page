@@ -215,13 +215,17 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+#cp-inventory .item-cell[role="checkbox"] {
+  min-width: 56px;
+  min-height: 56px;
+}
 #cp-inventory .item-cell[role="checkbox"] > * {
   pointer-events: none;
   -webkit-user-drag: none;
 }
 #cp-inventory .bag-blocked { opacity:.42 }
 #cp-inventory .bag-picked { outline:3px solid #18734c; outline-offset:-2px }
-#cp-inventory .bag-picked::after { content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:white; background:#086e48a8; border-radius:inherit; font:bold 22px system-ui; z-index:4 }
+#cp-inventory .bag-picked::after { content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:white; background:#086e48a8; border-radius:inherit; font:bold 26px system-ui; z-index:4 }
 .bag-review { max-height:24vh; overflow:auto; margin:6px 0; font-size:14px }
 #cp-inv-detail .bag-inspect {
   max-height: 60dvh;
@@ -286,12 +290,14 @@
   height:clamp(14px,5cqi,17px);
 }
 
-#bag-sale .bag-all:not([hidden]) { display:inline-flex; align-items:center; gap:4px; min-height:34px; cursor:pointer; white-space:nowrap }
-#bag-sale .bag-all input { width:17px; height:17px; margin:0; accent-color:var(--ro-blue-2) }
+#bag-sale button { min-height:42px; padding:8px 12px; font-size:14px; border-radius:10px }
+#bag-sale .bag-quick:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:6px; width:100%; margin-top:6px }
+#bag-sale .bag-all:not([hidden]) { display:inline-flex; align-items:center; gap:6px; min-height:42px; font-size:14px; cursor:pointer; white-space:nowrap }
+#bag-sale .bag-all input { width:21px; height:21px; margin:0; accent-color:var(--ro-blue-2) }
 @media(max-width:600px) {
   #bag-sale span:not(:empty) { order:1; flex-basis:100% }
-  #bag-sale .bag-all { font-size:12px }
-  #bag-sale button { padding-inline:6px }
+  #bag-sale .bag-all { font-size:13px }
+  #bag-sale button { padding-inline:10px }
 }
 
 #cp-inv-detail .inv-sale {color:#195a44;background:linear-gradient(#f5fff9,#c9ebdc);border-color:#7db9a4}

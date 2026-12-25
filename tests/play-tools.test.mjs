@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cardCategories, statusSources, rank, protectedGear, saleMatches, passes, overflow, makeTools} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {cardCategories, statusSources, rank, protectedGear, saleMatches, saleRule, passes, overflow, makeTools} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
 const item={tier:4,quality:5,affixes:[{stat:"skill",skill:"bash",value:.16},{stat:"str",value:4},{stat:"cd",value:.04}]};
 test("quick selection intersects filters and never includes high or protected rolls",()=>{
   assert.equal(passes(item,["str","cd"]),true);
@@ -71,6 +71,10 @@ test("crown protection is limited to T4 relics and legendary sockets lock any qu
       assert.equal(protectedGear({...gold,jewels:[null,"r.firebolt.0",key+q]}),q===4);
     }
   }
+  const noCd={...gold,affixes:[{stat:"skill",skill:"bash",value:.18},{stat:"str",value:4}]};
+  const hasCd={...gold,affixes:[{stat:"skill",skill:"bash",value:.18},{stat:"cd",value:.04}]};
+  assert.equal(saleRule(noCd,"weapon",false,new Set(["bash"]),15,{pair:["cd"],requirePair:true}),-1);
+  assert.equal(saleRule(hasCd,"weapon",false,new Set(["bash"]),15,{pair:["cd"],requirePair:true}),0);
 });
 
 test("duplicate selection ranks skill before score and skips sockets, locked and reserved items",async()=>{
