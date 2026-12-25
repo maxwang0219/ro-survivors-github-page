@@ -54,6 +54,8 @@ def cards_for(jid, mode, two_hand):
         w = [4625, 4147, 4147, 4318] if mode == "clear" else ([4251, 4251, 4625, 4147] if mode == "hybrid" else [4251, 4251, 4251, 4625])
     elif jid == "creator" and mode == "boss":
         w = [4137, 4137, 4140, 4140]
+    elif jid == "creator" and mode in ("hybrid", "raid"):
+        w = [4137, 4137, 4147, 4115]
     elif jid == "clown" and mode == "clear":
         w = [4305, 4147, 4318, 4323]
     elif mode == "clear":
