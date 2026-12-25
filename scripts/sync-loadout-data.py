@@ -88,77 +88,39 @@ def fit_cards(cards, n, fallback):
 
 
 def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
-    def split_notes(s):
-        parts = s.split("｜")
-        return parts[0], "｜".join(parts[1:])
+    def after_colon(s):
+        return s.split("：", 1)[1] if "：" in s else s
 
-    w_main, w_notes = split_notes(src.get("weapon", ""))
-    w = extract_cards(w_main, card_names, card_map)
-    if mode == "clear" and "4305" in w_notes and 4305 not in w:
-        if w.count(4147) >= 2:
-            idx = len(w) - 1 - w[::-1].index(4147)
-            w[idx] = 4305
-        elif 4323 in w:
-            w[w.index(4323)] = 4305
-        elif len(w) >= 2:
-            w[1] = 4305
-        if jid in CRIT_CLEAR_JOBS and "4246" in w_notes and 4246 not in w:
-            if 4318 in w:
-                w[w.index(4318)] = 4246
-            elif 4626 in w:
-                w[w.index(4626)] = 4246
-    elif mode == "hybrid" and "4305" in w_notes and 4305 not in w and w.count(4140) >= 2:
-        w[1] = 4305
+    def inside_last_parens(s):
+        m = re.findall(r"（([^（）]+)）", s or "")
+        return m[-1] if m else (s or "")
+
+    w = extract_cards(after_colon(src.get("weapon", "")), card_names, card_map)
     w = fit_cards(w, 4, fb["weapon"])
 
     if two_hand:
         s = []
     else:
-        s_main, s_notes = split_notes(src.get("shield", ""))
-        s = extract_cards(s_main, card_names, card_map)
-        if "4138" in s_notes and 4138 not in s:
-            if 4136 in s:
-                s[s.index(4136)] = 4138
-            elif 4146 in s:
-                s[s.index(4146)] = 4138
-            elif len(s) >= 2:
-                s[1] = 4138
+        s = extract_cards(after_colon(src.get("shield", "")), card_names, card_map)
         s = fit_cards(s, 2, fb["shield"])
 
-    h_main, h_notes = split_notes(src.get("head", ""))
-    h = extract_cards(h_main, card_names, card_map)
-    if not h and h_notes:
-        h = extract_cards(h_notes, card_names, card_map)
-    if "4148" in h_notes and 4330 in h:
-        h = [4148 if c == 4330 else c for c in h]
+    head_raw = src.get("head", "")
+    h_cards_txt = head_raw.split("｜", 1)[1] if "｜" in head_raw else head_raw
+    h_cards_txt = after_colon(h_cards_txt)
+    h = extract_cards(h_cards_txt, card_names, card_map)
     h = fit_cards(h, 6, fb["head_top"] + fb["head_mid"] + fb["head_low"])
 
     arm_txt = src.get("armor", "")
     a_seg = re.search(r"護甲：([^｜]+)", arm_txt)
     g_seg = re.search(r"披肩：([^｜]+)", arm_txt)
     sh_seg = re.search(r"鞋：([^｜]+)", arm_txt)
-    a = extract_cards(a_seg.group(1) if a_seg else "", card_names, card_map)
-    if mode == "raid" and "4099" in arm_txt and "4386" in arm_txt:
-        a = [4386, 4099]
-    elif "4099" in arm_txt and 4099 not in a and len(a) >= 2 and mode != "clear":
-        a[1] = 4099
-    a = fit_cards(a, 2, fb["armor"])
-    g = fit_cards(extract_cards(g_seg.group(1) if g_seg else "", card_names, card_map), 2, fb["garment"])
-    sh = fit_cards(extract_cards(sh_seg.group(1) if sh_seg else "", card_names, card_map), 2, fb["shoes"])
+    a = fit_cards(extract_cards(inside_last_parens(a_seg.group(1) if a_seg else ""), card_names, card_map), 2, fb["armor"])
+    g = fit_cards(extract_cards(inside_last_parens(g_seg.group(1) if g_seg else ""), card_names, card_map), 2, fb["garment"])
+    sh = fit_cards(extract_cards(inside_last_parens(sh_seg.group(1) if sh_seg else ""), card_names, card_map), 2, fb["shoes"])
 
-    acc_main, acc_notes = split_notes(src.get("acc", ""))
-    acc = extract_cards(acc_main, card_names, card_map)
-    if mode == "clear" and jid not in MAGIC_JOBS and "4331" in acc_notes and 4331 not in acc:
-        if len(acc) >= 2 and acc[0] == acc[1] and acc[1] != 4144:
-            acc[1] = 4331
-        elif len(acc) >= 4 and acc[3] != 4144:
-            acc[3] = 4331
-        elif len(acc) >= 3 and acc[2] != 4144:
-            acc[2] = 4331
-        else:
-            acc.append(4331)
+    acc = extract_cards(after_colon(src.get("acc", "")), card_names, card_map)
     acc = fit_cards(acc, 4, fb["acc1"] + fb["acc2"])
-    # 俄塞里斯 (#4144) is mandatory and non-replaceable in accessory slots for all 17 jobs x 4 modes
+    # 歐西里斯 (#4144) is mandatory and non-replaceable in accessory slots for all 17 jobs x 4 modes
     if 4144 not in acc:
         dup_idx = next((idx for idx in range(len(acc) - 1, -1, -1) if acc.count(acc[idx]) > 1), len(acc) - 1)
         acc[dup_idx] = 4144

@@ -246,6 +246,18 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
   const ID_TO_NAMES = {};
   for (const [k, v] of Object.entries(CARD_MAP)) (ID_TO_NAMES[v] ??= []).push(k);
   for (const [k, v] of Object.entries(ALIAS)) ID_TO_NAMES[k] = [...new Set([...(ID_TO_NAMES[k] || []), ...v])];
+  const sl = fs.readFileSync("ro-survivors-frontend-2026-12-02/build/soul_linker-JI7_ZzFw.js", "utf8");
+  const mn = fs.readFileSync("ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", "utf8");
+  const ti = fs.readFileSync("ro-survivors-frontend-2026-12-02/standalone-turtle-island.js", "utf8");
+  const gwc = fs.readFileSync("ro-survivors-frontend-2026-12-02/standalone-guild-war-catalog.js", "utf8");
+  const compoundOf = {};
+  for (const m of gwc.matchAll(/"(\d+)":\s*\{"slot":"([^"]+)"/g)) compoundOf[Number(m[1])] = m[2];
+  for (const src of [sl, mn, ti]) {
+    for (const m of src.matchAll(/\b(?:de|define)\((\d+),\s*"[^"]+",\s*"([^"]+)"/g)) compoundOf[Number(m[1])] = m[2];
+    for (const m of src.matchAll(/\bid:(\d+),[^}]{0,220}?\bcompound:"([^"]+)"/g)) compoundOf[Number(m[1])] = m[2];
+    for (const m of src.matchAll(/\bcompound:"([^"]+)"[^}]{0,220}?\bid:(\d+)/g)) compoundOf[Number(m[2])] = m[1];
+  }
+  const SLOT_COMP = { weapon: "weapon", shield: "shield", head_top: "headgear", head_mid: "headgear", head_low: "headgear", armor: "armor", garment: "garment", shoes: "shoes", acc1: "accessory", acc2: "accessory" };
   for (const lj of LOADOUT_JOBS) {
     const bj = jobs.find(x => x.id === lj.id);
     const rj = RAID_BUILDS.abyss_03.jobs[lj.id];
@@ -261,6 +273,11 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
         assert.ok(allH.includes(hid), `${lj.id}.${mode} head #${hid} not in ${JSON.stringify(allH)}`);
       }
       const c = lj.modes[mode].cards;
+      for (const [slotName, ids] of Object.entries(c)) {
+        for (const cid of ids) {
+          assert.equal(compoundOf[cid], SLOT_COMP[slotName], `${lj.id}.${mode}.${slotName} card #${cid} has compound=${compoundOf[cid]}, expected ${SLOT_COMP[slotName]}`);
+        }
+      }
       assert.ok([...c.acc1, ...c.acc2].includes(4144), `${lj.id}.${mode} missing mandatory Osiris #4144 in accessory cards`);
       for (const [slotName, text, ids] of [
         ["weapon", src.weapon, c.weapon],
