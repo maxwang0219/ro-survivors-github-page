@@ -105,8 +105,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
   };
 
-  if (jobEntry.trees.first && firstJobId && firstJobId !== target.job) {
-    assignTree(jobEntry.trees.first, firstJobId);
+  const firstTree = (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
+  if (firstTree && firstJobId && firstJobId !== target.job) {
+    assignTree(firstTree, firstJobId);
   }
   const mainTree = jobEntry.trees[mode] || jobEntry.trees.hybrid || jobEntry.trees.clear;
   assignTree(mainTree, target.job);

@@ -106,6 +106,10 @@ def main():
     hybrid_trees = json.loads(re.search(r"const HYBRID_TREES = (\{.*?\});", txt).group(1))
     boss_trees = json.loads(re.search(r"const BOSS_TREES = (\{.*?\});", txt).group(1))
     first_trees = json.loads(re.search(r"const FIRST_TREES = (\{.*?\});", txt).group(1))
+    raid_first_m = re.search(r"const RAID_FIRST_TREES = (\{.*?\});", txt)
+    raid_first_trees = json.loads(raid_first_m.group(1)).get("abyss_03", {}) if raid_first_m else {}
+    raid_trees_m = re.search(r"const RAID_TREES = (\{.*?\});", txt)
+    raid_trees = json.loads(raid_trees_m.group(1)).get("abyss_03", {}) if raid_trees_m else {}
 
     out_jobs = []
     for j in jobs:
@@ -118,9 +122,11 @@ def main():
             "gender": meta.get("gender"),
             "trees": {
                 "first": compact_tree(first_trees.get(jid)),
+                "raid_first": compact_tree(raid_first_trees.get(jid)),
                 "clear": compact_tree(all_trees.get(jid)),
                 "hybrid": compact_tree(hybrid_trees.get(jid)),
                 "boss": compact_tree(boss_trees.get(jid)),
+                "raid": compact_tree(raid_trees.get(jid)),
             },
             "modes": {},
         }

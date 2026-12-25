@@ -14,7 +14,7 @@ test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets
     assert.ok(job.id && job.name && job.baseJob);
     for (const mode of ["clear", "hybrid", "boss", "raid"]) {
       assert.ok(job.modes[mode], `${job.id} missing ${mode}`);
-      if (mode !== "raid") assert.ok(job.trees[mode]?.nodes?.length > 0, `${job.id} missing ${mode} tree`);
+      assert.ok(job.trees[mode]?.nodes?.length > 0, `${job.id} missing ${mode} tree`);
     }
   }
   assert.equal(resolveLoadoutJobId({ job: "bard", look: { gender: "m" } }), "clown");
