@@ -127,3 +127,12 @@ export function runPreferences(save,storage){
   }
   return {...save,data};
 }
+
+// Local-only export. Do not expand the cloud allowlist or enumerate auth storage.
+export function rescueSettings(save,storage){
+  const keys=entries(save).map(([, ,key])=>key);
+  const heroes=ids(save);
+  if(!heroes.length)throw Error("Invalid characters");
+  for(const id of heroes)keys.push(session+".loadout.v1."+id,tools+"squad."+id);
+  return keys.map(key=>[key,storage.getItem(key)]).filter(([,value])=>value!==null);
+}

@@ -1,5 +1,5 @@
 import {registerUpgrade,version as localVersion} from "./local-archive.js";
-import {runPreferences,isProfileKey,withProfile,profileChanges} from "./cloud-profile.js";
+import {runPreferences,isProfileKey,withProfile,profileChanges,rescueSettings} from "./cloud-profile.js";
 import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
 import {saveHistory} from "./save-history.js";
@@ -305,14 +305,29 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     return panel;
   }
 
+  // Never expose raw JSON, character data or storage keys in error messages.
+  function backupIssue(error){
+    const codes=new Map([
+      ["Invalid characters","角色欄位或職業"],["Duplicate characters or slots","角色或欄位重複"],
+      ["Invalid inventory","裝備或庫存"],["Invalid suspended run","暫停的關卡"],
+      ["Invalid mail status","信件"],["Invalid cosmetics","外觀"],["Invalid pets","寵物"],
+      ["Invalid achievements","成就"],["Invalid stage history","關卡紀錄"],
+      ["Invalid save header","存檔標頭"],["Invalid save key","存檔欄位"],
+      ["Unknown save entry","未知進度項目"],["Save too large","超過 16 MiB"],
+      ["History database blocked","存檔資料庫被占用"],["自訂資料檢查失敗","自訂設定"]
+    ]);
+    return codes.get(error?.message) || ({QuotaExceededError:"儲存空間不足",SecurityError:"瀏覽器拒絕存取",SyntaxError:"JSON 格式錯誤",TypeError:"資料型別錯誤",RangeError:"資料超出範圍",AbortError:"寫入中斷"})[error?.name] || "未分類錯誤";
+  }
+
   function checkedSave(text) {
     if (new Blob([text]).size > maxFileBytes) throw new Error("Save too large");
     return readSave(text, rules);
   }
 
-  function snapshot(entries, reason) {
+  function snapshot(entries, reason, report) {
     const row=progressSnapshot(entries,reason);
     if(!row.damaged){
+      report?.("讀取自訂設定");
       const recovery=[];
       row.customV1=withProfile({data:{[charactersKey]:JSON.parse(entries.get(charactersKey)??"[]")}},localStorage,recovery).customV1;
       if(recovery.length)row.profileRecovery=recovery;
@@ -346,7 +361,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }catch{}
   if (cloudConfig.url && cloudConfig.publishableKey) {
     import("./google-cloud-save.js").then(({installCloud}) => installCloud(cloudConfig, {
-      actions, openPanel, isSelecting, checkedSave,
+      actions, openPanel, isSelecting, checkedSave, backupIssue,
       officialFile,
       stamp: () => [...readProgress(progressStorage), ...Object.keys(localStorage).filter(isProfileKey)
         .map(key => [key, localStorage.getItem(key)])].sort(([a],[b])=>a.localeCompare(b)),
@@ -475,24 +490,47 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     manual.className = "ro-btn primary";
     manual.id = "save-history-backup";
     manual.textContent = translate("Guardar copia ahora", "Back up now", "立即備份", "Fazer backup agora", "今すぐバックアップ");
-    panel.append(note, list, manual, status);
+    note.textContent+=" · R2";
+    const rescue=document.createElement("button");
+    rescue.type="button";
+    rescue.className="ro-btn";
+    rescue.id="save-rescue";
+    rescue.textContent="下載本機救援副本（進度＋自訂設定）";
+    rescue.onclick=()=>{
+      try{
+        const raw=Object.fromEntries(readProgress(progressStorage));
+        const settings=rescueSettings({data:{[charactersKey]:JSON.parse(raw[charactersKey]??"[]")}},localStorage);
+        const file=prepareDownload({format:"ro-local-rescue-v1",exportedAt:new Date().toISOString(),raw,settings},"rescue");
+        download(file.link);
+        setTimeout(()=>URL.revokeObjectURL(file.url),60000);
+        status.textContent="請確認檔案已儲存。救援副本僅供復原用，不能直接匯入。";
+      }catch(error){status.textContent="救援副本建立失敗 · "+backupIssue(error)}
+    };
+    panel.append(note, list, manual, rescue, status);
     async function update(backup) {
       manual.disabled = true;
       status.textContent = "";
-      let record;
+      let record,step="讀取紀錄";
       try {
-        if (backup) record = snapshot(readProgress(progressStorage), "manual");
+        if (backup) {
+          step="讀取進度";
+          const entries=readProgress(progressStorage);
+          step="驗證進度";
+          record=snapshot(entries,"manual",stage=>{step=stage});
+          step="寫入紀錄";
+        }
         const rows = await saveHistory(record);
         if (!panel.isConnected) return;
         list.replaceChildren(...rows.map(historyRow));
         if (!rows.length) list.textContent = translate("Aún no hay copias.", "No backups yet.", "尚無紀錄。可立即備份，匯入或還原前也會自動備份。", "Nenhum backup.", "履歴はまだありません。");
         status.className = "save-status";
         if (backup) status.textContent = translate("Copia guardada.", "Backed up.", "已備份目前進度。", "Backup salvo.", "バックアップしました。");
-      } catch {
+      } catch (error) {
         status.className = "save-warning";
         status.textContent = backup && !record
           ? translate("Partida no válida.", "Current save failed validation.", "目前存檔未通過檢查，未新增紀錄。", "Save inválido.", "現在のセーブが無効です。")
           : historyError();
+        status.textContent+=" [R2 · "+step+" · "+backupIssue(error)+"]";
       } finally {
         manual.disabled = false;
       }

@@ -273,7 +273,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     let local;
     const recovery=[];
     try { local = game.read(recovery); }
-    catch { notice("無法讀取本機進度，請先另存雲端備份。已停止此次同步。","save-warning"); }
+    catch (error) { notice("無法讀取本機進度，已停止同步。請至存檔紀錄下載本機救援副本。[R2 · "+(game.backupIssue?.(error)??"讀取失敗")+"]","save-warning"); }
     if(recovery.length)notice("以下設定格式異常，保留在本機，未納入同步："+recovery.map(x=>x.type+(x.id?" ("+x.id+")":"")).join("、")+"。請至存檔紀錄按立即備份，下載異常設定原文。","save-warning");
     const safe = guard(local,true);
     if(local){

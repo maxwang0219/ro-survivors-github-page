@@ -186,3 +186,11 @@ test("raw recovery stays local and restore does not overwrite invalid settings",
   assert.throws(()=>withProfile(sample(),{getItem(){throw Error("unavailable")}}));
   assert.throws(()=>checkProfile({...sample(),customV1:[["loadoutCustom","",JSON.parse(raw)]]}));
 });
+
+test("local rescue keeps raw active hero settings without auth or unrelated slots",async()=>{
+  const {rescueSettings}=await import("../ro-survivors-frontend-2026-12-02/cloud-profile.js");
+  const raw={[plan]:"{broken",[prefix+"squad.A"]:"[1]",[name+".loadout.v1.A"]:"{}",[prefix+"squad.B"]:"foreign","ro-survivors.cloud-auth.v1:x":"secret"};
+  const result=Object.fromEntries(rescueSettings(sample(),{getItem:k=>raw[k]??null}));
+  assert.deepEqual(result,{[plan]:"{broken",[prefix+"squad.A"]:"[1]",[name+".loadout.v1.A"]:"{}"});
+  assert.throws(()=>rescueSettings({data:{}},store({})));
+});
