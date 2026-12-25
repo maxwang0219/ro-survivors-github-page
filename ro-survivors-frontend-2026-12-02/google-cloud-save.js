@@ -19,17 +19,95 @@ const content = save => JSON.stringify(save.data);
 // Only the private Google account accepted by ro_sync may use owner controls.
 // Never infer ownership from a local save, a display name or a cached sync stamp.
 const ownerProject=privateCloud.url;
-let ownerVerified=false;
+// Only record fixed event codes. Never store OAuth responses or error messages.
+const accessLabels={
+  missing:"找不到登入狀態，請重新登入", signedOut:"收到登出通知，原因未提供",
+  manual:"本機手動登出", changed:"切換帳號", denied:"帳號無存取權",
+  expired:"驗證已到期，等待更新", invalid:"憑證驗證失敗",
+  offline:"網路離線", retry:"連線或驗證未完成，稍後重試",
+  recovered:"登入驗證已恢復", refreshLost:"更新憑證已失效，請重新登入",
+  revoked:"登入工作階段已失效", storage:"無法讀取登入資料"
+};
+function accessHistory(store){
+  const key="ro.cloud.auth-history.v1";
+  function read(){
+    try{return JSON.parse(store.getItem(key)||"[]").filter(row=>Number.isFinite(row?.at)&&Object.hasOwn(accessLabels,row.code)).slice(0,20)}
+    catch{return []}
+  }
+  return { read, add(code){
+    if(!Object.hasOwn(accessLabels,code))return;
+    try{
+      const rows=read(),at=Date.now();
+      if(rows[0]?.code===code&&at-rows[0].at<300000)return;
+      store.setItem(key,JSON.stringify([{at,code},...rows].slice(0,20)));
+    }catch{}
+  }};
+}
+function accessError(error){
+  if(["refresh_token_not_found","refresh_token_already_used"].includes(error?.code))return "refreshLost";
+  if(["session_not_found","session_expired"].includes(error?.code))return "revoked";
+  if(error?.code==="42501")return "denied";
+  if(error?.code==="PGRST301")return "invalid";
+  return error?.name==="SecurityError"?"storage":"retry";
+}
+function sessionWatch(auth,history,onSession){
+  let last=null,epoch=0,pending=false,failures=0,next=0,manual=false,interrupted=false,retry;
+  function note(code){
+    if(code==="recovered"&&!interrupted)return;
+    interrupted=code!=="recovered";
+    history.add(code);
+  }
+  function event(kind,session){
+    epoch++;
+    clearTimeout(retry);
+    const previous=last;
+    last=kind==="SIGNED_OUT"?null:session;
+    failures=next=0;
+    if(kind==="SIGNED_OUT")note(manual?"manual":"signedOut");
+    else if(previous&&last&&previous.user.id!==last.user.id)note("changed");
+    onSession(kind,last);
+  }
+  async function check(force=false){
+    if(pending||manual||document.hidden||!navigator.onLine||!last||(!force&&Date.now()<next))return;
+    pending=true;
+    const seen=epoch;
+    try{
+      // getSession uses the SDK's refresh lock and renews near-expiry sessions.
+      const {data,error}=await auth.getSession();
+      if(error)throw error;
+      if(seen!==epoch)return;
+      const session=data?.session;
+      if(!session){note("missing");event("SESSION_MISSING",null);return}
+      if(session.user.id!==last.user.id||session.access_token!==last.access_token||
+          session.expires_at!==last.expires_at||failures||force||last.expires_at*1000<=Date.now()){
+        event("RECHECK",session);
+      }
+    }catch(error){
+      const code=accessError(error);
+      if(seen!==epoch){
+        if(!last&&!manual&&["refreshLost","revoked"].includes(code))note(code);
+        return;
+      }
+      note(code);
+      next=Date.now()+Math.min(60000,5000*2**Math.min(4,failures++));
+      if(["refreshLost","revoked"].includes(code))event("SESSION_MISSING",null);
+      else {clearTimeout(retry);retry=setTimeout(()=>void check(),Math.max(1,next-Date.now()))}
+    }finally{pending=false}
+  }
+  return {event,check,note,manual(value){manual=value}};
+}
+let ownerVerified=false,verifiedId=null;
 const ownerObservers=new Set();
 export function watchCloudOwner(callback){
   ownerObservers.add(callback);
-  callback(ownerVerified);
+  callback(ownerVerified,verifiedId);
   return ()=>ownerObservers.delete(callback);
 }
-function setOwnerVerified(value){
+function setOwnerVerified(value,id=null){
+  verifiedId=value?id:null;
   if(ownerVerified===value)return;
   ownerVerified=value;
-  for(const callback of ownerObservers)callback(value);
+  for(const callback of ownerObservers)callback(value,verifiedId);
 }
 export async function installCloud(config, game, makeClient = createClient) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.url) ||
@@ -240,14 +318,30 @@ export async function installCloud(config, game, makeClient = createClient) {
     if (safe()) requestReview(before);
   }
 
+  function diagnostics(){
+    const details=document.createElement("details"),head=document.createElement("summary");
+    head.textContent="登入診斷紀錄（此裝置最近 20 筆）";
+    details.append(head);
+    const rows=historyLog.read();
+    if(!rows.length)details.append("尚無登入異常紀錄");
+    for(const {at,code} of rows){
+      const line=document.createElement("p");
+      line.className="save-note";
+      line.textContent=date(at)+" · "+accessLabels[code];
+      details.append(line);
+    }
+    panel.append(details);
+  }
   async function open() {
     if (!game.isSelecting()) return;
     panel = game.openPanel("雲端存檔");
     notice("正在比對進度…");
-    const user = await session();
+    let user;
+    try{user=await session()}catch(error){health.note(accessError(error));if(shown()){panel.replaceChildren();diagnostics()}throw error}
     if (!shown()) return;
     panel.replaceChildren();
     if (!user) {
+      diagnostics();
       notice("使用同一個 Google 帳號，在不同裝置接續遊玩。首次登入不會自動上傳或覆蓋。");
       action("使用 Google 登入", async () => {
         const redirectTo = new URL("./", location.href).href;
@@ -259,13 +353,16 @@ export async function installCloud(config, game, makeClient = createClient) {
       return;
     }
     notice(user.email);
+    diagnostics();
     const presence=document.createElement("p");presence.id="plus-peers";presence.className="save-note";presence.textContent=peers.text;panel.append(presence);
     notice("關卡結算只存本機。回到選角畫面後會自動比對，每 30 秒再檢查一次。換裝置前請等候「已同步」。");
     action("重新比對",open);
     action("停止同步並登出", async () => {
       generation++;
       localStorage.removeItem(key);
-      const {error} = await client.auth.signOut({scope:"local"});
+      health.manual(true);
+      let error;
+      try{({error}=await client.auth.signOut({scope:"local"}))}finally{health.manual(false)}
       if (error) throw error;
       status("雲端存檔");
       await open();
@@ -458,8 +555,11 @@ export async function installCloud(config, game, makeClient = createClient) {
 
   trigger.onclick = () => run(open,true);
   const tick = () => run(sync);
+  const historyLog=accessHistory(localStorage);
+  const health=sessionWatch(client.auth,historyLog,(event,auth)=>updateAccess(event,auth,health));
+  const privateAccess=makeClient===createClient && config===privateCloud && config.url===ownerProject;
   let identity=null, accessEpoch=0, expiryTimer, retryTimer;
-  function updateAccess(event,auth){
+  function updateAccess(event,auth,watch){
     const who=event==="SIGNED_OUT"?null:auth?.user;
     const epoch=++accessEpoch;
     clearTimeout(retryTimer);
@@ -468,9 +568,9 @@ export async function installCloud(config, game, makeClient = createClient) {
     identity=who?.id??null;
     if(!identity)return;
     const expiry=auth.expires_at*1000;
-    if(!Number.isFinite(expiry)||expiry<=Date.now())return setOwnerVerified(false);
+    if(!Number.isFinite(expiry)||expiry<=Date.now()){watch?.note("expired");peers.reset();return setOwnerVerified(false)}
     expiryTimer=setTimeout(()=>{
-      if(epoch===accessEpoch){accessEpoch++;peers.reset();setOwnerVerified(false)}
+      if(epoch===accessEpoch){accessEpoch++;watch?.note("expired");peers.reset();setOwnerVerified(false);void watch?.check(true)}
     },expiry-Date.now());
     async function verify(){
       if(epoch!==accessEpoch)return;
@@ -479,10 +579,14 @@ export async function installCloud(config, game, makeClient = createClient) {
         let revision=0;
         try{revision=baseline(who)?.revision??0}catch{}
         await rpc(who,{known:revision});
-        if(epoch===accessEpoch && Date.now()<expiry){setOwnerVerified(true);void peers.start(who.id)}
+        if(epoch===accessEpoch && Date.now()<expiry){watch?.note("recovered");setOwnerVerified(true,who.id);void peers.start(who.id)}
       }catch(error){
         if(epoch!==accessEpoch)return;
-        if(error?.code==="42501" || error?.code==="PGRST301"){peers.reset();setOwnerVerified(false)}
+        if(watch)watch.note(accessError(error));
+        if(error?.code==="42501" || error?.code==="PGRST301"){
+          peers.reset();setOwnerVerified(false);
+          if(error.code==="PGRST301")retryTimer=setTimeout(()=>void watch?.check(true),30000);
+        }
         else retryTimer=setTimeout(verify,30000);
       }
     }
@@ -490,9 +594,32 @@ export async function installCloud(config, game, makeClient = createClient) {
     retryTimer=setTimeout(verify,0);
   }
   client.auth.onAuthStateChange((event,auth) => {
-    if(makeClient===createClient && config===privateCloud && config.url===ownerProject)updateAccess(event,auth);
+    if(privateAccess){
+      try{
+        const marker=key+".login-active";
+        if(auth?.user?.id&&event!=="SIGNED_OUT")localStorage.setItem(marker,"1");
+        else if(event==="SIGNED_OUT")localStorage.removeItem(marker);
+        else if(event==="INITIAL_SESSION"&&localStorage.getItem(marker)){
+          health.note("missing");localStorage.removeItem(marker);
+        }
+      }catch{health.note("storage")}
+      health.event(event,auth);
+    }
     if (event === "SIGNED_OUT") { generation++; localStorage.removeItem(key); status("雲端存檔"); }
   });
+  if(privateAccess){
+    let lastCheck=0;
+    const wake=()=>{
+      if(document.hidden||Date.now()-lastCheck<1500)return;
+      lastCheck=Date.now();
+      void health.check(true);
+    };
+    window.addEventListener("online",wake);
+    window.addEventListener("offline",()=>health.note("offline"));
+    window.addEventListener("pageshow",wake);
+    document.addEventListener("visibilitychange",wake);
+    setInterval(()=>void health.check(),30000);
+  }
   const url = new URL(location.href);
   let first = false;
   if (sessionStorage.getItem(key + ".login") && (url.searchParams.has("code") || url.searchParams.has("error"))) {
