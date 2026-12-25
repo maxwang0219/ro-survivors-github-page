@@ -27,8 +27,8 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   const lk = LOADOUT_JOBS.find(j => j.id === "lord_knight");
   const talentsRegistry = {};
   for (const [b, r, c, pts] of lk.trees.boss.nodes) {
-    const id = `knight.${b}.${r}_${c}`;
-    talentsRegistry[id] = { id, job: "knight", branch: b, row: r, col: c, maxRank: pts };
+    const id = `knight.${b}.${r - 1}_${c - 1}`;
+    talentsRegistry[id] = { id, job: "knight", branch: b, row: r - 1, col: c - 1, maxRank: pts };
   }
   const itemsRegistry = {
     1138: { slot: "weapon" }, 2115: { slot: "shield" }, 5038: { slot: "head_top" },

@@ -67,7 +67,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const assignTree = (tree, targetJob) => {
     if (!tree || !targetJob) return;
     for (const [branch, r, c, pts] of tree.nodes) {
-      const node = allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r && n.col === c);
+      const node = allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r - 1 && n.col === c - 1)
+        ?? allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r && n.col === c);
       if (node) rawTalents[node.id] = pts;
     }
   };
@@ -141,7 +142,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const craftedJewels = new Map();
   const missingJewels = new Map();
   let socketedCount = 0;
+  let alreadyCards = 0;
   let jewelCount = 0;
+  let alreadyJewels = 0;
   const account = ctx.readAccount ? ctx.readAccount() : {};
   const stashJewels = { ...(account.jewels ?? {}) };
 
@@ -191,7 +194,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       }
       for (let i = 0; i < item.cards.length; i++) {
         const cid = targetCards[i];
-        if (!cid || item.cards[i] === cid) continue;
+        if (!cid) continue;
+        if (item.cards[i] === cid) { alreadyCards++; continue; }
         const cardDef = ctx.cardsRegistry[cid];
         if (!cardDef || cardDef.compound !== expectedCompound) continue;
         if ((target.cards[cid] ?? 0) <= 0) {
@@ -223,7 +227,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       }
       for (let i = 0; i < holes; i++) {
         const want = wantJewels[i];
-        if (!want || item.jewels[i] === want) continue;
+        if (!want) continue;
+        if (item.jewels[i] === want) { alreadyJewels++; continue; }
         if (ctx.parseJewel && !ctx.parseJewel(want)) continue;
         if ((stashJewels[want] ?? 0) <= 0) {
           if (ctx.isOwner) {
@@ -253,7 +258,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     equippedCount,
     talentTotal,
     socketedCount,
+    alreadyCards,
     jewelCount,
+    alreadyJewels,
     deliveredCards: [...deliveredCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
     craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
     missingCards: [...missingCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
@@ -299,7 +306,9 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   const deliveredCards = new Map();
   const craftedJewels = new Map();
   let socketedCount = 0;
+  let alreadyCards = 0;
   let jewelCount = 0;
+  let alreadyJewels = 0;
   const account = ctx.readAccount ? ctx.readAccount() : {};
   const stashJewels = { ...(account.jewels ?? {}) };
   for (const slot of SLOTS) {
@@ -362,7 +371,9 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
     equippedCount,
     talentTotal: Object.values(target.talents).reduce((a, b) => a + b, 0),
     socketedCount,
+    alreadyCards,
     jewelCount,
+    alreadyJewels,
     deliveredCards: [...deliveredCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
     craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
     missingCards: [],
@@ -544,7 +555,7 @@ export function openLoadoutManager(ctx) {
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
         ].join("");
-        showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount} 張、寶石 ${res.jewelCount} 顆、天賦 ${res.talentTotal} 點。${extra}`);
+        showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount + (res.alreadyCards ?? 0)} 張（新插 ${res.socketedCount}）、寶石 ${res.jewelCount + (res.alreadyJewels ?? 0)} 顆（新鑲 ${res.jewelCount}）、天賦 ${res.talentTotal} 點。${extra}`);
       } else if (act === "apply-custom") {
         const store = readCustomStore(ctx);
         const preset = store[job.id]?.[Number(btn.dataset.slot)];
