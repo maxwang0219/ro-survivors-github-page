@@ -355,7 +355,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     notice(user.email);
     diagnostics();
     const presence=document.createElement("p");presence.id="plus-peers";presence.className="save-note";presence.textContent=peers.text;panel.append(presence);
-    notice("關卡結算只存本機。回到選角畫面後會自動比對，每 30 秒再檢查一次。換裝置前請等候「已同步」。");
+    notice("關卡結算只存本機。回到選角畫面後會自動比對，每 5 分鐘再檢查一次。換裝置前請等候「已同步」。");
     action("重新比對",open);
     action("停止同步並登出", async () => {
       generation++;
@@ -618,7 +618,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     window.addEventListener("offline",()=>health.note("offline"));
     window.addEventListener("pageshow",wake);
     document.addEventListener("visibilitychange",wake);
-    setInterval(()=>void health.check(),30000);
+    setInterval(()=>void health.check(),60000);
   }
   const url = new URL(location.href);
   let first = false;
@@ -647,6 +647,6 @@ export async function installCloud(config, game, makeClient = createClient) {
   document.addEventListener("visibilitychange",check);
   // Retry after a fast return to the selector while a previous request was pending.
   window.addEventListener("pageshow",check);
-  setInterval(check,30000);
+  setInterval(check,300000);
   check();
 }
