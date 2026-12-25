@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[1] / "ro-survivors-frontend-2026-12-02"
 BUILDS_HTML = ROOT / "builds.html"
@@ -130,12 +131,19 @@ def main():
             }
         out_jobs.append(entry)
 
-    OUT_JS.write_text(
+    generated = (
         "// Auto-generated from builds.html for 更換裝備員 NPC\nexport const LOADOUT_JOBS = "
         + json.dumps(out_jobs, ensure_ascii=False, separators=(",", ":"))
-        + ";\n",
-        encoding="utf-8",
+        + ";\n"
     )
+    if "--check" in sys.argv:
+        current = OUT_JS.read_text(encoding="utf-8")
+        if current != generated:
+            print(f"ERROR: {OUT_JS} is out of sync with {BUILDS_HTML}. Run scripts/sync-loadout-data.py.", file=sys.stderr)
+            sys.exit(1)
+        print(f"Loadout data in sync ({len(out_jobs)} jobs)")
+        return
+    OUT_JS.write_text(generated, encoding="utf-8")
     print(f"Synced {OUT_JS} ({len(out_jobs)} jobs)")
 
 

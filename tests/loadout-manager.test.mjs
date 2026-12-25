@@ -133,3 +133,43 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.equal(customRec.mode, "clear");
   assert.equal(customRec.skill, "skill_a");
 });
+
+test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +15% gear", () => {
+  const lk = LOADOUT_JOBS.find(j => j.id === "lord_knight");
+  const spec = lk.modes.boss;
+  const wId = spec.gear.weapon[0];
+  const lowRollHighRef = { uid: "w-15", itemId: wId, tier: 4, quality: 2, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.skill, value: 0.15 }] };
+  const topRoll = { uid: "w-20", itemId: wId, tier: 4, quality: 1, refine: 4, cards: [null, null], affixes: [{ stat: "skill", skill: spec.skill, value: 0.20 }, { stat: "cd", value: 0.04 }] };
+  const hero = { id: "h2", job: "knight", advancedJob: "lord_knight", jobLevel: 100, inventory: [lowRollHighRef, topRoll], equipped: {}, cards: {}, talents: {} };
+  const ctx = {
+    hero,
+    isOwner: false,
+    itemsRegistry: { [wId]: { id: wId, slot: "weapon" } },
+    cardsRegistry: {},
+    talentsRegistry: {},
+    equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
+    unequipHolder: () => false,
+    cardName: id => id,
+    unsocketCard: () => {},
+    socketCard: () => null,
+    readAccount: () => ({ jewels: {} }),
+    jewelHoles: () => 0,
+    validateTalents: entries => Object.fromEntries(entries),
+    talentSelection: () => [],
+    activeAdvancedTalents: () => new Set(),
+    specializationLimit: () => 2,
+    saveCharacterWithStash: () => {},
+    lineage: () => ["swordsman", "knight"],
+  };
+  applyBuiltInLoadout(ctx, lk, "boss", hero);
+  assert.equal(hero.equipped.weapon, "w-20");
+});
+
+test("cloud-profile backs up and validates ro-survivors.loadout-custom.v1", async () => {
+  const { withProfile, checkProfile } = await import("../ro-survivors-frontend-2026-12-02/cloud-profile.js");
+  const save = { data: { "ro-survivors.characters.v1": [{ id: "h1" }] } };
+  const custom = { lord_knight: [{ name: "自訂1", equipped: {} }, null] };
+  const result = withProfile(save, { getItem: k => k === "ro-survivors.loadout-custom.v1" ? JSON.stringify(custom) : null });
+  const parsed = checkProfile(result);
+  assert.ok(parsed.some(([type, , val]) => type === "loadoutCustom" && val.lord_knight[0].name === "自訂1"));
+});

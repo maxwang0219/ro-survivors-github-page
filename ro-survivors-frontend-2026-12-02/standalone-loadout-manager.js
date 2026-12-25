@@ -2,6 +2,18 @@ import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const SLOTS = ["weapon", "shield", "head_top", "head_mid", "head_low", "armor", "garment", "shoes", "acc1", "acc2"];
+const SLOT_LABELS = {
+  weapon: "武器",
+  shield: "盾牌",
+  head_top: "頭飾",
+  head_mid: "頭中",
+  head_low: "頭下",
+  armor: "鎧甲",
+  garment: "披風",
+  shoes: "鞋子",
+  acc1: "飾品1",
+  acc2: "飾品2",
+};
 const ITEM_SLOT = { acc1: "acc", acc2: "acc" };
 const SLOT_COMPOUND = {
   weapon: "weapon",
@@ -122,7 +134,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
-        if (item.affixes?.some(af => af.stat === "skill" && af.skill === spec.skill)) s += 500;
+        const skillAf = item.affixes?.find(af => af.stat === "skill" && af.skill === spec.skill);
+        if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
+        if (item.affixes?.some(af => af.stat === "cd")) s += 60;
         return s;
       };
       return score(b) - score(a);
@@ -600,6 +614,7 @@ export function openLoadoutManager(ctx) {
         const extra = [
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
+          res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount + (res.alreadyCards ?? 0)} 張（新插 ${res.socketedCount}）、寶石 ${res.jewelCount + (res.alreadyJewels ?? 0)} 顆（新鑲 ${res.jewelCount}）、天賦 ${res.talentTotal} 點。${extra}`);
       } else if (act === "apply-custom") {
@@ -609,6 +624,7 @@ export function openLoadoutManager(ctx) {
         const extra = [
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
+          res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount} 張、寶石 ${res.jewelCount ?? 0} 顆、天賦 ${res.talentTotal} 點。${extra}`);
       } else if (act === "save-custom") {
