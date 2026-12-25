@@ -1448,8 +1448,8 @@ test("owner v2.9.10 LK spears and Stalker stiletto (4 pcs) require verification 
     we:{pierce:{},back_stab:{},raid:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[1].attach.gear.length,4);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==1),letter=>letter.id);
+  assert.equal(inbox.mail[2].attach.gear.length,4);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==2),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2910Weapons());
@@ -1471,9 +1471,9 @@ test("owner v2.9.14 Raid weapons (1558, 13301) and cards (4099, 4112) require ve
     we:{heavens_drive:{},earth_spike:{},magnus_exorcismus:{},huuma:{},kunai:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[0].attach.gear.length,5);
-  assert.deepEqual({...inbox.mail[0].attach.cards},{4099:100,4112:100});
-  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.equal(inbox.mail[1].attach.gear.length,5);
+  assert.deepEqual({...inbox.mail[1].attach.cards},{4099:100,4112:100});
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2914Raid());
@@ -1499,4 +1499,24 @@ test("dismissCustomParcel removes broken or unwanted owner mail without claiming
   const acc=get("account");
   assert.equal(acc.inventory.length,0);
   assert.equal(ctx.dismissCustomParcel(999999999),false);
+});
+
+test("owner v2.10.0 Turtle Island 7 cards x100 require verification and claim cleanly",()=>{
+  const {ctx,get}=fixture();
+  const turtleIds=[4305,4246,4331,4319,4220,4311,4315];
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Zt:Object.fromEntries(turtleIds.map(id=>[id,{id}]))});
+  const inbox=ctx.customInbox();
+  assert.deepEqual({...inbox.mail[0].attach.cards},Object.fromEntries(turtleIds.map(id=>[id,100])));
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2100TurtleCards());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimV2100TurtleCards();
+  const acc=get("account");
+  for(const id of turtleIds)assert.equal(acc.cards[id],100);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimV2100TurtleCards());
 });
