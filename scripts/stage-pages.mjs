@@ -85,7 +85,7 @@ export function stageDirectory(destination){
     const alias=name.replace(/[^/]+$/,base=>"directory-"+base);
     writeFileSync(join(destination,alias),body);
     const url="./"+alias+"?v="+revision;
-    if(name.endsWith(".css"))html=html.replace('href="./'+name+'"','href="'+url+'"');
+    if(name.endsWith(".css"))html=html.replace(/href="([^"]+)"/g,(tag,href)=>href.split("?")[0]==="./"+name?'href="'+url+'"':tag);
     else aliases["./"+name]=url;
   }
   const talentFile=join(destination,"talents.html");
