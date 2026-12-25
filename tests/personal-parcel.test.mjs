@@ -1402,16 +1402,39 @@ test("owner builds.html v2.9+ abyss alt gear (12 pcs) requires verification and 
     Ae:{13420:{slot:"weapon"},1648:{slot:"weapon"},2527:{slot:"garment"},13152:{slot:"weapon"}},
     we:Object.fromEntries(skills.map(s=>[s,{}])),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
-  const inbox=ctx.customInbox();
+  const inbox=ctx.abyssAltInbox();
   assert.equal(inbox.mail[0].attach.gear.length,12);
   const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
-  assert.equal(ctx.customInbox().pending,0);
+  assert.equal(ctx.abyssAltInbox().pending,0);
   assert.throws(()=>ctx.claimAbyssAlt());
   ctx.$wQ0Z=()=>true;
   ctx.claimAbyssAlt();
   const items=get("account").inventory;
   assert.equal(items.length,12);
-  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.deepEqual(Array.from(ctx.abyssAltInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimAbyssAlt());
+});
+
+test("owner stalker daggers (4 pcs: 1228, 13046, 1234) require verification and claim cleanly",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:{1228:{slot:"weapon"},13046:{slot:"weapon"},1234:{slot:"weapon"}},
+    we:{back_stab:{},raid:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.mail[0].attach.gear.length,4);
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimStalkerDaggers());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimStalkerDaggers();
+  const items=get("account").inventory;
+  assert.equal(items.length,4);
+  assert.deepEqual(items.map(g=>g.itemId),[1228,1228,13046,1234]);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimStalkerDaggers());
 });

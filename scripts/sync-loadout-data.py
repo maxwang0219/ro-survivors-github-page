@@ -19,7 +19,7 @@ JOB_META = {
     "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1557], "s": [2115, 2114], "2h": False},
     "champion": {"base": "monk", "clearSkill": "finger_offensive", "hybridSkill": "asura_strike", "bossSkill": "asura_strike", "w": [1813, 1812], "wBoss": [1812, 1813], "s": [2115, 2114], "2h": False},
     "assassin_cross": {"base": "assassin", "clearSkill": "grimtooth", "hybridSkill": "sonic_blow", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
-    "stalker": {"base": "rogue", "clearSkill": "raid", "hybridSkill": "back_stab", "bossSkill": "back_stab", "w": [1265], "s": [2115, 2114], "2h": False},
+    "stalker": {"base": "rogue", "clearSkill": "raid", "hybridSkill": "back_stab", "bossSkill": "back_stab", "w": [1265, 1228, 13046, 1234], "s": [2115, 2114], "2h": False},
     "whitesmith": {"base": "blacksmith", "clearSkill": "axe_tornado", "hybridSkill": "mammonite", "bossSkill": "mammonite", "w": [1304], "wBoss": [1528, 1304], "s": [2115, 2114], "2h": False},
     "creator": {"base": "alchemist", "clearSkill": "acid_terror", "hybridSkill": "acid_terror", "bossSkill": "acid_terror", "w": [1528], "s": [2115, 2114], "2h": False},
     "star_gladiator": {"base": "star_gladiator", "clearSkill": "solar_burst", "hybridSkill": "falling_star", "bossSkill": "falling_star", "w": [1813], "s": [2115, 2114], "2h": False},
