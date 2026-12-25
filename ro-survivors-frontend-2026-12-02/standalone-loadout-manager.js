@@ -2,6 +2,37 @@ import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const CUSTOM_MIGRATE_KEY = "ro-survivors.loadout-custom.migrated-v2912";
+const SKILL_ZH = {
+  bowling_bash: "怪物互擊",
+  pierce: "連刺攻擊",
+  grand_cross: "聖十字審判",
+  holy_cross: "聖十字攻擊",
+  storm_gust: "暴風雪",
+  meteor_storm: "隕石術",
+  heavens_drive: "崩裂術",
+  earth_spike: "地震術",
+  phantasmic_arrow: "幻影箭",
+  beast_strafe: "動物猛擊",
+  arrow_vulcan: "奧義箭亂舞",
+  magnus_exorcismus: "十字驅魔攻擊",
+  finger_offensive: "彈指神通",
+  asura_strike: "阿修羅霸凰拳",
+  grimtooth: "無影之牙",
+  sonic_blow: "音速投擲",
+  raid: "潛擊",
+  back_stab: "背刺",
+  axe_tornado: "戰斧颶風",
+  mammonite: "金錢攻擊",
+  acid_terror: "強酸攻擊",
+  solar_burst: "太陽爆發",
+  falling_star: "流星墜落",
+  estin: "艾斯提",
+  esma: "艾斯麻",
+  huuma: "投擲風魔飛鏢",
+  kunai: "雷擊碎",
+  desperado: "亡命之徒",
+  tracking: "百步穿楊",
+};
 const SLOTS = ["weapon", "shield", "head_top", "head_mid", "head_low", "armor", "garment", "shoes", "acc1", "acc2"];
 const SLOT_LABELS = {
   weapon: "武器",
@@ -577,11 +608,13 @@ export function openLoadoutManager(ctx) {
       const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
         const m = job.modes[mode];
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
+        const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         return `
           <div class="lm-card">
             <h4><span>${esc(m.label)}</span></h4>
             <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>
-            <div class="lm-meta"><b>核心技能：</b>${esc((m.slots5 || []).slice(0, 3).join("、"))}</div>
+            <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
+            <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).join("、"))}</div>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
             <div class="lm-actions">
               <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>一鍵套用</button>
