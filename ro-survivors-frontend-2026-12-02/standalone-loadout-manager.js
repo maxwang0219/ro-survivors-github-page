@@ -32,6 +32,15 @@ const SKILL_ZH = {
   kunai: "雷擊碎",
   desperado: "亡命之徒",
   tracking: "百步穿楊",
+  advanced_spiral: "螺旋擊刺",
+  advanced_martyr: "捨命攻擊",
+  advanced_napalm_vulcan: "念力連擊",
+  advanced_soul_burn: "精神耗弱術",
+  advanced_investigate: "浸透勁",
+  advanced_soul_rend: "心靈震波",
+  advanced_cart_termination: "手推車終結技",
+  advanced_sphere_mine: "氣泡蟲召喚",
+  advanced_acid_bomb: "強酸火煙瓶投擲",
 };
 const SLOTS = ["weapon", "shield", "head_top", "head_mid", "head_low", "armor", "garment", "shoes", "acc1", "acc2"];
 const SLOT_LABELS = {
@@ -186,7 +195,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
-        const skillAf = item.affixes?.find(af => af.stat === "skill" && af.skill === spec.skill);
+        const matchSkill = spec.gearSkill || spec.skill;
+        const skillAf = item.affixes?.find(af => af.stat === "skill" && af.skill === matchSkill);
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
         return s;
@@ -215,7 +225,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const stashJewels = { ...(account.jewels ?? {}) };
 
   const desiredJewelsForSlot = (slot) => {
-    const skill = spec.skill;
+    const skill = spec.gearSkill || spec.skill;
     if (slot === "weapon" || slot === "shield") {
       const recipe = ctx.skillJewels?.lookup?.(skill);
       if (recipe?.dmg) return [`r.${skill}.4`, `r.${skill}.4`];
@@ -324,6 +334,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       mode,
       label: spec.label,
       skill: spec.skill ?? null,
+      gearSkill: spec.gearSkill ?? spec.skill ?? null,
       slots5: Array.isArray(spec.slots5) ? spec.slots5.slice() : [],
       twoHand: Boolean(spec.twoHand),
       at: Date.now(),
@@ -730,7 +741,7 @@ export function openLoadoutManager(ctx) {
                 ? [...new Set([rec.skill, ...slotSkills])].slice(0, 5)
                 : (slotSkills.length ? [...new Set(slotSkills)].slice(0, 5) : prev.skills);
               const nextFocus = rec.skill || prev.focus || "";
-              const nextDeity = rec.skill || prev.deity || "";
+              const nextDeity = rec.gearSkill || rec.skill || prev.deity || "";
               ls?.setItem?.(pKey, JSON.stringify(syncLeijiPlan(prev, {
                 ...(nextSkills ? { skills: nextSkills } : {}),
                 slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
