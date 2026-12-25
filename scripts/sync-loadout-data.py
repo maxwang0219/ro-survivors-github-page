@@ -127,6 +127,8 @@ def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
 
     h_main, h_notes = split_notes(src.get("head", ""))
     h = extract_cards(h_main, card_names, card_map)
+    if not h and h_notes:
+        h = extract_cards(h_notes, card_names, card_map)
     if "4148" in h_notes and 4330 in h:
         h = [4148 if c == 4330 else c for c in h]
     h = fit_cards(h, 6, fb["head_top"] + fb["head_mid"] + fb["head_low"])
@@ -147,11 +149,19 @@ def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
     acc_main, acc_notes = split_notes(src.get("acc", ""))
     acc = extract_cards(acc_main, card_names, card_map)
     if mode == "clear" and jid not in MAGIC_JOBS and "4331" in acc_notes and 4331 not in acc:
-        if len(acc) >= 4:
+        if len(acc) >= 2 and acc[0] == acc[1] and acc[1] != 4144:
+            acc[1] = 4331
+        elif len(acc) >= 4 and acc[3] != 4144:
             acc[3] = 4331
+        elif len(acc) >= 3 and acc[2] != 4144:
+            acc[2] = 4331
         else:
             acc.append(4331)
     acc = fit_cards(acc, 4, fb["acc1"] + fb["acc2"])
+    # 俄塞里斯 (#4144) is mandatory and non-replaceable in accessory slots for all 17 jobs x 4 modes
+    if 4144 not in acc:
+        dup_idx = next((idx for idx in range(len(acc) - 1, -1, -1) if acc.count(acc[idx]) > 1), len(acc) - 1)
+        acc[dup_idx] = 4144
 
     return {
         "weapon": w,
@@ -380,11 +390,16 @@ def main():
     for j in jobs:
         jid = j["id"]
         meta = JOB_META[jid]
+        stats6 = j.get("stats6") or {}
+        pri_stats = list(dict.fromkeys(s.lower() for s in re.findall(r"\b(STR|AGI|VIT|INT|DEX|LUK)\b", stats6.get("primary", ""))))
+        sec_stats = [s for s in dict.fromkeys(s.lower() for s in re.findall(r"\b(STR|AGI|VIT|INT|DEX|LUK)\b", stats6.get("secondary", ""))) if s not in pri_stats]
         entry = {
             "id": jid,
             "name": j["name"],
             "baseJob": meta["base"],
             "gender": meta.get("gender"),
+            "primaryStats": pri_stats,
+            "secondaryStats": sec_stats,
             "trees": {
                 "first": compact_tree(first_trees.get(jid)),
                 "raid_first": compact_tree(raid_first_trees.get(jid)),
@@ -401,7 +416,7 @@ def main():
                 base_mode = rj["base"]
                 b = j.get(base_mode) or j["hybrid"]
                 is_boss = base_mode == "boss"
-                two_hand = meta.get("2hBoss", meta["2h"]) if is_boss else meta["2h"]
+                two_hand = "雙手武器不可持盾" in rj.get("shield", "") or "雙手武器不可持盾" in b.get("shield", "")
                 w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
                 s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
                 entry["modes"][mode] = {
@@ -430,7 +445,7 @@ def main():
                 continue
             b = j[mode]
             is_boss = mode == "boss"
-            two_hand = meta.get("2hBoss", meta["2h"]) if is_boss else meta["2h"]
+            two_hand = "雙手武器不可持盾" in b.get("shield", "")
             w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
             s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
             entry["modes"][mode] = {

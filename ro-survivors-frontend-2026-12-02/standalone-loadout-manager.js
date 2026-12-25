@@ -191,6 +191,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
 
     candidates.sort((a, b) => {
+      const primaryStats = jobEntry.primaryStats ?? [];
+      const secondaryStats = jobEntry.secondaryStats ?? [];
       const score = item => {
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
@@ -199,6 +201,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         const skillAf = item.affixes?.find(af => af.stat === "skill" && af.skill === matchSkill);
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
+        for (const af of item.affixes ?? []) {
+          if (primaryStats.includes(af.stat)) s += 160 + (af.value ?? 0) * 10;
+          else if (secondaryStats.includes(af.stat)) s += 60 + (af.value ?? 0) * 5;
+        }
         return s;
       };
       return score(b) - score(a);

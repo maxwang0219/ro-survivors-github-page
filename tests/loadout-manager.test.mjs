@@ -107,9 +107,9 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   ctx.storage.getItem = k => ctx.storage.get(k) ?? null;
 
   const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
-  assert.equal(res.equippedCount, 10);
-  assert.equal(res.socketedCount, 22);
-  assert.equal(res.jewelCount, 20);
+  assert.equal(res.equippedCount, 9);
+  assert.equal(res.socketedCount, 20);
+  assert.equal(res.jewelCount, 18);
   assert.ok(res.deliveredCards.length > 0);
   assert.ok(res.craftedJewels.length > 0);
   assert.ok(res.talentTotal > 0);
@@ -127,8 +127,8 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   hero.talents = {};
   for (const it of hero.inventory) it.jewels = [null, null];
   const res2 = applyCustomLoadout(ctx, lk, custom, hero);
-  assert.equal(res2.equippedCount, 10);
-  assert.equal(res2.jewelCount, 20);
+  assert.equal(res2.equippedCount, 9);
+  assert.equal(res2.jewelCount, 18);
   assert.equal(res2.modeLabel, "自訂打王");
   const customRec = JSON.parse(ctx.storage.getItem(`leiji.loadout.v1.${hero.id}`));
   assert.equal(customRec.mode, "clear");
@@ -164,6 +164,38 @@ test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +
   };
   applyBuiltInLoadout(ctx, lk, "boss", hero);
   assert.equal(hero.equipped.weapon, "w-20");
+});
+
+test("applyBuiltInLoadout audits backpack for primary and secondary stat affixes in addition to gear and skill affixes", () => {
+  const lk = LOADOUT_JOBS.find(j => j.id === "lord_knight");
+  assert.deepEqual(lk.primaryStats, ["str"]);
+  assert.deepEqual(lk.secondaryStats, ["vit", "agi"]);
+  const spec = lk.modes.boss;
+  const wId = spec.gear.weapon[0];
+  const offStat = { uid: "off-stat", itemId: wId, tier: 4, quality: 5, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill || spec.skill, value: 0.20 }, { stat: "cd", value: 0.04 }, { stat: "int", value: 8 }, { stat: "luk", value: 6 }] };
+  const priStat = { uid: "pri-stat", itemId: wId, tier: 4, quality: 5, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill || spec.skill, value: 0.20 }, { stat: "cd", value: 0.04 }, { stat: "str", value: 8 }, { stat: "vit", value: 6 }] };
+  const hero = { id: "h-stat", job: "knight", advancedJob: "lord_knight", jobLevel: 100, inventory: [offStat, priStat], equipped: {}, cards: {}, talents: {} };
+  applyBuiltInLoadout({
+    hero,
+    isOwner: false,
+    itemsRegistry: { [wId]: { id: wId, slot: "weapon" } },
+    cardsRegistry: {},
+    talentsRegistry: {},
+    equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
+    unequipHolder: () => false,
+    cardName: id => id,
+    unsocketCard: () => {},
+    socketCard: () => null,
+    readAccount: () => ({ jewels: {} }),
+    jewelHoles: () => 0,
+    validateTalents: entries => Object.fromEntries(entries),
+    talentSelection: () => [],
+    activeAdvancedTalents: () => new Set(),
+    specializationLimit: () => 2,
+    saveCharacterWithStash: () => {},
+    lineage: () => ["swordsman", "knight"],
+  }, lk, "boss", hero);
+  assert.equal(hero.equipped.weapon, "pri-stat");
 });
 
 test("cloud-profile backs up and validates ro-survivors.loadout-custom.v1", async () => {
@@ -220,6 +252,7 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
     for (const mode of ["clear", "hybrid", "boss", "raid"]) {
       const src = mode === "raid" ? rj : bj[mode];
       const c = lj.modes[mode].cards;
+      assert.ok([...c.acc1, ...c.acc2].includes(4144), `${lj.id}.${mode} missing mandatory Osiris #4144 in accessory cards`);
       for (const [slotName, text, ids] of [
         ["weapon", src.weapon, c.weapon],
         ["shield", src.shield, c.shield],
