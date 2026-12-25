@@ -16,7 +16,7 @@ JOB_META = {
     "paladin": {"base": "crusader", "clearSkill": "grand_cross", "hybridSkill": "advanced_martyr", "hybridGearSkill": "grand_cross", "bossSkill": "holy_cross", "w": [1138, 13420], "s": [2115, 2114], "2h": False},
     "high_wizard": {"base": "wizard", "clearSkill": "storm_gust", "hybridSkill": "advanced_napalm_vulcan", "hybridGearSkill": "meteor_storm", "bossSkill": "advanced_napalm_vulcan", "bossGearSkill": "meteor_storm", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
     "professor": {"base": "sage", "clearSkill": "heavens_drive", "hybridSkill": "advanced_soul_burn", "hybridGearSkill": "earth_spike", "bossSkill": "earth_spike", "w": [1558, 1557], "s": [2115, 2114], "2h": False},
-    "sniper": {"base": "hunter", "clearSkill": "phantasmic_arrow", "hybridSkill": "beast_strafe", "bossSkill": "beast_strafe", "w": [1722], "s": [], "2h": True},
+    "sniper": {"base": "hunter", "clearSkill": "phantasmic_arrow", "hybridSkill": "beast_strafing", "bossSkill": "beast_strafing", "w": [1722], "s": [], "2h": True},
     "clown": {"base": "bard", "gender": "m", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1913], "s": [2115, 2114], "2h": False},
     "gypsy": {"base": "bard", "gender": "f", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1964], "s": [2115, 2114], "2h": False},
     "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1558, 1557], "s": [2115, 2114], "2h": False},
@@ -397,6 +397,9 @@ def main():
     raid_trees_m = re.search(r"const RAID_TREES = (\{.*?\});", txt)
     raid_trees = json.loads(raid_trees_m.group(1)).get("abyss_03", {}) if raid_trees_m else {}
 
+    skill_ids = json.loads(Path(__file__).with_name("loadout-skills.json").read_text(encoding="utf-8"))
+    if {j["id"] for j in jobs} != set(JOB_META) or len(jobs) != 17 or set(raid_abyss) != set(JOB_META):
+        raise ValueError("Incomplete build or raid guide")
     out_jobs = []
     for j in jobs:
         jid = j["id"]
@@ -489,6 +492,12 @@ def main():
                 "cards": cards_from_builds(jid, mode, two_hand, b, card_names, card_map, cards_for(jid, mode, two_hand)),
                 "squad": squad_for(jid, mode, builds_squad),
             }
+        for mode, spec in entry["modes"].items():
+            labels = [re.split(r"[（(]", value)[0].strip() for value in spec["slots5"]]
+            ids = [skill_ids.get(label) for label in labels]
+            if None in ids or len(ids) != 5 or len(set(ids)) != 5 or spec["skill"] not in ids:
+                raise ValueError(f"Invalid skills for {jid}/{mode}: {labels} -> {ids}")
+            spec["skillIds"] = ids
         out_jobs.append(entry)
 
     generated = (
@@ -503,8 +512,9 @@ def main():
             sys.exit(1)
         print(f"Loadout data in sync ({len(out_jobs)} jobs)")
         return
-    OUT_JS.write_text(generated, encoding="utf-8")
-    print(f"Synced {OUT_JS} ({len(out_jobs)} jobs)")
+    output = Path(sys.argv[2]) / OUT_JS.name if sys.argv[1:2] == ["--stage"] else OUT_JS
+    output.write_text(generated, encoding="utf-8", newline="\n")
+    print(f"Synced {output} ({len(out_jobs)} jobs)")
 
 
 if __name__ == "__main__":

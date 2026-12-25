@@ -1,6 +1,16 @@
+import {createStandaloneJeweler} from "../ro-survivors-frontend-2026-12-02/standalone-jeweler.js";
+const loadoutJeweler=(readStash,writeStash,roll=.99)=>createStandaloneJeweler({
+  readStash,writeStash,random:()=>roll,canCraftJewel:()=>true,
+  parseJewel:key=>({spec:key.slice(0,-2),quality:Number(key.at(-1))}),
+  jewelKey:j=>j.spec+"."+j.quality,
+  rules:{craftDust:100,craftKafra:1000,craftWeights:[35,30,20,11.5,3.5],breakDust:[20,40,70,100,160]}
+});
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LOADOUT_JOBS } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
+import {pathToFileURL} from "node:url";
+const {LOADOUT_JOBS}=await import(process.env.RO_STAGED_GAME
+  ? pathToFileURL(process.env.RO_STAGED_GAME+"/standalone-loadout-data.js").href
+  : "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js");
 import {
   resolveLoadoutJobId,
   applyBuiltInLoadout,
@@ -66,7 +76,7 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
 
   let saved = 0;
   let refreshed = 0;
-  const account = { jewels: {} };
+  const account = { jewels: {}, dust:3700,kafra:37000 };
   const ctx = {
     hero,
     characters: [hero],
@@ -89,7 +99,7 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
       it.cards[i] = cid;
       return null;
     },
-    readAccount: () => account,
+    loadoutJeweler,readAccount: () => account,
     skillJewels: { lookup: () => ({ dmg: true, utils: ["haste", "area"] }) },
     jewelHoles: () => 2,
     parseJewel: k => ({ color: k.split(".")[0] }),
@@ -98,7 +108,7 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
     talentSelection: () => [],
     activeAdvancedTalents: () => new Set(),
     specializationLimit: () => 2,
-    saveCharacterWithStash: (_h, src) => { saved++; if (src?.jewels) account.jewels = src.jewels; },
+    saveCharacterWithStash: (_h, src) => { saved++; Object.assign(account,src); },
     refreshAvatar: () => { refreshed++; },
     lineage: () => ["swordsman", "knight"],
     storage: new Map(),
@@ -109,7 +119,7 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
   assert.equal(res.equippedCount, 9);
   assert.equal(res.socketedCount, 20);
-  assert.equal(res.jewelCount, 18);
+  assert.equal(res.jewelCount, 18);assert.equal(account.dust,1900);assert.equal(account.kafra,19000);
   assert.ok(res.deliveredCards.length > 0);
   assert.ok(res.craftedJewels.length > 0);
   assert.ok(res.talentTotal > 0);
@@ -133,6 +143,38 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   const customRec = JSON.parse(ctx.storage.getItem(`leiji.loadout.v1.${hero.id}`));
   assert.equal(customRec.mode, "clear");
   assert.equal(customRec.skill, "skill_a");
+  const w=hero.inventory.find(x=>x.uid===hero.equipped.weapon);
+  const spare={...structuredClone(w),uid:"spare",cards:w.cards.map(()=>null),jewels:[null,null]};
+  hero.inventory.push(spare);
+  const other=structuredClone(custom);
+  other.equipped.weapon.uid=spare.uid;
+  other.cards.spare=[...w.cards];
+  const original=[...w.jewels];
+  other.jewels.spare=[original[0],"r.other.4"];
+  const swap=applyCustomLoadout(ctx,lk,other,hero);
+  assert.deepEqual(spare.cards,custom.cards[w.uid]);
+  assert.ok(w.cards.every(x=>!x));
+  assert.deepEqual(w.jewels,[null,null]);
+  assert.equal(account.jewels[original[1]],1);
+  assert.equal(swap.craftedJewels.length,1);
+  const back=applyBuiltInLoadout(ctx,lk,"boss",hero);
+  assert.equal(back.craftedJewels.length,0);
+  assert.equal(back.deliveredCards.length,0);
+  assert.equal(account.jewels["r.other.4"],1);
+  assert.deepEqual(w.jewels,original);
+  assert.equal(account.dust,0);assert.equal(account.kafra,0);
+  other.jewels.spare=["r.new.4","r.new.4"];
+  const empty=applyCustomLoadout(ctx,lk,other,hero);
+  assert.deepEqual(spare.jewels,[null,null]);
+  assert.equal(empty.missingJewels.length,1);
+  account.dust=200;account.kafra=1000;
+  ctx.loadoutJeweler=(r,w)=>loadoutJeweler(r,w,0);
+  applyCustomLoadout(ctx,lk,other,hero);
+  assert.deepEqual(spare.jewels,["r.new.0",null]);
+  assert.equal(account.dust,100);assert.equal(account.kafra,0);
+  applyCustomLoadout(ctx,lk,other,hero);
+  assert.deepEqual(spare.jewels,["r.new.0",null]);
+  assert.equal(account.dust,100);
 });
 
 test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +15% gear", () => {
@@ -356,4 +398,50 @@ test("standalone-loadout-data.js squad configs stay synced with builds.html PART
       assert.ok(tankCount <= 1, `${r.id}.${mode} must have at most 1 tank stance`);
     }
   }
+});
+
+test("all published skill slots, NPC gear and training resume use the same IDs",async()=>{
+  const {syncTraining}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const {z4:resume}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const values=new Map();
+  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  const old=globalThis.localStorage;
+  globalThis.localStorage=storage;
+  try{
+    for(const job of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(job.modes)){
+      values.clear();
+      assert.equal(new Set(spec.skillIds).size,5);
+      assert.ok(spec.skillIds.includes(spec.skill));
+      assert.ok(!spec.skillIds.includes("beast_strafe"));
+      const id="hero",key="leiji.plan.v1.hero";
+      const prev={profiles:{lake:{distance:"auto"}},rounds:200};
+      storage.setItem(key,JSON.stringify(prev));
+      const report={rounds:155,sales:15500,cost:1550};
+      const saved={stage:"lake",leiji:{version:1,id,difficulty:{easy:1},round:156,report,
+        plan:{stage:"lake",rounds:200,targets:[],skills:["old"],byStage:{lake:{chest:"slot"}}}}};
+      const item={uid:"w",tier:4,itemId:spec.gear.weapon[0],cards:[],jewels:["original"],affixes:[]};
+      const hero={id,job:job.baseJob,inventory:[item],cards:{},talents:{},level:99,jobLevel:70};
+      const ctx={storage,hero,isOwner:true,itemsRegistry:{[item.itemId]:{slot:"weapon"}},cardsRegistry:{},
+        talentsRegistry:{},lineage:()=>[job.baseJob],specializationLimit:()=>2,talentSelection:()=>[],
+        activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),unequipHolder:()=>null,
+        equipItem:(h,k,s)=>h.equipped[s]=k,loadoutJeweler,readAccount:()=>({jewels:{},dust:100,kafra:1000}),saveCharacterWithStash(){},
+        jewelHoles:()=>1,skillJewels:{lookup:k=>k==="beast_strafing"?{dmg:true}:null},cardName:String};
+      const result=applyBuiltInLoadout(ctx,job,mode,hero);
+      assert.equal(result.syncFailed,false);
+      assert.equal(item.jewels[0],spec.skill==="beast_strafing"?"r.beast_strafing.4":"original");
+      const rec=JSON.parse(storage.getItem("leiji.loadout.v1.hero"));
+      assert.deepEqual(resume(id,saved).plan.skills,["old"]);
+      syncTraining(storage,id,{...rec,focus:rec.skill,strategy:mode==="clear"?"crowd":"boss"},spec.squad);
+      const current=JSON.parse(storage.getItem(key));
+      assert.deepEqual(current.profiles.lake.skills,spec.skillIds);
+      const next=resume(id,saved);
+      assert.equal(next.round,156);assert.deepEqual(next.report,report);
+      assert.equal(next.plan.byStage.lake.chest,"slot");
+      assert.equal(next.plan.byStage.lake.focus,spec.skill);
+      assert.equal(next.plan.deity,spec.deity);
+      assert.deepEqual(next.plan.skills,spec.skillIds);
+      next.plan.skills=["manual"];
+      assert.deepEqual(resume(id,{stage:"lake",leiji:next}).plan.skills,["manual"]);
+    }
+  }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old}
 });

@@ -28,6 +28,14 @@ export function stagePages(destination,{root=process.cwd()}={}){
   });
   const custom=applyCustomAssets(destination,join(root,CUSTOM_DIRECTORY));
   reportCustomAssets(custom);
+  // Rebuild the published NPC from this revision before fingerprinting the offline shell.
+  const sync=join(root,"scripts","sync-loadout-data.py");
+  if(existsSync(sync)){
+    execFileSync("python3",[sync,"--stage",destination],{stdio:"inherit"});
+    execFileSync(process.execPath,["--test","tests/loadout-manager.test.mjs"],{
+      cwd:root,stdio:"inherit",env:{...process.env,RO_STAGED_GAME:resolve(destination)}
+    });
+  }
   // sw.js in git keeps placeholders; its cache versions come from the files actually published.
   writeFileSync(join(destination,"sw.js"),renderWorker(destination));
   stageDirectory(destination);

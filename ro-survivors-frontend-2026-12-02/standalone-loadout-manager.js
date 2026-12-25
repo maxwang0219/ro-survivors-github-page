@@ -12,7 +12,7 @@ const SKILL_ZH = {
   heavens_drive: "崩裂術",
   earth_spike: "地震術",
   phantasmic_arrow: "幻影箭",
-  beast_strafe: "動物猛擊",
+  beast_strafing: "動物猛擊",
   arrow_vulcan: "奧義箭亂舞",
   magnus_exorcismus: "十字驅魔攻擊",
   finger_offensive: "彈指神通",
@@ -29,7 +29,7 @@ const SKILL_ZH = {
   estin: "艾斯提",
   esma: "艾斯麻",
   huuma: "投擲風魔飛鏢",
-  kunai: "雷擊碎",
+  kunai: "苦無投擲",
   desperado: "亡命之徒",
   tracking: "百步穿楊",
   advanced_spiral: "螺旋擊刺",
@@ -125,6 +125,65 @@ function writeCustomStore(ctx, data) {
   }
 }
 
+// Work on a private stash until character and account are saved together.
+function jewelSupply(ctx,target,stock,crafted,missing) {
+  const account = { ...stock, jewels:{ ...stock.jewels } };
+  const jeweler = ctx.loadoutJeweler?.(() => account, next => {
+    Object.assign(account.jewels,next.jewels);
+    account.dust=next.dust;
+    account.kafra=next.kafra;
+  });
+  function take(want) {
+    const spec=want.slice(0,-2);
+    // Keep the best available matching quality. Never reroll a filled socket.
+    let key=[want,...[4,3,2,1,0].map(q=>spec+"."+q)].find(k=>account.jewels[k]>0);
+    if (!key && ctx.isOwner && jeweler) {
+      try {
+        key=jeweler.craft(spec,target.id);
+        crafted.set(key,(crafted.get(key)??0)+1);
+      } catch (error) {
+        if (!["invalid","missing","overflow"].includes(error.code)) throw error;
+      }
+    }
+    if (!key) {
+      missing.set(want,(missing.get(want)??0)+1);
+      return null;
+    }
+    account.jewels[key]--;
+    return key;
+  }
+  return { account,take };
+}
+
+// Release changed sockets across the whole outfit before consuming any stock.
+function releaseSockets(ctx, target, previous, stash, desired) {
+  const active = new Set(Object.values(target.equipped));
+  function release(item, cards, jewels) {
+    if (cards) item.cards?.forEach((id,i) => {
+      if (id && id !== cards[i]) ctx.unsocketCard(target,item.uid,i);
+    });
+    if (jewels) item.jewels?.forEach((key,i) => {
+      if (key && key !== jewels[i]) {
+        stash[key] = (stash[key] ?? 0) + 1;
+        item.jewels[i] = null;
+      }
+    });
+  }
+  for (const slot of SLOTS) {
+    const uid = target.equipped[slot];
+    if (!uid) continue;
+    const item = target.inventory.find(x => x.uid === uid);
+    if (!item) continue;
+    const old = previous[slot];
+    if (old && !active.has(old)) {
+      const retired = target.inventory.find(x => x.uid === old);
+      if (retired && !ctx.unequipHolder(target,old)) release(retired,[],[]);
+    }
+    const [cards,jewels] = desired(slot,uid,item);
+    release(item,cards,jewels);
+  }
+}
+
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");
@@ -169,6 +228,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 
   // 2. Equip best matching gear from inventory
   const usedUids = new Set();
+  ctx.refreshInventory?.(target);
+  const previous = { ...target.equipped };
   target.equipped = {};
   let equippedCount = 0;
   const missingSlots = [];
@@ -198,7 +259,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         const prefIdx = preferredIds.indexOf(item.itemId);
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
         const matchSkill = spec.gearSkill || spec.skill;
-        const skillAf = item.affixes?.find(af => af.stat === "skill" && af.skill === matchSkill);
+        const skillAf = item.affixes?.find(af => af.stat === "skill" && canonicalSkill(af.skill) === matchSkill);
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
         for (const af of item.affixes ?? []) {
@@ -227,8 +288,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   let alreadyCards = 0;
   let jewelCount = 0;
   let alreadyJewels = 0;
-  const account = ctx.readAccount ? ctx.readAccount() : {};
-  const stashJewels = { ...(account.jewels ?? {}) };
+  let noRecipe=false;
+  const {account,take} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
+  const stashJewels = account.jewels;
 
   const desiredJewelsForSlot = (slot) => {
     const skill = spec.gearSkill || spec.skill;
@@ -257,6 +319,12 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     return [];
   };
 
+  releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
+    const keys = desiredJewelsForSlot(slot);
+    const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
+    const usable = holes && keys.length && keys.every(k => !ctx.parseJewel || ctx.parseJewel(k));
+    return [spec.cards[slot] ?? [], usable ? keys.slice(0,holes) : null];
+  });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
     if (!uid) continue;
@@ -268,12 +336,6 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       const targetCards = spec.cards[slot] ?? [];
       const expectedCompound = SLOT_COMPOUND[slot];
 
-      for (let i = 0; i < item.cards.length; i++) {
-        const want = targetCards[i] ?? null;
-        if (item.cards[i] && item.cards[i] !== want) {
-          ctx.unsocketCard(target, uid, i);
-        }
-      }
       for (let i = 0; i < item.cards.length; i++) {
         const cid = targetCards[i];
         if (!cid) continue;
@@ -298,32 +360,17 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const holes = ctx.jewelHoles ? ctx.jewelHoles(item.tier, item.quality) : 0;
     if (holes > 0) {
       const wantJewels = desiredJewelsForSlot(slot);
+      if (!wantJewels.length) { noRecipe=true; continue }
+      const invalid=wantJewels.find(k=>ctx.parseJewel&&!ctx.parseJewel(k));
+      if(invalid){missingJewels.set(invalid,(missingJewels.get(invalid)??0)+1);continue}
       item.jewels = Array.from({ length: holes }, (_, i) => item.jewels?.[i] ?? null);
-      for (let i = 0; i < holes; i++) {
-        const cur = item.jewels[i];
-        const want = wantJewels[i] ?? null;
-        if (cur && cur !== want) {
-          stashJewels[cur] = (stashJewels[cur] ?? 0) + 1;
-          item.jewels[i] = null;
-        }
-      }
       for (let i = 0; i < holes; i++) {
         const want = wantJewels[i];
         if (!want) continue;
         if (item.jewels[i] === want) { alreadyJewels++; continue; }
-        if (ctx.parseJewel && !ctx.parseJewel(want)) continue;
-        if ((stashJewels[want] ?? 0) <= 0) {
-          if (ctx.isOwner) {
-            stashJewels[want] = (stashJewels[want] ?? 0) + 1;
-            craftedJewels.set(want, (craftedJewels.get(want) ?? 0) + 1);
-          } else {
-            missingJewels.set(want, (missingJewels.get(want) ?? 0) + 1);
-            continue;
-          }
-        }
-        stashJewels[want]--;
-        item.jewels[i] = want;
-        jewelCount++;
+
+        item.jewels[i] = take(want);
+        if (item.jewels[i]) jewelCount++;
       }
     }
   }
@@ -332,6 +379,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if (ctx.hero && target.id === ctx.hero.id) {
     ctx.refreshAvatar?.(target.id);
   }
+  let syncFailed=false;
   try {
     const ls = ctx.storage ?? globalThis.localStorage;
     ls?.setItem?.(`leiji.loadout.v1.${target.id}`, JSON.stringify({
@@ -342,6 +390,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       skill: spec.skill ?? null,
       deity: spec.deity ?? spec.skill ?? null,
       gearSkill: spec.gearSkill ?? spec.skill ?? null,
+      skills: spec.skillIds.slice(),
       slots5: Array.isArray(spec.slots5) ? spec.slots5.slice() : [],
       twoHand: Boolean(spec.twoHand),
       squad: spec.squad ?? null,
@@ -352,12 +401,12 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     prevProtected[`${target.id}:${jobEntry.id}:${mode}`] = [...usedUids];
     ls?.setItem?.(pKey, JSON.stringify(prevProtected));
     globalThis.window?.dispatchEvent?.(new Event("ro-loadout-updated"));
-  } catch {}
+  } catch {syncFailed=true}
 
   const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);
   return {
     jobName: jobEntry.name,
-    modeLabel: spec.label,
+    syncFailed,noRecipe,modeLabel: spec.label,
     equippedCount,
     talentTotal,
     socketedCount,
@@ -393,6 +442,8 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   target.talents = ctx.validateTalents(entries, target.job, target.jobLevel, selection);
 
   // Gear
+  ctx.refreshInventory?.(target);
+  const previous = { ...target.equipped };
   target.equipped = {};
   let equippedCount = 0;
   for (const slot of SLOTS) {
@@ -407,13 +458,20 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
 
   // Cards & Jewels
   const deliveredCards = new Map();
+  const missingJewels = new Map();
   const craftedJewels = new Map();
   let socketedCount = 0;
   let alreadyCards = 0;
   let jewelCount = 0;
   let alreadyJewels = 0;
-  const account = ctx.readAccount ? ctx.readAccount() : {};
-  const stashJewels = { ...(account.jewels ?? {}) };
+  const {account,take} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
+  const stashJewels = account.jewels;
+  releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
+    const key = preset.equipped?.[slot]?.uid;
+    const jewels = preset.jewels?.[uid] ?? preset.jewels?.[key];
+    const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
+    return [preset.cards?.[uid] ?? preset.cards?.[key], holes && Array.isArray(jewels) ? jewels.slice(0,holes) : null];
+  });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
     if (!uid) continue;
@@ -422,10 +480,6 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
 
     const savedCards = preset.cards?.[uid] ?? preset.cards?.[preset.equipped?.[slot]?.uid];
     if (Array.isArray(savedCards)) {
-      for (let i = 0; i < item.cards.length; i++) {
-        const want = savedCards[i] ?? null;
-        if (item.cards[i] && item.cards[i] !== want) ctx.unsocketCard(target, uid, i);
-      }
       for (let i = 0; i < item.cards.length; i++) {
         const cid = savedCards[i];
         if (!cid || item.cards[i] === cid) continue;
@@ -442,31 +496,17 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
     if (Array.isArray(savedJewels) && holes > 0) {
       item.jewels = Array.from({ length: holes }, (_, i) => item.jewels?.[i] ?? null);
       for (let i = 0; i < holes; i++) {
-        const cur = item.jewels[i];
-        const want = savedJewels[i] ?? null;
-        if (cur && cur !== want) {
-          stashJewels[cur] = (stashJewels[cur] ?? 0) + 1;
-          item.jewels[i] = null;
-        }
-      }
-      for (let i = 0; i < holes; i++) {
         const want = savedJewels[i];
         if (!want || item.jewels[i] === want) continue;
-        if ((stashJewels[want] ?? 0) <= 0 && ctx.isOwner) {
-          stashJewels[want] = (stashJewels[want] ?? 0) + 1;
-          craftedJewels.set(want, (craftedJewels.get(want) ?? 0) + 1);
-        }
-        if ((stashJewels[want] ?? 0) > 0) {
-          stashJewels[want]--;
-          item.jewels[i] = want;
-          jewelCount++;
-        }
+        item.jewels[i] = take(want);
+        if (item.jewels[i]) jewelCount++;
       }
     }
   }
 
   ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
   if (ctx.hero && target.id === ctx.hero.id) ctx.refreshAvatar?.(target.id);
+  let syncFailed=false;
   try {
     const ls = ctx.storage ?? globalThis.localStorage;
     const key = `leiji.loadout.v1.${target.id}`;
@@ -476,17 +516,20 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
         jobName: jobEntry.name,
         mode: preset.leiji.strategy === "crowd" ? "clear" : "boss",
         label: preset.name || "自定義組合",
-        skill: preset.leiji.focus || null,
-        slots5: preset.leiji.skills ?? [],
+        skill: canonicalSkill(preset.leiji.focus) || null,
+        skills: (preset.leiji.skills ?? []).map(canonicalSkill),
+        slots5: preset.leiji.slots5 ?? [],
+        deity: canonicalSkill(preset.leiji.deity),
+        strategy: preset.leiji.strategy,
         at: Date.now(),
       }));
     } else {
       ls?.removeItem?.(key);
     }
-  } catch {}
+  } catch {syncFailed=true}
 
   return {
-    jobName: jobEntry.name,
+    syncFailed,jobName: jobEntry.name,
     modeLabel: preset.name || "自定義組合",
     equippedCount,
     talentTotal: Object.values(target.talents).reduce((a, b) => a + b, 0),
@@ -495,6 +538,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
     jewelCount,
     alreadyJewels,
     deliveredCards: [...deliveredCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
+    missingJewels: [...missingJewels.entries()].map(([k,n])=> (ctx.jewelName?.(k) ?? k)+" ×"+n),
     craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
     missingCards: [],
     missingSlots: [],
@@ -556,6 +600,30 @@ export function captureCustomLoadout(target, name, storage = globalThis.localSto
     jewels,
     leiji,
   };
+}
+
+const canonicalSkill = id => id === "beast_strafe" ? "beast_strafing" : id;
+
+// Record the new selection only after the plan and any squad changes were saved.
+export function syncTraining(storage,id,settings,squad){
+  const key="leiji.plan.v1."+id, squadKey="ro.custom.tools.v1.squad."+id;
+  const prev=JSON.parse(storage.getItem(key)||"{}");
+  const current="leiji.loadout.v1."+id;
+  const rec=JSON.parse(storage.getItem(current)||"null");
+  if(!rec||!prev||typeof prev!=="object"||Array.isArray(prev))throw Error("無法同步設定");
+  const skills=[...new Set((settings.skills||[]).map(canonicalSkill))];
+  const prefs={skills,slots5:settings.slots5||[],focus:canonicalSkill(settings.focus)||"",
+    deity:canonicalSkill(settings.deity)||"",strategy:settings.strategy||"boss"};
+  const changes=[[key,JSON.stringify(syncLeijiPlan(prev,prefs))]];
+  if(squad)changes.push([squadKey,JSON.stringify(syncSquadConfig(JSON.parse(storage.getItem(squadKey)||"null"),squad))]);
+  changes.push([current,JSON.stringify({...rec,synced:prefs})]);
+  const original=changes.map(([k])=>storage.getItem(k));
+  let i=0;
+  try{for(;i<changes.length;i++)storage.setItem(...changes[i])}
+  catch(error){
+    while(i-->0)original[i]===null?storage.removeItem(changes[i][0]):storage.setItem(changes[i][0],original[i]);
+    throw error;
+  }
 }
 
 // Leiji reopens the saved stage profile after reading the global plan.
@@ -635,6 +703,7 @@ export function openLoadoutManager(ctx) {
       <button type="button" class="lm-close" id="lm-close">關閉</button>
     </div>
     <div class="lm-body">
+      ${ctx.isOwner ? `<p>優先使用同類寶石。缺少時每孔製作一次，消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點，品質隨機。</p>` : ""}
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略</label>
       <div class="lm-status" id="lm-status"></div>
       <div id="lm-list" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -770,41 +839,18 @@ export function openLoadoutManager(ctx) {
       if (act === "apply-builtin") {
         const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
         setActiveLoadoutKey(target, btn.dataset.mode);
-        if (dialog.querySelector("#lm-sync-leiji")?.checked && target) {
+        if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target) {
           try {
-            const ls = ctx.storage ?? globalThis.localStorage;
-            const recRaw = ls?.getItem?.(`leiji.loadout.v1.${target.id}`);
-            const rec = recRaw ? JSON.parse(recRaw) : null;
-            if (rec) {
-              const pKey = `leiji.plan.v1.${target.id}`;
-              const prev = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
-              const revZh = Object.fromEntries(Object.entries(SKILL_ZH).map(([id, zh]) => [zh, id]));
-              const slotSkills = (rec.slots5 || []).map(raw => {
-                const base = String(raw).split("（")[0].split("(")[0].trim();
-                return revZh[base] || null;
-              }).filter(Boolean);
-              const nextSkills = rec.skill
-                ? [...new Set([rec.skill, ...slotSkills])].slice(0, 5)
-                : (slotSkills.length ? [...new Set(slotSkills)].slice(0, 5) : prev.skills);
-              const nextFocus = rec.skill || prev.focus || "";
-              const nextDeity = rec.deity || rec.skill || prev.deity || "";
-              ls?.setItem?.(pKey, JSON.stringify(syncLeijiPlan(prev, {
-                ...(nextSkills ? { skills: nextSkills } : {}),
-                slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
-                focus: nextFocus, deity: nextDeity,
-                strategy: rec.mode === "clear" ? "crowd" : "boss",
-              })));
-              if (rec.squad) {
-                const sKey = `ro.custom.tools.v1.squad.${target.id}`;
-                const prevSquad = JSON.parse(ls?.getItem?.(sKey) || "null");
-                ls?.setItem?.(sKey, JSON.stringify(syncSquadConfig(prevSquad, rec.squad)));
-              }
-            }
-          } catch {}
+            const spec=job.modes[btn.dataset.mode];
+            syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="clear"?"crowd":"boss"},spec.squad);
+          } catch { res.syncFailed=true }
         }
         const extra = [
+          res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
-          res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
+          res.noRecipe ? "<br>⚠️ 部分欄位無對應寶石配方，保留原有寶石。" : "",
+          res.missingJewels?.length ? `<br>⚠️ 材料不足或無法製作，未裝入寶石：${esc(res.missingJewels.join("、"))}` : "",
+          res.craftedJewels?.length ? `<br>💎 珠寶商製作：${esc(res.craftedJewels.join("、"))}` : "",
           res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount + (res.alreadyCards ?? 0)} 張（新插 ${res.socketedCount}）、寶石 ${res.jewelCount + (res.alreadyJewels ?? 0)} 顆（新鑲 ${res.jewelCount}）、天賦 ${res.talentTotal} 點。${extra}`);
@@ -814,30 +860,16 @@ export function openLoadoutManager(ctx) {
         const preset = store[job.id]?.[Number(btn.dataset.slot)];
         const res = applyCustomLoadout(ctx, job, preset, target);
         setActiveLoadoutKey(target, `custom:${Number(btn.dataset.slot)}`);
-        if (dialog.querySelector("#lm-sync-leiji")?.checked && target && preset?.leiji) {
+        if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target && preset?.leiji) {
           try {
-            const ls = ctx.storage ?? globalThis.localStorage;
-            const pKey = `leiji.plan.v1.${target.id}`;
-            const prev = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
-            const nextSkills = Array.isArray(preset.leiji.skills) && preset.leiji.skills.length ? preset.leiji.skills : prev.skills;
-            const nextFocus = preset.leiji.focus ?? prev.focus ?? "";
-            const nextDeity = preset.leiji.deity ?? prev.deity ?? "";
-            ls?.setItem?.(pKey, JSON.stringify(syncLeijiPlan(prev, {
-              ...(nextSkills ? { skills: nextSkills } : {}),
-              slots5: Array.isArray(preset.leiji.slots5) ? preset.leiji.slots5.slice() : [],
-              focus: nextFocus, deity: nextDeity,
-              strategy: preset.leiji.strategy || prev.strategy || "boss",
-            })));
-            if (preset.leiji.squad) {
-              const sKey = `ro.custom.tools.v1.squad.${target.id}`;
-              const prevSquad = JSON.parse(ls?.getItem?.(sKey) || "null");
-              ls?.setItem?.(sKey, JSON.stringify(syncSquadConfig(prevSquad, preset.leiji.squad)));
-            }
-          } catch {}
+            syncTraining(ctx.storage ?? globalThis.localStorage,target.id,preset.leiji,preset.leiji.squad);
+          } catch { res.syncFailed=true }
         }
         const extra = [
+          res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
-          res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
+          res.missingJewels?.length ? `<br>⚠️ 材料不足或無法製作，未裝入寶石：${esc(res.missingJewels.join("、"))}` : "",
+          res.craftedJewels?.length ? `<br>💎 珠寶商製作：${esc(res.craftedJewels.join("、"))}` : "",
           res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount} 張、寶石 ${res.jewelCount ?? 0} 顆、天賦 ${res.talentTotal} 點。${extra}`);
