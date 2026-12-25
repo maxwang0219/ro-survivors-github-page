@@ -86,7 +86,15 @@ export function protectedGear(item){
     (item.tier===4 && item.quality===5 && rank(item)==="👑"));
 }
 export function passes(item,filters){
-  return !filters.length||(!item.unid&&filters.every(k=>item.affixes?.some(x=>x.stat===k||(k==="flee"&&x.stat==="dodge"))));
+  if(!filters.length)return true;
+  if(item.unid)return false;
+  return filters.every(k=>{
+    if(k==="no_card")return !item.cards?.some(Boolean);
+    if(k==="has_card")return !!item.cards?.some(Boolean);
+    if(k==="no_jewel")return !item.jewels?.some(Boolean);
+    if(k==="has_jewel")return !!item.jewels?.some(Boolean);
+    return item.affixes?.some(x=>x.stat===k||(k==="flee"&&x.stat==="dodge"));
+  });
 }
 export function saleMatches(item,quality,tier,below,opts={}){
   if(protectedGear(item)||item.owner||item.cards?.some(Boolean))return false;
@@ -381,7 +389,11 @@ export function makeTools(api){
     btn(body,"角色養成 · 木樁試打",()=>{close();study(hero,applyTalent)});
     stageSaleSettings(regular);
     const chosen=new Set(options.multi);
-    el("b",body,"詞綴交集 · 需全部符合");
+    el("b",body,"詞綴與鑲嵌交集 · 需全部符合");
+    const socketRow=el("div",body,null,"pt-wrap");
+    for(const [id,label] of [["no_card","未插卡"],["has_card","已插卡"],["no_jewel","未鑲寶石"],["has_jewel","已鑲寶石"]]){
+      const b=btn(socketRow,label,()=>{chosen.has(id)?chosen.delete(id):chosen.add(id);b.classList.toggle("active",chosen.has(id))},chosen.has(id));
+    }
     const row=el("div",body,null,"pt-wrap");
     for(const [id,label] of Object.entries(attrs)){
       const b=btn(row,label,()=>{chosen.has(id)?chosen.delete(id):chosen.add(id);b.classList.toggle("active",chosen.has(id))},chosen.has(id));

@@ -188,6 +188,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     const snapshot = signature(rows), amount = total(rows), remote = online();
     const gems = rows.filter(item => item.jewels?.some(Boolean)).length;
     const count=k=>rows.reduce((n,i)=>n+(i[k]||[]).filter(Boolean).length,0);
+    const cardsTotal = count("cards"), jewelsTotal = count("jewels");
     const rare = rows.filter(item => item.quality >= 3).length;
     const qNames = ["普通", "精良", "稀有", "史詩", "傳說", "聖物"];
     const summaryMap = new Map();
@@ -196,12 +197,15 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
       summaryMap.set(k, (summaryMap.get(k) ?? 0) + 1);
     }
     const summaryText = [...summaryMap.entries()].map(([k, n]) => `${k} ×${n}`).join(" · ");
+    const socketWarn = (cardsTotal || jewelsTotal)
+      ? `<div class="warn-note"><b>⚠️ 注意：</b>所選裝備鑲有 ${[cardsTotal ? `${cardsTotal} 張卡片` : "", jewelsTotal ? `${jewelsTotal} 顆寶石` : ""].filter(Boolean).join("、")}，出售後將自動拔除並完整退回相簿／寶石袋。</div>`
+      : "";
     confirmSale("出售裝備", `確定出售 <b>${rows.length} 件</b>裝備，獲得 <b>${points(amount)}</b>？` +
       `<div class="muted">${summaryText}</div>` +
+      socketWarn +
       `<div class="bag-review">${rows.map(row).join("")}</div>` +
       (rare ? `<div class="warn-note">包含 ${rare} 件史詩或更高品質裝備。</div>` : "") +
-      (gems ? `<div class="warn-note">${gems} 件裝備上的寶石會完整退回寶石袋。</div>` : "") +
-      ("將退回 "+count("cards")+" 張卡片"+(remote?"":"、"+count("jewels")+" 顆寶石")+"。確認後立即出售。"), "確認出售", async () => {
+      "確認後立即出售。", "確認出售", async () => {
         if (busy || !bar.contains(mode)) return;
         if (single ? active : !active || snapshot !== signature([...selected.values()])) return;
         const stock = stash().inventory.filter(item => ids.has(item.uid));

@@ -75,6 +75,9 @@ test("crown protection is limited to T4 relics and legendary sockets lock any qu
   const hasCd={...gold,affixes:[{stat:"skill",skill:"bash",value:.18},{stat:"cd",value:.04}]};
   assert.equal(saleRule(noCd,"weapon",false,new Set(["bash"]),15,{pair:["cd"],requirePair:true}),-1);
   assert.equal(saleRule(hasCd,"weapon",false,new Set(["bash"]),15,{pair:["cd"],requirePair:true}),0);
+  assert.equal(passes({...gold,cards:[null],jewels:[]},["no_card","no_jewel"]),true);
+  assert.equal(passes({...gold,cards:[4001],jewels:[]},["no_card"]),false);
+  assert.equal(passes({...gold,cards:[4001],jewels:["r.bash.1"]},["has_card","has_jewel"]),true);
 });
 
 test("duplicate selection ranks skill before score and skips sockets, locked and reserved items",async()=>{
