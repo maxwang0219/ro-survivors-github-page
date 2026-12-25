@@ -70,13 +70,13 @@ def cards_for(jid, mode, two_hand):
     elif mode in ("hybrid", "raid"):
         s = [4253, 4277] if jid in ("clown", "gypsy") else [4253, 4138]
     else:
-        s = [4253, 4277] if jid in ("clown", "gypsy") else ([4253, 95102] if jid == "star_gladiator" else [4253, 4146])
+        s = [4253, 4277] if jid in ("clown", "gypsy") else ([4253, 95102] if jid == "star_gladiator" else [4253, 4138])
 
     if mode == "raid":
         if is_magic or jid in ("sniper", "gunslinger", "clown", "gypsy", "ninja", "creator"):
-            head = {"head_top": [4148, 4372], "head_mid": [4148, 4330], "head_low": [4112, 4372]}
+            head = {"head_top": [4148, 4148], "head_mid": [4148, 4372], "head_low": [4112, 4372]}
         else:
-            head = {"head_top": [4330, 4330], "head_mid": [4372, 4112], "head_low": [4372, 4112]}
+            head = {"head_top": [4148, 4148], "head_mid": [4372, 4112], "head_low": [4372, 4112]}
         return {
             "weapon": w,
             "shield": s,
@@ -88,11 +88,15 @@ def cards_for(jid, mode, two_hand):
             "acc2": [4225, 4187] if jid in ("sniper", "gunslinger") else [4324, 4187],
         }
 
-    head = (
-        {"head_top": [4109, 4330], "head_mid": [4372, 4379], "head_low": [4109, 4330]}
-        if mode == "clear"
-        else {"head_top": [4148, 4372], "head_mid": [4148, 4330], "head_low": [4112, 4372] if (jid == "paladin" and mode == "boss") else [4372, 4169]}
-    )
+    if mode == "clear":
+        if is_magic or jid in ("creator", "sniper", "clown", "gypsy", "gunslinger"):
+            head = {"head_top": [4148, 4148], "head_mid": [4372, 4148], "head_low": [4372, 4148]}
+        else:
+            head = {"head_top": [4109, 4148], "head_mid": [4372, 4148], "head_low": [4109, 4148]}
+    elif jid in ("lord_knight", "paladin"):
+        head = {"head_top": [4148, 4148], "head_mid": [4372, 4112], "head_low": [4372, 4112]}
+    else:
+        head = {"head_top": [4148, 4148], "head_mid": [4148, 4372], "head_low": [4148, 4372]}
     armor = [4299, 4417] if mode == "clear" else [4299, 4386]
     garment = [4303, 4174] if mode == "clear" else [4133, 4174]
     shoes = [300297, 4123] if mode == "clear" else [4131, 4168]
