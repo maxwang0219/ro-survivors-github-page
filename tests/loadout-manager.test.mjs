@@ -254,6 +254,7 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
       const g = lj.modes[mode].gear;
       const wMatch = src.weapon.match(/#(\d+)/);
       if (wMatch) assert.ok(g.weapon.includes(Number(wMatch[1])), `${lj.id}.${mode} weapon #${wMatch[1]} not in ${JSON.stringify(g.weapon)}`);
+      for (const wid of g.weapon) assert.ok(![1969, 1614, 1814, 1369].includes(wid), `${lj.id}.${mode} uses non-existent upstream weapon #${wid}`);
       const hHead = (src.head || "").split("｜")[0];
       for (const hid of [...hHead.matchAll(/#(\d+)/g)].map(m => Number(m[1]))) {
         const allH = [...g.head_top, ...g.head_mid, ...g.head_low];

@@ -1448,8 +1448,8 @@ test("owner v2.9.10 LK spears and Stalker stiletto (4 pcs) require verification 
     we:{pierce:{},back_stab:{},raid:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[2].attach.gear.length,4);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==2),letter=>letter.id);
+  assert.equal(inbox.mail[3].attach.gear.length,4);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==3),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2910Weapons());
@@ -1471,9 +1471,9 @@ test("owner v2.9.14 Raid weapons (1558, 13301) and cards (4099, 4112) require ve
     we:{heavens_drive:{},earth_spike:{},magnus_exorcismus:{},huuma:{},kunai:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[1].attach.gear.length,5);
-  assert.deepEqual({...inbox.mail[1].attach.cards},{4099:100,4112:100});
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==1),letter=>letter.id);
+  assert.equal(inbox.mail[2].attach.gear.length,5);
+  assert.deepEqual({...inbox.mail[2].attach.cards},{4099:100,4112:100});
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==2),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2914Raid());
@@ -1508,8 +1508,8 @@ test("owner v2.10.0 Turtle Island 7 cards x100 require verification and claim cl
     LOADOUT_JOBS,
     Zt:Object.fromEntries(turtleIds.map(id=>[id,{id}]))});
   const inbox=ctx.customInbox();
-  assert.deepEqual({...inbox.mail[0].attach.cards},Object.fromEntries(turtleIds.map(id=>[id,100])));
-  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.deepEqual({...inbox.mail[1].attach.cards},Object.fromEntries(turtleIds.map(id=>[id,100])));
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2100TurtleCards());
@@ -1519,4 +1519,35 @@ test("owner v2.10.0 Turtle Island 7 cards x100 require verification and claim cl
   for(const id of turtleIds)assert.equal(acc.cards[id],100);
   assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimV2100TurtleCards());
+});
+
+test("owner v2.10.7 36 headgears (2212, 2260, 5113, 18893) require verification and claim cleanly",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  const skills=["bowling_bash","grand_cross","phantasmic_arrow","arrow_vulcan","finger_offensive","grimtooth","raid","axe_tornado","acid_terror","solar_burst","huuma","desperado","storm_gust","heavens_drive","magnus_exorcismus","estin","sonic_blow","meteor_storm","earth_spike","beast_strafe","asura_strike","back_stab","mammonite","esma","kunai","tracking"];
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:{2212:{slot:"head_mid"},2260:{slot:"head_mid"},5113:{slot:"head_low"},18893:{slot:"head_top"}},
+    we:Object.fromEntries(skills.map(s=>[s,{}])),
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  const g=inbox.mail[0].attach.gear;
+  assert.equal(g.length,36);
+  for(const it of g){
+    assert.equal(it.tier,4);
+    assert.equal(it.quality,5);
+    assert.equal(it.refine,0);
+    assert.ok(it.affixes.some(a=>a.stat==="cd"&&a.value===0.04));
+    assert.ok(it.affixes.some(a=>a.stat==="skill"&&a.value===0.20));
+    assert.ok(!it.affixes.some(a=>a.stat==="discovery"));
+  }
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2107Headgear());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimV2107Headgear();
+  assert.equal(get("account").inventory.length,36);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimV2107Headgear());
 });
