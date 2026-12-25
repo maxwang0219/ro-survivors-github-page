@@ -88,11 +88,13 @@ export function protectedGear(item){
 export function passes(item,filters){
   return !filters.length||(!item.unid&&filters.every(k=>item.affixes?.some(x=>x.stat===k||(k==="flee"&&x.stat==="dodge"))));
 }
-export function saleMatches(item,quality,tier,below){
-  if(protectedGear(item)||item.unid||item.owner||item.cards?.some(Boolean))return false;
+export function saleMatches(item,quality,tier,below,opts={}){
+  if(protectedGear(item)||item.owner||item.cards?.some(Boolean))return false;
+  if(item.unid&&!opts.unid)return false;
   const rolls=skillRolls(item);
+  if(item.unid)return (quality===""||(item.quality??0)===+quality)&&(!tier||item.tier===+tier);
   return (quality===""||(item.quality??0)===+quality)&&(!tier||item.tier===+tier)&&
-    (!below||(rolls.length>0&&rolls.every(x=>x.value>0&&x.value<below/100-Number.EPSILON)));
+    (!below||(opts.noSkill&&rolls.length===0)||(rolls.length>0&&rolls.every(x=>x.value>0&&x.value<below/100-Number.EPSILON)));
 }
 function select(parent,title,entries,value){
   const label=el("label",parent,title+" "),s=el("select",label);
@@ -391,20 +393,28 @@ export function makeTools(api){
     btn(keepRow,"勾選重複裝備",()=>{
       const skip=new Set(api.worn());
       for(const set of Object.values(readPref("sets."+hero.id)))for(const uid of Object.values(set.gear??set))skip.add(uid);
+      try{
+        const customRaw=localStorage.getItem("ro-survivors.loadout-custom.v1");
+        const customStore=customRaw?JSON.parse(customRaw):{};
+        for(const arr of Object.values(customStore))if(Array.isArray(arr))for(const preset of arr)for(const e of Object.values(preset?.equipped??{}))if(e?.uid)skip.add(e.uid);
+      }catch{}
       const rows=duplicates(visible(),+keep.value,skip,i=>api.score(i,hero));
       if(!rows.length)return alert("目前篩選沒有可出售的重複裝備。");
       close();sell(rows);
     });
-    note(block,"相同裝備、階級、品質、卡槽數及詞綴種類為一組。先保留技能最高者，同值比分數。排除已穿戴、受保護、本角色套組及有鑲嵌的裝備。只勾選，確認後才出售。");
+    note(block,"相同裝備、階級、品質、卡槽數及詞綴種類為一組。先保留技能最高者，同值比分數。排除已穿戴、受保護、本角色套組、更換裝備員自定義組合及有鑲嵌的裝備。只勾選，確認後才出售。");
     const picks=el("div",block,null,"pt-wrap");
     const q=select(picks,"品質",[["","全部"],...api.qualities.map((v,i)=>[i,v.name])]);
     const tier=select(picks,"階級",[["","全部"],...[1,2,3,4].map(v=>[v,"T"+v])]);
     const cut=select(picks,"技能低於",[["","不限"],...Array.from({length:20},(_,i)=>[i+1,(i+1)+"%"])],17);
-    note(block,"自動保護 T4 聖物皇冠、精煉及鑲傳說寶石的裝備。其他寶石出售時退回。快速勾選另排除插卡、專屬與未鑑定裝備。");
+    const extraPicks=el("div",block,null,"pt-wrap");
+    const includeNoSkill=toggle(extraPicks,"包含無技能詞條",false);
+    const includeUnid=toggle(extraPicks,"包含未鑑定裝備",false);
+    note(block,"自動保護 T4 聖物皇冠、精煉及鑲傳說寶石的裝備。其他寶石出售時退回。快速勾選另排除插卡與專屬裝備。");
     const pick=btn(block,"",()=>{const rows=eligible();if(rows.length){close();sell(rows)}},true);
-    const eligible=()=>{const worn=api.worn();return visible().filter(i=>!worn.has(i.uid)&&saleMatches(i,q.value,tier.value,+cut.value))};
+    const eligible=()=>{const worn=api.worn();return visible().filter(i=>!worn.has(i.uid)&&saleMatches(i,q.value,tier.value,+cut.value,{noSkill:includeNoSkill.checked,unid:includeUnid.checked}))};
     function count(){let n=eligible().length;pick.textContent="勾選 "+n+" 件，前往確認";pick.disabled=!n}
-    q.onchange=tier.onchange=cut.onchange=count;count();
+    q.onchange=tier.onchange=cut.onchange=includeNoSkill.onchange=includeUnid.onchange=count;count();
   }
   function guide(c,tab="查掉落",query="",jump,bagOnly=false){
     const {body,close}=popup(tab==="建議"||tab==="缺卡"?"卡片建議 · 圖鑑":"關卡手冊");

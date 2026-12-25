@@ -5,9 +5,16 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     <button type="button" class="inv-chip" aria-pressed="false">出售模式</button>
     <label class="bag-all" hidden><input type="checkbox" id="bag-select-all">全選（跨頁）</label>
     <span aria-live="polite"></span>
-    <button type="button" class="ro-btn small primary" hidden>確認出售</button>`;
-  const [mode, allLabel, status, submit] = bar.children;
+    <button type="button" class="ro-btn small primary" hidden>確認出售</button>
+    <div class="bag-quick" hidden>
+      <button type="button" class="inv-chip" data-pick="low">勾選 T1–T3</button>
+      <button type="button" class="inv-chip" data-pick="noskill">勾選無技能</button>
+      <button type="button" class="inv-chip" data-pick="clear">清空勾選</button>
+      <label class="bag-all"><input type="checkbox" checked>跨篩選保留已選</label>
+    </div>`;
+  const [mode, allLabel, status, submit, quickBar] = bar.children;
   const all = allLabel.querySelector("input");
+  const keepCrossFilter = quickBar.querySelector("input");
   let matches = [];
   const eligible = new Map();
   function rebuildEligible() {
@@ -101,11 +108,14 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     all.disabled = busy || !eligible.size;
     submit.hidden = !active;
     submit.disabled = busy || !rows.length;
+    quickBar.hidden = !active;
+    for (const b of quickBar.querySelectorAll("button")) b.disabled = busy;
+    keepCrossFilter.disabled = busy;
     status.textContent = note || (active ? rows.length ? `已選 ${rows.length} 件 · ${points(total(rows))}` : "點選或橫滑勾選" : "");
     if (active) {
       const item = rows[rows.length - 1];
       detail.innerHTML = `<div class="box-title">最新勾選的裝備</div>
-        <div class="muted">全選包含目前篩選的所有頁面。橫滑可勾選或取消。穿戴中或受保護的裝備會跳過。切換篩選或排序會清空勾選。</div>
+        <div class="muted">全選包含目前篩選的所有頁面。橫滑可勾選或取消。穿戴中或受保護的裝備會跳過。${keepCrossFilter.checked ? "已啟用跨篩選累加勾選。" : "切換篩選或排序會清空勾選。"}</div>
         <div class="bag-inspect">${item ? `<article>
           ${describe(item)}
           ${item.jewels?.some(Boolean) ? '<div class="warn-note">出售時寶石會退回寶石袋</div>' : ""}
@@ -150,6 +160,23 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     if (!active || busy || !selected.size) return;
     review([...selected.values()]);
   };
+  quickBar.onclick = e => {
+    const btn = e.target.closest("button[data-pick]");
+    if (!btn || !active || busy) return;
+    const act = btn.dataset.pick;
+    if (act === "clear") {
+      selected.clear();
+      render();
+      return;
+    }
+    worn = equipped();
+    rebuildEligible();
+    for (const [id, item] of eligible) {
+      if (act === "low" && (item.tier ?? 1) <= 3) selected.set(id, item);
+      else if (act === "noskill" && !item.unid && !item.affixes?.some(a => a.stat === "skill" || a.stat === "basic")) selected.set(id, item);
+    }
+    render();
+  };
   function canSellOne(item) {
     if(active || busy || bar.hidden) return false;
     worn = equipped();
@@ -162,7 +189,15 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     const gems = rows.filter(item => item.jewels?.some(Boolean)).length;
     const count=k=>rows.reduce((n,i)=>n+(i[k]||[]).filter(Boolean).length,0);
     const rare = rows.filter(item => item.quality >= 3).length;
+    const qNames = ["普通", "精良", "稀有", "史詩", "傳說", "聖物"];
+    const summaryMap = new Map();
+    for (const item of rows) {
+      const k = `T${item.tier ?? 1} ${qNames[item.quality ?? 0] ?? ""}`.trim();
+      summaryMap.set(k, (summaryMap.get(k) ?? 0) + 1);
+    }
+    const summaryText = [...summaryMap.entries()].map(([k, n]) => `${k} ×${n}`).join(" · ");
     confirmSale("出售裝備", `確定出售 <b>${rows.length} 件</b>裝備，獲得 <b>${points(amount)}</b>？` +
+      `<div class="muted">${summaryText}</div>` +
       `<div class="bag-review">${rows.map(row).join("")}</div>` +
       (rare ? `<div class="warn-note">包含 ${rare} 件史詩或更高品質裝備。</div>` : "") +
       (gems ? `<div class="warn-note">${gems} 件裝備上的寶石會完整退回寶石袋。</div>` : "") +
@@ -210,7 +245,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     },
     prepare(next, materials) {
       if (materials) reset();
-      if (scope !== next) selected.clear();
+      if (scope !== next && !keepCrossFilter.checked) selected.clear();
       scope = next;
       bar.hidden = materials;
     },
@@ -226,12 +261,15 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
         cell.onpointerup = cell.onpointercancel = cell.onlostpointercapture = endSwipe;
       }
       matches = filtered;
+      items = new Map(inventory.map(item => [item.uid, item]));
       if (active) {
         worn = equipped();
         rebuildEligible();
-        for (const id of selected.keys()) if (!eligible.has(id)) selected.delete(id);
+        for (const id of selected.keys()) {
+          const cur = items.get(id);
+          if (!cur || !allowed(cur) || (!keepCrossFilter.checked && !eligible.has(id))) selected.delete(id);
+        }
       }
-      items = new Map(inventory.map(item => [item.uid, item]));
       render();
     },
     toggle(cell) {

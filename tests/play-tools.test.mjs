@@ -57,6 +57,12 @@ test("crown protection is limited to T4 relics and legendary sockets lock any qu
   assert.equal(protectedGear(full),true);
   assert.equal(protectedGear(gold),false);
   assert.equal(saleMatches(gold,"4","4",0),true);
+  const plain={...item,quality:3,affixes:[{stat:"str",value:4}]};
+  const unid={...item,quality:2,unid:true,affixes:[]};
+  assert.equal(saleMatches(plain,"3","4",17),false);
+  assert.equal(saleMatches(plain,"3","4",17,{noSkill:true}),true);
+  assert.equal(saleMatches(unid,"2","4",17),false);
+  assert.equal(saleMatches(unid,"2","4",17,{unid:true}),true);
   assert.equal(protectedGear({...full,tier:3}),false);
   assert.equal(protectedGear({...gold,refine:1}),true);
   assert.equal(protectedGear({...gold,safe:true}),true);
