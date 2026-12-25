@@ -13170,8 +13170,8 @@ lobby.$uP10Q=$uP10Q;
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
     renderGearDirectory();
   };
-  lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-258,596,5,openGearGuide);
-  lobby.addNpc("skill-guide","npc_minister","技能調查員","查詢技能與天賦",-128,596,5,async()=>{
+  lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-128,596,5,openGearGuide);
+  lobby.addNpc("skill-guide","npc_minister","技能調查員","查詢技能與天賦",2,596,5,async()=>{
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
     const {openSkillGuide}=await import("../skill-guide.js");
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
@@ -13180,7 +13180,7 @@ lobby.$uP10Q=$uP10Q;
   });
   re.loadSheets(["npc_counselor"]).catch(()=>{}).then(()=>{
     if(ce!==lobby)return;
-    lobby.addNpc("loadout-manager",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","更換裝備員","一鍵切換流派裝備、卡片與天賦",2,596,5,()=>{
+    lobby.addNpc("loadout-manager",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","更換裝備員","一鍵切換流派裝備、卡片與天賦",132,596,5,()=>{
       if(ce!==lobby||document.querySelector("dialog[open]"))return;
       const hero=st(a);
       openLoadoutManager({
@@ -13224,11 +13224,11 @@ lobby.$uP10Q=$uP10Q;
     })
   };
   re.loadSheets(["npc_counselor"]).catch(()=>{}).then(()=>{
-    if(ce===lobby)lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",132,596,5,showDesk)
+    if(ce===lobby)lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",-258,596,5,showDesk)
   })
 }
 document.getElementById("lobby-char").onclick=()=>A3(a),$uP2Q(e,a),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
-  if (isStandaloneGame()) ce.addNpc("skilltest", "npc_librarian", uiText("技能測試場"), uiText("與技能測試場交談"), 320, 440, 3, () => offerPractice(a));
+  if (isStandaloneGame()) ce.addNpc("skilltest", "npc_librarian", uiText("技能測試場"), uiText("與技能測試場交談"), -388, 596, 5, () => offerPractice(a));
   const townEntry = document.getElementById("lobby-town");
   townEntry.hidden = !isStandaloneGame();
   townEntry.onclick = () => {
