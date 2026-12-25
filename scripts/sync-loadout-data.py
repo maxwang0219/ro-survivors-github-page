@@ -288,6 +288,55 @@ def squad_for(jid, mode, builds_squad=None):
     return {"selfStance": False, "members": [tank, heal, hun, aid]}
 
 
+def parse_stats_pair(stats_obj, fallback_obj=None):
+    src = stats_obj or fallback_obj or {}
+    pri = list(dict.fromkeys(s.lower() for s in re.findall(r"\b(STR|AGI|VIT|INT|DEX|LUK)\b", src.get("primary", ""))))
+    sec = [s for s in dict.fromkeys(s.lower() for s in re.findall(r"\b(STR|AGI|VIT|INT|DEX|LUK)\b", src.get("secondary", ""))) if s not in pri]
+    return pri, sec
+
+
+def gear_from_builds(src, fallback, two_hand):
+    def first_id(pattern, text):
+        m = re.search(pattern, text or "")
+        return [int(m.group(1))] if m else None
+
+    w_m = re.search(r"#(\d+)", src.get("weapon", ""))
+    w_ids = [int(w_m.group(1))] if w_m else list(fallback["weapon"])
+    if two_hand:
+        s_ids = []
+    else:
+        s_m = re.search(r"#(\d+)", src.get("shield", ""))
+        s_ids = [int(s_m.group(1))] if s_m else list(fallback["shield"])
+
+    head_txt = src.get("head", "").split("｜")[0]
+    ht = first_id(r"頭上：[^＋#]*#(\d+)", head_txt) or list(fallback["head_top"])
+    hm = first_id(r"頭中：[^＋#]*#(\d+)", head_txt) or list(fallback["head_mid"])
+    hl = first_id(r"頭下：[^＋#]*#(\d+)", head_txt) or list(fallback["head_low"])
+
+    arm_txt = src.get("armor", "")
+    ar = first_id(r"護甲：[^｜#]*#(\d+)", arm_txt) or list(fallback["armor"])
+    ga = first_id(r"披肩：[^｜#]*#(\d+)", arm_txt) or list(fallback["garment"])
+    sh = first_id(r"鞋：[^｜#]*#(\d+)", arm_txt) or list(fallback["shoes"])
+
+    acc_head = src.get("acc", "").split("：")[0]
+    acc_ids = [int(x) for x in re.findall(r"#(\d+)", acc_head)]
+    acc1 = [acc_ids[0]] if len(acc_ids) >= 1 else list(fallback["acc1"])
+    acc2 = [acc_ids[1]] if len(acc_ids) >= 2 else list(fallback["acc2"])
+
+    return {
+        "weapon": w_ids,
+        "shield": s_ids,
+        "head_top": ht,
+        "head_mid": hm,
+        "head_low": hl,
+        "armor": ar,
+        "garment": ga,
+        "shoes": sh,
+        "acc1": acc1,
+        "acc2": acc2,
+    }
+
+
 def cards_for(jid, mode, two_hand):
     is_magic = jid in MAGIC_JOBS
     is_ranged = jid in RANGED_JOBS
@@ -391,8 +440,7 @@ def main():
         jid = j["id"]
         meta = JOB_META[jid]
         stats6 = j.get("stats6") or {}
-        pri_stats = list(dict.fromkeys(s.lower() for s in re.findall(r"\b(STR|AGI|VIT|INT|DEX|LUK)\b", stats6.get("primary", ""))))
-        sec_stats = [s for s in dict.fromkeys(s.lower() for s in re.findall(r"\b(STR|AGI|VIT|INT|DEX|LUK)\b", stats6.get("secondary", ""))) if s not in pri_stats]
+        pri_stats, sec_stats = parse_stats_pair(stats6)
         entry = {
             "id": jid,
             "name": j["name"],
@@ -419,6 +467,19 @@ def main():
                 two_hand = "雙手武器不可持盾" in rj.get("shield", "") or "雙手武器不可持盾" in b.get("shield", "")
                 w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
                 s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
+                fb_gear = {
+                    "weapon": w_ids,
+                    "shield": s_ids,
+                    "head_top": [5038, 2234],
+                    "head_mid": [5090],
+                    "head_low": [2292, 2268],
+                    "armor": [2353, 2367] if jid in MAGIC_JOBS else [2367, 2353],
+                    "garment": [2527, 2507, 2515],
+                    "shoes": [2418, 2419],
+                    "acc1": [2678],
+                    "acc2": [2679],
+                }
+                m_pri, m_sec = parse_stats_pair(rj.get("stats"), stats6)
                 entry["modes"][mode] = {
                     "label": label,
                     "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
@@ -427,18 +488,9 @@ def main():
                     "deity": meta.get(f"{base_mode}Deity", meta[f"{base_mode}Skill"]),
                     **({"gearSkill": meta[f"{base_mode}GearSkill"]} if f"{base_mode}GearSkill" in meta else {}),
                     "twoHand": two_hand,
-                    "gear": {
-                        "weapon": w_ids,
-                        "shield": s_ids,
-                        "head_top": [5038, 2234],
-                        "head_mid": [5090],
-                        "head_low": [2292, 2268],
-                        "armor": [2353, 2367] if jid in MAGIC_JOBS else [2367, 2353],
-                        "garment": [2527, 2507, 2515],
-                        "shoes": [2418, 2419],
-                        "acc1": [2678],
-                        "acc2": [2679],
-                    },
+                    "primaryStats": m_pri,
+                    "secondaryStats": m_sec,
+                    "gear": gear_from_builds(rj, fb_gear, two_hand),
                     "cards": cards_from_builds(jid, "raid", two_hand, rj, card_names, card_map, cards_for(jid, "raid", two_hand)),
                     "squad": squad_for(jid, "raid", builds_squad),
                 }
@@ -448,6 +500,19 @@ def main():
             two_hand = "雙手武器不可持盾" in b.get("shield", "")
             w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
             s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
+            fb_gear = {
+                "weapon": w_ids,
+                "shield": s_ids,
+                "head_top": [5038, 2234],
+                "head_mid": [5090],
+                "head_low": [2292, 2268],
+                "armor": [2353, 2367] if jid in MAGIC_JOBS else [2367, 2353],
+                "garment": [2507, 2515, 2527],
+                "shoes": [2418, 2419] if is_boss else [2419, 2418],
+                "acc1": [2678],
+                "acc2": [2679],
+            }
+            m_pri, m_sec = parse_stats_pair(b.get("stats"), stats6)
             entry["modes"][mode] = {
                 "label": label,
                 "spec": b.get("spec", ""),
@@ -456,18 +521,9 @@ def main():
                 "deity": meta.get(f"{mode}Deity", meta[f"{mode}Skill"]),
                 **({"gearSkill": meta[f"{mode}GearSkill"]} if f"{mode}GearSkill" in meta else {}),
                 "twoHand": two_hand,
-                "gear": {
-                    "weapon": w_ids,
-                    "shield": s_ids,
-                    "head_top": [5038, 2234],
-                    "head_mid": [5090],
-                    "head_low": [2292, 2268],
-                    "armor": [2353, 2367] if jid in MAGIC_JOBS else [2367, 2353],
-                    "garment": [2507, 2515, 2527],
-                    "shoes": [2418, 2419] if is_boss else [2419, 2418],
-                    "acc1": [2678],
-                    "acc2": [2679],
-                },
+                "primaryStats": m_pri,
+                "secondaryStats": m_sec,
+                "gear": gear_from_builds(b, fb_gear, two_hand),
                 "cards": cards_from_builds(jid, mode, two_hand, b, card_names, card_map, cards_for(jid, mode, two_hand)),
                 "squad": squad_for(jid, mode, builds_squad),
             }

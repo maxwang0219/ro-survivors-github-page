@@ -251,6 +251,14 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
     const rj = RAID_BUILDS.abyss_03.jobs[lj.id];
     for (const mode of ["clear", "hybrid", "boss", "raid"]) {
       const src = mode === "raid" ? rj : bj[mode];
+      const g = lj.modes[mode].gear;
+      const wMatch = src.weapon.match(/#(\d+)/);
+      if (wMatch) assert.ok(g.weapon.includes(Number(wMatch[1])), `${lj.id}.${mode} weapon #${wMatch[1]} not in ${JSON.stringify(g.weapon)}`);
+      const hHead = (src.head || "").split("｜")[0];
+      for (const hid of [...hHead.matchAll(/#(\d+)/g)].map(m => Number(m[1]))) {
+        const allH = [...g.head_top, ...g.head_mid, ...g.head_low];
+        assert.ok(allH.includes(hid), `${lj.id}.${mode} head #${hid} not in ${JSON.stringify(allH)}`);
+      }
       const c = lj.modes[mode].cards;
       assert.ok([...c.acc1, ...c.acc2].includes(4144), `${lj.id}.${mode} missing mandatory Osiris #4144 in accessory cards`);
       for (const [slotName, text, ids] of [

@@ -191,8 +191,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
 
     candidates.sort((a, b) => {
-      const primaryStats = jobEntry.primaryStats ?? [];
-      const secondaryStats = jobEntry.secondaryStats ?? [];
+      const primaryStats = spec.primaryStats ?? jobEntry.primaryStats ?? [];
+      const secondaryStats = spec.secondaryStats ?? jobEntry.secondaryStats ?? [];
       const score = item => {
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
