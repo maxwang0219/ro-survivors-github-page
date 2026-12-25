@@ -1486,3 +1486,17 @@ test("owner v2.9.14 Raid weapons (1558, 13301) and cards (4099, 4112) require ve
   assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimV2914Raid());
 });
+
+test("dismissCustomParcel removes broken or unwanted owner mail without claiming items",()=>{
+  const {ctx,get}=fixture();
+  Object.assign(ctx,{LOADOUT_JOBS});
+  const before=ctx.customInbox();
+  const target=before.mail[0];
+  assert.ok(ctx.dismissCustomParcel(target.id));
+  const after=ctx.customInbox();
+  assert.equal(after.mail.length,before.mail.length-1);
+  assert.ok(!after.mail.some(letter=>letter.id===target.id));
+  const acc=get("account");
+  assert.equal(acc.inventory.length,0);
+  assert.equal(ctx.dismissCustomParcel(999999999),false);
+});
