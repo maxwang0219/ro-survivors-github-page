@@ -1,4 +1,18 @@
 // Custom published edition. Portable exports remain separate from cloud preferences.
+import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
+
+const loadoutGearSkills=new Map();
+for(const job of LOADOUT_JOBS){
+  for(const mode of Object.values(job.modes||{})){
+    for(const ids of Object.values(mode.gear||{})){
+      for(const id of ids||[]){
+        if(!loadoutGearSkills.has(id))loadoutGearSkills.set(id,new Set());
+        if(mode.skill)loadoutGearSkills.get(id).add(mode.skill);
+      }
+    }
+  }
+}
+
 const $=id=>document.getElementById(id);
 const fmt=n=>Number(n).toLocaleString("zh-TW",{maximumFractionDigits:2});
 const pct=n=>fmt(n*100)+"%";
@@ -82,7 +96,7 @@ function protectedJewel(key){
   return typeof key!=="string" || !/^(?:[rgob]\.[^.]+|y\.[^.]+\.[^.]+)\.[0-3]$/.test(key);
 }
 export function protectedGear(item){
-  return !!(favorite(item.uid)||matchesKeep(item)||item.safe || item.refine>0 || item.jewels?.some(protectedJewel) ||
+  return !!(favorite(item.uid)||matchesKeep(item)||loadoutProtected(item)||item.safe || item.refine>0 || item.jewels?.some(protectedJewel) ||
     (item.tier===4 && item.quality===5 && rank(item)==="👑"));
 }
 export function passes(item,filters){
@@ -191,7 +205,7 @@ export function makeTools(api){
     const panel=el("div",p,null,"pt-comparison");
     ratings(panel,item);if(!item.unid)note(panel,"本職智慧評分 "+fmt(smartScore(item,api.score(item,c),api.skills(c))));
     if(!item.unid&&(slots.length||api.equipped(c,item.uid)))btn(panel,"卡片／寶石替換試算",()=>simulateFit(c,item,slots,api));
-    if(protectedGear(item)&&!item.safe)note(panel,"保護中 · 收藏、保留規則、T4 聖物皇冠、精煉或傳說寶石");
+    if(protectedGear(item)&&!item.safe)note(panel,"保護中 · 收藏、保留規則、更換裝備員流派、T4 聖物皇冠、精煉或傳說寶石");
     if(!slots.length||item.unid)return;
     for(const slot of slots){
       const copy={...c,equipped:{...c.equipped}};
@@ -735,10 +749,30 @@ export function renderStatusEffects(strip,values,hero,api){
 
 // Enhanced inventory and stage analytics
 const favoriteKey="favorites";
-let stars,policy;
+let stars,policy,loadoutUids;
 function favorites(){return stars??=new Set(readPref(favoriteKey,[]))}
 export function policies(){return policy??=readPref("saleRules",{})}
-if(typeof window!=="undefined")for(const event of ["storage","ro-save-replaced","ro-local-save-replaced","ro-prefs-applied"])window.addEventListener?.(event,()=>{stars=policy=null});
+function savedLoadoutUids(){
+  if(loadoutUids)return loadoutUids;
+  const set=new Set();
+  try{
+    const custom=JSON.parse(globalThis.localStorage?.getItem?.("ro-survivors.loadout-custom.v1")||"null");
+    if(custom&&typeof custom==="object")for(const arr of Object.values(custom))if(Array.isArray(arr))for(const preset of arr)for(const e of Object.values(preset?.equipped??{}))if(e?.uid)set.add(e.uid);
+    const applied=JSON.parse(globalThis.localStorage?.getItem?.("ro-survivors.loadout-protected.v1")||"null");
+    if(applied&&typeof applied==="object")for(const arr of Object.values(applied))if(Array.isArray(arr))for(const uid of arr)if(uid)set.add(uid);
+  }catch{}
+  return loadoutUids=set;
+}
+export function loadoutProtected(item){
+  if(!item)return false;
+  if(item.uid&&savedLoadoutUids().has(item.uid))return true;
+  if(item.tier===4&&loadoutGearSkills.has(item.itemId)){
+    const skills=loadoutGearSkills.get(item.itemId);
+    if(item.affixes?.some(a=>a.stat==="skill"&&skills.has(a.skill)&&a.value>=.19-1e-6))return true;
+  }
+  return false;
+}
+if(typeof window!=="undefined")for(const event of ["storage","ro-save-replaced","ro-local-save-replaced","ro-prefs-applied","ro-loadout-updated"])window.addEventListener?.(event,()=>{stars=policy=loadoutUids=null});
 export function matchesKeep(i,r=policies()){
   const aff=i.affixes||[];
   return !!(r.items?.includes(i.itemId)||aff.some(a=>a.stat==="skill"&&r.skills?.includes(a.skill))||
@@ -746,7 +780,7 @@ export function matchesKeep(i,r=policies()){
 }
 export const SELL_BELOW_RELIC=-2;
 export function saleRule(i,slot,foreign,skills,base,r=policies()){
-  if(i.jewels?.some(Boolean)||i.safe||i.owner||i.unid||i.refine||i.cards?.some(Boolean))return 0;
+  if(i.jewels?.some(Boolean)||i.safe||i.owner||i.unid||i.refine||i.cards?.some(Boolean)||loadoutProtected(i))return 0;
   if(r.t4Only===true&&Number.isInteger(i.tier)&&i.tier>=1&&i.tier<=4&&
       Number.isInteger(i.quality)&&i.quality>=0&&i.quality<=5&&(i.tier<4||i.quality<5))return SELL_BELOW_RELIC;
   const v=skillRolls(i);

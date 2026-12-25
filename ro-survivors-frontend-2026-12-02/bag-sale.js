@@ -284,7 +284,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
       }
       if (busy) return true;
       const id = cell.dataset.uid, item = items.get(id);
-      if (!allowed(item)) render("穿戴、鎖定、T4 聖物皇冠、精煉或鑲傳說寶石的裝備受保護");
+      if (!allowed(item)) render("穿戴、鎖定、更換裝備員流派、T4 聖物皇冠、精煉或鑲傳說寶石的裝備受保護");
       else {
         if (selected.has(id)) selected.delete(id);
         else selected.set(id, item);

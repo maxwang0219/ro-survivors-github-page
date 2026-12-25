@@ -56,6 +56,7 @@ function readCustomStore(ctx) {
 function writeCustomStore(ctx, data) {
   try {
     ctx.storage.setItem(ctx.keyFor(CUSTOM_KEY), JSON.stringify(data));
+    globalThis.window?.dispatchEvent?.(new Event("ro-loadout-updated"));
   } catch {}
   if (ctx.readAccount && ctx.writeAccount) {
     const acc = ctx.readAccount();
@@ -276,6 +277,11 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       twoHand: Boolean(spec.twoHand),
       at: Date.now(),
     }));
+    const pKey = "ro-survivors.loadout-protected.v1";
+    const prevProtected = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
+    prevProtected[`${target.id}:${jobEntry.id}:${mode}`] = [...usedUids];
+    ls?.setItem?.(pKey, JSON.stringify(prevProtected));
+    globalThis.window?.dispatchEvent?.(new Event("ro-loadout-updated"));
   } catch {}
 
   const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);

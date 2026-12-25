@@ -78,6 +78,11 @@ test("crown protection is limited to T4 relics and legendary sockets lock any qu
   assert.equal(passes({...gold,cards:[null],jewels:[]},["no_card","no_jewel"]),true);
   assert.equal(passes({...gold,cards:[4001],jewels:[]},["no_card"]),false);
   assert.equal(passes({...gold,cards:[4001],jewels:["r.bash.1"]},["has_card","has_jewel"]),true);
+  const lkGear={tier:4,quality:3,itemId:1466,affixes:[{stat:"skill",skill:"pierce",value:.2}],cards:[null],jewels:[]};
+  assert.equal(protectedGear(lkGear),true);
+  assert.equal(saleRule(lkGear,"weapon",false,new Set(["pierce"]),15,{pair:["cd"],requirePair:true}),0);
+  const lowLkGear={...lkGear,affixes:[{stat:"skill",skill:"pierce",value:.15}]};
+  assert.equal(protectedGear(lowLkGear),false);
 });
 
 test("duplicate selection ranks skill before score and skips sockets, locked and reserved items",async()=>{
