@@ -151,6 +151,7 @@ def main():
                     "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
                     "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                     "skill": meta[f"{base_mode}Skill"],
+                    "deity": meta.get(f"{base_mode}Deity", meta[f"{base_mode}Skill"]),
                     **({"gearSkill": meta[f"{base_mode}GearSkill"]} if f"{base_mode}GearSkill" in meta else {}),
                     "twoHand": two_hand,
                     "gear": {
@@ -178,6 +179,7 @@ def main():
                 "spec": b.get("spec", ""),
                 "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                 "skill": meta[f"{mode}Skill"],
+                "deity": meta.get(f"{mode}Deity", meta[f"{mode}Skill"]),
                 **({"gearSkill": meta[f"{mode}GearSkill"]} if f"{mode}GearSkill" in meta else {}),
                 "twoHand": two_hand,
                 "gear": {

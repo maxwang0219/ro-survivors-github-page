@@ -334,6 +334,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       mode,
       label: spec.label,
       skill: spec.skill ?? null,
+      deity: spec.deity ?? spec.skill ?? null,
       gearSkill: spec.gearSkill ?? spec.skill ?? null,
       slots5: Array.isArray(spec.slots5) ? spec.slots5.slice() : [],
       twoHand: Boolean(spec.twoHand),
@@ -660,11 +661,14 @@ export function openLoadoutManager(ctx) {
         const isEquipped = activeKey === mode;
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
+        const deityId = m.deity || m.skill;
+        const deityName = ctx.skillName?.(deityId) || SKILL_ZH[deityId] || deityId || "無";
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             <h4><span>${esc(m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
+            <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).join("、"))}</div>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
             <div class="lm-actions">
@@ -741,7 +745,7 @@ export function openLoadoutManager(ctx) {
                 ? [...new Set([rec.skill, ...slotSkills])].slice(0, 5)
                 : (slotSkills.length ? [...new Set(slotSkills)].slice(0, 5) : prev.skills);
               const nextFocus = rec.skill || prev.focus || "";
-              const nextDeity = rec.skill || prev.deity || "";
+              const nextDeity = rec.deity || rec.skill || prev.deity || "";
               ls?.setItem?.(pKey, JSON.stringify(syncLeijiPlan(prev, {
                 ...(nextSkills ? { skills: nextSkills } : {}),
                 slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
