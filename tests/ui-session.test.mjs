@@ -617,6 +617,7 @@ test("manual stop distinguishes round 156 in flight from 156 settled without cha
   const {stoppedTrainingText}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
   const s={round:156,plan:{rounds:200},timing:{count:155,total:155000,current:300},kept:{weapon:4},report:{rounds:155}};
   const copy=structuredClone(s);
+  assert.match(stoppedTrainingText(s,"saved"),/暫停返回 · 已結算 155／200 場.*第 156 場進度已儲存/s);
   assert.match(stoppedTrainingText(s,"manual"),/155／200 場.*第 156 場改為手動/s);
   assert.doesNotMatch(stoppedTrainingText(s,"manual"),/undefined/);
   assert.match(stoppedTrainingText(s,"between"),/156／200 場/);
@@ -635,4 +636,31 @@ test("skipGreedyLoot ignores normal loot near bosses while keeping urgent meat a
   assert.ok(move({...base,hp:20,pickups:[nearLoot,urgentMeat]})[0]<0,"still grabs urgent meat even near boss");
   const optOut={...base,pickups:[nearLoot],_m7Q:{plan:{strategy:"boss",skipGreedyLoot:false}}};
   assert.ok(move(optOut)[0]<0,"allows looting near boss when skipGreedyLoot is false");
+});
+
+test("Pause quit shows saved training totals before town and never on save failure",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const {runInNewContext}=await import("node:vm");
+  const src=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");
+  const handler=src.split('document.getElementById("btn-quit").onclick=')[1].split(',window.addEventListener("pagehide"')[0];
+  for(const mode of ["saved","failed","solo","gate","raid"]){
+    const session={round:156}, W={raid:mode==="raid"}, calls=[];
+    if(mode!=="solo")W._m7Q=session;
+    if(mode==="gate")W.southGateReturn=()=>calls.push("gate");
+    let close;
+    runInNewContext("("+handler+")()",{
+      W,Ht:{id:"test"},ve(){},gt(){},Ts:()=>mode!=="failed",
+      cl(){delete W._m7Q},os:()=>calls.push("town"),
+      $uP7Q:()=>calls.push("error"),quitTrainingRaid:()=>calls.push("raid"),
+      $pX:{showStoppedTraining(s,m){
+        calls.push(s,m);
+        return {addEventListener(type,fn){if(type==="close")close=fn}};
+      }}
+    });
+    if(mode==="saved"||mode==="gate"){
+      assert.deepEqual(calls,[session,"saved"]);
+      close();
+      assert.equal(calls[2],mode==="gate"?"gate":"town");
+    }else assert.deepEqual(calls,[{failed:"error",solo:"town",raid:"raid"}[mode]]);
+  }
 });

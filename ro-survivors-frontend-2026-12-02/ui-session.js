@@ -5,7 +5,8 @@ function Q(t){const e=Math.floor(t/1e3);return[Math.floor(e/3600),Math.floor(e/6
 `)}
 export function stoppedTrainingText(session,mode){
   const settled=mode==="between"?session.round:Math.max(0,session.round-1);
-  const lines=["手動停止 · 已結算 "+settled+"／"+session.plan.rounds+" 場"];
+  const lines=[(mode==="saved"?"暫停返回":"手動停止")+" · 已結算 "+settled+"／"+session.plan.rounds+" 場"];
+  if(mode==="saved")lines.push("第 "+session.round+" 場進度已儲存，尚未計入。");
   if(mode==="manual")lines.push("第 "+session.round+" 場改為手動，尚未計入。");
   if(mode==="retreat")lines.push("第 "+session.round+" 場撤退收益另計，不含在以下統計。");
   if(session.timing)lines.push(nt(session.timing));
@@ -37,6 +38,7 @@ export function showStoppedTraining(session,mode,game){
   };
   dialog.showModal();
   if(pause){game.releaseKeys?.();game.state="paused"}
+  return dialog;
 }
 function Ct(t){const e=t.clock;if(!e)return;e.sample(),e.dispose(),delete t.clock;const n=t.timing;n.total+=n.current,n.current=0,n.count++;const o=t.hit||t.round>=t.plan.rounds,a=(t.hit?t.reason||"\u5DF2\u53D6\u5F97\u6307\u5B9A\u76EE\u6A19":o?"\u7DF4\u529F\u5B8C\u6210":"\u7DF4\u529F\u9032\u5EA6")+" "+t.round+"\uFF0F"+t.plan.rounds+" \u5834"+(n.count<t.round?"\uFF08\u5F9E\u63A5\u7E8C\u5F8C\u8A08\u6642\uFF09":"")+`
 `+nt(n)+(t.awayUsed?"\n其中離線補跑 "+Q(t.awayUsed):"")+(o?`
