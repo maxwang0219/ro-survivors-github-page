@@ -140,7 +140,7 @@ export function openEquipmentGuide({mount,items,jobs,slots,skillName,rules,quali
       if(j&&!item.fits(j))continue;
       if(skill.value&&!possible)possible=item.sources.some(s=>matches(item,s));
       if(slot.value&&(slot.value==="def"?["weapon","acc"].includes(item.slot):item.slot!==slot.value))continue;
-      const named=[item.name,item.type,item.id].join(" ").toLowerCase().includes(term);
+      const named=[item.name,item.type,item.id,"#"+item.id].join(" ").toLowerCase().includes(term);
       const entries=item.sources.filter(s=>(!tier||tier===s.tier)&&(named||s.label.toLowerCase().includes(term))&&matches(item,s));
       if(!entries.length&&(tier||skill.value||item.sources.length||!named))continue;
       results.push({item,entries});
