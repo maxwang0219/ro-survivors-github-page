@@ -679,8 +679,32 @@ export function openLoadoutManager(ctx) {
             if (rec) {
               const pKey = `leiji.plan.v1.${target.id}`;
               const prev = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
-              const nextSkills = rec.skill ? [rec.skill, ...(prev.skills || []).filter(s => s !== rec.skill)].slice(0, 5) : prev.skills;
-              ls?.setItem?.(pKey, JSON.stringify({ ...prev, ...(nextSkills ? { skills: nextSkills } : {}), focus: rec.skill || prev.focus || "", deity: rec.skill || prev.deity || "", strategy: rec.mode === "clear" ? "crowd" : "boss" }));
+              const revZh = Object.fromEntries(Object.entries(SKILL_ZH).map(([id, zh]) => [zh, id]));
+              const slotSkills = (rec.slots5 || []).map(raw => {
+                const base = String(raw).split("（")[0].split("(")[0].trim();
+                return revZh[base] || null;
+              }).filter(Boolean);
+              const nextSkills = rec.skill
+                ? [...new Set([rec.skill, ...slotSkills])].slice(0, 5)
+                : (slotSkills.length ? [...new Set(slotSkills)].slice(0, 5) : prev.skills);
+              const nextFocus = rec.skill || prev.focus || "";
+              const nextDeity = rec.skill || prev.deity || "";
+              const nextProfiles = prev.profiles && typeof prev.profiles === "object"
+                ? Object.fromEntries(Object.entries(prev.profiles).map(([st, prof]) => [st, {
+                    ...prof,
+                    ...(nextSkills ? { skills: nextSkills } : {}),
+                    focus: nextFocus,
+                    deity: nextDeity,
+                  }]))
+                : prev.profiles;
+              ls?.setItem?.(pKey, JSON.stringify({
+                ...prev,
+                ...(nextSkills ? { skills: nextSkills } : {}),
+                ...(nextProfiles ? { profiles: nextProfiles } : {}),
+                focus: nextFocus,
+                deity: nextDeity,
+                strategy: rec.mode === "clear" ? "crowd" : "boss",
+              }));
             }
           } catch {}
         }
@@ -699,11 +723,23 @@ export function openLoadoutManager(ctx) {
             const ls = ctx.storage ?? globalThis.localStorage;
             const pKey = `leiji.plan.v1.${target.id}`;
             const prev = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
+            const nextSkills = Array.isArray(preset.leiji.skills) && preset.leiji.skills.length ? preset.leiji.skills : prev.skills;
+            const nextFocus = preset.leiji.focus ?? prev.focus ?? "";
+            const nextDeity = preset.leiji.deity ?? prev.deity ?? "";
+            const nextProfiles = prev.profiles && typeof prev.profiles === "object"
+              ? Object.fromEntries(Object.entries(prev.profiles).map(([st, prof]) => [st, {
+                  ...prof,
+                  ...(nextSkills ? { skills: nextSkills } : {}),
+                  focus: nextFocus,
+                  deity: nextDeity,
+                }]))
+              : prev.profiles;
             ls?.setItem?.(pKey, JSON.stringify({
               ...prev,
-              skills: Array.isArray(preset.leiji.skills) && preset.leiji.skills.length ? preset.leiji.skills : prev.skills,
-              focus: preset.leiji.focus ?? prev.focus ?? "",
-              deity: preset.leiji.deity ?? prev.deity ?? "",
+              skills: nextSkills,
+              ...(nextProfiles ? { profiles: nextProfiles } : {}),
+              focus: nextFocus,
+              deity: nextDeity,
               strategy: preset.leiji.strategy || prev.strategy || "boss",
             }));
           } catch {}
