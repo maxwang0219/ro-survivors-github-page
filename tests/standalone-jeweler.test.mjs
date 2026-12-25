@@ -64,7 +64,7 @@ test("a batch rolls each quality and saves the entire purchase once", () => {
 });
 
 test("invalid quantities, insufficient funds and failed rolls never save a partial batch", () => {
-  for (const count of [0, -1, 1.5, "2", 11, NaN]) {
+  for (const count of [0, -1, 1.5, "2", 101, NaN]) {
     const f = fixture();
     assert.throws(() => f.jeweler.craftBatch("g.str", "hero", count), { code: "invalid" });
     assert.equal(f.writes(), 0);

@@ -7429,6 +7429,12 @@ const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;
   }else{
     const jewel=na(key);
     if(!jewel||!tx(jewel.color,slot)||!(jewels[key]>0))throw new Error(Cg());
+    const replaced=fitted[hole];
+    if(replaced&&na(replaced)){
+      const count=jewels[replaced]??0;
+      if(!Number.isSafeInteger(count)||count<0||count>=Number.MAX_SAFE_INTEGER)throw new Error(Cg());
+      jewels[replaced]=count+1;
+    }
     if(--jewels[key]===0)delete jewels[key];
   }
   fitted[hole]=key;
@@ -7549,7 +7555,7 @@ function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
         ${n}`}Dt("jw-content").innerHTML=`<div class="smith-body jw-set"><div class="smith-side"><div class="cand-list">${O||""}</div></div><div class="smith-detail">${_}</div></div>`,Dt("jw-go").classList.add("hidden");
     const side=Dt("jw-content").querySelector(".smith-side .cand-list");
     jewelPages.attach(side,G.length,D);side.scrollTop=offset;
-    Dt("jw-content").querySelectorAll(".smith-side .cand").forEach(J=>J.onclick=()=>(m=J.dataset.uid,n="",p())),A&&filterRows(Dt("jw-content").querySelector(".jw-list"),".jw-row",v().filter(x=>tx(x.j.color,Ae[A.itemId].slot)).map(x=>({grade:d(Ue[x.j.quality].name),text:Yn(x.j)+" "+yi(x.j,Eh(A.itemId))+" "+x.key})),"gem"),A&&(Dt("jw-content").querySelectorAll("[data-unset]").forEach(J=>J.onclick=()=>U(A,Number(J.dataset.unset))),Dt("jw-content").querySelectorAll(".smith-detail .jw-row").forEach(J=>J.onclick=()=>B(A,J.dataset.key)))},R=G=>{return !skillJewels.canUse(t,G)?` · <span class="jw-short">${d("No es de tu job")}</span>`:""},B=(G,O)=>{const A=na(O);if(!A)return;const _=N(G),F=Math.max(0,_.indexOf(null)),V=_[F]?na(_[F]):null,J=[d("Vas a poner {what} en {piece}.",{what:vr(A),piece:`<b>${Yt(ea(G))}</b>`})];V&&J.push(`<div class="ref-warn">${d("La gema que tiene ahora ({what}) se romperá y no te dará nada.",{what:Yt(Yn(V))})}${local?S(" Extráela primero para conservarla."," Remove it first to keep it.","要保留舊寶石，請先按「拔除寶石」。"," Remova primeiro para conservar.","残すには先に外してください。"):""}</div>`),(!local&&J.push(`<div class="ref-warn">${d("La pieza dejará de ser comerciable para siempre, aunque luego le quites la gema.")}</div>`)),ga(d("Engarzar gema"),J.join(""),d("Engarzar"),()=>b(async()=>{local?saveLocalJewelSocket(a,G.uid,F,O,_[F]??null):await _B(G.uid,F,O),H.ui("bs_refinesuccess",.5),n=""}))},U=(gear,hole)=>{
+    Dt("jw-content").querySelectorAll(".smith-side .cand").forEach(J=>J.onclick=()=>(m=J.dataset.uid,n="",p())),A&&filterRows(Dt("jw-content").querySelector(".jw-list"),".jw-row",v().filter(x=>tx(x.j.color,Ae[A.itemId].slot)).map(x=>({grade:d(Ue[x.j.quality].name),text:Yn(x.j)+" "+yi(x.j,Eh(A.itemId))+" "+x.key})),"gem"),A&&(Dt("jw-content").querySelectorAll("[data-unset]").forEach(J=>J.onclick=()=>U(A,Number(J.dataset.unset))),Dt("jw-content").querySelectorAll(".smith-detail .jw-row").forEach(J=>J.onclick=()=>B(A,J.dataset.key)))},R=G=>{return !skillJewels.canUse(t,G)?` · <span class="jw-short">${d("No es de tu job")}</span>`:""},B=(G,O)=>{const A=na(O);if(!A)return;const _=N(G),F=Math.max(0,_.indexOf(null)),V=_[F]?na(_[F]):null,J=[d("Vas a poner {what} en {piece}.",{what:vr(A),piece:`<b>${Yt(ea(G))}</b>`})];V&&J.push(`<div class="ref-warn">${local?S(`La gema actual (${Yt(Yn(V))}) volverá intacta a tu bolsa.`,`The current jewel (${Yt(Yn(V))}) will be returned intact to your bag.`,`目前的寶石（${Yt(Yn(V))}）將自動拔除並完整放回寶石袋。`,`A gema atual (${Yt(Yn(V))}) voltará intacta para a bolsa.`,`現在の宝石（${Yt(Yn(V))}）は自動で外れ、そのまま袋に戻ります。`):d("La gema que tiene ahora ({what}) se romperá y no te dará nada.",{what:Yt(Yn(V))})}</div>`),(!local&&J.push(`<div class="ref-warn">${d("La pieza dejará de ser comerciable para siempre, aunque luego le quites la gema.")}</div>`)),ga(d("Engarzar gema"),J.join(""),d("Engarzar"),()=>b(async()=>{local?saveLocalJewelSocket(a,G.uid,F,O,_[F]??null):await _B(G.uid,F,O),H.ui("bs_refinesuccess",.5),n=""}))},U=(gear,hole)=>{
     if (br) return;
     const key = N(gear)[hole], jewel = key && na(key);
     if (!jewel) return;

@@ -509,6 +509,7 @@ export function openLoadoutManager(ctx) {
       <button type="button" class="lm-close" id="lm-close">關閉</button>
     </div>
     <div class="lm-body">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略</label>
       <div class="lm-status" id="lm-status"></div>
       <div id="lm-list" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>
@@ -611,6 +612,19 @@ export function openLoadoutManager(ctx) {
     try {
       if (act === "apply-builtin") {
         const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
+        if (dialog.querySelector("#lm-sync-leiji")?.checked && target) {
+          try {
+            const ls = ctx.storage ?? globalThis.localStorage;
+            const recRaw = ls?.getItem?.(`leiji.loadout.v1.${target.id}`);
+            const rec = recRaw ? JSON.parse(recRaw) : null;
+            if (rec) {
+              const pKey = `leiji.plan.v1.${target.id}`;
+              const prev = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
+              const nextSkills = rec.skill ? [rec.skill, ...(prev.skills || []).filter(s => s !== rec.skill)].slice(0, 5) : prev.skills;
+              ls?.setItem?.(pKey, JSON.stringify({ ...prev, ...(nextSkills ? { skills: nextSkills } : {}), focus: rec.skill || prev.focus || "", strategy: rec.mode === "clear" ? "crowd" : "boss" }));
+            }
+          } catch {}
+        }
         const extra = [
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
@@ -621,6 +635,20 @@ export function openLoadoutManager(ctx) {
         const store = readCustomStore(ctx);
         const preset = store[job.id]?.[Number(btn.dataset.slot)];
         const res = applyCustomLoadout(ctx, job, preset, target);
+        if (dialog.querySelector("#lm-sync-leiji")?.checked && target && preset?.leiji) {
+          try {
+            const ls = ctx.storage ?? globalThis.localStorage;
+            const pKey = `leiji.plan.v1.${target.id}`;
+            const prev = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
+            ls?.setItem?.(pKey, JSON.stringify({
+              ...prev,
+              skills: Array.isArray(preset.leiji.skills) && preset.leiji.skills.length ? preset.leiji.skills : prev.skills,
+              focus: preset.leiji.focus ?? prev.focus ?? "",
+              deity: preset.leiji.deity ?? prev.deity ?? "",
+              strategy: preset.leiji.strategy || prev.strategy || "boss",
+            }));
+          } catch {}
+        }
         const extra = [
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",

@@ -149,7 +149,7 @@ export function createStandaloneJeweler({
   return {
     craftMany,
     craftBatch(spec, characterId, count) {
-      if (count > 10) fail("invalid");
+      if (count > 100) fail("invalid");
       return craftMany(spec, characterId, count);
     },
     craft(spec, characterId) {

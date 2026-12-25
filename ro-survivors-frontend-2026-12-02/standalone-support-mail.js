@@ -134,6 +134,27 @@ export function createSupportMailbox({panel, translate:t, language, alert, onPub
       if (generation !== current) return;
       update(data.waiting);
       if (sent) status.textContent = t("Enviado.","Message sent.","信件已寄出。","Enviado.","送信しました。");
+      const unclaimedRows = data.items.filter(m => m.reply && Object.keys(m.reward || {}).length && !m.claimed_at);
+      if (unclaimedRows.length) {
+        const claimAllBtn = button(t("Recoger todo","Claim all","全部領取","Receber tudo","一括受け取り") + ` (${unclaimedRows.length})`, async () => {
+          claimAllBtn.disabled = true;
+          let claimedCount = 0;
+          try {
+            for (const m of unclaimedRows) {
+              await api.claim(m.id);
+              claimedCount++;
+            }
+            if (generation !== current) return;
+            status.textContent = t("Guardado.","Saved to your account.",`已一鍵領取 ${claimedCount} 封獎勵信件。`,"Salvo na conta.","アカウントに保存しました。");
+            list();
+          } catch (e) {
+            if (generation !== current) return;
+            error(e);
+            claimAllBtn.disabled = false;
+          }
+        }, true);
+        toolbar.append(claimAllBtn);
+      }
       if (!data.total) content.append(node("p",t("Sin cartas.","No messages yet.","目前沒有信件。","Sem cartas.","まだ手紙はありません。")));
       for (const message of data.items) {
         const row = localizedAdminGift(message, language);

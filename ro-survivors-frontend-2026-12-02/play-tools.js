@@ -350,10 +350,19 @@ export function makeTools(api){
     btn(top,"版本及裝置",()=>deviceInfo());
 
     btn(top,"裝備願望清單",()=>wishPanel(hero,api));
+    const presetRow=el("div",body,null,"pt-wrap");
     const strict=toggle(body,"嚴格保留 · T4 紅色聖物且技能 ≥ 19%",policies().strict19!==false);
     note(body,"遠征、節慶活動及自動練功結算時，其餘新掉落裝備一律出售，包含無技能裝備。原有背包、劇情獎勵、卡片和材料不受影響。");
     const regular=el("div",body);
     regular.hidden=strict.checked;
+    const applyPreset=(patch)=>{
+      const next={slots:{},items:[],skills:[],pair:[],perfect:false,foreign:false,...policies(),...patch};
+      if(!writePref("saleRules",next))return alert("設定未儲存");
+      policy=next;strict.checked=next.strict19!==false;regular.hidden=strict.checked;
+    };
+    btn(presetRow,"極嚴（只留 T4 聖物 ≥19%）",()=>applyPreset({strict19:true,t4Only:true}));
+    btn(presetRow,"依詞綴組合過濾",()=>applyPreset({strict19:false,t4Only:false,requirePair:Boolean(policies().pair?.length)}));
+    btn(presetRow,"寬鬆練等（≥15% 保留）",()=>applyPreset({strict19:false,t4Only:false,requirePair:false}));
     strict.onchange=()=>{
       const next={slots:{},items:[],skills:[],pair:[],perfect:false,foreign:false,...policies(),strict19:strict.checked};
       if(!writePref("saleRules",next)){strict.checked=!strict.checked;alert("設定未儲存");return}
