@@ -100,7 +100,10 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
     saveCharacterWithStash: (_h, src) => { saved++; if (src?.jewels) account.jewels = src.jewels; },
     refreshAvatar: () => { refreshed++; },
     lineage: () => ["swordsman", "knight"],
+    storage: new Map(),
   };
+  ctx.storage.setItem = (k, v) => ctx.storage.set(k, v);
+  ctx.storage.getItem = k => ctx.storage.get(k) ?? null;
 
   const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
   assert.equal(res.equippedCount, 10);
@@ -111,6 +114,10 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.ok(res.talentTotal > 0);
   assert.equal(saved, 1);
   assert.equal(refreshed, 1);
+  const savedRec = JSON.parse(ctx.storage.getItem(`leiji.loadout.v1.${hero.id}`));
+  assert.equal(savedRec.jobId, lk.id);
+  assert.equal(savedRec.mode, "boss");
+  assert.ok(savedRec.skill);
 
   const custom = captureCustomLoadout(hero, "自訂打王");
   hero.equipped = {};

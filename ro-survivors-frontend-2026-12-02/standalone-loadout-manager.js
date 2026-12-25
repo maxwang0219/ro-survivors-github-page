@@ -250,6 +250,19 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if (ctx.hero && target.id === ctx.hero.id) {
     ctx.refreshAvatar?.(target.id);
   }
+  try {
+    const ls = ctx.storage ?? globalThis.localStorage;
+    ls?.setItem?.(`leiji.loadout.v1.${target.id}`, JSON.stringify({
+      jobId: jobEntry.id,
+      jobName: jobEntry.name,
+      mode,
+      label: spec.label,
+      skill: spec.skill ?? null,
+      slots5: Array.isArray(spec.slots5) ? spec.slots5.slice() : [],
+      twoHand: Boolean(spec.twoHand),
+      at: Date.now(),
+    }));
+  } catch {}
 
   const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);
   return {

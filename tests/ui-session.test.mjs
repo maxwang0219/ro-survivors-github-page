@@ -625,3 +625,14 @@ test("manual stop distinguishes round 156 in flight from 156 settled without cha
   assert.match(stoppedTrainingText({...s,round:1},"manual"),/尚無已結算/);
   assert.deepEqual(s,copy);
 });
+
+test("skipGreedyLoot ignores normal loot near bosses while keeping urgent meat and allowing opt-out",()=>{
+  const boss={x:100,y:0,def:{boss:"mvp"}};
+  const nearLoot={kind:"loot",x:-50,y:0};
+  const urgentMeat={kind:"meat",x:-50,y:0};
+  const base={player:{x:0,y:0},hp:100,stats:{maxHp:100},weaponBasic:"atk_dagger",time:0,enemies:[boss],pickups:[nearLoot],_m7Q:{plan:{strategy:"boss"}}};
+  assert.ok(move(base)[0]>0,"ignores nearby loot under boss by default");
+  assert.ok(move({...base,hp:20,pickups:[nearLoot,urgentMeat]})[0]<0,"still grabs urgent meat even near boss");
+  const optOut={...base,pickups:[nearLoot],_m7Q:{plan:{strategy:"boss",skipGreedyLoot:false}}};
+  assert.ok(move(optOut)[0]<0,"allows looting near boss when skipGreedyLoot is false");
+});
