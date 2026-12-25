@@ -8,6 +8,7 @@ for(const job of LOADOUT_JOBS){
       for(const id of ids||[]){
         if(!loadoutGearSkills.has(id))loadoutGearSkills.set(id,new Set());
         if(mode.skill)loadoutGearSkills.get(id).add(mode.skill);
+        if(mode.gearSkill)loadoutGearSkills.get(id).add(mode.gearSkill);
       }
     }
   }
