@@ -302,6 +302,18 @@
 
 #cp-inv-detail .inv-sale {color:#195a44;background:linear-gradient(#f5fff9,#c9ebdc);border-color:#7db9a4}
 
+#cp-card-filters { gap: 6px; }
+#cp-card-filters .inv-chip {
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+#cp-card-filters .inv-chip small {
+  font-size: 12px;
+  opacity: .85;
+}
+
 #cp-inv-quality:not(.hidden) {
   display:flex; flex-wrap:wrap; align-items:center; gap:4px;
 }
