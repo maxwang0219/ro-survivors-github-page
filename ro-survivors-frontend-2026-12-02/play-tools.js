@@ -1508,9 +1508,18 @@ export function squadPanel(parent,hero,jobs,build){
   if(!parent||parent.querySelector(".solo-squad"))return;
   const key="squad."+hero.id, saved=readPref(key,null);
   const slots=soloRoster({...saved,enabled:true,count:5},jobs);
-  const defaults=[["knight","tank"],["priest","heal"],["bard","aid"],["crusader","cover"]];
+  let loadoutSquad=null;
+  try{
+    const rec=JSON.parse(localStorage.getItem("leiji.loadout.v1."+hero.id)||"null");
+    const jid=rec?.jobId||(hero.job==="bard"?(hero.look?.gender==="f"?"gypsy":"clown"):(hero.advancedJob||hero.job));
+    const jobEntry=LOADOUT_JOBS.find(j=>j.id===jid||j.baseJob===hero.job&&(!j.gender||j.gender===(hero.look?.gender||"m")));
+    loadoutSquad=rec?.squad||jobEntry?.modes?.[rec?.mode||"clear"]?.squad||null;
+  }catch{}
+  const defaults=Array.isArray(loadoutSquad?.members)&&loadoutSquad.members.length===4
+    ? loadoutSquad.members.map(m=>[m.job,m.role,m.stance===true])
+    : [["paladin","tank",true],["high_priest","heal",false],["high_wizard","strike",false],["gypsy","aid",false]];
   const config={enabled:saved?.enabled===true,count:saved?.enabled?Math.max(2,Math.min(5,saved.count||slots.length+1)):1,
-    stance:saved?.stance===true,members:defaults.map(([job,role],i)=>slots[i]||{job:squadChoice(job,i,jobs)??jobs[0].id,role,stance:role==="tank"})};
+    stance:saved?saved.stance===true:loadoutSquad?.selfStance===true,members:defaults.map(([job,role,st],i)=>slots[i]||{job:squadChoice(job,i,jobs)??jobs[0].id,role,stance:st})};
   const area=el("div",parent,null,"solo-squad");
   const heading=parent.querySelector("[data-rounds]")?.previousElementSibling;
   if(heading)heading.before(area);
@@ -1647,9 +1656,12 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     m.cd-=dt;m.aid-=dt;
     const backup=m.role==="reserve",healer=m.role==="heal"||backup,front=m.role==="tank"||m.stance,attack=m.role==="strike",support=m.role==="cover";
     const range=m.style==="ranged"?390:m.style==="magic"?305:m.style==="support"?230:92;
+    const strategy=game._m7Q?.plan?.strategy||"boss";
+    const safeMode=strategy==="safe",crowdMode=strategy==="crowd";
     let target=null,best=Infinity,nearest=null,near=Infinity;
     const ally=healer||support||m.role==="aid"?[player,...members.filter(v=>v.hp&&v!==m)].reduce((a,b)=>health(a)<=health(b)?a:b):player;
-    const inRange=[];
+    const inRange=[],nearThreats=[],cellCounts=crowdMode?new Map():null;
+    if(cellCounts)for(const e of game.enemies){if(!e.dead&&!e.removed&&!(e.hiddenUntil>game.time)&&dist(player,e)<=540){const k=Math.floor(e.x/160)+","+Math.floor(e.y/160);cellCounts.set(k,(cellCounts.get(k)||0)+1)}}
     for(const enemy of game.enemies){
       if(enemy.dead||enemy.removed||enemy.hiddenUntil>game.time)continue;
       const dx=enemy.x-player.x,dy=enemy.y-player.y;
@@ -1658,8 +1670,11 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       if(d>540)continue;
       const personal=dist(enemy,m);
       if(personal<near){nearest=enemy;near=personal}
+      if(!front&&personal<220&&nearThreats.length<10)nearThreats.push(enemy);
       const threat=support&&health(ally)<.6&&dist(ally,enemy)<135;
-      const score=personal*.6+d*.4-(threat?240:0)-(front&&enemy.def.boss?360:0)-(enemy===m.focus?35:0)-(attack?(enemy.def.boss?600:enemy.elite?250:0):0);
+      const shamanBonus=enemy.def?.shaman?420:0;
+      const cluster=cellCounts?Math.sqrt(Math.min(12,cellCounts.get(Math.floor(enemy.x/160)+","+Math.floor(enemy.y/160))||1)):1;
+      const score=(personal*.6+d*.4)/cluster-(threat?240:0)-shamanBonus-(front&&enemy.def.boss?360:0)-(enemy===m.focus?35:0)-(attack?(enemy.def.boss?(crowdMode?280:600):enemy.elite?250:0):0);
       if(score<best){best=score;target=enemy}
       if(support&&d<195&&!enemy.def.boss&&inRange.length<7)inRange.push(enemy);
     }
@@ -1674,7 +1689,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       return d?[dx/d,dy/d]:[side,0];
     };
 
-    const retreat=health(m)<.28&&!front;
+    const retreat=health(m)<(safeMode?.38:.28)&&!front;
     const anchor=retreat?(members.find(v=>v.hp&&v.role==="heal"&&v!==m)||player):ally;
     let x=anchor.x+side*(45+i*14),y=anchor.y+(healer?64:front?-64:20);
     m.action=retreat?"退守":healer?"支援":support?"協防":"集結";
@@ -1684,26 +1699,61 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     }else if(target&&!retreat){
       const [ux,uy]=unit(anchor,target),gap=dist(anchor,target);
       const flank=side*(front?14:range<150?32:64);
-      let advance=gap-range*(front?.44:.76);
+      let advance=gap-range*(front?.44:.78);
       if(!shield&&(healer||m.role==="aid"))advance=Math.max(-145,Math.min(65,advance));
       if(!shield&&support)advance=Math.max(-65,Math.min(110,advance));
       x=anchor.x+ux*advance-uy*flank;y=anchor.y+uy*advance+ux*flank;
       m.action=front?"接敵":support?"協防":healer?"支援":"進攻";
-      if((!shield||nearest===boss)&&!front&&range>160&&nearest&&near<range*.46){
+      if((!shield||nearest===boss)&&!front&&range>160&&nearest&&near<range*(safeMode?.56:.48)){
         const [rx,ry]=unit(nearest,m);
-        x=p.x+rx*90-ry*side*35;y=p.y+ry*90+rx*side*35;m.action="拉開";
+        x=p.x+rx*95-ry*side*35;y=p.y+ry*95+rx*side*35;m.action="拉開";
       }
     }
     const radius=Math.hypot(x-player.x,y-player.y);
     if(!shield&&radius>405&&!m.rescue){
       x=player.x+(x-player.x)*405/radius;y=player.y+(y-player.y)*405/radius;
     }
-    // Slide along blocked routes before switching sides.
-    const dx=x-p.x,dy=y-p.y,len=Math.hypot(dx,dy),walk=len>12;
+    // Regi-style optimized pathing: A* detour around walls + multi-angle crowd/wall steering + smooth heading.
+    const walkable=(wx,wy)=>(!game.bounds||wx>=game.bounds.x0&&wx<=game.bounds.x1&&wy>=game.bounds.y0&&wy<=game.bounds.y1)&&(!game.walk||game.walk.lineClear(p.x,p.y,wx,wy));
+    let destX=x,destY=y;
+    if(game.walk&&Math.hypot(destX-p.x,destY-p.y)>16&&!walkable(destX,destY)){
+      if(!m.path||!m.path.length||game.time>=(m.replan||0)){
+        const dest=game.walk.nearestWalkable(destX,destY);
+        m.path=dest?game.walk.pathTo(p.x,p.y,...dest):null;
+        m.replan=game.time+.9;
+      }
+      while(m.path&&m.path.length>1&&(Math.hypot(m.path[0].x-p.x,m.path[0].y-p.y)<12||walkable(m.path[1].x,m.path[1].y)))m.path.shift();
+      if(m.path&&m.path.length){destX=m.path[0].x;destY=m.path[0].y}
+    }else{m.path=null}
+    const dx=destX-p.x,dy=destY-p.y,len=Math.hypot(dx,dy),walk=len>12;
     let vx=0,vy=0;
     if(walk){
+      let steerAngle=Math.atan2(dy,dx);
+      const angles=[0,.38,-.38,.78,-.78,1.18,-1.18,1.57,-1.57,2,-2,2.55,-2.55,Math.PI];
+      let bestSteer=-Infinity,chosen=steerAngle;
+      for(const off of angles){
+        const cand=steerAngle+off,ca=Math.cos(cand),sa=Math.sin(cand);
+        if(!walkable(p.x+ca*10,p.y+sa*10))continue;
+        let sc=2*Math.cos(off)+(m.heading!=null?.85*Math.cos(cand-m.heading):0);
+        if(!walkable(p.x+ca*44,p.y+sa*44))sc-=m.path?.length?.5:2.5;
+        if(!front){
+          const avoid=safeMode?135:85;
+          for(const w of nearThreats){
+            if(w===target)continue;
+            const wx=w.x-p.x,wy=w.y-p.y,proj=Math.max(0,Math.min(100,wx*ca+wy*sa)),sep=Math.hypot(wx-ca*proj,wy-sa*proj);
+            if(sep<avoid)sc-=2.6*(1-sep/avoid);
+          }
+        }
+        if(sc>bestSteer){bestSteer=sc;chosen=cand}
+      }
+      if(m.heading!=null){
+        const turn=Math.atan2(Math.sin(chosen-m.heading),Math.cos(chosen-m.heading));
+        const clamped=m.heading+Math.max(-.62,Math.min(.62,turn));
+        if(walkable(p.x+Math.cos(clamped)*16,p.y+Math.sin(clamped)*16))chosen=clamped;
+      }
+      m.heading=chosen;
       const stride=Math.min(len,dt*290);
-      let nx=p.x+dx/len*stride,ny=p.y+dy/len*stride;
+      let nx=p.x+Math.cos(chosen)*stride,ny=p.y+Math.sin(chosen)*stride;
       if(game.walk){
         [nx,ny]=game.walk.resolveSwept(p.x,p.y,nx,ny);
         if(Math.hypot(nx-p.x,ny-p.y)<stride*.2){
@@ -1714,7 +1764,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       }else if(game.bounds){const b=game.bounds;nx=Math.min(b.x1,Math.max(b.x0,nx));ny=Math.min(b.y1,Math.max(b.y0,ny))}
       vx=(nx-p.x)/stride;vy=(ny-p.y)/stride;
       p.x=nx;p.y=ny;
-    }
+    }else{m.heading=null}
     a.update(dt,vx,vy);
     if(m.rescue)return;
     if(m.aid<=0&&healer){

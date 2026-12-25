@@ -8,6 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1] / "ro-survivors-frontend-2026-12-02"
 BUILDS_HTML = ROOT / "builds.html"
+TIPS_HTML = ROOT / "tips.html"
 OUT_JS = ROOT / "standalone-loadout-data.js"
 
 JOB_META = {
@@ -166,6 +167,117 @@ def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
     }
 
 
+SQUAD_BADGE_MAP = {
+    "聖": {"job": "paladin", "role": "tank", "stance": True},
+    "補": {"job": "high_priest", "role": "heal", "stance": False},
+    "援": {"job": "high_priest", "role": "reserve", "stance": False},
+    "獵": {"job": "sniper", "role": "strike", "stance": False},
+    "舞": {"job": "gypsy", "role": "aid", "stance": False},
+    "巫": {"job": "high_wizard", "role": "strike", "stance": False},
+    "刺": {"job": "assassin_cross", "role": "strike", "stance": False},
+}
+
+
+def parse_squad_from_builds():
+    if not BUILDS_HTML.exists():
+        return {}
+    raw = subprocess.check_output(
+        [
+            "node",
+            "-e",
+            "const fs=require('fs');const h=fs.readFileSync(process.argv[1],'utf8');"
+            "const pm=h.match(/const PARTY_PRESETS = (\\{[\\s\\S]*?\\n\\});/);"
+            "const jm=h.match(/const JOB_PARTY_KEY = (\\{[\\s\\S]*?\\n\\});/);"
+            "if(!pm||!jm)process.exit(2);"
+            "const P=eval('('+pm[1]+')');const J=eval('('+jm[1]+')');"
+            "console.log(JSON.stringify({P,J}));",
+            str(BUILDS_HTML),
+        ],
+        text=True,
+        encoding="utf-8",
+    )
+    parsed = json.loads(raw)
+    presets = parsed["P"]
+    job_key = parsed["J"]
+    out = {}
+    for jid, pkey in job_key.items():
+        preset = presets.get(pkey, {})
+        self_tank = bool(preset.get("selfTank", False))
+        out[jid] = {}
+        for mode in ("clear", "hybrid", "boss", "raid"):
+            m_obj = preset.get(mode, {})
+            code = m_obj.get("p5", "")
+            p1 = m_obj.get("p1", "")
+            # clear mode for lk_tank/pala_tank explicitly says 關坦克姿態/關姿態
+            mode_self = self_tank and ("單刷關坦克姿態" not in p1 and "單刷關姿態" not in p1)
+            members = [dict(SQUAD_BADGE_MAP[ch]) for ch in code if ch in SQUAD_BADGE_MAP]
+            out[jid][mode] = {
+                "selfStance": mode_self,
+                "members": members,
+            }
+    return out
+
+
+def squad_for(jid, mode, builds_squad=None):
+    """Return optimized 1-5 player squad config parsed from builds.html (with safe fallback)."""
+    if builds_squad and jid in builds_squad and mode in builds_squad[jid]:
+        return builds_squad[jid][mode]
+    def m(job, role, stance=False):
+        return {"job": job, "role": role, "stance": stance}
+
+    tank = m("paladin", "tank", True)
+    heal = m("high_priest", "heal")
+    wiz = m("high_wizard", "strike")
+    hun = m("sniper", "strike")
+    aid = m("gypsy", "aid")
+    sin = m("assassin_cross", "strike")
+
+    if jid == "paladin":
+        if mode == "clear":
+            return {"selfStance": False, "members": [heal, wiz, aid, hun]}
+        if mode == "raid":
+            return {"selfStance": True, "members": [heal, hun, hun, aid]}
+        return {"selfStance": True, "members": [heal, hun, aid, sin]}
+
+    if jid == "lord_knight":
+        if mode == "clear":
+            return {"selfStance": False, "members": [tank, heal, wiz, aid]}
+        if mode == "raid":
+            return {"selfStance": True, "members": [heal, hun, hun, aid]}
+        return {"selfStance": True, "members": [heal, hun, aid, wiz]}
+
+    if jid == "high_priest":
+        if mode == "clear":
+            return {"selfStance": False, "members": [tank, wiz, hun, aid]}
+        if mode == "raid":
+            return {"selfStance": False, "members": [tank, hun, hun, aid]}
+        return {"selfStance": False, "members": [tank, hun, wiz, aid]}
+
+    if mode == "raid":
+        return {"selfStance": False, "members": [tank, heal, hun, hun]}
+
+    if jid in ("sniper", "gunslinger", "ninja"):
+        return {"selfStance": False, "members": [tank, heal, wiz, aid]}
+
+    if jid == "clown":
+        if mode == "clear":
+            return {"selfStance": False, "members": [tank, heal, wiz, hun]}
+        return {"selfStance": False, "members": [tank, heal, hun, wiz]}
+
+    if jid in ("gypsy", "professor", "soul_linker"):
+        if mode == "clear":
+            return {"selfStance": False, "members": [tank, heal, wiz, hun]}
+        return {"selfStance": False, "members": [tank, heal, hun, sin]}
+
+    if jid == "high_wizard":
+        return {"selfStance": False, "members": [tank, heal, hun, aid]}
+
+    # assassin_cross, champion, whitesmith, creator, star_gladiator, stalker
+    if mode == "clear":
+        return {"selfStance": False, "members": [tank, heal, wiz, aid]}
+    return {"selfStance": False, "members": [tank, heal, hun, aid]}
+
+
 def cards_for(jid, mode, two_hand):
     is_magic = jid in MAGIC_JOBS
     is_ranged = jid in RANGED_JOBS
@@ -242,6 +354,7 @@ def cards_for(jid, mode, two_hand):
 
 def main():
     txt = BUILDS_HTML.read_text(encoding="utf-8")
+    builds_squad = parse_squad_from_builds()
     card_map = parse_card_map(txt)
     card_names = sorted(card_map.keys(), key=len, reverse=True)
     jobs = json.loads(re.search(r"const JOBS = (\[.*?\]);", txt).group(1))
@@ -312,6 +425,7 @@ def main():
                         "acc2": [2679],
                     },
                     "cards": cards_from_builds(jid, "raid", two_hand, rj, card_names, card_map, cards_for(jid, "raid", two_hand)),
+                    "squad": squad_for(jid, "raid", builds_squad),
                 }
                 continue
             b = j[mode]
@@ -340,6 +454,7 @@ def main():
                     "acc2": [2679],
                 },
                 "cards": cards_from_builds(jid, mode, two_hand, b, card_names, card_map, cards_for(jid, mode, two_hand)),
+                "squad": squad_for(jid, mode, builds_squad),
             }
         out_jobs.append(entry)
 

@@ -6,6 +6,7 @@ import {
   applyBuiltInLoadout,
   captureCustomLoadout,
   applyCustomLoadout,
+  syncSquadConfig,
 } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 
 test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets and valid trees", () => {
@@ -232,6 +233,68 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
             `${lj.id}.${mode}.${slotName} card #${cid} (${names[0] || "?"}) not in builds.html`);
         }
       }
+    }
+  }
+});
+
+test("syncSquadConfig preserves enabled and count while updating stance and 4 members", () => {
+  const sq = {
+    selfStance: true,
+    members: [
+      { job: "high_priest", role: "heal", stance: false },
+      { job: "sniper", role: "strike", stance: false },
+      { job: "sniper", role: "strike", stance: false },
+      { job: "gypsy", role: "aid", stance: false },
+    ],
+  };
+  const disabled = syncSquadConfig(null, sq);
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.count, 1);
+  assert.equal(disabled.stance, true);
+  assert.equal(disabled.members.length, 4);
+
+  const keptCount = syncSquadConfig({ enabled: true, count: 3, stance: false, members: [] }, sq);
+  assert.equal(keptCount.enabled, true);
+  assert.equal(keptCount.count, 3);
+  assert.equal(keptCount.stance, true);
+  assert.deepEqual(keptCount.members.map(m => m.job), ["high_priest", "sniper", "sniper", "gypsy"]);
+});
+
+test("standalone-loadout-data.js squad configs stay synced with builds.html PARTY_PRESETS and tips.html JOB_SQUAD_ROWS", async () => {
+  const fs = await import("node:fs");
+  const builds = fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html", "utf8");
+  const tips = fs.readFileSync("ro-survivors-frontend-2026-12-02/tips.html", "utf8");
+  assert.ok(!/虛擬|play-tools|soloSquad/.test(tips), "tips.html must not contain private squad terms");
+  const PARTY_PRESETS = eval("(" + builds.match(/const PARTY_PRESETS = (\{[\s\S]*?\n\});/)[1] + ")");
+  const JOB_PARTY_KEY = eval("(" + builds.match(/const JOB_PARTY_KEY = (\{[\s\S]*?\n\});/)[1] + ")");
+  const rows = eval("(" + tips.match(/const JOB_SQUAD_ROWS = (\[[\s\S]*?\]);/)[1] + ")");
+  const badgeToMember = {
+    "聖": { job: "paladin", role: "tank", stance: true },
+    "補": { job: "high_priest", role: "heal", stance: false },
+    "援": { job: "high_priest", role: "reserve", stance: false },
+    "獵": { job: "sniper", role: "strike", stance: false },
+    "舞": { job: "gypsy", role: "aid", stance: false },
+    "巫": { job: "high_wizard", role: "strike", stance: false },
+    "刺": { job: "assassin_cross", role: "strike", stance: false },
+  };
+  assert.equal(rows.length, 17);
+  for (const r of rows) {
+    const lj = LOADOUT_JOBS.find(x => x.id === r.id);
+    assert.ok(lj, `missing job ${r.id}`);
+    const preset = PARTY_PRESETS[JOB_PARTY_KEY[r.id]];
+    assert.ok(preset, `missing PARTY_PRESETS for ${r.id}`);
+    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+      const sq = lj.modes[mode].squad;
+      assert.ok(sq, `missing squad for ${r.id}.${mode}`);
+      const mObj = preset[mode];
+      assert.equal(r[mode], mObj.p5, `tips.html ${r.id}.${mode} out of sync with builds.html PARTY_PRESETS`);
+      const expectedSelf = Boolean(preset.selfTank) && !mObj.p1.includes("單刷關坦克姿態") && !mObj.p1.includes("單刷關姿態");
+      assert.equal(r.selfTankModes.includes(mode), expectedSelf, `tips.html ${r.id}.${mode} selfTank mismatch`);
+      assert.equal(sq.selfStance, expectedSelf, `${r.id}.${mode} selfStance mismatch`);
+      const expectedMembers = [...mObj.p5].map(ch => badgeToMember[ch]);
+      assert.deepEqual(sq.members, expectedMembers, `${r.id}.${mode} members mismatch vs builds.html`);
+      const tankCount = (sq.selfStance ? 1 : 0) + sq.members.filter(m => m.stance).length;
+      assert.ok(tankCount <= 1, `${r.id}.${mode} must have at most 1 tank stance`);
     }
   }
 });

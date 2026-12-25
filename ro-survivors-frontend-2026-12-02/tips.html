@@ -405,10 +405,16 @@
     <!-- ==================== TAB 2: VIRTUAL SQUAD ==================== -->
     <section class="panel" id="panel-squad">
       <div class="card">
-        <h2>🎛️ 互動配隊速查器（選你的職業與人數）</h2>
+        <h2>🎛️ 互動配隊速查器（選你的職業、流派與人數）</h2>
         <div class="picker-row">
           <label for="jobSel" style="font-size:13px;color:var(--muted);font-weight:700;">你的職業：</label>
           <select id="jobSel"></select>
+          <div class="chip-group" id="modeChips">
+            <button type="button" class="chip-btn active" data-m="clear">通關推圖</button>
+            <button type="button" class="chip-btn" data-m="hybrid">推圖打王兼顧</button>
+            <button type="button" class="chip-btn" data-m="boss">極限打王MVP</button>
+            <button type="button" class="chip-btn" data-m="raid">大型副本（深淵湖 3F）</button>
+          </div>
           <div class="chip-group" id="sizeChips">
             <button type="button" class="chip-btn" data-n="2">2 人團</button>
             <button type="button" class="chip-btn" data-n="3">3 人團</button>
@@ -420,16 +426,16 @@
       </div>
 
       <div class="card">
-        <h2>📋 1–5 人大型遠征完整配隊表（金色為主坦）</h2>
+        <h2>📋 17 職業 × 4 大流派 1–5 人完整配隊表（依序取前 1–4 位即為 2–5 人團）</h2>
         <div class="tbl-wrap">
           <table>
             <thead>
               <tr>
                 <th>你的職業</th>
-                <th>2 人團</th>
-                <th>3 人團</th>
-                <th>4 人團</th>
-                <th>5 人團</th>
+                <th>通關推圖流</th>
+                <th>推圖打王兼顧流</th>
+                <th>極限打王MVP流</th>
+                <th>大型副本（深淵湖 3F）</th>
               </tr>
             </thead>
             <tbody id="squadTableBody"></tbody>
@@ -656,16 +662,36 @@
     };
     const renderCode = s => [...s].map(c => BADGE[c] || c).join("");
 
-    const ROWS = [
-      { id: "lk_tank", label: "騎士領主（自己坦）", selfTank: true, p2: "補", p3: "補獵", p4: "補獵舞", p5: "補獵舞巫", abyss5: "補獵獵舞", tip: "自己開坦克姿態站前排吸王；深淵湖若 10 秒破盾吃力，可將巫換成第 2 隻神射手（補獵獵舞）。" },
-      { id: "pala_tank", label: "聖殿十字軍（自己坦）", selfTank: true, p2: "補", p3: "補獵", p4: "補獵舞", p5: "補獵舞刺", abyss5: "補獵獵舞", tip: "你本身持盾＋光之盾＋聖音最硬，開坦克姿態定王後，深淵湖推薦「補獵獵舞」拚破盾或「補獵舞刺」拚單體爆發。" },
-      { id: "melee_dps", label: "十字刺客／武術宗師／神工匠／創造者／忍者／拳聖／輸出騎士／輸出神官", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵舞", abyss5: "聖補獵獵", tip: "自己關坦克姿態全力輸出！靠攏神官吃團補，深淵湖破盾不足就改雙神射手（聖補獵獵）。" },
-      { id: "stalker", label: "神行太保", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補巫", p5: "聖補獵舞", abyss5: "聖補獵獵", tip: "神行太保偏向單體／背刺爆發，4 人團配超魔導師補清怪，5 人團深淵湖用「聖補獵舞」或「聖補獵獵」。" },
-      { id: "ranged_dps", label: "神射手／神槍手", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補巫", p5: "聖補巫舞", abyss5: "聖補獵獵", tip: "你本身已是頂級遠程破盾手，一般推圖 5 人帶「聖補巫舞」讓超魔導清怪最快；深淵湖極限破盾也可直接帶「聖補獵獵」（同職無懲罰）。" },
-      { id: "clown", label: "搞笑藝人", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵巫", abyss5: "聖補獵獵", tip: "自己關姿態打奧義箭亂舞＋塔羅牌，5 人團配神射手＋超魔導兼顧清怪與打王。" },
-      { id: "gypsy_sage", label: "冷豔舞姬／智者／悟靈士", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵刺", abyss5: "聖補獵獵", tip: "自己關姿態輸出；深淵湖三樓因王招痛，建議將刺客換成第 2 隻神射手（聖補獵獵）或舞姬輔助（聖補獵舞）更穩。" },
-      { id: "hw", label: "超魔導師", selfTank: false, p2: "聖", p3: "聖補", p4: "聖補獵", p5: "聖補獵舞", abyss5: "聖補獵獵", tip: "你清前 3 分鐘小怪海最快！王房 10 秒破盾交給你＋神射手（若破盾還差一點，直接「聖補獵獵」）。" },
-      { id: "hp_heal", label: "神官（自己補）", selfTank: false, p2: "聖", p3: "聖獵", p4: "聖獵巫", p5: "聖獵巫舞", abyss5: "聖獵獵舞", tip: "自己負責補血與光環（關坦克姿態），把 3 個位置全部交給輸出＋輔助！深淵湖推薦「聖獵獵舞」破盾超穩。" },
+    const SQUAD_MODE_LABELS = {
+      clear: "通關推圖流",
+      hybrid: "推圖打王兼顧流",
+      boss: "極限打王MVP流",
+      raid: "大型副本推圖流（深淵湖 3F）",
+    };
+    const SQUAD_MODE_TIPS = {
+      clear: "推圖優先配超魔導師清怪海＋冷豔舞姬縮短隊友攻擊間隔，快速衝關卡等級與湊滿 5 格技能。",
+      hybrid: "兼顧小怪與菁英／頭目，保留穩定前排與補師並補上單體破盾／爆發主力。",
+      boss: "全力針對單體王與護盾，維持全隊僅主坦 1 人開坦克姿態。",
+      raid: "深淵湖 3F 必備雙破盾輸出（神射手）或主坦＋補師＋雙射手，確保 10 秒內擊破 Boss 4% MaxHP 護盾。",
+    };
+    const JOB_SQUAD_ROWS = [
+      { id: "lord_knight", name: "騎士領主", clear: "補巫獵舞", hybrid: "補獵舞巫", boss: "補獵舞刺", raid: "補獵獵舞", selfTankModes: ["hybrid", "boss", "raid"], tip: "通關推圖關姿態全攻清圖（補巫獵舞）；兼顧／打王／大型副本自己開坦克姿態吸王，深淵湖配「補獵獵舞」破盾最穩。" },
+      { id: "paladin", name: "聖殿十字軍", clear: "補巫獵舞", hybrid: "補獵舞巫", boss: "補獵舞刺", raid: "補獵獵舞", selfTankModes: ["hybrid", "boss", "raid"], tip: "推圖關姿態靠聖音＋十字星清圖；兼顧／打王／大型副本開坦克姿態穩穩扛王，深淵湖配「補獵獵舞」扛吐息＋破盾。" },
+      { id: "high_wizard", name: "超魔導師", clear: "聖補獵舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "你清怪速度最快，全程關坦克姿態；一般／打王帶「聖補獵舞」，深淵湖 3F 配「聖補獵獵」補齊破盾。" },
+      { id: "professor", name: "智者", clear: "聖補巫獵", hybrid: "聖補獵舞", boss: "聖補獵刺", raid: "聖補獵獵", selfTankModes: [], tip: "推圖帶超魔導＋神射手清場；兼顧帶「聖補獵舞」，極限打王帶「聖補獵刺」，深淵湖 3F 帶「聖補獵獵」。" },
+      { id: "sniper", name: "神射手", clear: "聖補巫舞", hybrid: "聖補巫舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "你本身是頂級遠程輸出手，推圖／兼顧帶「聖補巫舞」最快；極限打王帶「聖補獵舞」，深淵湖帶「聖補獵獵」。" },
+      { id: "clown", name: "搞笑藝人", clear: "聖補獵巫", hybrid: "聖補獵巫", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "自己關姿態打奧義箭亂舞＋塔羅牌，推圖／兼顧帶「聖補獵巫」，打王搭舞姬雙光環「聖補獵舞」，深淵湖「聖補獵獵」。" },
+      { id: "gypsy", name: "冷豔舞姬", clear: "聖補巫獵", hybrid: "聖補獵舞", boss: "聖補獵刺", raid: "聖補獵獵", selfTankModes: [], tip: "推圖帶「聖補巫獵」清場，兼顧帶「聖補獵舞」，打王帶「聖補獵刺」拚爆發，深淵湖 3F 改「聖補獵獵」。" },
+      { id: "high_priest", name: "神官", clear: "聖巫獵舞", hybrid: "聖獵巫舞", boss: "聖獵舞刺", raid: "聖獵獵舞", selfTankModes: [], tip: "自己負責補血與光環（關坦克姿態），推圖「聖巫獵舞」、兼顧「聖獵巫舞」、打王「聖獵舞刺」、深淵湖「聖獵獵舞」。" },
+      { id: "champion", name: "武術宗師", clear: "聖補巫舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "自己關姿態全力輸出；推圖配超魔導清群，打王配神射手＋舞姬，深淵湖 3F 用「聖補獵獵」。" },
+      { id: "assassin_cross", name: "十字刺客", clear: "聖補巫舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "推圖配超魔導補範圍，打王配神射手＋舞姬強化單體，深淵湖 3F 用「聖補獵獵」。" },
+      { id: "stalker", name: "神行太保", clear: "聖補巫舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "推圖配超魔導補範圍，兼顧／打王用「聖補獵舞」，深淵湖 3F 用「聖補獵獵」（記得關背刺自動位移）。" },
+      { id: "whitesmith", name: "神工匠", clear: "聖補巫舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "推圖帶超魔導＋舞姬衝等，打王帶神射手＋舞姬，深淵湖 3F 改「聖補獵獵」。" },
+      { id: "creator", name: "創造者", clear: "聖補巫舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "推圖帶超魔導＋舞姬清怪最快，打王帶神射手＋舞姬，深淵湖 3F 用「聖補獵獵」。" },
+      { id: "star_gladiator", name: "拳聖", clear: "聖補巫舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "推圖太陽爆發配超魔導清怪，流星墜落打王配神射手＋舞姬，深淵湖 3F 用「聖補獵獵」。" },
+      { id: "soul_linker", name: "悟靈士", clear: "聖補巫獵", hybrid: "聖補獵舞", boss: "聖補獵刺", raid: "聖補獵獵", selfTankModes: [], tip: "推圖帶「聖補巫獵」，兼顧帶「聖補獵舞」，打王帶「聖補獵刺」，深淵湖 3F 改「聖補獵獵」。" },
+      { id: "ninja", name: "忍者", clear: "聖補巫舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "推圖配超魔導清怪，兼顧／打王用「聖補獵舞」，深淵湖 3F 用「聖補獵獵」。" },
+      { id: "gunslinger", name: "神槍手", clear: "聖補巫舞", hybrid: "聖補巫舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "頂級遠程輸出手，推圖／兼顧帶「聖補巫舞」，極限打王帶「聖補獵舞」，深淵湖 3F 極限破盾帶「聖補獵獵」。" },
     ];
 
     // Tabs (with URL hash support e.g. #exp)
@@ -690,42 +716,56 @@
     // Populate table & picker
     const tbody = document.getElementById("squadTableBody");
     const sel = document.getElementById("jobSel");
-    ROWS.forEach((r, idx) => {
+    JOB_SQUAD_ROWS.forEach((r, idx) => {
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td><strong>${r.label}</strong></td><td>${renderCode(r.p2)}</td><td>${renderCode(r.p3)}</td><td>${renderCode(r.p4)}</td><td>${renderCode(r.p5)}</td>`;
+      const mark = mode => `${renderCode(r[mode])}${r.selfTankModes.includes(mode) ? ' <span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d;margin-left:4px;">自坦</span>' : ""}`;
+      tr.innerHTML = `<td><strong>${r.name}</strong></td><td>${mark("clear")}</td><td>${mark("hybrid")}</td><td>${mark("boss")}</td><td>${mark("raid")}</td>`;
       tbody.appendChild(tr);
       const opt = document.createElement("option");
-      opt.value = idx; opt.textContent = r.label;
+      opt.value = idx; opt.textContent = r.name;
       sel.appendChild(opt);
     });
 
     let curN = 5;
+    let curM = "clear";
     const resBox = document.getElementById("pickerResult");
     function updatePicker() {
-      const r = ROWS[Number(sel.value) || 0];
-      const code = r["p" + curN];
-      const stanceText = r.selfTank
+      const r = JOB_SQUAD_ROWS[Number(sel.value) || 0];
+      const fullCode = r[curM];
+      const sliceCode = fullCode.slice(0, Math.max(1, curN - 1));
+      const selfTank = r.selfTankModes.includes(curM);
+      const stanceText = selfTank
         ? '<span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d;">✅ 自己開坦克姿態（隊友全關）</span>'
         : '<span class="tag" style="background:rgba(56,189,248,.18);color:#7dd3fc;">❌ 自己關姿態 · 只讓「聖」開坦克姿態</span>';
       resBox.innerHTML = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-          <div style="font-size:15px;font-weight:800;">${r.label} · ${curN} 人團推薦隊友</div>
+          <div style="font-size:15px;font-weight:800;">${r.name} · ${SQUAD_MODE_LABELS[curM]} · ${curN} 人團推薦隊友</div>
           <div>${stanceText}</div>
         </div>
         <div style="font-size:20px;margin:6px 0 10px;">
-          一般／遠征推薦：${renderCode(code)}
-          ${curN === 5 ? ` &nbsp;｜&nbsp; 深淵湖 3F 極限破盾：${renderCode(r.abyss5)}` : ""}
+          ${renderCode(sliceCode)}
+          <span style="font-size:13px;color:var(--muted);margin-left:10px;">（5 人完整順序：${renderCode(fullCode)}）</span>
         </div>
-        <div style="font-size:13.5px;color:#cbd5e1;">💡 ${r.tip}</div>
+        <div style="font-size:13.5px;color:#cbd5e1;">💡 ${r.tip} ${SQUAD_MODE_TIPS[curM]}</div>
       `;
     }
     sel.addEventListener("change", updatePicker);
+    document.querySelectorAll("#modeChips .chip-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#modeChips .chip-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        curM = b.dataset.m;
+        updatePicker();
+      });
+    });
     document.querySelectorAll("#sizeChips .chip-btn").forEach(b => {
       b.addEventListener("click", () => {
         document.querySelectorAll("#sizeChips .chip-btn").forEach(x => x.classList.remove("active"));
         b.classList.add("active");
         curN = Number(b.dataset.n);
         updatePicker();
+      });
+    });
 
     // Full 32-pet catalog (verified from main-B5fPZH1M.js Fo array)
     const ALL_PETS = [
@@ -791,74 +831,7 @@
       });
     });
     renderPets();
-      });
-    });
     updatePicker();
-
-    // Full 32-pet catalog (verified from main-B5fPZH1M.js Fo array)
-    const ALL_PETS = [
-      { name:"哥布靈首領", hasAcc:true, loyal:"+5% 傷害", max:"+7.5% 傷害", src:"哥布靈營地／王座（哥布靈首領）" },
-      { name:"土波利", hasAcc:true, loyal:"+4% 傷害", max:"+6% 傷害", src:"普隆德拉南門（土波利）" },
-      { name:"瑪雅（蟻后）", hasAcc:false, loyal:"+3 護甲 · 最大 HP +8% · +8 HP/秒", max:"+3 護甲 · 最大 HP +8% · +8 HP/秒", src:"世界王／副本王蟻后" },
-      { name:"卡崙寶寶", hasAcc:false, loyal:"+4% 傷害 · +3 冷卻縮減 · +4% 移動速度", max:"+4% 傷害 · +3 冷卻縮減 · +4% 移動速度", src:"薑餅城聖誕慶典（卡崙 MVP）" },
-      { name:"狂暴妖姬（艾斯恩魔女）", hasAcc:false, loyal:"+4% 傷害 · +5% 爆擊傷害", max:"+4% 傷害 · +5% 爆擊傷害", src:"古城監獄 2F（艾斯恩魔女 MVP）" },
-      { name:"黑蛇王（墨蛇君）", hasAcc:false, loyal:"+4% 傷害 · +3% 爆擊 · +3% 移動速度", max:"+4% 傷害 · +3% 爆擊 · +3% 移動速度", src:"無盡之塔／隱藏挑戰" },
-      { name:"波波利", hasAcc:true, loyal:"+2 LUK · -3% 受到傷害", max:"+3 LUK · -4.5% 受到傷害", src:"斐揚森林／斐揚洞穴（波波利）" },
-      { name:"妖道", hasAcc:false, loyal:"+4 VIT · -4% 受到傷害", max:"+4 VIT · -4% 受到傷害", src:"由殭屍男（bon_gun）親密進化" },
-      { name:"愛麗莎", hasAcc:false, loyal:"+2 護甲 · -2% 受到傷害 · +6% 技能與肉類治療量", max:"+2 護甲 · -2% 受到傷害 · +6% 技能與肉類治療量", src:"由愛麗絲女僕親密進化" },
-      { name:"愛麗絲女僕", hasAcc:false, loyal:"+2 護甲 · -2% 受到傷害", max:"+2 護甲 · -2% 受到傷害", src:"古城騎士團 1F（愛麗絲）" },
-      { name:"月夜貓", hasAcc:false, loyal:"+4% 爆擊 · 移動時 +0.6 HP/秒 · +3% 移動速度", max:"+4% 爆擊 · 移動時 +0.6 HP/秒 · +3% 移動速度", src:"斐揚洞穴（月夜貓 MVP）" },
-      { name:"沙漠幼狼", hasAcc:true, loyal:"+2 INT · +2 冷卻縮減", max:"+3 INT · +3 冷卻縮減", src:"南門／夢羅克金字塔（沙漠幼狼）" },
-      { name:"小地龍", hasAcc:true, loyal:"+2 AGI · +2 冷卻縮減", max:"+3 AGI · +3 冷卻縮減", src:"古城／深淵湖（地龍）" },
-      { name:"天使波利", hasAcc:false, loyal:"最大 HP +5% · +15% 肉的治療量", max:"最大 HP +5% · +15% 肉的治療量", src:"由波利之王親密進化" },
-      { name:"九尾狐（進化）", hasAcc:false, loyal:"+4% 爆擊 · +0.6 HP/秒", max:"+4% 爆擊 · +0.6 HP/秒", src:"由九尾狐親密進化" },
-      { name:"白幽靈", hasAcc:true, loyal:"+5% 迴避", max:"+7.5% 迴避", src:"沉沒之船／古城（白幽靈）" },
-      { name:"殭屍（木乃伊女）", hasAcc:true, loyal:"+2 護甲 · +2 INT", max:"+3 護甲 · +3 INT", src:"斐揚洞穴（殭屍）" },
-      { name:"鬼女（土人）", hasAcc:true, loyal:"+2 INT · +3 詠唱速度", max:"+3 INT · +4.5 詠唱速度", src:"斐揚洞穴（鬼女）" },
-      { name:"九尾狐", hasAcc:true, loyal:"+2% 爆擊 · +2 DEX", max:"+3% 爆擊 · +3 DEX", src:"斐揚洞穴（九尾狐）" },
-      { name:"瘋兔", hasAcc:true, loyal:"+2% 爆擊 · +2% 傷害", max:"+3% 爆擊 · +3% 傷害", src:"普隆德拉南門（瘋兔）" },
-      { name:"小雞", hasAcc:true, loyal:"+2 STR · +2% 傷害", max:"+3 STR · +3% 傷害", src:"普隆德拉南門（小雞）" },
-      { name:"小野豬", hasAcc:true, loyal:"+2 VIT · +40 最大 HP", max:"+3 VIT · +60 最大 HP", src:"斐揚森林（小野豬）" },
-      { name:"殭屍男（bon_gun）", hasAcc:true, loyal:"+3 VIT · +20 最大 HP", max:"+5 VIT · +30 最大 HP", src:"斐揚洞穴（殭屍男）" },
-      { name:"波利之王", hasAcc:false, loyal:"+4 LUK · +2% 爆擊 · +2% 迴避", max:"+4 LUK · +2% 爆擊 · +2% 迴避", src:"由波利親密進化" },
-      { name:"波利", hasAcc:true, loyal:"+3 LUK · +1% 爆擊", max:"+5 LUK · +1.5% 爆擊", src:"普隆德拉南門（波利）" },
-      { name:"鬼女（蘇熙）", hasAcc:true, loyal:"+2 STR · +2 DEX", max:"+3 STR · +3 DEX", src:"斐揚洞穴（鬼女蘇熙）" },
-      { name:"毒蘑菇", hasAcc:true, loyal:"+2 STR · +2 INT", max:"+3 STR · +3 INT", src:"地下水道／迷藏森林（毒蘑菇）" },
-      { name:"蘑菇", hasAcc:true, loyal:"+3 DEX", max:"+5 DEX", src:"地下水道／斐揚森林（蘑菇）" },
-      { name:"吸血蝙蝠", hasAcc:true, loyal:"+3 INT", max:"+5 INT", src:"地下水道／海洞（吸血蝙蝠）" },
-      { name:"樹精", hasAcc:true, loyal:"+3 INT", max:"+5 INT", src:"斐揚森林（樹精）" },
-      { name:"狸貓", hasAcc:true, loyal:"+2 AGI · +2% 迴避", max:"+3 AGI · +3% 迴避", src:"斐揚森林（狸貓）" },
-      { name:"蝗蟲", hasAcc:true, loyal:"+0.5 HP/秒 · +25 最大 HP", max:"+0.75 HP/秒 · +37.5 最大 HP", src:"普隆德拉南門（蝗蟲）" },
-    ];
-    let petFilter = "all";
-    const petBody = document.getElementById("petTableBody");
-    const petSearch = document.getElementById("petSearch");
-    function renderPets() {
-      const q = (petSearch?.value || "").trim().toLowerCase();
-      const list = ALL_PETS.filter(p => {
-        if (petFilter === "acc" && !p.hasAcc) return false;
-        if (petFilter === "noacc" && p.hasAcc) return false;
-        if (!q) return true;
-        return `${p.name} ${p.loyal} ${p.max} ${p.src}`.toLowerCase().includes(q);
-      });
-      petBody.innerHTML = list.map(p => `<tr>
-        <td><strong>${p.name}</strong></td>
-        <td>${p.hasAcc ? '<span class="tag" style="background:rgba(52,211,153,.22);color:#6ee7b7">可戴飾品 1.5×</span>' : '<span class="tag">無飾品 1.0×</span>'}</td>
-        <td style="color:var(--muted)">${p.loyal}</td>
-        <td><strong style="color:var(--gold)">${p.max}</strong></td>
-        <td style="font-size:13px;color:var(--muted)">${p.src}</td>
-      </tr>`).join("") || '<tr><td colspan="5" style="text-align:center;color:var(--muted)">找不到符合的寵物</td></tr>';
-    }
-    if (petSearch) petSearch.addEventListener("input", renderPets);
-    document.querySelectorAll("#petFilterChips .chip-btn").forEach(b => {
-      b.addEventListener("click", () => {
-        document.querySelectorAll("#petFilterChips .chip-btn").forEach(x => x.classList.remove("active"));
-        b.classList.add("active");
-        petFilter = b.dataset.pf;
-        renderPets();
-      });
-    });
-    renderPets();
   </script>
 </body>
 </html>

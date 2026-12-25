@@ -338,6 +338,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       gearSkill: spec.gearSkill ?? spec.skill ?? null,
       slots5: Array.isArray(spec.slots5) ? spec.slots5.slice() : [],
       twoHand: Boolean(spec.twoHand),
+      squad: spec.squad ?? null,
       at: Date.now(),
     }));
     const pKey = "ro-survivors.loadout-protected.v1";
@@ -522,6 +523,21 @@ export function captureCustomLoadout(target, name, storage = globalThis.localSto
         };
       }
     }
+    const squadRaw = storage?.getItem?.(`ro.custom.tools.v1.squad.${target.id}`);
+    if (squadRaw) {
+      const sq = JSON.parse(squadRaw);
+      if (sq && typeof sq === "object" && Array.isArray(sq.members)) {
+        leiji = leiji || {};
+        leiji.squad = {
+          selfStance: sq.stance === true,
+          members: sq.members.slice(0, 4).map(m => ({
+            job: m.job,
+            role: m.role,
+            ...(m.stance === true ? { stance: true } : {}),
+          })),
+        };
+      }
+    }
   } catch {}
   return {
     name: name || "自定義組合",
@@ -545,6 +561,26 @@ export function syncLeijiPlan(prev, settings) {
     ));
   }
   return next;
+}
+
+export function syncSquadConfig(prev, squadSpec) {
+  const base = prev && typeof prev === "object" ? prev : {};
+  const enabled = base.enabled === true;
+  const count = enabled ? Math.max(2, Math.min(5, Number(base.count) || 5)) : 1;
+  const members = Array.isArray(squadSpec?.members)
+    ? squadSpec.members.slice(0, 4).map(m => ({
+        job: m.job,
+        role: m.role,
+        ...(m.stance === true ? { stance: true } : {}),
+      }))
+    : (Array.isArray(base.members) ? base.members : []);
+  return {
+    ...base,
+    enabled,
+    count,
+    stance: squadSpec?.selfStance === true,
+    members,
+  };
 }
 
 export function openLoadoutManager(ctx) {
@@ -752,6 +788,11 @@ export function openLoadoutManager(ctx) {
                 focus: nextFocus, deity: nextDeity,
                 strategy: rec.mode === "clear" ? "crowd" : "boss",
               })));
+              if (rec.squad) {
+                const sKey = `ro.custom.tools.v1.squad.${target.id}`;
+                const prevSquad = JSON.parse(ls?.getItem?.(sKey) || "null");
+                ls?.setItem?.(sKey, JSON.stringify(syncSquadConfig(prevSquad, rec.squad)));
+              }
             }
           } catch {}
         }
@@ -781,6 +822,11 @@ export function openLoadoutManager(ctx) {
               focus: nextFocus, deity: nextDeity,
               strategy: preset.leiji.strategy || prev.strategy || "boss",
             })));
+            if (preset.leiji.squad) {
+              const sKey = `ro.custom.tools.v1.squad.${target.id}`;
+              const prevSquad = JSON.parse(ls?.getItem?.(sKey) || "null");
+              ls?.setItem?.(sKey, JSON.stringify(syncSquadConfig(prevSquad, preset.leiji.squad)));
+            }
           } catch {}
         }
         const extra = [
