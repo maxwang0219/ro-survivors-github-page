@@ -13182,8 +13182,8 @@ lobby.$uP10Q=$uP10Q;
         saves:()=>{if(ce!==lobby)return;Ws();jc();requestAnimationFrame(()=>document.getElementById("google-cloud-save")?.click())}
       })
     };
-    lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-128,596,5,openGearGuide);
-    lobby.addNpc("skill-guide","npc_minister","技能調查員","查詢技能與天賦",2,596,5,async()=>{
+    lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-65,584,5,openGearGuide);
+    lobby.addNpc("skill-guide","npc_minister","技能調查員","查詢技能與天賦",65,584,5,async()=>{
       if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
       const {openSkillGuide}=await import("../skill-guide.js");
       if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
@@ -13192,8 +13192,8 @@ lobby.$uP10Q=$uP10Q;
     });
     re.loadSheets(["npc_counselor"]).catch(()=>{}).then(()=>{
       if(ce!==lobby||!$wQ0Z())return;
-      lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",-258,596,5,showDesk);
-      lobby.addNpc("loadout-manager",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","更換裝備員","一鍵切換流派裝備、卡片與天賦",132,596,5,()=>{
+      lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",-195,584,5,showDesk);
+      lobby.addNpc("loadout-manager",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","更換裝備員","一鍵切換流派裝備、卡片與天賦",195,584,5,()=>{
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         const hero=st(a);
         openLoadoutManager({
