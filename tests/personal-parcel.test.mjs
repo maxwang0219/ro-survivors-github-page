@@ -1371,7 +1371,7 @@ test("owner 17-class hybrid gear (184 pcs) and 100x cards + jewels (+10 reserve)
     skillJewels:{lookup:()=>({dmg:true,utils:["haste","area"]})},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.loadoutSupplyInbox();
-  assert.equal(inbox.mail[0].attach.cards.length,38);
+  assert.equal(inbox.mail[0].attach.cards.length,39);
   assert.equal(inbox.mail[1].attach.gear.length,184);
   const oldIds=Array.from(inbox.mail.slice(2),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
@@ -1448,8 +1448,8 @@ test("owner v2.9.10 LK spears and Stalker stiletto (4 pcs) require verification 
     we:{pierce:{},back_stab:{},raid:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[0].attach.gear.length,4);
-  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  assert.equal(inbox.mail[1].attach.gear.length,4);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==1),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2910Weapons());
@@ -1460,4 +1460,29 @@ test("owner v2.9.10 LK spears and Stalker stiletto (4 pcs) require verification 
   assert.deepEqual(items.map(g=>g.itemId),[1477,1416,1216,1216]);
   assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
   assert.throws(()=>ctx.claimV2910Weapons());
+});
+
+test("owner v2.9.14 Raid weapons (1558, 13301) and cards (4099, 4112) require verification and claim cleanly",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:{1558:{slot:"weapon"},13301:{slot:"weapon"}},
+    we:{heavens_drive:{},earth_spike:{},magnus_exorcismus:{},huuma:{},kunai:{}},
+    ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  assert.equal(inbox.mail[0].attach.gear.length,5);
+  assert.deepEqual({...inbox.mail[0].attach.cards},{4099:100,4112:100});
+  const oldIds=Array.from(inbox.mail.slice(1),letter=>letter.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2914Raid());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimV2914Raid();
+  const acc=get("account");
+  assert.deepEqual(acc.inventory.map(g=>g.itemId),[1558,1558,1558,13301,13301]);
+  assert.equal(acc.cards[4099],100);
+  assert.equal(acc.cards[4112],100);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,letter=>letter.id),oldIds);
+  assert.throws(()=>ctx.claimV2914Raid());
 });
