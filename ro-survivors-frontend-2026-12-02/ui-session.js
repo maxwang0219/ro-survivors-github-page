@@ -322,8 +322,33 @@ function nextStep(game,path){
   while(path.length>1&&(J(p,path[0])<10||Z(game,path[1].x,path[1].y)))path.shift();
   return path.length&&J(p,path[0])>=6?path[0]:null;
 }
+// Short, unobstructed rescue only when the last active party member is the hero.
+function rescueHeading(game){
+  const mates=game.soloSquad?.members;
+  if(!mates?.length||mates.some(m=>m.hp>0)||game.player.dead||
+    game.hp<game.stats.maxHp*.5||game.raid?.state?.shield>0||game.raid?.boss&&!game.raid.boss.dead)return;
+  const p=game.player;
+  let chosen,range=260;
+  for(const m of mates){
+    const d=J(p,m);
+    if(d>=range||m.returnIn<m.down||!Z(game,m.x,m.y))continue;
+    chosen=m;range=d;
+  }
+  if(!chosen)return;
+  for(const e of game.enemies){
+    if(e.dead||e.removed||e.hiddenUntil>game.time)continue;
+    const limit=(e.def?.boss?460:210)+(e.def?.radius||0);
+    if(J(p,e)<limit||J(chosen,e)<limit)return;
+  }
+  if(range<65)return [0,0];
+  return [(chosen.x-p.x)/range,(chosen.y-p.y)/range];
+}
 function Ot(t){
   const e=t.player,n=t.time??0;
+  if(t._m7Q&&t.soloSquad){
+    const rescue=rescueHeading(t);
+    if(rescue){st.delete(t);return rescue}
+  }
   let o=st.get(t);
   if(!o||n<o.last||n-o.last>.45||J(e,o)>420){
     o={x:e.x,y:e.y,last:n,check:n+.7,scan:n,skip:new WeakMap,near:[],threats:[],

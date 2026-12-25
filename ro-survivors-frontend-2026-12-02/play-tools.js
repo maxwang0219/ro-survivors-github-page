@@ -1649,6 +1649,11 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
   }
   const hud=squadHud(members);
   let clock=0,tank=null;
+  const claims=new Map();
+  function resetRoute(m){
+    m.heading=m.path=m.turn=m.destination=null;
+    m.replan=0;
+  }
   function act(m,i,dt){
     const a=m.actor,p=a.p;
     if(!m.hp){a.update(dt);return}
@@ -1675,7 +1680,10 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       const shamanBonus=enemy.def?.shaman?420:0;
       const cluster=cellCounts?Math.sqrt(Math.min(12,cellCounts.get(Math.floor(enemy.x/160)+","+Math.floor(enemy.y/160))||1)):1;
       const score=(personal*.6+d*.4)/cluster-(threat?240:0)-shamanBonus-(front&&enemy.def.boss?360:0)-(enemy===m.focus?35:0)-(attack?(enemy.def.boss?(crowdMode?280:600):enemy.elite?250:0):0);
-      if(score<best){best=score;target=enemy}
+      // Spread comparable trash targets without abandoning priority threats.
+      const ordinary=!enemy.def.boss&&!enemy.def.t3&&!enemy.elite&&!shamanBonus&&!threat;
+      const cost=score+(ordinary?(claims.get(enemy)||0)*48:0);
+      if(cost<best){best=cost;target=enemy}
       if(support&&d<195&&!enemy.def.boss&&inRange.length<7)inRange.push(enemy);
     }
     // Keep normal role scoring (including focus memory) independent of shield duty.
@@ -1683,6 +1691,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const boss=game.raid?.state?.shield>0?game.raid.boss:null;
     const shield=boss&&!boss.dead&&!boss.removed&&!(boss.hp<=0)&&!(boss.hiddenUntil>game.time);
     if(shield)target=boss;
+    if(target&&!m.rescue&&!shield&&game._m7Q&&members.length>1)
+      claims.set(target,(claims.get(target)||0)+1);
     const side=i%2?1:-1;
     const unit=(from,to)=>{
       const dx=to.x-from.x,dy=to.y-from.y,d=Math.hypot(dx,dy);
@@ -1715,26 +1725,38 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     }
     // Regi-style optimized pathing: A* detour around walls + multi-angle crowd/wall steering + smooth heading.
     const walkable=(wx,wy)=>(!game.bounds||wx>=game.bounds.x0&&wx<=game.bounds.x1&&wy>=game.bounds.y0&&wy<=game.bounds.y1)&&(!game.walk||game.walk.lineClear(p.x,p.y,wx,wy));
+    const destination=m.rescue||(retreat?anchor:target||anchor);
+    if(m.destination!==destination){
+      resetRoute(m);
+      m.destination=destination;
+    }
     let destX=x,destY=y;
     if(game.walk&&Math.hypot(destX-p.x,destY-p.y)>16&&!walkable(destX,destY)){
-      if(!m.path||!m.path.length||game.time>=(m.replan||0)){
+      if(game.time>=(m.replan||0)||Math.hypot(x-m.pathX,y-m.pathY)>90){
+        m.pathX=x;m.pathY=y;
         const dest=game.walk.nearestWalkable(destX,destY);
         m.path=dest?game.walk.pathTo(p.x,p.y,...dest):null;
-        m.replan=game.time+.9;
+        m.replan=game.time+(m.rescue ? .3 : m.path?.length ? .75 : .35);
       }
       while(m.path&&m.path.length>1&&(Math.hypot(m.path[0].x-p.x,m.path[0].y-p.y)<12||walkable(m.path[1].x,m.path[1].y)))m.path.shift();
       if(m.path&&m.path.length){destX=m.path[0].x;destY=m.path[0].y}
-    }else{m.path=null}
+    }else{m.path=null;m.replan=0}
     const dx=destX-p.x,dy=destY-p.y,len=Math.hypot(dx,dy),walk=len>12;
     let vx=0,vy=0;
     if(walk){
       let steerAngle=Math.atan2(dy,dx);
       const angles=[0,.38,-.38,.78,-.78,1.18,-1.18,1.57,-1.57,2,-2,2.55,-2.55,Math.PI];
+      const nearby=game._m7Q&&!m.rescue&&!shield?members.filter(v=>v!==m&&v.hp&&dist(m,v)<44):null;
       let bestSteer=-Infinity,chosen=steerAngle;
       for(const off of angles){
         const cand=steerAngle+off,ca=Math.cos(cand),sa=Math.sin(cand);
         if(!walkable(p.x+ca*10,p.y+sa*10))continue;
-        let sc=2*Math.cos(off)+(m.heading!=null?.85*Math.cos(cand-m.heading):0);
+        // Repel overlapping party members only while travelling, never during rescue.
+        let spacing=0;
+        if(nearby)for(const mate of nearby){
+          spacing+=Math.max(0,44-Math.hypot(p.x+ca*28-mate.x,p.y+sa*28-mate.y))*.017;
+        }
+        let sc=2*Math.cos(off)-spacing+(m.heading!=null?.85*Math.cos(cand-m.heading):0);
         if(!walkable(p.x+ca*44,p.y+sa*44))sc-=m.path?.length?.5:2.5;
         if(!front){
           const avoid=safeMode?135:85;
@@ -1746,7 +1768,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         }
         if(sc>bestSteer){bestSteer=sc;chosen=cand}
       }
-      if(m.heading!=null){
+      if(m.heading!=null&&bestSteer>-Infinity){
         const turn=Math.atan2(Math.sin(chosen-m.heading),Math.cos(chosen-m.heading));
         const clamped=m.heading+Math.max(-.62,Math.min(.62,turn));
         if(walkable(p.x+Math.cos(clamped)*16,p.y+Math.sin(clamped)*16))chosen=clamped;
@@ -1766,7 +1788,6 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       p.x=nx;p.y=ny;
     }else{m.heading=null}
     a.update(dt,vx,vy);
-    if(m.rescue)return;
     if(m.aid<=0&&healer){
       const low=[{hp:game.hp,max:game.stats.maxHp},...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
       if(low.hp<low.max*(backup?.42:.94)&&dist(m,low.actor?low:player)<300){
@@ -1776,6 +1797,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         m.aid=(backup?5:3.2)*(m.build?.haste??1);m.action="治療";a.face((low.actor?low:player).x,(low.actor?low:player).y);p.attack();return;
       }
     }
+    if(m.rescue)return;
     if(support&&inRange.length&&m.aid<=0){
       for(const enemy of inRange)enemy.slowUntil=Math.max(enemy.slowUntil||0,game.time+1.5);
       m.aid=2.5*(m.build?.haste??1);
@@ -1796,7 +1818,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     }
   }
   return {members,syncLevel,render:hud.render,dispose:hud.remove,
-    regroup(){for(const m of members){m.actor.p.x=player.x;m.actor.p.y=player.y;m.focus=null}},
+    regroup(){for(const m of members){m.actor.p.x=player.x;m.actor.p.y=player.y;m.focus=m.rescue=null;resetRoute(m)}},
     step(dt){
       syncLevel();
       if(game.state!=="playing"||player.dead||game.timeStopUntil>game.time)return;
@@ -1810,23 +1832,32 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         m.hp=Math.max(1,Math.round(m.max*(m.down<=1e-6?.5:.3)));
         m.down=0;m.returnIn=15;m.immune=3;
         m.actor.p.x=player.x;m.actor.p.y=player.y;
-        m.actor.hold=null;m.focus=null;m.action="回場";
+        m.actor.hold=null;m.focus=m.rescue=null;resetRoute(m);m.action="回場";
       }
       clock+=dt;if(clock<.099)return;
       const elapsed=clock;clock=0;
-      for(const m of members)m.rescue=null;
-      for(const fallen of members){
-        if(fallen.hp)continue;
+      claims.clear();
+      for(const m of members){m.previousRescue=m.rescue;m.rescue=null}
+      const fallenTeam=members.filter(v=>!v.hp).sort((a,b)=>a.down-b.down||b.returnIn-a.returnIn);
+      let available=members.length-fallenTeam.length;
+      for(const fallen of fallenTeam){
+        if(game.raid?.state?.shield>0&&available<=1)break;
+        if(game._m7Q&&fallen.returnIn<fallen.down-1e-6)continue;
         if(dist(player,fallen)>=80){
+          // One helper can maintain several overlapping rescue circles.
+          if(members.some(v=>v.rescue&&dist(v,v.rescue)<55&&dist(v,fallen)<80))continue;
           let best=null,score=Infinity;
           for(const v of members){
             if(!v.hp||v.rescue)continue;
             // Hold the boss away from casualties. Nearby allies still rescue passively.
             if(game.raid?.boss&&game.raid.state?.target===v.mid&&dist(v,fallen)>=80)continue;
-            const cost=dist(v,fallen)+(dist(v,fallen)<80?-400:0)+(v.role==="tank"||v.stance?180:v.role==="reserve"?-90:0);
+            const distance=dist(v,fallen);
+            const blocked=distance>=80&&game.walk&&!game.walk.lineClear(v.x,v.y,fallen.x,fallen.y);
+            const cost=distance+(distance<80?-400:0)+(blocked?240:0)
+              -(v.previousRescue===fallen?75:0)+(health(v)<.3?160:0)+(v.role==="tank"||v.stance?180:v.role==="reserve"?-90:0);
             if(cost<score){best=v;score=cost}
           }
-          if(best)best.rescue=fallen;
+          if(best){best.rescue=fallen;available--}
         }
       }
 

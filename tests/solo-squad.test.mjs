@@ -267,3 +267,72 @@ test("virtual threat rings follow live members and healing is credited once",()=
   game.bosses=[];
   assert.deepEqual(raid.standings(),[]);
 });
+
+import {readFileSync} from "node:fs";
+import {z9 as leijiMove} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
+
+// Before changing Leiji, compare this table with the latest deployed tips.html#squad.
+const guide=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/tips.html",import.meta.url),"utf8")
+  .split("const JOB_SQUAD_ROWS = ")[1].split("];")[0];
+const roles={聖:{job:"crusader",role:"tank",stance:true},補:heal,巫:{job:"wizard",role:"strike"},
+  獵:{job:"hunter",role:"strike"},舞:{job:"bard",role:"aid"},刺:strike,援:{job:"priest",role:"reserve"}};
+for(const size of [2,3,4,5])test("Leiji guide parties of "+size+" clear, rescue and return to combat",()=>{
+  const codes=[...guide.matchAll(/(?:clear|hybrid|boss|raid): "([^"]+)"/g)];
+  assert.ok(codes.length>=68);
+  for(const [,code] of codes){
+    const rows=[...code.slice(0,size-1)].map(x=>roles[x]);
+    const {game,squad,hits}=setup(rows,{hp:100,enemies:[],pickups:[],_m7Q:{plan:{strategy:"crowd"}}});
+    game.soloSquad=squad;
+    const [down]=squad.members;
+    down.actor.p.x=165;down.hit(9999);
+    for(let n=0;n<45&&!down.hp;n++){
+      if(size===2&&!down.hp){
+        const [x,y]=leijiMove(game);
+        game.player.x+=x*15;game.player.y+=y*15;
+      }
+      game.time+=.1;squad.step(.1);
+    }
+    assert.ok(down.hp>=50,code);
+    assert.ok(down.immune>0);
+    game.enemies=[{x:game.player.x+70,y:0,def:{}}];
+    for(let n=0;n<20;n++){game.time+=.1;squad.step(.1)}
+    assert.ok(hits.length,code);
+  }
+});
+test("Leiji spreads equal trash targets but converges on the shield",()=>{
+  const {game,squad}=setup([strike,strike],{_m7Q:{plan:{}},enemies:[{x:100,y:20,def:{}},{x:100,y:-20,def:{}}]});
+  squad.step(.1);
+  assert.notEqual(squad.members[0].focus,squad.members[1].focus);
+  const boss={x:-200,y:0,def:{boss:true}};
+  game.raid={boss,state:{shield:50}};
+  squad.step(.1);
+  assert.ok(squad.members.every(m=>m.destination===boss&&m.x<29));
+  game.raid.state.shield=0;squad.step(.1);
+  assert.ok(squad.members.every(m=>m.destination===m.focus));
+});
+test("danger keeps the existing 15 second fallback, paused time excluded",()=>{
+  const {game,squad}=setup([strike],{hp:100,_m7Q:{plan:{}},pickups:[]});
+  game.soloSquad=squad;
+  const [m]=squad.members;
+  m.actor.p.x=160;m.hit(9999);
+  assert.notDeepEqual(leijiMove(game),[1,0]);
+  game.state="paused";squad.step(30);assert.equal(m.returnIn,15);
+  game.state="playing";
+  for(let n=0;n<149;n++)squad.step(.1);
+  assert.equal(m.hp,0);squad.step(.1);assert.equal(m.hp,30);assert.equal(m.immune,3);
+});
+
+test("shield keeps one attacker and rescue switches away from a blocked route",()=>{
+  const {game,squad}=setup([strike,strike,heal],{hp:100,_m7Q:{plan:{}}});
+  const [left,right,down]=squad.members;
+  left.actor.p.x=-5;right.actor.p.x=5;down.actor.p.x=175;down.hit(9999);
+  game.walk={lineClear:(x,y,tx)=>x>=0||tx<150,resolveSwept:(x,y,a,b)=>[a,b],nearestWalkable:()=>null};
+  squad.step(.1);
+  assert.equal(right.rescue,down);
+  left.hit(9999);
+  game.raid={state:{shield:100},boss:game.enemies[1]};
+  squad.step(.1);
+  assert.equal(right.rescue,null);assert.equal(right.destination,game.raid.boss);
+  game.raid.state.shield=0;squad.step(.1);
+  assert.equal(right.rescue,down);
+});
