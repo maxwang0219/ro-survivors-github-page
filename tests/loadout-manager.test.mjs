@@ -173,3 +173,15 @@ test("cloud-profile backs up and validates ro-survivors.loadout-custom.v1", asyn
   const parsed = checkProfile(result);
   assert.ok(parsed.some(([type, , val]) => type === "loadoutCustom" && val.lord_knight[0].name === "自訂1"));
 });
+
+test("Leiji stage profiles use the new strategy and five slots without losing route settings", async () => {
+  const {syncLeijiPlan} = await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const prev = {rounds:200, profiles:{a:{strategy:"safe",distance:180},b:{chest:"slot"}}};
+  for (const strategy of ["crowd","boss","safe"]) {
+    const prefs = {strategy, slots5:["a","b","c","d","e"], skills:["b"], focus:"b", deity:"b"};
+    const next = syncLeijiPlan(prev, prefs);
+    assert.equal(next.rounds,200);
+    for(const id of ["a","b"])assert.deepEqual(next.profiles[id],{...prev.profiles[id],...prefs});
+  }
+  assert.equal(prev.profiles.a.strategy,"safe");
+});

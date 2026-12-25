@@ -503,6 +503,7 @@ export function captureCustomLoadout(target, name, storage = globalThis.localSto
       if (p && typeof p === "object") {
         leiji = {
           skills: Array.isArray(p.skills) ? p.skills.slice() : [],
+          slots5: Array.isArray(p.slots5) ? p.slots5.slice() : [],
           focus: p.focus ?? "",
           deity: p.deity ?? "",
           strategy: p.strategy || "boss",
@@ -521,6 +522,17 @@ export function captureCustomLoadout(target, name, storage = globalThis.localSto
     jewels,
     leiji,
   };
+}
+
+// Leiji reopens the saved stage profile after reading the global plan.
+export function syncLeijiPlan(prev, settings) {
+  const next = { ...prev, ...settings };
+  if (prev.profiles && typeof prev.profiles === "object") {
+    next.profiles = Object.fromEntries(Object.entries(prev.profiles).map(
+      ([stage, profile]) => [stage, { ...profile, ...settings }]
+    ));
+  }
+  return next;
 }
 
 export function openLoadoutManager(ctx) {
@@ -719,24 +731,12 @@ export function openLoadoutManager(ctx) {
                 : (slotSkills.length ? [...new Set(slotSkills)].slice(0, 5) : prev.skills);
               const nextFocus = rec.skill || prev.focus || "";
               const nextDeity = rec.skill || prev.deity || "";
-              const nextProfiles = prev.profiles && typeof prev.profiles === "object"
-                ? Object.fromEntries(Object.entries(prev.profiles).map(([st, prof]) => [st, {
-                    ...prof,
-                    ...(nextSkills ? { skills: nextSkills } : {}),
-                    slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
-                    focus: nextFocus,
-                    deity: nextDeity,
-                  }]))
-                : prev.profiles;
-              ls?.setItem?.(pKey, JSON.stringify({
-                ...prev,
+              ls?.setItem?.(pKey, JSON.stringify(syncLeijiPlan(prev, {
                 ...(nextSkills ? { skills: nextSkills } : {}),
                 slots5: Array.isArray(rec.slots5) ? rec.slots5.slice() : [],
-                ...(nextProfiles ? { profiles: nextProfiles } : {}),
-                focus: nextFocus,
-                deity: nextDeity,
+                focus: nextFocus, deity: nextDeity,
                 strategy: rec.mode === "clear" ? "crowd" : "boss",
-              }));
+              })));
             }
           } catch {}
         }
@@ -760,22 +760,12 @@ export function openLoadoutManager(ctx) {
             const nextSkills = Array.isArray(preset.leiji.skills) && preset.leiji.skills.length ? preset.leiji.skills : prev.skills;
             const nextFocus = preset.leiji.focus ?? prev.focus ?? "";
             const nextDeity = preset.leiji.deity ?? prev.deity ?? "";
-            const nextProfiles = prev.profiles && typeof prev.profiles === "object"
-              ? Object.fromEntries(Object.entries(prev.profiles).map(([st, prof]) => [st, {
-                  ...prof,
-                  ...(nextSkills ? { skills: nextSkills } : {}),
-                  focus: nextFocus,
-                  deity: nextDeity,
-                }]))
-              : prev.profiles;
-            ls?.setItem?.(pKey, JSON.stringify({
-              ...prev,
-              skills: nextSkills,
-              ...(nextProfiles ? { profiles: nextProfiles } : {}),
-              focus: nextFocus,
-              deity: nextDeity,
+            ls?.setItem?.(pKey, JSON.stringify(syncLeijiPlan(prev, {
+              ...(nextSkills ? { skills: nextSkills } : {}),
+              slots5: Array.isArray(preset.leiji.slots5) ? preset.leiji.slots5.slice() : [],
+              focus: nextFocus, deity: nextDeity,
               strategy: preset.leiji.strategy || prev.strategy || "boss",
-            }));
+            })));
           } catch {}
         }
         const extra = [
