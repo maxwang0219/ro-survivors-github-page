@@ -1,0 +1,583 @@
+import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
+
+const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
+const SLOTS = ["weapon", "shield", "head_top", "head_mid", "head_low", "armor", "garment", "shoes", "acc1", "acc2"];
+const ITEM_SLOT = { acc1: "acc", acc2: "acc" };
+const SLOT_COMPOUND = {
+  weapon: "weapon",
+  shield: "shield",
+  head_top: "headgear",
+  head_mid: "headgear",
+  head_low: "headgear",
+  armor: "armor",
+  garment: "garment",
+  shoes: "shoes",
+  acc1: "accessory",
+  acc2: "accessory",
+};
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+export function resolveLoadoutJobId(character) {
+  if (!character) return null;
+  if (character.job === "bard") return character.look?.gender === "f" ? "gypsy" : "clown";
+  if (character.advancedJob && LOADOUT_JOBS.some(j => j.id === character.advancedJob)) return character.advancedJob;
+  const byBase = LOADOUT_JOBS.find(j => j.baseJob === character.job);
+  return byBase ? byBase.id : null;
+}
+
+function readCustomStore(storage, keyFor) {
+  try {
+    const raw = storage.getItem(keyFor(CUSTOM_KEY));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCustomStore(storage, keyFor, data, notify) {
+  storage.setItem(keyFor(CUSTOM_KEY), JSON.stringify(data));
+  notify?.();
+}
+
+export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
+  const spec = jobEntry.modes[mode];
+  if (!spec) throw new Error("找不到對應流派設定。");
+  if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
+
+  // 1. Adjust talents (1st job + 2nd/awakened job)
+  const rawTalents = {};
+  const allNodes = Object.values(ctx.talentsRegistry);
+  const jobChain = ctx.lineage(target.job);
+  const firstJobId = jobChain[0];
+
+  const assignTree = (tree, targetJob) => {
+    if (!tree || !targetJob) return;
+    for (const [branch, r, c, pts] of tree.nodes) {
+      const node = allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r && n.col === c);
+      if (node) rawTalents[node.id] = pts;
+    }
+  };
+
+  if (jobEntry.trees.first && firstJobId && firstJobId !== target.job) {
+    assignTree(jobEntry.trees.first, firstJobId);
+  }
+  const mainTree = jobEntry.trees[mode] || jobEntry.trees.clear;
+  assignTree(mainTree, target.job);
+
+  const chosenSpecs = (mainTree?.specs ?? []).slice(0, ctx.specializationLimit(target));
+  if (chosenSpecs.length >= 1) target.spec = chosenSpecs[0];
+  if (chosenSpecs.length >= 2) target.secondarySpec = chosenSpecs[1];
+  else delete target.secondarySpec;
+
+  const incoming = { ...target, talents: rawTalents };
+  const selection = ctx.talentSelection(incoming, chosenSpecs);
+  const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
+  const filteredEntries = Object.entries(rawTalents).filter(([id, rank]) => {
+    const t = ctx.talentsRegistry[id];
+    return t && Number.isInteger(rank) && rank > 0 && (!t.advanced || advanced.has(t));
+  });
+  const validatedTalents = ctx.validateTalents(filteredEntries, target.job, target.jobLevel, selection);
+  target.talents = validatedTalents;
+
+  // 2. Equip best matching gear from inventory
+  const usedUids = new Set();
+  target.equipped = {};
+  let equippedCount = 0;
+  const missingSlots = [];
+
+  for (const slot of SLOTS) {
+    if (spec.twoHand && slot === "shield") continue;
+    const expectedItemSlot = ITEM_SLOT[slot] ?? slot;
+    const preferredIds = spec.gear[slot] ?? [];
+    const candidates = target.inventory.filter(item => {
+      if (usedUids.has(item.uid)) return false;
+      const def = ctx.itemsRegistry[item.itemId];
+      if (!def || def.slot !== expectedItemSlot) return false;
+      if (ctx.unequipHolder(target, item.uid)) return false;
+      return true;
+    });
+
+    if (!candidates.length) {
+      missingSlots.push(slot);
+      continue;
+    }
+
+    candidates.sort((a, b) => {
+      const score = item => {
+        let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
+        const prefIdx = preferredIds.indexOf(item.itemId);
+        if (prefIdx !== -1) s += 1000 - prefIdx * 50;
+        if (item.affixes?.some(af => af.stat === "skill" && af.skill === spec.skill)) s += 500;
+        return s;
+      };
+      return score(b) - score(a);
+    });
+
+    const chosen = candidates[0];
+    ctx.equipItem(target, chosen.uid, slot);
+    if (target.equipped[slot] === chosen.uid) {
+      usedUids.add(chosen.uid);
+      equippedCount++;
+    }
+  }
+
+  // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
+  const deliveredCards = new Map();
+  const missingCards = new Map();
+  const craftedJewels = new Map();
+  const missingJewels = new Map();
+  let socketedCount = 0;
+  let jewelCount = 0;
+  const account = ctx.readAccount ? ctx.readAccount() : {};
+  const stashJewels = { ...(account.jewels ?? {}) };
+
+  const desiredJewelsForSlot = (slot) => {
+    const skill = spec.skill;
+    if (slot === "weapon" || slot === "shield") {
+      const recipe = ctx.skillJewels?.lookup?.(skill);
+      if (recipe?.dmg) return [`r.${skill}.4`, `r.${skill}.4`];
+      return [];
+    }
+    if (slot === "acc1" || slot === "acc2") {
+      const recipe = ctx.skillJewels?.lookup?.(skill);
+      const utils = recipe?.utils ?? [];
+      const order = ["haste", "area", "reach", "duration", "pierce"];
+      const picked = order.filter(u => utils.includes(u));
+      if (!picked.length) return [];
+      const u1 = picked[0];
+      const u2 = picked[1] ?? picked[0];
+      const u = slot === "acc1" ? u1 : u2;
+      return [`y.${skill}.${u}.4`, `y.${skill}.${u}.4`];
+    }
+    if (slot === "head_top" || slot === "head_mid" || slot === "head_low") {
+      return mode === "clear" ? ["o.cd.4", "o.area.4"] : mode === "boss" ? ["o.cd.4", "o.critDmg.4"] : ["o.cd.4", "o.crit.4"];
+    }
+    if (slot === "armor" || slot === "garment" || slot === "shoes") {
+      return ["b.dr.4", "b.hp.4"];
+    }
+    return [];
+  };
+
+  for (const slot of SLOTS) {
+    const uid = target.equipped[slot];
+    if (!uid) continue;
+    const item = target.inventory.find(x => x.uid === uid);
+    if (!item) continue;
+
+    // Cards
+    if (Array.isArray(item.cards) && item.cards.length) {
+      const targetCards = spec.cards[slot] ?? [];
+      const expectedCompound = SLOT_COMPOUND[slot];
+
+      for (let i = 0; i < item.cards.length; i++) {
+        const want = targetCards[i] ?? null;
+        if (item.cards[i] && item.cards[i] !== want) {
+          ctx.unsocketCard(target, uid, i);
+        }
+      }
+      for (let i = 0; i < item.cards.length; i++) {
+        const cid = targetCards[i];
+        if (!cid || item.cards[i] === cid) continue;
+        const cardDef = ctx.cardsRegistry[cid];
+        if (!cardDef || cardDef.compound !== expectedCompound) continue;
+        if ((target.cards[cid] ?? 0) <= 0) {
+          if (ctx.isOwner) {
+            target.cards[cid] = (target.cards[cid] ?? 0) + 1;
+            deliveredCards.set(cid, (deliveredCards.get(cid) ?? 0) + 1);
+          } else {
+            missingCards.set(cid, (missingCards.get(cid) ?? 0) + 1);
+            continue;
+          }
+        }
+        const err = ctx.socketCard(target, uid, i, cid);
+        if (!err) socketedCount++;
+      }
+    }
+
+    // Jewels
+    const holes = ctx.jewelHoles ? ctx.jewelHoles(item.tier, item.quality) : 0;
+    if (holes > 0) {
+      const wantJewels = desiredJewelsForSlot(slot);
+      item.jewels = Array.from({ length: holes }, (_, i) => item.jewels?.[i] ?? null);
+      for (let i = 0; i < holes; i++) {
+        const cur = item.jewels[i];
+        const want = wantJewels[i] ?? null;
+        if (cur && cur !== want) {
+          stashJewels[cur] = (stashJewels[cur] ?? 0) + 1;
+          item.jewels[i] = null;
+        }
+      }
+      for (let i = 0; i < holes; i++) {
+        const want = wantJewels[i];
+        if (!want || item.jewels[i] === want) continue;
+        if (ctx.parseJewel && !ctx.parseJewel(want)) continue;
+        if ((stashJewels[want] ?? 0) <= 0) {
+          if (ctx.isOwner) {
+            stashJewels[want] = (stashJewels[want] ?? 0) + 1;
+            craftedJewels.set(want, (craftedJewels.get(want) ?? 0) + 1);
+          } else {
+            missingJewels.set(want, (missingJewels.get(want) ?? 0) + 1);
+            continue;
+          }
+        }
+        stashJewels[want]--;
+        item.jewels[i] = want;
+        jewelCount++;
+      }
+    }
+  }
+
+  ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
+  if (ctx.hero && target.id === ctx.hero.id) {
+    ctx.refreshAvatar?.(target.id);
+  }
+
+  const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);
+  return {
+    jobName: jobEntry.name,
+    modeLabel: spec.label,
+    equippedCount,
+    talentTotal,
+    socketedCount,
+    jewelCount,
+    deliveredCards: [...deliveredCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
+    craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
+    missingCards: [...missingCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
+    missingJewels: [...missingJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
+    missingSlots,
+  };
+}
+
+export function applyCustomLoadout(ctx, jobEntry, preset, target) {
+  if (!preset) throw new Error("此自定義欄位尚未儲存配裝。");
+  if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
+
+  // Talents
+  if (preset.spec !== undefined) target.spec = preset.spec;
+  else delete target.spec;
+  if (preset.secondarySpec !== undefined) target.secondarySpec = preset.secondarySpec;
+  else delete target.secondarySpec;
+
+  const chosenSpecs = [target.spec, target.secondarySpec].filter(s => Number.isInteger(s));
+  const incoming = { ...target, talents: preset.talents ?? {} };
+  const selection = ctx.talentSelection(incoming, chosenSpecs);
+  const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
+  const entries = Object.entries(preset.talents ?? {}).filter(([id, rank]) => {
+    const t = ctx.talentsRegistry[id];
+    return t && Number.isInteger(rank) && rank > 0 && (!t.advanced || advanced.has(t));
+  });
+  target.talents = ctx.validateTalents(entries, target.job, target.jobLevel, selection);
+
+  // Gear
+  target.equipped = {};
+  let equippedCount = 0;
+  for (const slot of SLOTS) {
+    const saved = preset.equipped?.[slot];
+    if (!saved?.uid) continue;
+    const item = target.inventory.find(x => x.uid === saved.uid)
+      ?? target.inventory.find(x => x.itemId === saved.itemId && !ctx.unequipHolder(target, x.uid));
+    if (!item || ctx.unequipHolder(target, item.uid)) continue;
+    ctx.equipItem(target, item.uid, slot);
+    if (target.equipped[slot] === item.uid) equippedCount++;
+  }
+
+  // Cards & Jewels
+  const deliveredCards = new Map();
+  const craftedJewels = new Map();
+  let socketedCount = 0;
+  let jewelCount = 0;
+  const account = ctx.readAccount ? ctx.readAccount() : {};
+  const stashJewels = { ...(account.jewels ?? {}) };
+  for (const slot of SLOTS) {
+    const uid = target.equipped[slot];
+    if (!uid) continue;
+    const item = target.inventory.find(x => x.uid === uid);
+    if (!item) continue;
+
+    const savedCards = preset.cards?.[uid] ?? preset.cards?.[preset.equipped?.[slot]?.uid];
+    if (Array.isArray(savedCards)) {
+      for (let i = 0; i < item.cards.length; i++) {
+        const want = savedCards[i] ?? null;
+        if (item.cards[i] && item.cards[i] !== want) ctx.unsocketCard(target, uid, i);
+      }
+      for (let i = 0; i < item.cards.length; i++) {
+        const cid = savedCards[i];
+        if (!cid || item.cards[i] === cid) continue;
+        if ((target.cards[cid] ?? 0) <= 0 && ctx.isOwner) {
+          target.cards[cid] = (target.cards[cid] ?? 0) + 1;
+          deliveredCards.set(cid, (deliveredCards.get(cid) ?? 0) + 1);
+        }
+        if (!ctx.socketCard(target, uid, i, cid)) socketedCount++;
+      }
+    }
+
+    const savedJewels = preset.jewels?.[uid] ?? preset.jewels?.[preset.equipped?.[slot]?.uid];
+    const holes = ctx.jewelHoles ? ctx.jewelHoles(item.tier, item.quality) : 0;
+    if (Array.isArray(savedJewels) && holes > 0) {
+      item.jewels = Array.from({ length: holes }, (_, i) => item.jewels?.[i] ?? null);
+      for (let i = 0; i < holes; i++) {
+        const cur = item.jewels[i];
+        const want = savedJewels[i] ?? null;
+        if (cur && cur !== want) {
+          stashJewels[cur] = (stashJewels[cur] ?? 0) + 1;
+          item.jewels[i] = null;
+        }
+      }
+      for (let i = 0; i < holes; i++) {
+        const want = savedJewels[i];
+        if (!want || item.jewels[i] === want) continue;
+        if ((stashJewels[want] ?? 0) <= 0 && ctx.isOwner) {
+          stashJewels[want] = (stashJewels[want] ?? 0) + 1;
+          craftedJewels.set(want, (craftedJewels.get(want) ?? 0) + 1);
+        }
+        if ((stashJewels[want] ?? 0) > 0) {
+          stashJewels[want]--;
+          item.jewels[i] = want;
+          jewelCount++;
+        }
+      }
+    }
+  }
+
+  ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
+  if (ctx.hero && target.id === ctx.hero.id) ctx.refreshAvatar?.(target.id);
+
+  return {
+    jobName: jobEntry.name,
+    modeLabel: preset.name || "自定義組合",
+    equippedCount,
+    talentTotal: Object.values(target.talents).reduce((a, b) => a + b, 0),
+    socketedCount,
+    jewelCount,
+    deliveredCards: [...deliveredCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
+    craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
+    missingCards: [],
+    missingSlots: [],
+  };
+}
+
+export function captureCustomLoadout(target, name) {
+  const equipped = {};
+  const cards = {};
+  const jewels = {};
+  for (const slot of SLOTS) {
+    const uid = target.equipped?.[slot];
+    if (!uid) continue;
+    const item = target.inventory.find(x => x.uid === uid);
+    if (!item) continue;
+    equipped[slot] = { uid: item.uid, itemId: item.itemId };
+    cards[item.uid] = [...(item.cards ?? [])];
+    if (Array.isArray(item.jewels)) jewels[item.uid] = [...item.jewels];
+  }
+  return {
+    name: name || "自定義組合",
+    at: Date.now(),
+    spec: target.spec,
+    secondarySpec: target.secondarySpec,
+    talents: { ...(target.talents ?? {}) },
+    equipped,
+    cards,
+    jewels,
+  };
+}
+
+export function openLoadoutManager(ctx) {
+  if (document.querySelector("dialog[open]")) return;
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "lm-dialog";
+  dialog.innerHTML = `
+    <style>
+      .lm-dialog{width:min(960px,95vw);max-height:90vh;background:#151822;color:#eef1f7;border:1px solid #353c52;border-radius:14px;padding:0;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.65);font-family:system-ui,-apple-system,"Microsoft JhengHei",sans-serif}
+      .lm-dialog::backdrop{background:rgba(5,7,12,.72);backdrop-filter:blur(3px)}
+      .lm-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:#1c2130;border-bottom:1px solid #2c3347}
+      .lm-head h2{margin:0;font-size:18px;color:#ffd86b}
+      .lm-sub{font-size:12px;color:#9aa5bf;margin-top:2px}
+      .lm-close{background:#2a3145;border:1px solid #3e4763;color:#eef1f7;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+      .lm-close:hover{background:#38415c}
+      .lm-body{padding:14px 18px;overflow-y:auto;max-height:calc(90vh - 64px);display:flex;flex-direction:column;gap:10px}
+      .lm-status{padding:10px 12px;border-radius:10px;background:#1b2838;border:1px solid #32557d;font-size:13px;line-height:1.5;display:none}
+      .lm-status.show{display:block}
+      .lm-status.err{background:#2e1a20;border-color:#7d3240;color:#ffb4be}
+      .lm-job{border:1px solid #2c3347;border-radius:10px;background:#1a1e2b;overflow:hidden}
+      .lm-job[open]{border-color:#c99a3a}
+      .lm-job summary{list-style:none;cursor:pointer;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:14px;background:#1f2433}
+      .lm-job summary::-webkit-details-marker{display:none}
+      .lm-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#2b3247;color:#b8c2db;font-weight:600}
+      .lm-badge.cur{background:#664b17;color:#ffe082;border:1px solid #c99a3a}
+      .lm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:12px}
+      .lm-card{background:#12151f;border:1px solid #2a3042;border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:7px}
+      .lm-card h4{margin:0;font-size:14px;color:#ffd86b;display:flex;align-items:center;justify-content:space-between;gap:6px}
+      .lm-meta{font-size:12px;color:#9aa5bf;line-height:1.45}
+      .lm-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+      .lm-btn{border:1px solid #3c4663;background:#252c3f;color:#eef1f7;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer}
+      .lm-btn:hover{background:#323b54}
+      .lm-btn.primary{background:linear-gradient(135deg,#c99a3a,#9a6f1f);border-color:#e0b75c;color:#111}
+      .lm-btn.primary:hover{filter:brightness(1.08)}
+      .lm-btn:disabled{opacity:.45;cursor:not-allowed}
+    </style>
+    <div class="lm-head">
+      <div>
+        <h2>更換裝備員 · 全職業流派一鍵配裝</h2>
+        <div class="lm-sub" id="lm-hero-info"></div>
+      </div>
+      <button type="button" class="lm-close" id="lm-close">關閉</button>
+    </div>
+    <div class="lm-body">
+      <div class="lm-status" id="lm-status"></div>
+      <div id="lm-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+  const close = () => {
+    dialog.close();
+    dialog.remove();
+  };
+  dialog.querySelector("#lm-close").onclick = close;
+  dialog.addEventListener("cancel", e => {
+    e.preventDefault();
+    close();
+  });
+
+  const activeJobId = resolveLoadoutJobId(ctx.hero);
+  const infoEl = dialog.querySelector("#lm-hero-info");
+  infoEl.textContent = ctx.hero
+    ? `目前角色：${ctx.hero.name || ctx.jobName(ctx.hero.job)}（Lv.${ctx.hero.level ?? 1} / Job Lv.${ctx.hero.jobLevel ?? 1}）｜可自動套用裝備、卡片（不足自動補派）與進階天賦`
+    : "尚未選擇角色";
+
+  const statusEl = dialog.querySelector("#lm-status");
+  const showStatus = (html, isErr = false) => {
+    statusEl.innerHTML = html;
+    statusEl.className = `lm-status show${isErr ? " err" : ""}`;
+  };
+
+  const orderedJobs = [...LOADOUT_JOBS].sort((a, b) => (a.id === activeJobId ? -1 : b.id === activeJobId ? 1 : 0));
+
+  const render = () => {
+    const customStore = readCustomStore(ctx.storage, ctx.keyFor);
+    const listEl = dialog.querySelector("#lm-list");
+    listEl.innerHTML = orderedJobs.map(job => {
+      const target = resolveTarget(job);
+      const isCurrent = job.id === activeJobId;
+      const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null, null];
+
+      const modeCards = ["clear", "hybrid", "boss"].map(mode => {
+        const m = job.modes[mode];
+        const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
+        return `
+          <div class="lm-card">
+            <h4><span>${esc(m.label)}</span></h4>
+            <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>
+            <div class="lm-meta"><b>核心技能：</b>${esc((m.slots5 || []).slice(0, 3).join("、"))}</div>
+            <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
+            <div class="lm-actions">
+              <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>一鍵套用</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const customCards = [0, 1].map(slotIdx => {
+        const preset = customSlots[slotIdx];
+        const desc = preset
+          ? `已儲存 ${Object.keys(preset.equipped || {}).length} 件裝備、${Object.values(preset.talents || {}).reduce((a, b) => a + b, 0)} 點天賦`
+          : "尚未儲存任何配裝（預留欄位）";
+        return `
+          <div class="lm-card">
+            <h4><span>⭐ ${esc(preset?.name || `自定義組合 ${slotIdx + 1}`)}</span></h4>
+            <div class="lm-meta">${esc(desc)}</div>
+            <div class="lm-actions">
+              <button type="button" class="lm-btn primary" data-act="apply-custom" data-job="${job.id}" data-slot="${slotIdx}" ${target && preset ? "" : "disabled"}>一鍵套用</button>
+              <button type="button" class="lm-btn" data-act="save-custom" data-job="${job.id}" data-slot="${slotIdx}" ${target ? "" : "disabled"}>儲存目前配裝</button>
+              <button type="button" class="lm-btn" data-act="rename-custom" data-job="${job.id}" data-slot="${slotIdx}" ${preset ? "" : "disabled"}>改名</button>
+              <button type="button" class="lm-btn" data-act="clear-custom" data-job="${job.id}" data-slot="${slotIdx}" ${preset ? "" : "disabled"}>清空</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <details class="lm-job" ${isCurrent ? "open" : ""}>
+          <summary>
+            <span>${esc(job.name)}</span>
+            <span class="lm-badge ${isCurrent ? "cur" : ""}">${isCurrent ? "目前職業" : target ? `角色：${esc(target.name || job.name)}` : "尚無此職業角色"}</span>
+          </summary>
+          <div class="lm-grid">${modeCards}${customCards}</div>
+        </details>
+      `;
+    }).join("");
+  };
+
+  function resolveTarget(job) {
+    if (ctx.hero && resolveLoadoutJobId(ctx.hero) === job.id) return ctx.hero;
+    return (ctx.characters || []).find(c => resolveLoadoutJobId(c) === job.id) || null;
+  }
+
+  dialog.addEventListener("click", e => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const job = LOADOUT_JOBS.find(j => j.id === btn.dataset.job);
+    if (!job) return;
+    const target = resolveTarget(job);
+
+    try {
+      if (act === "apply-builtin") {
+        const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
+        const extra = [
+          res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
+          res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
+        ].join("");
+        showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount} 張、寶石 ${res.jewelCount} 顆、天賦 ${res.talentTotal} 點。${extra}`);
+      } else if (act === "apply-custom") {
+        const store = readCustomStore(ctx.storage, ctx.keyFor);
+        const preset = store[job.id]?.[Number(btn.dataset.slot)];
+        const res = applyCustomLoadout(ctx, job, preset, target);
+        const extra = [
+          res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
+          res.craftedJewels?.length ? `<br>💎 已於珠寶商製作並補齊寶石：${esc(res.craftedJewels.join("、"))}` : "",
+        ].join("");
+        showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount} 張、寶石 ${res.jewelCount ?? 0} 顆、天賦 ${res.talentTotal} 點。${extra}`);
+      } else if (act === "save-custom") {
+        if (!target) throw new Error(`帳號中沒有「${job.name}」角色。`);
+        const slotIdx = Number(btn.dataset.slot);
+        const store = readCustomStore(ctx.storage, ctx.keyFor);
+        const arr = Array.isArray(store[job.id]) ? store[job.id] : [null, null];
+        const prevName = arr[slotIdx]?.name || `自定義組合 ${slotIdx + 1}`;
+        arr[slotIdx] = captureCustomLoadout(target, prevName);
+        store[job.id] = arr;
+        writeCustomStore(ctx.storage, ctx.keyFor, store, ctx.notifyCloudCheckpoint);
+        showStatus(`💾 已將 <b>${esc(job.name)}</b> 目前配裝儲存至「<b>${esc(prevName)}</b>」。`);
+        render();
+      } else if (act === "rename-custom") {
+        const slotIdx = Number(btn.dataset.slot);
+        const store = readCustomStore(ctx.storage, ctx.keyFor);
+        const arr = store[job.id];
+        const cur = arr?.[slotIdx];
+        if (!cur) return;
+        const nextName = window.prompt("輸入自定義組合名稱：", cur.name || `自定義組合 ${slotIdx + 1}`);
+        if (nextName === null) return;
+        cur.name = nextName.trim().slice(0, 20) || `自定義組合 ${slotIdx + 1}`;
+        writeCustomStore(ctx.storage, ctx.keyFor, store, ctx.notifyCloudCheckpoint);
+        render();
+      } else if (act === "clear-custom") {
+        const slotIdx = Number(btn.dataset.slot);
+        const store = readCustomStore(ctx.storage, ctx.keyFor);
+        if (Array.isArray(store[job.id])) {
+          store[job.id][slotIdx] = null;
+          writeCustomStore(ctx.storage, ctx.keyFor, store, ctx.notifyCloudCheckpoint);
+          render();
+        }
+      }
+    } catch (err) {
+      showStatus(`❌ ${esc(err?.message || err)}`, true);
+    }
+  });
+
+  render();
+  dialog.showModal();
+}

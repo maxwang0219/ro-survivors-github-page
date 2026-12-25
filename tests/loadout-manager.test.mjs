@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LOADOUT_JOBS } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
+import {
+  resolveLoadoutJobId,
+  applyBuiltInLoadout,
+  captureCustomLoadout,
+  applyCustomLoadout,
+} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+
+test("loadout data covers all 17 jobs with clear, hybrid, and boss presets and valid trees", () => {
+  assert.equal(LOADOUT_JOBS.length, 17);
+  for (const job of LOADOUT_JOBS) {
+    assert.ok(job.id && job.name && job.baseJob);
+    for (const mode of ["clear", "hybrid", "boss"]) {
+      assert.ok(job.modes[mode], `${job.id} missing ${mode}`);
+      assert.ok(job.trees[mode]?.nodes?.length > 0, `${job.id} missing ${mode} tree`);
+    }
+  }
+  assert.equal(resolveLoadoutJobId({ job: "bard", look: { gender: "m" } }), "clown");
+  assert.equal(resolveLoadoutJobId({ job: "bard", look: { gender: "f" } }), "gypsy");
+  assert.equal(resolveLoadoutJobId({ job: "knight", advancedJob: "lord_knight" }), "lord_knight");
+  assert.equal(resolveLoadoutJobId({ job: "star_gladiator" }), "star_gladiator");
+});
+
+test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for owner, adjusts talents, and round-trips custom presets", () => {
+  const lk = LOADOUT_JOBS.find(j => j.id === "lord_knight");
+  const talentsRegistry = {};
+  for (const [b, r, c, pts] of lk.trees.boss.nodes) {
+    const id = `knight.${b}.${r}_${c}`;
+    talentsRegistry[id] = { id, job: "knight", branch: b, row: r, col: c, maxRank: pts };
+  }
+  const itemsRegistry = {
+    1138: { slot: "weapon" }, 2115: { slot: "shield" }, 5038: { slot: "head_top" },
+    5090: { slot: "head_mid" }, 2292: { slot: "head_low" }, 2367: { slot: "armor" },
+    2507: { slot: "garment" }, 2418: { slot: "shoes" }, 2678: { slot: "acc" }, 2679: { slot: "acc" },
+  };
+  const slotCompound = {
+    weapon: "weapon", shield: "shield", head_top: "headgear", head_mid: "headgear",
+    head_low: "headgear", armor: "armor", garment: "garment", shoes: "shoes", acc: "accessory",
+  };
+  const cardsRegistry = {};
+  for (const [slot, ids] of Object.entries(lk.modes.boss.cards)) {
+    const comp = slotCompound[slot === "acc1" || slot === "acc2" ? "acc" : slot];
+    for (const cid of ids) cardsRegistry[cid] = { id: cid, compound: comp };
+  }
+
+  const inventory = [
+    { uid: "u-w", itemId: 1138, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: "pierce", value: .2 }], cards: [null, null, null, null] },
+    { uid: "u-s", itemId: 2115, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-ht", itemId: 5038, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-hm", itemId: 5090, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-hl", itemId: 2292, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-ar", itemId: 2367, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-ga", itemId: 2507, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-sh", itemId: 2418, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-a1", itemId: 2678, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-a2", itemId: 2679, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+  ];
+
+  const hero = {
+    id: "c1", name: "TestLK", job: "knight", advancedJob: "lord_knight", level: 99, jobLevel: 70,
+    equipped: {}, talents: {}, inventory, cards: {},
+  };
+
+  let saved = 0;
+  let refreshed = 0;
+  const account = { jewels: {} };
+  const ctx = {
+    hero,
+    characters: [hero],
+    isOwner: true,
+    talentsRegistry,
+    itemsRegistry,
+    cardsRegistry,
+    cardName: id => `Card#${id}`,
+    jobName: k => k,
+    equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
+    unequipHolder: () => null,
+    unsocketCard: (h, uid, i) => {
+      const it = h.inventory.find(x => x.uid === uid);
+      if (it?.cards[i]) { h.cards[it.cards[i]] = (h.cards[it.cards[i]] ?? 0) + 1; it.cards[i] = null; }
+    },
+    socketCard: (h, uid, i, cid) => {
+      const it = h.inventory.find(x => x.uid === uid);
+      if (!it || (h.cards[cid] ?? 0) <= 0) return "missing";
+      h.cards[cid]--;
+      it.cards[i] = cid;
+      return null;
+    },
+    readAccount: () => account,
+    skillJewels: { lookup: () => ({ dmg: true, utils: ["haste", "area"] }) },
+    jewelHoles: () => 2,
+    parseJewel: k => ({ color: k.split(".")[0] }),
+    jewelName: k => k,
+    validateTalents: entries => Object.fromEntries(entries),
+    talentSelection: () => [],
+    activeAdvancedTalents: () => new Set(),
+    specializationLimit: () => 2,
+    saveCharacterWithStash: (_h, src) => { saved++; if (src?.jewels) account.jewels = src.jewels; },
+    refreshAvatar: () => { refreshed++; },
+    lineage: () => ["swordsman", "knight"],
+  };
+
+  const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
+  assert.equal(res.equippedCount, 10);
+  assert.equal(res.socketedCount, 22);
+  assert.equal(res.jewelCount, 20);
+  assert.ok(res.deliveredCards.length > 0);
+  assert.ok(res.craftedJewels.length > 0);
+  assert.ok(res.talentTotal > 0);
+  assert.equal(saved, 1);
+  assert.equal(refreshed, 1);
+
+  const custom = captureCustomLoadout(hero, "自訂打王");
+  hero.equipped = {};
+  hero.talents = {};
+  for (const it of hero.inventory) it.jewels = [null, null];
+  const res2 = applyCustomLoadout(ctx, lk, custom, hero);
+  assert.equal(res2.equippedCount, 10);
+  assert.equal(res2.jewelCount, 20);
+  assert.equal(res2.modeLabel, "自訂打王");
+});

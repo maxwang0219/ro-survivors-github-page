@@ -1,5 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
+import { openLoadoutManager } from "../standalone-loadout-manager.js";
 import { uiText } from "../standalone-pt-br.js";
 import { MAYA_WORLD_LOOT } from "../standalone-world-boss-protocol.js";
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
@@ -13045,13 +13046,49 @@ lobby.$uP10Q=$uP10Q;
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
     renderGearDirectory();
   };
-  lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-258,552,5,openGearGuide);
-  lobby.addNpc("skill-guide","npc_minister","技能掉查員","查詢技能與天賦",-128,552,5,async()=>{
+  lobby.addNpc("equipment-guide","npc_librarian","裝備查詢員","查詢裝備與技能詞綴",-258,596,5,openGearGuide);
+  lobby.addNpc("skill-guide","npc_minister","技能調查員","查詢技能與天賦",-128,596,5,async()=>{
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
     const {openSkillGuide}=await import("../skill-guide.js");
     if(ce!==lobby||document.querySelector("dialog[open]"))return;
     const hero=st(a);
     renderSkillDirectory(openSkillGuide,hero);
+  });
+  re.loadSheets(["npc_counselor"]).catch(()=>{}).then(()=>{
+    if(ce!==lobby)return;
+    lobby.addNpc("loadout-manager",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","更換裝備員","一鍵切換流派裝備、卡片與天賦",2,596,5,()=>{
+      if(ce!==lobby||document.querySelector("dialog[open]"))return;
+      const hero=st(a);
+      openLoadoutManager({
+        hero,
+        characters:js(),
+        isOwner:$wQ0Z(),
+        talentsRegistry:It,
+        itemsRegistry:Ae,
+        cardsRegistry:Zt,
+        cardName:jt,
+        jobName:k=>_e(k)?.name||k,
+        equipItem:X5,
+        unequipHolder:_w,
+        unsocketCard:Xu,
+        socketCard:vb,
+        validateTalents:PE,
+        talentSelection:Mv,
+        activeAdvancedTalents,
+        specializationLimit,
+        saveCharacterWithStash:io,
+        readAccount:Pt,
+        skillJewels,
+        jewelHoles:ub,
+        parseJewel:na,
+        jewelName:k=>na(k)?Yn(na(k)):k,
+        refreshAvatar:tc,
+        storage:ds,
+        keyFor:xa,
+        lineage:ao,
+        notifyCloudCheckpoint,
+      });
+    });
   });
   const showDesk=()=>{
     const hero=st(a);
