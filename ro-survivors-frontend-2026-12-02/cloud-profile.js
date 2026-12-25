@@ -4,7 +4,7 @@ const names={today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
 const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",loadoutCustom:"ro-survivors.loadout-custom.v1"};
 const deviceFields=["catchUp","catchKey","oled","viewMode","guard","quiet","lite","awake"];
-const fields=["hunts","rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","distance","skipGreedyLoot","profiles","minutes","losses","quantity","until"];
+const fields=["slots5","hunts","rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","distance","skipGreedyLoot","profiles","minutes","losses","quantity","until"];
 const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const validId=x=>typeof x==="string"&&/^[\w-]{1,40}$/.test(x);
 const scalar=x=>typeof x==="string"||Number.isSafeInteger(x);
@@ -33,7 +33,9 @@ function valid(type,v){
   if(type==="last")return typeof v==="string";
   if(!record(v))return false;
   if(type==="plan"){
-    if(v.profiles&&(!record(v.profiles)||!Object.values(v.profiles).every(p=>record(p)&&Object.keys(p).every(k=>["skills","focus","deity","chest","strategy","distance","skipGreedyLoot","targets"].includes(k))&&valid("plan",p))))return false;
+    if(Object.hasOwn(v,"slots5")&&(!Array.isArray(v.slots5)||v.slots5.length>5||
+      !v.slots5.every(x=>x===null||scalar(x))))return false;
+    if(v.profiles&&(!record(v.profiles)||!Object.values(v.profiles).every(p=>record(p)&&Object.keys(p).every(k=>["slots5","skills","focus","deity","chest","strategy","distance","skipGreedyLoot","targets"].includes(k))&&valid("plan",p))))return false;
     if(![v.minutes,v.losses,v.quantity].every(n=>n==null||count(n))||v.distance!=null&&!["auto","melee","ranged"].includes(v.distance)||v.strategy!=null&&!["safe","crowd","boss"].includes(v.strategy)||v.until!=null&&typeof v.until!=="string")return false;
     if(v.hunts&&(!Array.isArray(v.hunts)||v.hunts.length>20||!v.hunts.every(q=>record(q)&&validId(q.id)&&/^c[0-9]+$/.test(q.key))))return false;
     const route=v.route??[];
@@ -63,13 +65,23 @@ export function checkProfile(save){
     return [type,key,v];
   });
 }
-export function withProfile(save,storage){
+// Only local optional preferences can be isolated. Incoming backups stay strict.
+function localValue(type,raw){
+  let v;
+  try{v=type==="last"?raw:JSON.parse(raw)}catch{return undefined}
+  if(type==="plan"&&record(v))v=Object.fromEntries(fields.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]]));
+  return valid(type,v)?v:undefined;
+}
+export function withProfile(save,storage,recovery=[]){
   const rows=[];
   for(const [type,id,key] of entries(save)){
     const raw=storage.getItem(key);
     if(raw===null)continue;
-    let v=type==="last"?raw:JSON.parse(raw);
-    if(type==="plan"&&record(v))v=Object.fromEntries(fields.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]]));
+    const v=localValue(type,raw);
+    if(v===undefined){
+      recovery.push({type,id,raw});
+      continue;
+    }
     rows.push([type,id,v]);
   }
   if(!rows.length)return save;
@@ -80,14 +92,16 @@ export function withProfile(save,storage){
 // Missing entries (including legacy backups) leave local choices intact.
 // Counters are snapshots, never deltas. Reapplying a version is idempotent.
 export function profileChanges(save,storage){
-  return checkProfile(save).map(([type,key,value])=>{
+  return checkProfile(save).flatMap(([type,key,value])=>{
     const raw=storage.getItem(key);
+    // A newer or malformed local setting must survive even an explicit restore.
+    if(raw!==null&&localValue(type,raw)===undefined)return [];
     if(type==="plan"&&raw!==null){
       const previous=JSON.parse(raw);
       for(const k of deviceFields)
         if(Object.hasOwn(previous,k))value={...value,[k]:previous[k]};
     }
-    return [key,type==="last"?value:JSON.stringify(value)];
+    return [[key,type==="last"?value:JSON.stringify(value)]];
   });
 }
 
@@ -100,7 +114,11 @@ export function runPreferences(save,storage){
     if(!record(current?.plan))continue;
     const plan={...current.plan};
     const id=key.slice("ro-survivors.run.v1.".length);
-    const here=storage?JSON.parse(storage.getItem(names.plan+id)??"{}"):null;
+    let here=null;
+    if(storage){
+      const raw=storage.getItem(names.plan+id);
+      if(raw!==null)try{here=JSON.parse(raw)}catch{/* keep device settings untouched */}
+    }
     for(const k of deviceFields){
       delete plan[k];
       if(record(here)&&Object.hasOwn(here,k))plan[k]=here[k];

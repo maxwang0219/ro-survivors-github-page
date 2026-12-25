@@ -6,7 +6,7 @@ const database = "ro-survivors.save-history.v1";
 const storeName = "snapshots";
 
 export function prependSnapshot(previous, snapshot) {
-  return [snapshot, ...previous.filter(row => row.content !== snapshot.content || JSON.stringify(row.customV1)!==JSON.stringify(snapshot.customV1))].slice(0, 3);
+  return [snapshot, ...previous.filter(row => row.content !== snapshot.content || JSON.stringify(row.profileRecovery)!==JSON.stringify(snapshot.profileRecovery) || JSON.stringify(row.customV1)!==JSON.stringify(snapshot.customV1))].slice(0, 3);
 }
 
 export function saveHistory(snapshot) {

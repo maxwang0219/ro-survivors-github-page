@@ -312,7 +312,11 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
 
   function snapshot(entries, reason) {
     const row=progressSnapshot(entries,reason);
-    if(!row.damaged)row.customV1=withProfile({data:{[charactersKey]:JSON.parse(entries.get(charactersKey)??"[]")}},localStorage).customV1;
+    if(!row.damaged){
+      const recovery=[];
+      row.customV1=withProfile({data:{[charactersKey]:JSON.parse(entries.get(charactersKey)??"[]")}},localStorage,recovery).customV1;
+      if(recovery.length)row.profileRecovery=recovery;
+    }
     return row;
   }
 
@@ -346,7 +350,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       officialFile,
       stamp: () => [...readProgress(progressStorage), ...Object.keys(localStorage).filter(isProfileKey)
         .map(key => [key, localStorage.getItem(key)])].sort(([a],[b])=>a.localeCompare(b)),
-      read: () => runPreferences(withProfile(checkedSave(JSON.stringify(makeSave(readProgress(progressStorage)))),localStorage)),
+      read: recovery => runPreferences(withProfile(checkedSave(JSON.stringify(makeSave(readProgress(progressStorage)))),localStorage,recovery)),
       async apply(save, unchanged) {
         if (!isSelecting() || writing || !unchanged()) throw Error("進度已變更，請重新比對。");
         writing = true;
@@ -422,6 +426,19 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       summary.textContent = translate("Personajes", "Characters", "角色", "Personagens", "キャラクター") +
         " " + chars.length + (top ? ` · ${top.name} Lv.${top.level ?? 1}` : "");
       button.textContent = translate("Vista previa", "Preview", "預覽", "Prévia", "プレビュー");
+      if(row.profileRecovery?.length){
+        summary.textContent+=" · 未同步的自訂設定已保留原文："+row.profileRecovery.map(x=>x.type+(x.id?" ("+(chars.find(c=>c.id===x.id)?.name||x.id)+")":"")).join("、");
+        const recover=document.createElement("button");
+        recover.className="ro-btn small";
+        recover.type="button";
+        recover.textContent="下載異常設定原文";
+        recover.onclick=()=>{
+          const {link,url}=prepareDownload({exportedAt:row.savedAt,records:row.profileRecovery},"settings-recovery");
+          download(link);
+          setTimeout(()=>URL.revokeObjectURL(url),60000);
+        };
+        info.append(recover);
+      }
       if(row.customV1){save.customV1=row.customV1;summary.textContent+=" · 含自訂設定及統計"}
       button.onclick = () => preview(save, false, true);
     } catch {

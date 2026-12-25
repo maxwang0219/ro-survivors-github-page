@@ -159,3 +159,30 @@ test("settlements never upload and late selector acknowledgements retain newer l
   assert.equal(data.get(key),base(428));
   assert.equal(opened,0);assert.equal(applied,0);
 });
+
+test("loadout NPC five-slot skills survive Leiji stage and cloud round trips",async()=>{
+  const {syncLeijiPlan}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const prefs=syncLeijiPlan({rounds:200,profiles:{lake:{skills:["a"]}}},{slots5:["a","b","c",null,"e"],strategy:"boss"});
+  const save=withProfile(sample(),store({[plan]:prefs}));
+  const {payload}=await encodeCloud(save,JSON.parse,"test");
+  const restored=profileChanges(await checkedCloud(payload,JSON.parse),store({}));
+  assert.deepEqual(JSON.parse(restored[0][1]),prefs);
+  for(const slots5 of [Array(6).fill("a"),[{}],"12345"])
+    assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{profiles:{lake:{slots5}}}]]}));
+});
+test("raw recovery stays local and restore does not overwrite invalid settings",async()=>{
+  const key="ro-survivors.loadout-custom.v1";
+  const raw=JSON.stringify({hunter:Array(5).fill(null)});
+  const data={[plan]:"{broken",[key]:raw,[prefix+"compare.A"]:"true"};
+  const storage={getItem:k=>data[k]??null};
+  const recovery=[];
+  const save=withProfile(sample(),storage,recovery);
+  assert.deepEqual(recovery.map(x=>x.raw),[raw,"{broken"]);
+  assert.deepEqual(save.customV1,[["compare","A",true]]);
+  const {payload}=await encodeCloud(save,JSON.parse,"test");
+  assert.ok(!payload.includes("{broken"));
+  const incoming=withProfile(sample(),store({[plan]:{rounds:100},[key]:{hunter:[null]}}));
+  assert.deepEqual(profileChanges(incoming,storage),[]);
+  assert.throws(()=>withProfile(sample(),{getItem(){throw Error("unavailable")}}));
+  assert.throws(()=>checkProfile({...sample(),customV1:[["loadoutCustom","",JSON.parse(raw)]]}));
+});

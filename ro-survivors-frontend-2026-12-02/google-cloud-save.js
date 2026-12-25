@@ -213,8 +213,10 @@ export async function installCloud(config, game, makeClient = createClient) {
     const remote = await rpc(user,{known:base.revision});
     if (!idle() || before !== localStorage.getItem(key) || (stamp && !unchanged())) return status("請比對");
     if (cached && remote.revision === base.revision) {return status("已同步")}
-    let local;try{local=game.read()}catch{throw invalid("本機進度不完整，已停止同步。")}
+    const excluded=[];
+    let local;try{local=game.read(excluded)}catch{throw invalid("本機進度不完整，已停止同步。")}
     const safe = guard(local,false);
+    if(excluded.length){if(safe())requestReview(before);return}
     const hash = await fingerprint(local);
     if (!safe()) return;
     const choice = direction(base,hash,remote.revision,characters(local).length > 0);
@@ -269,8 +271,10 @@ export async function installCloud(config, game, makeClient = createClient) {
       await open();
     });
     let local;
-    try { local = game.read(); }
+    const recovery=[];
+    try { local = game.read(recovery); }
     catch { notice("無法讀取本機進度，請先另存雲端備份。已停止此次同步。","save-warning"); }
+    if(recovery.length)notice("以下設定格式異常，保留在本機，未納入同步："+recovery.map(x=>x.type+(x.id?" ("+x.id+")":"")).join("、")+"。請至存檔紀錄按立即備份，下載異常設定原文。","save-warning");
     const safe = guard(local,true);
     if(local){
       const bytes=new Blob([JSON.stringify(local)]).size;
