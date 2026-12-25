@@ -1,3 +1,4 @@
+import { registerGearPreviewCatalog } from "./stage-guide.js";
 // Rebuild from the loaded game on every visit. No saved or generated item list.
 export function guideJobs({classes,lineage,skillsFor,talents,advancement,advancedSkills}){
   const jobs=[];
@@ -46,6 +47,7 @@ export function guideItems({gear,slots,name,icon,weaponName,special,fits,sources
 
 // Read-only lookup. Skill candidates come from the same function used before a drop is rolled.
 export function openEquipmentGuide({mount,items,jobs,slots,skillName,rules,qualities,stats}){
+  registerGearPreviewCatalog({items,jobs,slots,skillName,rules,qualities,stats});
   const dialog=document.createElement(mount?"div":"dialog");
   dialog.id="equipment-guide";
   dialog.setAttribute("aria-label","裝備查詢員");

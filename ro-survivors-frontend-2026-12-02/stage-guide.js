@@ -10,6 +10,16 @@ export function registerCardPreviewCatalog(cardList) {
   }
 }
 
+let gearPreviewCtx = null;
+const gearPreviewCatalog = new Map();
+export function registerGearPreviewCatalog(ctx) {
+  gearPreviewCtx = ctx || null;
+  gearPreviewCatalog.clear();
+  for (const item of ctx?.items ?? []) {
+    if (item && item.id != null) gearPreviewCatalog.set(Number(item.id), item);
+  }
+}
+
 export function formatDropRate(rate) {
   if (!Number.isFinite(rate) || rate <= 0) return "—";
   const pct = Math.min(100, rate * 100);
@@ -354,14 +364,17 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
     </div>
   </div>`;
   let previewCardId = null;
-  const closePreview = () => { previewBackdrop.hidden = true; previewCardId = null; };
+  let previewGearId = null;
+  const closePreview = () => { previewBackdrop.hidden = true; previewCardId = null; previewGearId = null; };
   previewBackdrop.addEventListener("click", e => { if (e.target === previewBackdrop) closePreview(); });
   previewBackdrop.querySelector(".dir-cp-x").onclick = closePreview;
   previewBackdrop.querySelector(".dir-cp-close").onclick = closePreview;
   previewBackdrop.querySelector(".dir-cp-jump").onclick = () => {
-    const id = previewCardId;
+    const cid = previewCardId;
+    const gid = previewGearId;
     closePreview();
-    if (id != null && onOpenCard) onOpenCard(id);
+    if (cid != null && onOpenCard) onOpenCard(cid);
+    else if (gid != null) { if (onOpenGear) onOpenGear(gid); else location.hash = "#equipment:" + gid; }
   };
   root.append(previewBackdrop);
 
@@ -381,6 +394,8 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
         return;
       }
       previewCardId = numId;
+      previewGearId = null;
+      previewBackdrop.querySelector(".dir-cp-jump").textContent = "🔍 在卡片搜尋庫查看全部掉落 ↗";
       const img = previewBackdrop.querySelector(".dir-cp-img");
       const src = info.icon || fallbackIcon || "";
       if (src) { img.src = src; img.hidden = false; } else { img.hidden = true; }
@@ -397,6 +412,77 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
       const lines = info.bonuses?.length ? info.bonuses : ["無額外屬性說明"];
       for (const line of lines) bonusesEl.append(el("div", `• ${line}`, "dir-cp-line"));
       if (info.unique) bonusesEl.append(el("div", "※ 同名卡片效果只計一次", "dir-cp-unique"));
+      previewBackdrop.hidden = false;
+    };
+  }
+
+  function bindGearChipPreview(chip, itemId, fallbackName, rateText, fallbackIcon, stageTier) {
+    const numId = Number(itemId);
+    const getGearDetails = () => {
+      const item = gearPreviewCatalog.get(numId);
+      const ctx = gearPreviewCtx;
+      if (!item || !ctx) return null;
+      const slotText = [ctx.slots?.get(item.slot), item.type].filter(Boolean).join(" · ");
+      const matching = item.sources?.filter(s => s.tier === stageTier) ?? [];
+      const useTier = matching.length ? stageTier : (item.sources?.[0]?.tier || stageTier || 4);
+      const tierSources = item.sources?.filter(s => s.tier === useTier) ?? [];
+      const maxQ = tierSources.length ? Math.max(...tierSources.map(s => s.max)) : Math.max(0, (ctx.qualities?.length || 1) - 1);
+      const maxQName = ctx.qualities?.[maxQ] || "最高品質";
+      const statLinesMax = ctx.stats ? ctx.stats(numId, useTier, maxQ) : [];
+      const statLinesBase = maxQ > 0 && ctx.stats ? ctx.stats(numId, useTier, 0) : [];
+      const canRoll = tierSources.length ? tierSources.some(s => s.roll) : true;
+      const rawPool = canRoll && ctx.rules?.pool ? [...new Set(ctx.rules.pool(numId, undefined, useTier))] : [];
+      const skillNames = rawPool.map(id => ctx.skillName ? ctx.skillName(id) : id).filter(Boolean);
+      const fitJobs = (ctx.jobs ?? []).filter(j => j.rank === 3 && item.fits(j)).map(j => j.name);
+      const fitJobsFallback = fitJobs.length ? fitJobs : (ctx.jobs ?? []).filter(j => item.fits(j)).map(j => j.name);
+      return { item, slotText, useTier, maxQ, maxQName, statLinesMax, statLinesBase, canRoll, skillNames, fitJobs: fitJobsFallback, rules: ctx.rules };
+    };
+    const applyHover = () => {
+      const d = getGearDetails();
+      if (!d) return;
+      const eff = d.statLinesMax.length ? d.statLinesMax.join(" · ") : "無固定加成";
+      chip.title = `${d.slotText}（T${d.useTier} ${d.maxQName}）｜ ${eff}`;
+    };
+    chip.addEventListener("pointerenter", applyHover, { once: true });
+    chip.onclick = () => {
+      const d = getGearDetails();
+      if (!d) { location.hash = "#equipment:" + numId; return; }
+      previewCardId = null;
+      previewGearId = numId;
+      const img = previewBackdrop.querySelector(".dir-cp-img");
+      const src = d.item.icon || fallbackIcon || "";
+      if (src) { img.src = src; img.hidden = false; } else { img.hidden = true; }
+      const badges = previewBackdrop.querySelector(".dir-cp-badges");
+      badges.replaceChildren(
+        el("span", `T${d.useTier} 裝備`, "dir-badge dir-badge-expedition"),
+        el("span", d.slotText || "裝備", "dir-badge dir-badge-slot"),
+        el("small", `#${numId}`, "dir-card-id"),
+      );
+      previewBackdrop.querySelector(".dir-cp-name").textContent = d.item.name || fallbackName || `#${numId}`;
+      previewBackdrop.querySelector(".dir-cp-rate").textContent = rateText ? `本關掉率：${rateText}` : "";
+      const bonusesEl = previewBackdrop.querySelector(".dir-cp-bonuses");
+      bonusesEl.replaceChildren();
+      const maxText = d.statLinesMax.length ? d.statLinesMax.join(" · ") : "無固定加成";
+      bonusesEl.append(el("div", `• T${d.useTier} ${d.maxQName}數值：${maxText}`, "dir-cp-line"));
+      if (d.statLinesBase.length && d.statLinesBase.join(" · ") !== maxText) {
+        bonusesEl.append(el("div", `• 一般品質數值：${d.statLinesBase.join(" · ")}`, "dir-cp-line"));
+      }
+      if (d.canRoll && d.rules) {
+        const basicPct = Number((d.rules.basic(d.useTier) * 100).toFixed(2));
+        const rangeTxt = d.rules.range ? d.rules.range.map(v => Math.round(v * 100) + "%").join("～") : "10%～20%";
+        bonusesEl.append(el("div", `• 可抽詞綴：普攻 +${basicPct}%${d.skillNames.length ? ` ／ 技能 ${rangeTxt}` : ""}`, "dir-cp-line"));
+        if (d.skillNames.length) {
+          const shown = d.skillNames.length > 14 ? d.skillNames.slice(0, 14).join("、") + `…等 ${d.skillNames.length} 招` : d.skillNames.join("、");
+          bonusesEl.append(el("div", `• 可抽技能池：${shown}`, "dir-cp-line"));
+        }
+      } else {
+        bonusesEl.append(el("div", "• 此來源不會抽取技能詞綴", "dir-cp-unique"));
+      }
+      if (d.fitJobs.length) {
+        const jobText = d.fitJobs.length >= 14 ? "全職業通用" : d.fitJobs.join("、");
+        bonusesEl.append(el("div", `• 適用職業：${jobText}`, "dir-cp-line"));
+      }
+      previewBackdrop.querySelector(".dir-cp-jump").textContent = "🔍 在裝備查詢員查看完整詳情 ↗";
       previewBackdrop.hidden = false;
     };
   }
@@ -429,7 +515,7 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
     find("tier").append(btn);
   }
 
-  function renderMobCard(mob) {
+  function renderMobCard(mob, stageTier) {
     const box = el("div", null, `dir-mob dir-mob-${mob.kind}`);
     const head = el("div", null, "dir-mob-head");
     const badge = el("span", mob.kindLabel, `dir-badge dir-badge-${mob.kind}`);
@@ -488,7 +574,7 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
         chip.append(img);
       }
       chip.append(el("span", g.name), el("em", g.rateText));
-      if (onOpenGear) chip.onclick = () => onOpenGear(g.id);
+      bindGearChipPreview(chip, g.id, g.name, g.rateText, g.icon, stageTier);
       drops.append(chip);
     }
     if (!drops.children.length) drops.append(el("small", "無一般裝備／卡片掉落", "dir-empty"));
@@ -533,7 +619,7 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
         if (!list.length) continue;
         const sec = el("div", null, "dir-group");
         sec.append(el("h4", `${heading}（${list.length}）`));
-        for (const m of list) sec.append(renderMobCard(m));
+        for (const m of list) sec.append(renderMobCard(m, stage.tier));
         body.append(sec);
       }
 
@@ -594,7 +680,7 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
           }
           chip.append(el("span", r.name), el("em", r.note));
           if (r.kind === "card") bindCardChipPreview(chip, r.id, r.name, r.note, r.icon);
-          if (r.kind === "gear" && onOpenGear) chip.onclick = () => onOpenGear(r.id);
+          if (r.kind === "gear") bindGearChipPreview(chip, r.id, r.name, r.note, r.icon, stage.tier);
           drops.append(chip);
         }
         sec.append(drops);
@@ -621,7 +707,7 @@ export function openStageGuide({ mount, stages, onOpenCard, onOpenGear }) {
     const evtCount = results.length - expCount;
     find("count").textContent = `${results.length} 個關卡 · 遠征 ${expCount} ／ 活動與特殊 ${evtCount}`;
     find("hint").textContent = results.length
-      ? "點開關卡查看一般怪、小王、MVP、裝備與卡片的基礎掉落率；點擊卡片可直接預覽「鑲嵌部位與效果」（再按按鈕可跳轉卡片搜尋庫）。"
+      ? "點開關卡查看一般怪、小王、MVP、裝備與卡片的基礎掉落率；點擊「裝備」或「卡片」皆可直接預覽效果、數值與詞綴池（再按按鈕可跳轉圖鑑詳情）。"
       : "找不到符合條件的關卡或掉落物，請嘗試其他分類或關鍵字。";
 
     const list = find("list");

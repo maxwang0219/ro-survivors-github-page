@@ -213,6 +213,8 @@
   cursor: pointer;
 }
 .dir-chip-card:hover { background: #ffefc9; }
+button.dir-chip-gear { cursor: pointer; }
+button.dir-chip-gear:hover { background: #eef4ff; border-color: #8eb0e6; }
 .dir-chip-card em { color: #a85908; }
 .dir-chip-gear { cursor: pointer; }
 .dir-chip-gear:hover { background: #eaf1ff; border-color: #829fd8; }
