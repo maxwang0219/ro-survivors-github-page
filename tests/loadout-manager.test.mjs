@@ -650,3 +650,48 @@ test("loadout source status fingerprint tracks the exact published builds.html",
   assert.equal(LOADOUT_SOURCE.modesPerJob,4);
   assert.equal(LOADOUT_SOURCE.sha256,crypto.createHash("sha256").update(fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html")).digest("hex").slice(0,16));
 });
+
+test("Soul linker uses a legal rod in all four guides and preserves the Phreeoni socket", () => {
+  const job = LOADOUT_JOBS.find(j => j.id === "soul_linker");
+  for (const mode of ["clear","hybrid","boss","raid"]) {
+    assert.deepEqual(job.modes[mode].gear.weapon,[1648]);
+    assert.equal(job.modes[mode].cards.weapon.includes(4121),mode==="clear");
+  }
+});
+
+test("rejected weapons fall back by score, and a shield cannot evict the chosen weapon", () => {
+  const job = LOADOUT_JOBS.find(j=>j.id==="soul_linker");
+  const hero = {id:"linker",job:job.baseJob,jobLevel:100,equipped:{weapon:"old"},cards:{},talents:{},
+    inventory:["book","old","rod","shield"].map((uid,i)=>({uid,itemId:[1557,1601,1613,2115][i],
+      refine:[99,1,10,5][i],tier:4,quality:4,cards:[],affixes:[]}))};
+  const ctx = {hero,itemsRegistry:{1557:{slot:"weapon"},1601:{slot:"weapon"},1613:{slot:"weapon"},2115:{slot:"shield"}},
+    storage:{setItem(){},getItem(){return null}},cardsRegistry:{},talentsRegistry:{},unequipHolder:()=>false,
+    equipItem(h,uid,slot){
+      if(uid==="book")return false;
+      if(slot==="shield")delete h.equipped.weapon;
+      h.equipped[slot]=uid;
+      return true;
+    },
+    readAccount:()=>({jewels:{}}),jewelHoles:()=>0,saveCharacterWithStash(){},
+    lineage:()=>[hero.job],specializationLimit:()=>2,validateTalents:()=>({}),
+    talentSelection:()=>[],activeAdvancedTalents:()=>new Set()};
+  const result=applyBuiltInLoadout(ctx,job,"clear",hero);
+  assert.deepEqual(hero.equipped,{weapon:"rod"});
+  assert.match(result.weaponNotice,/替代武器/);
+  assert.ok(result.missingSlots.includes("shield"));
+  hero.inventory=hero.inventory.filter(it=>it.uid!=="old");
+  assert.match(applyBuiltInLoadout(ctx,job,"boss",hero).weaponNotice,/保留原武器/);
+});
+
+test("no legal weapon cancels before changing equipment, stock, talents or training", () => {
+  const job=LOADOUT_JOBS.find(j=>j.id==="soul_linker");
+  for(const equipped of [{weapon:"old"},{}]){
+    const target={equipped,inventory:[{uid:"old",itemId:1557,cards:[4121]}],cards:{},talents:{keep:1}};
+    const before=structuredClone(target);
+    const ctx={itemsRegistry:{1557:{slot:"weapon"}},unequipHolder:()=>false,equipItem:()=>false,
+      storage:{setItem:()=>assert.fail()},saveCharacterWithStash:()=>assert.fail()};
+    assert.throws(()=>applyBuiltInLoadout(ctx,job,"clear",target),/取消換裝/);
+    assert.throws(()=>applyCustomLoadout(ctx,job,{equipped:{weapon:{uid:"old",itemId:1557}}},target),/取消換裝/);
+    assert.deepEqual(target,before);
+  }
+});

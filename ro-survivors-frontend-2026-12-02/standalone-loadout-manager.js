@@ -260,53 +260,32 @@ function releaseSockets(ctx, target, previous, stash, desired) {
   }
 }
 
+// Use the game's equip action on a draft so rejected items and conflicting
+// off-hands never change the live outfit. Only commit the accepted slots.
+function trySlot(ctx, target, equipped, slot, candidates) {
+  for (const item of candidates) {
+    const trial = { ...target, equipped: { ...equipped } };
+    if (ctx.equipItem(trial, item.uid, slot) === false) continue;
+    if (trial.equipped[slot] !== item.uid) continue;
+    if (Object.keys(equipped).some(k => trial.equipped[k] !== equipped[k])) continue;
+    equipped[slot] = item.uid;
+    return item;
+  }
+}
+
+const noWeapon = "找不到可穿戴的武器，已取消換裝。原裝備、卡片與雷基設定均保留。";
+
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
 
-  // 1. Adjust talents (1st job + 2nd/awakened job)
-  const rawTalents = {};
-  const allNodes = Object.values(ctx.talentsRegistry);
-  const jobChain = ctx.lineage(target.job);
-  const firstJobId = jobChain[0];
-
-  const assignTree = (tree, targetJob) => {
-    if (!tree || !targetJob) return;
-    for (const [branch, r, c, pts] of tree.nodes) {
-      const node = allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r - 1 && n.col === c - 1)
-        ?? allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r && n.col === c);
-      if (node) rawTalents[node.id] = pts;
-    }
-  };
-
-  const firstTree = (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
-  if (firstTree && firstJobId && firstJobId !== target.job) {
-    assignTree(firstTree, firstJobId);
-  }
-  const mainTree = jobEntry.trees[mode] || jobEntry.trees.hybrid || jobEntry.trees.clear;
-  assignTree(mainTree, target.job);
-
-  const chosenSpecs = (mainTree?.specs ?? []).slice(0, ctx.specializationLimit(target));
-  if (chosenSpecs.length >= 1) target.spec = chosenSpecs[0];
-  if (chosenSpecs.length >= 2) target.secondarySpec = chosenSpecs[1];
-  else delete target.secondarySpec;
-
-  const incoming = { ...target, talents: rawTalents };
-  const selection = ctx.talentSelection(incoming, chosenSpecs);
-  const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
-  const filteredEntries = Object.entries(rawTalents).filter(([id, rank]) => {
-    const t = ctx.talentsRegistry[id];
-    return t && Number.isInteger(rank) && rank > 0 && (!t.advanced || advanced.has(t));
-  });
-  const validatedTalents = ctx.validateTalents(filteredEntries, target.job, target.jobLevel, selection);
-  target.talents = validatedTalents;
-
-  // 2. Equip best matching gear from inventory
+  // Plan the outfit before touching talents, cards or training settings.
   const usedUids = new Set();
   ctx.refreshInventory?.(target);
   const previous = { ...target.equipped };
-  target.equipped = {};
+  const equipped = {};
+  let weaponNotice = "";
   let equippedCount = 0;
   const missingSlots = [];
 
@@ -347,13 +326,58 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       return score(b) - score(a);
     });
 
-    const chosen = candidates[0];
-    ctx.equipItem(target, chosen.uid, slot);
-    if (target.equipped[slot] === chosen.uid) {
-      usedUids.add(chosen.uid);
-      equippedCount++;
+    const chosen = trySlot(ctx, target, equipped, slot, candidates);
+    if (!chosen) {
+      missingSlots.push(slot);
+      continue;
+    }
+    usedUids.add(chosen.uid);
+    equippedCount++;
+    if (slot === "weapon" && preferredIds.length && !preferredIds.includes(chosen.itemId)) {
+      const action = previous.weapon === chosen.uid ? "保留原武器" : "改用背包替代武器";
+      weaponNotice = "推薦武器缺少或無法穿戴，" + action + "：" + (ctx.itemName?.(chosen) || "#" + chosen.itemId);
     }
   }
+  if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
+
+  // Adjust talents (1st job + 2nd/awakened job)
+  const rawTalents = {};
+  const allNodes = Object.values(ctx.talentsRegistry);
+  const jobChain = ctx.lineage(target.job);
+  const firstJobId = jobChain[0];
+
+  const assignTree = (tree, targetJob) => {
+    if (!tree || !targetJob) return;
+    for (const [branch, r, c, pts] of tree.nodes) {
+      const node = allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r - 1 && n.col === c - 1)
+        ?? allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r && n.col === c);
+      if (node) rawTalents[node.id] = pts;
+    }
+  };
+
+  const firstTree = (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
+  if (firstTree && firstJobId && firstJobId !== target.job) {
+    assignTree(firstTree, firstJobId);
+  }
+  const mainTree = jobEntry.trees[mode] || jobEntry.trees.hybrid || jobEntry.trees.clear;
+  assignTree(mainTree, target.job);
+
+  const chosenSpecs = (mainTree?.specs ?? []).slice(0, ctx.specializationLimit(target));
+  if (chosenSpecs.length >= 1) target.spec = chosenSpecs[0];
+  if (chosenSpecs.length >= 2) target.secondarySpec = chosenSpecs[1];
+  else delete target.secondarySpec;
+
+  const incoming = { ...target, talents: rawTalents };
+  const selection = ctx.talentSelection(incoming, chosenSpecs);
+  const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
+  const filteredEntries = Object.entries(rawTalents).filter(([id, rank]) => {
+    const t = ctx.talentsRegistry[id];
+    return t && Number.isInteger(rank) && rank > 0 && (!t.advanced || advanced.has(t));
+  });
+  const validatedTalents = ctx.validateTalents(filteredEntries, target.job, target.jobLevel, selection);
+  target.talents = validatedTalents;
+
+  target.equipped = equipped;
 
   // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
   const deliveredCards = new Map();
@@ -457,7 +481,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);
   return {
     jobName: jobEntry.name,
-    syncFailed,noRecipe,modeLabel: spec.label,
+    syncFailed,noRecipe,weaponNotice,modeLabel: spec.label,
     equippedCount,
     talentTotal,
     socketedCount,
@@ -476,6 +500,23 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   if (!preset) throw new Error("此自定義欄位尚未儲存配裝。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
 
+  ctx.refreshInventory?.(target);
+  const previous = { ...target.equipped };
+  const equipped = {};
+  let equippedCount = 0;
+  const missingSlots = [];
+  for (const slot of SLOTS) {
+    const saved = preset.equipped?.[slot];
+    if (!saved?.uid) continue;
+    const matches = target.inventory.filter(item =>
+      (item.uid === saved.uid || item.itemId === saved.itemId) &&
+      !ctx.unequipHolder(target, item.uid) && !Object.values(equipped).includes(item.uid));
+    matches.sort((a,b) => Number(b.uid === saved.uid) - Number(a.uid === saved.uid));
+    if (trySlot(ctx,target,equipped,slot,matches)) equippedCount++;
+    else missingSlots.push(slot);
+  }
+  if (!equipped.weapon && preset.equipped?.weapon?.uid) throw Error(noWeapon);
+
   // Talents
   if (preset.spec !== undefined) target.spec = preset.spec;
   else delete target.spec;
@@ -492,20 +533,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   });
   target.talents = ctx.validateTalents(entries, target.job, target.jobLevel, selection);
 
-  // Gear
-  ctx.refreshInventory?.(target);
-  const previous = { ...target.equipped };
-  target.equipped = {};
-  let equippedCount = 0;
-  for (const slot of SLOTS) {
-    const saved = preset.equipped?.[slot];
-    if (!saved?.uid) continue;
-    const item = target.inventory.find(x => x.uid === saved.uid)
-      ?? target.inventory.find(x => x.itemId === saved.itemId && !ctx.unequipHolder(target, x.uid));
-    if (!item || ctx.unequipHolder(target, item.uid)) continue;
-    ctx.equipItem(target, item.uid, slot);
-    if (target.equipped[slot] === item.uid) equippedCount++;
-  }
+  target.equipped = equipped;
 
   // Cards & Jewels
   const deliveredCards = new Map();
@@ -592,7 +620,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
     missingJewels: [...missingJewels.entries()].map(([k,n])=> (ctx.jewelName?.(k) ?? k)+" ×"+n),
     craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
     missingCards: [],
-    missingSlots: [],
+    missingSlots,
   };
 }
 
@@ -727,6 +755,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   const result=preset?applyCustomLoadout(sim,job,preset,copy):applyBuiltInLoadout(sim,job,mode,copy);
   const before=ctx.stats(target),after=ctx.stats(copy);
   const lines=[target.name+" ｜ "+result.modeLabel,"套用前 → 預估套用後"];
+  if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
   const format=n=>Math.round(n).toLocaleString("zh-TW");
   for(const [k,label] of [["atk","近戰 ATK"],["atkRanged","遠程 ATK"],["matk","魔攻"],["maxHp","HP"],["haste","冷卻"]]){
     if(Number.isFinite(before[k]+after[k])){
@@ -993,6 +1022,7 @@ export function openLoadoutManager(ctx) {
   const rememberBefore=(target,job,mode,preset)=>{
     ctx.refreshInventory?.(target);
     const preview=previewOutfit(ctx,job,target,mode,preset);
+    if(!preview.copy.equipped.weapon)throw Error(noWeapon);
     const link=dialog.querySelector("#lm-sync-leiji").checked;
     if(!window.confirm(preview.lines.join("\n")+"\n"+(link?"同步雷基":"不變更雷基")+" · 確認套用？"))return null;
     const previous=captureCustomLoadout(target,"上次穿戴",ctx.storage);
@@ -1056,6 +1086,7 @@ export function openLoadoutManager(ctx) {
           } catch { res.syncFailed=true }
         }
         const extra = [
+          res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
           res.noRecipe ? "<br>⚠️ 部分欄位無對應寶石配方，保留原有寶石。" : "",
