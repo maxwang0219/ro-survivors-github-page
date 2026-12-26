@@ -66,7 +66,7 @@ async function hunter(job, name, viewport, touch = false) {
     document.querySelector('#sd-list [data-stage="shared_boss"]').click();
   }, [job, name]);
   assert.deepEqual(await page.locator("#sd-list .stg-card b").allInnerTexts(),
-    ["Ms008的挑戰", "世界王：蟻后", "副本王：蟻后", "哥布靈營地防衛戰", "大型遠征", "大型遠征"]);
+    ["Ms008的挑戰", "世界王：蟻后", "副本王：皮里恩", "哥布靈營地防衛戰", "大型遠征", "大型遠征"]);
   await page.waitForFunction(() => !document.querySelector("#sd-go").disabled, undefined, { timeout: 15000 });
   const panel = await page.locator("#sd-detail").innerText();
   assert.match(panel, /同一張地圖迎戰同一隻蟻后，每張地圖最多 100 人/);

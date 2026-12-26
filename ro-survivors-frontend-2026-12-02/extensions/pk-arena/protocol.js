@@ -10,6 +10,17 @@ export const PK_TEAM_CAP = 3;      // a team is a party from the south gate (PAR
 export const PK_LEVELS = Object.freeze([2000, 2500]);
 export const PK_LEVEL_NAMES = Object.freeze(["未滿 2000", "2000–2499", "2500 以上"]);
 export const pkLevel = power => PK_LEVELS.filter(from => power >= from).length;
+// The public rooms are open at the same hours every day, so that players meet. Rooms with
+// a code are always open. from and until: minutes of the day in Taiwan. An earlier end is
+// on the next day, and the same time twice means the whole day.
+// left: milliseconds until the rooms open or close, or null when they never do.
+const PK_DAY = 1440, MINUTE = 60000;
+export function pkHours(from, until, at) {
+  const length = (until - from + PK_DAY) % PK_DAY;
+  if (!length) return { open: true, from, until, left: null };
+  const since = (at + (480 - from + PK_DAY) * MINUTE) % (PK_DAY * MINUTE), open = since < length * MINUTE;
+  return { open, from, until, left: (open ? length : PK_DAY) * MINUTE - since };
+}
 export const PK_PICKS = 15;        // skill upgrades picked before entering
 export const PK_BATTLE_LEVEL = PK_PICKS + 1; // the guild war battle level that goes with them
 export const PK_TICK_MS = 100;
