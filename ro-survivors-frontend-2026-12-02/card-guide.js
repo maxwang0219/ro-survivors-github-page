@@ -3,6 +3,7 @@ import { formatDropRate, registerCardPreviewCatalog } from "./stage-guide.js";
 
 const RANK_ORDER = Object.freeze({ normal: 0, mini: 1, mvp: 2 });
 const RANK_LABEL = Object.freeze({ normal: "一般", mini: "小王", mvp: "MVP" });
+const PHREEONI_CARD_ID = 4121;
 
 export function buildCardCatalog({
   cards, cardName, cardBonuses, cardIcon, slotOrder, slotLabel,
@@ -100,6 +101,7 @@ export function buildCardCatalog({
     const linkedMobs = (mobIdsByCard.get(id) ?? []).map(m => enemies[m]).filter(Boolean);
     let rank = "normal";
     if (
+      id === PHREEONI_CARD_ID ||
       id === mayaCardId ||
       id === arenaPrizeCardId ||
       linkedMobs.some(m => m.boss === "mvp") ||
@@ -128,11 +130,11 @@ export function buildCardCatalog({
     });
   }
 
-  if (!result.some(c => c.id === 4121)) {
+  if (!result.some(c => c.id === PHREEONI_CARD_ID)) {
     result.push({
-      id: 4121,
+      id: PHREEONI_CARD_ID,
       name: "皮里恩卡片",
-      icon: cardIcon ? cardIcon(4121) : "",
+      icon: cardIcon ? cardIcon(PHREEONI_CARD_ID) : "",
       compound: "weapon",
       slotName: slotLabel ? slotLabel("weapon") : "武器",
       rank: "mvp",

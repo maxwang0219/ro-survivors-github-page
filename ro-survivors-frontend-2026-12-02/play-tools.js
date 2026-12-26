@@ -1764,6 +1764,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const actor=actors[index],style=squadStyle(build?.c?.job??job),level=game.level??hero.level;
     const baseHp=build?.stats.maxHp??game.stats.maxHp,max=maxAt(baseHp);
     const member={actor,mid:index+1,stance,job,role,level,style,build,baseHp,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,returnIn:Number.isFinite(returnIn)?Math.min(15,Math.max(0,returnIn)):15,immune:hp>0&&Number.isFinite(immune)?Math.min(3,Math.max(0,immune)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
+      stuck:0,escapeUntil:0,escapeHeading:null,
       get x(){return actor.x},get y(){return actor.y},
       hit(amount){
         if(!this.hp||this.immune>1e-6||!Number.isFinite(amount))return;
@@ -1903,6 +1904,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
           spacing+=Math.max(0,44-Math.hypot(p.x+ca*28-mate.x,p.y+sa*28-mate.y))*.017;
         }
         let sc=2*Math.cos(off)-spacing+(m.heading!=null?.85*Math.cos(cand-m.heading):0);
+        if(m.escapeHeading!=null&&game.time<m.escapeUntil)sc+=2.3*Math.cos(cand-m.escapeHeading);
         if(!walkable(p.x+ca*44,p.y+sa*44))sc-=m.path?.length?.5:2.5;
         if(!front){
           const avoid=safeMode?135:85;
@@ -1932,6 +1934,14 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       }else if(game.bounds){const b=game.bounds;nx=Math.min(b.x1,Math.max(b.x0,nx));ny=Math.min(b.y1,Math.max(b.y0,ny))}
       vx=(nx-p.x)/stride;vy=(ny-p.y)/stride;
       p.x=nx;p.y=ny;
+      const progress=len-Math.hypot(destX-p.x,destY-p.y);
+      m.stuck=progress<1.5?m.stuck+dt:Math.max(0,m.stuck-dt*1.5);
+      if(m.stuck>=.75){
+        m.turn=-(m.turn||side);
+        m.escapeHeading=chosen+m.turn*1.18;
+        m.escapeUntil=game.time+1.1;
+        m.stuck=0;m.path=null;m.replan=0;
+      }
     }else{m.heading=null}
     a.update(dt,vx,vy);
     if(m.aid<=0&&healer){

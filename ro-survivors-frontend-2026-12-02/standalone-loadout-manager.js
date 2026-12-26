@@ -860,11 +860,24 @@ function trainingEvidence(hero,jobId,mode){
   if(!trainingLearningEnabled())return "實戰校準紀錄已關閉。";
   const signature=buildSignature(hero);
   const saved=readPref("combat."+hero.id,[]),rows=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&row.build===signature);
-  if(!rows.length)return "相同配裝尚無實戰樣本；完成此流派的關卡後會累積本機資料並隨雲端存檔同步。";
+  const comparable=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&row.build&&Number.isFinite(row.dps));
+  const groups=new Map();
+  for(const row of comparable){const group=groups.get(row.build)||[];group.push(row);groups.set(row.build,group)}
+  const average=group=>group.reduce((sum,row)=>sum+Number(row.dps||0),0)/Math.max(1,group.length);
+  const rate=group=>group.filter(row=>row.win).length/Math.max(1,group.length);
+  const alternatives=[...groups.entries()].filter(([build,group])=>build!==signature&&group.length>=5)
+    .sort((a,b)=>rate(b[1])-rate(a[1])||average(b[1])-average(a[1]));
+  if(!rows.length)return comparable.length<5
+    ? "相同配裝尚無實戰樣本；完成此流派的關卡後會累積本機資料並隨雲端存檔同步。"
+    : `目前配裝 ${comparable.length} 場；不同配裝至少各累積 5 場後才會比較，不會用少量結果改動推薦。`;
   const wins=rows.reduce((n,row)=>n+Number(!!row.win),0);
   const avg=key=>{const values=rows.map(row=>Number(row[key])).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null};
   const dps=avg("dps"),seconds=avg("seconds"),revives=avg("revives");
-  return `相同配裝實戰 ${rows.length} 場 · 通關 ${Math.round(wins/rows.length*100)}%${dps===null?"":` · 平均 ${Math.round(dps).toLocaleString("zh-TW")} DPS`}${seconds===null?"":` · ${Math.round(seconds)} 秒`}${revives===null?"":` · 復活 ${revives.toFixed(1)} 次`}`;
+  const currentRate=Math.round(wins/rows.length*100);
+  const recommendation=rows.length>=5&&alternatives.length
+    ? ` · 另一配裝 ${alternatives[0][1].length} 場通關 ${Math.round(rate(alternatives[0][1])*100)}%`
+    : comparable.length>=5&&rows.length<5?" · 目前樣本偏少，先不比較": "";
+  return `相同配裝實戰 ${rows.length} 場 · 通關 ${currentRate}%${dps===null?"":` · 平均 ${Math.round(dps).toLocaleString("zh-TW")} DPS`}${seconds===null?"":` · ${Math.round(seconds)} 秒`}${revives===null?"":` · 復活 ${revives.toFixed(1)} 次`}${recommendation}`;
 }
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
