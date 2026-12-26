@@ -13939,6 +13939,16 @@ lobby.$uP10Q=$uP10Q;
           storage:ds,
           keyFor:xa,
           lineage:ao,
+          petCatalog:Fo,
+          petName:Aa,
+          readPets:Bc,
+          applyPet:(target,petId)=>{
+            if(!target||(petId&&!Bc()?.pets?.[petId]))return false;
+            target.pet=petId||void 0;
+            saveCharacterWithStash(target,{...Pt()});
+            tc(target.id);
+            return true;
+          },
           notifyCloudCheckpoint,
         });
       });

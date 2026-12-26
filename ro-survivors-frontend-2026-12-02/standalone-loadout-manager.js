@@ -70,6 +70,26 @@ const SLOT_COMPOUND = {
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPets = {}, petName = id => id) {
+  const guide = jobEntry?.petGuide ?? {};
+  const text = mode === "clear" ? guide.clear : mode === "hybrid" ? [guide.clear, guide.boss].filter(Boolean).join(" ｜ ") : guide.boss;
+  const source = mode === "clear" ? "攻略清圖／跑圖推薦" : mode === "hybrid" ? "攻略清圖＋打王兩類建議（同職業通用說明）" : mode === "raid" ? "攻略打王／深淵湖推薦（同職業通用說明）" : "攻略打王推薦（同職業通用說明）";
+  const catalog = Array.isArray(petCatalog) ? petCatalog : Object.values(petCatalog ?? {});
+  const match = value => catalog.map(pet => ({ id: pet.id, name: String(petName(pet.id) ?? pet.id) }))
+    .filter(pet => pet.id && pet.name && value?.includes(pet.name))
+    .map(pet => ({ ...pet, owned: Boolean(ownedPets?.[pet.id]) }));
+  const pets = match(text);
+  const budgetPets = match(guide.budget);
+  return { text: text || "", source, reason: guide.note || "", pets, budget: guide.budget || "", budgetPets };
+}
+
+export function applyRecommendedPet(ctx, target, petId) {
+  if (!target || !petId) return false;
+  const catalog = Array.isArray(ctx.petCatalog) ? ctx.petCatalog : Object.values(ctx.petCatalog ?? {});
+  if (!catalog.some(pet => pet.id === petId) || !ctx.readPets?.()?.pets?.[petId]) return false;
+  return ctx.applyPet?.(target, petId) === true;
+}
+
 export function resolveLoadoutJobId(character) {
   if (!character) return null;
   if (character.job === "bard") return character.look?.gender === "f" ? "gypsy" : "clown";
@@ -672,15 +692,19 @@ export function previewOutfit(ctx,job,target,mode,preset){
     lines.push((SLOT_LABELS[slot]||slot)+"　"+name(target.equipped?.[slot])+" → "+name(copy.equipped[slot]));
   const dust=(stock.dust||0)-(next.dust||0),points=(stock.kafra||0)-(next.kafra||0);
   const count=result.craftedJewels.reduce((n,x)=>n+Number(x.split("×").pop()),0);
-  lines.push("製作 "+count+" 顆　粉塵 −"+format(dust)+"　卡普拉 −"+format(points));
+  lines.push("預估製作寶石 "+count+" 顆 · 消耗塵埃 "+format(dust)+" · 卡普拉點數 "+format(points));
+  if(result.craftedJewels.length)lines.push("預計製作："+result.craftedJewels.join("、"));
   if(count)lines.push("以最低品質試算，實際製作品質隨機。");
-  if(result.missingJewels.length)lines.push("未補齊："+result.missingJewels.join("、"));
+  if(result.missingSlots?.length)lines.push("背包缺少裝備："+result.missingSlots.map(slot=>SLOT_LABELS[slot]||slot).join("、"));
+  if(result.missingCards?.length)lines.push("缺少推薦卡片："+result.missingCards.join("、"));
+  if(result.missingJewels.length)lines.push("缺少寶石／材料："+result.missingJewels.join("、"));
   if(result.noRecipe)lines.push("部分技能沒有對應寶石配方。");
   return {lines,copy,count,dust,points};
 }
 const previousGear=new Map();
-globalThis.window?.addEventListener?.("ro-prefs-applied",()=>previousGear.clear());
-globalThis.window?.addEventListener?.("ro-local-save-imported",()=>previousGear.clear());
+const previousPets=new Map();
+globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
+globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
   if (document.querySelector("dialog[open]")) return;
 
@@ -792,7 +816,7 @@ export function openLoadoutManager(ctx) {
   const orderedJobs = [...LOADOUT_JOBS].sort((a, b) => (a.id === activeJobId ? -1 : b.id === activeJobId ? 1 : 0));
 
   const render = () => {
-    dialog.querySelector("#lm-undo").hidden=!previousGear.has(ctx.hero?.id);
+    dialog.querySelector("#lm-undo").hidden=!(previousGear.has(ctx.hero?.id)||previousPets.has(ctx.hero?.id));
     const customStore = readCustomStore(ctx);
     const listEl = dialog.querySelector("#lm-list");
     const expanded = listEl.children.length ? [...listEl.children].map(row => row.open) : null;
@@ -809,6 +833,12 @@ export function openLoadoutManager(ctx) {
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         const deityId = m.deity || m.skill;
         const deityName = ctx.skillName?.(deityId) || SKILL_ZH[deityId] || deityId || "無";
+        const petGuide = recommendedPetsForMode(job, mode, ctx.petCatalog, ctx.readPets?.()?.pets, ctx.petName);
+        const petButton = (pet, budget = false) => pet.owned
+          ? `<button type="button" class="lm-btn" data-act="apply-pet" data-pet-id="${esc(pet.id)}" data-job="${job.id}" data-mode="${mode}" title="${budget ? "攻略平價替代" : "攻略首選"}">${budget ? "平價替代：" : "推薦："}${esc(pet.name)}${target?.pet===pet.id?"（目前攜帶）":""}</button>`
+          : `<span class="lm-badge">${esc(pet.name)}（尚未擁有）</span>`;
+        const petChoices = [...petGuide.pets.map(pet=>petButton(pet)),...petGuide.budgetPets.map(pet=>petButton(pet,true))].join("")
+          || `<span class="lm-badge">無法比對持有狀態，請查看攻略並於角色寵物頁手動切換</span>`;
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             <h4><span>${esc(m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
@@ -817,6 +847,10 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).join("、"))}</div>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
+            <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
+            <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
+            <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
+            <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
               <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>一鍵套用</button>
             </div>
@@ -891,8 +925,10 @@ export function openLoadoutManager(ctx) {
     return previous;
   };
   dialog.querySelector("#lm-undo").onclick=()=>{
-    const target=ctx.hero,prior=previousGear.get(target?.id),job=LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(target));
-    if(!prior||!job||prior.job!==job.id)return;
+    const target=ctx.hero,prior=previousGear.get(target?.id),priorPet=previousPets.get(target?.id),job=LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(target));
+    if(priorPet && (!priorPet.pet || applyRecommendedPet(ctx,target,priorPet.pet))){if(!priorPet.pet)ctx.applyPet?.(target,undefined);previousPets.delete(target.id)}
+    if(!prior){render();return}
+    if(!job||prior.job!==job.id)return;
     try{
       ctx.refreshInventory?.(target);
       const safe={...ctx,isOwner:false};
@@ -918,6 +954,18 @@ export function openLoadoutManager(ctx) {
     const job = LOADOUT_JOBS.find(j => j.id === btn.dataset.job);
     if (!job) return;
     const target = resolveTarget(job);
+    if (!target) return;
+
+    if(act === "apply-pet"){
+      const petId=btn.dataset.petId;
+      const catalog=Array.isArray(ctx.petCatalog)?ctx.petCatalog:Object.values(ctx.petCatalog ?? {});
+      if(!catalog.some(pet=>pet.id===petId)||!ctx.readPets?.()?.pets?.[petId]){showStatus("此推薦寵物尚未擁有或不可用，已保留目前攜帶寵物。",true);return}
+      if(target.pet===petId){showStatus("目前已攜帶這隻寵物。");return}
+      if(!window.confirm(`更換為 ${ctx.petName?.(petId)||petId}？\n可使用上方復原按鈕切回原寵物。`))return;
+      if(!previousPets.has(target.id))previousPets.set(target.id,{pet:target.pet});
+      if(!applyRecommendedPet(ctx,target,petId)){previousPets.delete(target.id);showStatus("寵物切換未成功，已保留原設定。",true);return}
+      showStatus(`已攜帶 ${esc(ctx.petName?.(petId)||petId)}。可使用上方復原按鈕切回原寵物。`);render();return;
+    }
 
     try {
       if (act === "apply-builtin") {

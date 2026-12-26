@@ -379,6 +379,10 @@ def main():
     card_map = parse_card_map(txt)
     card_names = sorted(card_map.keys(), key=len, reverse=True)
     jobs = json.loads(re.search(r"const JOBS = (\[.*?\]);", txt).group(1))
+    pet_match = re.search(r"const PET_GUIDES = (\{.*?\});", txt, re.S)
+    if not pet_match:
+        raise ValueError("Missing PET_GUIDES in builds.html")
+    pet_guides = json.loads(pet_match.group(1))
     raid_m = re.search(r"const RAID_BUILDS = (\{.*?\});\s*let currentRaid", txt, re.S)
     raid_abyss = {}
     if raid_m:
@@ -400,6 +404,8 @@ def main():
     skill_ids = json.loads(Path(__file__).with_name("loadout-skills.json").read_text(encoding="utf-8"))
     if {j["id"] for j in jobs} != set(JOB_META) or len(jobs) != 17 or set(raid_abyss) != set(JOB_META):
         raise ValueError("Incomplete build or raid guide")
+    if set(pet_guides) != set(JOB_META) or any(not all(pet_guides[jid].get(k) for k in ("clear", "boss", "budget", "note")) for jid in JOB_META):
+        raise ValueError("Incomplete per-job pet recommendations")
     out_jobs = []
     for j in jobs:
         jid = j["id"]
@@ -422,6 +428,7 @@ def main():
                 "raid": compact_tree(raid_trees.get(jid)),
             },
             "modes": {},
+            "petGuide": pet_guides[jid],
         }
         for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流"), ("raid", "大型副本推圖流（深淵湖 3F）")]:
             if mode == "raid":

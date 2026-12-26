@@ -12,7 +12,7 @@ const {LOADOUT_JOBS}=await import(process.env.RO_STAGED_GAME
   ? pathToFileURL(process.env.RO_STAGED_GAME+"/standalone-loadout-data.js").href
   : "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js");
 import {
-  readCustomStore, previewOutfit, resolveLoadoutJobId,
+  readCustomStore, previewOutfit, resolveLoadoutJobId, recommendedPetsForMode, applyRecommendedPet,
   applyBuiltInLoadout,
   captureCustomLoadout,
   applyCustomLoadout,
@@ -22,6 +22,8 @@ import {
 test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets and valid trees", () => {
   assert.equal(LOADOUT_JOBS.length, 17);
   for (const job of LOADOUT_JOBS) {
+    assert.deepEqual(Object.keys(job.petGuide ?? {}).sort(), ["boss", "budget", "clear", "note"]);
+    for (const value of Object.values(job.petGuide)) assert.ok(value.length > 0);
     assert.ok(job.id && job.name && job.baseJob);
     for (const mode of ["clear", "hybrid", "boss", "raid"]) {
       assert.ok(job.modes[mode], `${job.id} missing ${mode}`);
@@ -125,6 +127,9 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.equal(preview.count,18);
   assert.equal(preview.points,18000);
   assert.equal(preview.dust,1800);
+  assert.ok(preview.lines.some(line=>line.includes("預計製作：")));
+  const emptyBag=previewOutfit(ctx,lk,{...structuredClone(hero),inventory:[],equipped:{}},"boss");
+  assert.ok(emptyBag.lines.some(line=>line.includes("背包缺少裝備：")));
   const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
   assert.equal(previewOutfit(ctx,lk,hero,"boss").points,0);
   assert.equal(res.equippedCount, 9);
@@ -483,4 +488,42 @@ test("opening loadouts never moves or overwrites legacy preset slots, even witho
       assert.deepEqual(saved.lord_knight,slots);assert.equal(writes,0);
     }
   }
+});
+
+
+test("pet recommendations follow the published flow guidance and mark owned choices", () => {
+  const job={petGuide:{clear:"Poring for clear",boss:"Maya for boss"}};
+  const pets=[{id:"poring"},{id:"maya"},{id:"garm"}];
+  const clear=recommendedPetsForMode(job,"clear",pets,{poring:{intimacy:1000}},id=>({poring:"Poring",maya:"Maya",garm:"Garm"}[id]));
+  assert.equal(clear.text,"Poring for clear");
+  assert.equal(clear.source,"攻略清圖／跑圖推薦");
+  assert.deepEqual(clear.pets,[{id:"poring",name:"Poring",owned:true}]);
+  const boss=recommendedPetsForMode(job,"boss",pets,{},id=>({poring:"Poring",maya:"Maya",garm:"Garm"}[id]));
+  assert.equal(boss.pets[0].owned,false);
+  assert.equal(boss.source,"攻略打王推薦（同職業通用說明）");
+  assert.equal(boss.budget,"");
+});
+
+test("recommended pet switching requires an owned catalog pet and can restore the previous selection", () => {
+  const target={id:"isolated",pet:"poring"};
+  const account={pets:{poring:{intimacy:950},maya:{intimacy:800}}};
+  const ctx={petCatalog:[{id:"poring"},{id:"maya"}],readPets:()=>account,applyPet:(character,id)=>{character.pet=id;return true}};
+  assert.equal(applyRecommendedPet(ctx,target,"maya"),true);
+  assert.equal(target.pet,"maya");
+  assert.equal(applyRecommendedPet(ctx,target,"missing"),false);
+  assert.equal(target.pet,"maya");
+  assert.equal(applyRecommendedPet({...ctx,readPets:()=>({pets:{}})},target,"poring"),false);
+  assert.equal(target.pet,"maya");
+  assert.equal(applyRecommendedPet(ctx,target,"poring"),true);
+  assert.equal(target.pet,"poring");
+});
+
+
+test("same-job pet guidance distinguishes clear and boss categories without claiming four independent guide rows", () => {
+  const sniper=LOADOUT_JOBS.find(job=>job.id==="sniper");
+  assert.notEqual(sniper.petGuide.clear,sniper.petGuide.boss);
+  assert.match(sniper.petGuide.clear,/黑蛇王|卡崙寶寶/);
+  assert.match(sniper.petGuide.boss,/哥布靈首領/);
+  const hybrid=recommendedPetsForMode(sniper,"hybrid",[],{});
+  assert.match(hybrid.source,/清圖.*打王.*通用說明/);
 });
