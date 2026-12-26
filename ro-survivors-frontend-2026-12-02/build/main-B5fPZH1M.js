@@ -527,6 +527,31 @@ function Ch(a){var t,s;const e=((t=We.find(n=>n.id===a||n.story===a))==null?void
     t.runs=previous.runs;t.wins=previous.wins;
   }
   for(const[n,o]of Object.entries(e.killsBy??{}))t.kills[n]=(t.kills[n]??0)+o;for(const n of e.mvps??[])(s=e.killsBy)!=null&&s[n]||(t.kills[n]=(t.kills[n]??0)+1);t.totalKills+=e.kills,t.runs++,e.win&&t.wins++,t.jobs.includes(a.job)||t.jobs.push(a.job),ad(t),oC(t),syncStandaloneShadowDye()}function sC(){var a;return((a=aC())==null?void 0:a.dyes)??[]}function MI(a){const e=wa();e.dyes=wu(e.dyes??[],[a]),ad(e)}function $I(){try{ds.removeItem(xa(Mw))}catch{}}const nC=[{id:"stages",name:"Stages"},{id:"jobs",name:"Jobs y niveles"},{id:"bosses",name:"Jefes"},{id:"hunt",name:"Caza"},{id:"pets",name:"Pets"},{id:"feats",name:"Hazañas"}],Ga=[];function Bt(a,e,t,s,n,o,i,r){Ga.push({id:e,cat:a,name:t,desc:s,vars:r,points:n,goal:o,progress:i})}const Vi=a=>{var e;return((e=Xe[a])==null?void 0:e.name)??a},al=(...a)=>e=>a.reduce((t,s)=>t+(e.kills[s]??0),0),EI=a=>e=>a.filter(t=>(e.kills[t]??0)>0).length,CI=a=>pt[a].bosses.slice(0,-1).map(e=>e.id);for(const[a,e,t]of[["prontera","Campos de Prontera",2],["sewer","Alcantarillas de Prontera",2],["sunken_story","Historia del Barco hundido",2],["sunken","Barco hundido",3],["byalan","Isla de Byalan",3],["payon","Bosque de Payon",3],["payon_cave","Cueva de Payon",4],["prt_castle","Castillo de Prontera",3],["geffen","Campos de Geffen",4],["goblin_camp","Campamento goblin",4],["goblin_throne","Trono goblin",5],["pyramid","Pirámides de Morroc",5],["orc_village","Aldea orca",5],["labyrinth","Bosque laberinto",5],["glast_heim","Castillo de Glast Heim",5],[GEFFEN_DUNGEON_ID,"Mazmorra de Geffen 2F",5],[CLOCK_TOWER_ID,CLOCK_TOWER_NAME,5],[BIOLAB_ID,BIOLAB_NAME,5],[KNIGHTS_ID,KNIGHTS_NAME,5],[PRISON_ID,PRISON_NAME,5],[ABYSS_ID,ABYSS_NAME,5],[SPHINX_ID,SPHINX_NAME,5],[TURTLE_ID,TURTLE_NAME,5]])Bt("stages",`clear_${a}`,"{s}","Supera {s} por primera vez.",t,1,s=>Number(s.stages.includes(a)),{s:e});for(const[a,e]of[["prontera","Campos de Prontera"],["sewer","Alcantarillas de Prontera"],["byalan","Isla de Byalan"],["payon","Bosque de Payon"],["payon_cave","Cueva de Payon"],["geffen","Campos de Geffen"],["goblin_camp","Campamento goblin"],["pyramid","Pirámides de Morroc"],["orc_village","Aldea orca"],["labyrinth","Bosque laberinto"],["glast_heim","Castillo de Glast Heim"],[GEFFEN_DUNGEON_ID,"Mazmorra de Geffen 2F"],[CLOCK_TOWER_ID,CLOCK_TOWER_NAME],[KNIGHTS_ID,KNIGHTS_NAME],[PRISON_ID,PRISON_NAME],[ABYSS_ID,ABYSS_NAME],[SPHINX_ID,SPHINX_NAME],[TURTLE_ID,TURTLE_NAME]]){const t=CI(a);Bt("stages",`minis_${a}`,"Cazajefes: {s}","Vence a todos los mini-jefes de {s} ({list}).",2,t.length,EI(t),{s:e,list:t.map(Vi).join(", ")})}function standaloneFirstJobsPlayed(a){return[...new Set(a.jobs.map(e=>{const t=jL.find(s=>s.id===e);return(t==null?void 0:t.rank)===2&&t.base?t.base:e}))]}const lx=Wt.filter(a=>a.tier==="first").length;Bt("jobs","second_job","Segundo job","Sube a un 2nd job con algún personaje.",3,1,a=>a.promotions.length);Bt("jobs","second_jobs_3","Versátil","Consigue {n} 2nd jobs distintos.",3,3,a=>a.promotions.length,{n:3});Bt("jobs","second_jobs_6","Polivalente","Consigue {n} 2nd jobs distintos.",4,6,a=>a.promotions.length,{n:6});Bt("jobs","second_jobs_all","Maestro de oficios","Consigue los {n} 2nd jobs.",6,za.length,a=>a.promotions.length,{n:za.length});Bt("jobs","first_jobs_3","Curioso","Juega partidas con {n} 1st jobs distintos.",2,3,a=>standaloneFirstJobsPlayed(a).length,{n:3});Bt("jobs","first_jobs_all","Aprendiz de todo","Juega partidas con los {n} 1st jobs clásicos.",3,lx,a=>standaloneFirstJobsPlayed(a).filter(e=>{var t;return((t=jL.find(s=>s.id===e))==null?void 0:t.tier)==="first"}).length,{n:lx});Bt("jobs","job_50","Job al máximo","Llega a Job Lv {n} con algún personaje.",2,50,a=>a.maxJobLevel,{n:50});Bt("jobs","base_30","Aventurero","Llega a Base Lv {n} con algún personaje.",1,30,a=>a.maxLevel,{n:30});Bt("jobs","base_60","Veterano","Llega a Base Lv {n} con algún personaje.",2,60,a=>a.maxLevel,{n:60});Bt("jobs","base_99","Leyenda","Llega a Base Lv {n} con algún personaje.",4,99,a=>a.maxLevel,{n:99});for(const[a,e]of[["mastering",[[1,1],[10,2],[30,3]]],["golden_thief_bug",[[1,1],[19,3],[50,3]]],["drake",[[1,1],[10,2],[30,3]]],["kraken",[[1,1],[10,2],[30,3]]],["eddga",[[1,1],[10,2],[30,3]]],["moonlight",[[1,1],[10,2],[30,3]]],["high_orc",[[1,1],[5,2]]],["kobold_leader",[[1,1],[10,2],[30,3]]],["osiris",[[1,1],[10,2],[30,3]]],["orc_hero",[[1,1],[10,2],[30,3]]],["baphomet",[[1,1],[10,2],[30,3]]],["dark_lord",[[1,1],[10,2],[30,3]]],["doppelganger",[[1,1],[10,2],[30,3]]],["timeholder",[[1,1],[10,2],[30,3]]],[pt[KNIGHTS_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],[pt[PRISON_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],[pt[SPHINX_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],[pt[TURTLE_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],...pt[BIOLAB_ID].bosses.map(({id})=>[id,[[1,1],[10,2],[30,3]]])])for(const[t,s]of e)t===1?Bt("bosses",`mvp_${a}_1`,"Vence a {m}","Vence a {m} por primera vez.",s,1,al(a),{m:Vi(a)}):Bt("bosses",`mvp_${a}_${t}`,"{m} ×{n}","Vence a {m} {n} veces.",s,t,al(a),{m:Vi(a),n:t});for(const[a,e]of[["goblin_king","Campamento goblin"],["goblin_king_t","Trono goblin"]])for(const[t,s]of[[1,1],[10,2],[30,3]])t===1?Bt("bosses",`mvp_${a}_1`,"Vence a {m} ({s})","Vence a {m} en {s} por primera vez.",s,1,al(a),{m:Vi(a),s:e}):Bt("bosses",`mvp_${a}_${t}`,"{m} ×{n} ({s})","Vence a {m} {n} veces en {s}.",s,t,al(a),{m:Vi(a),n:t,s:e});for(const a of Object.values(_a)){if(!a.kills)continue;const e=a.kills.length>1?"Tarou":Vi(a.kills[0]);Ga.push({id:`cos_${a.id}`,cat:"bosses",name:"{m} ×{n}",desc:"Mata {n} veces a {m}. Premio: un cosmético para todos tus personajes.",vars:{m:e,n:Fu},points:1,goal:Fu,progress:al(...a.kills),reward:a.id})}
+function headSources(skin){
+  const entries=[];
+  function monsters(ids,goal){
+    const groups=new Map();
+    for(const id of ids||[]){
+      const mob=Xe[id];
+      const type=mob?.boss==="mvp"?"MVP":mob?.boss==="mini"?"菁英":mob?"一般怪物":"其他怪物";
+      if(!groups.has(type))groups.set(type,new Set());
+      groups.get(type).add(d(mob?.name??id));
+    }
+    for(const [type,names] of groups){
+      entries.push([goal?"特殊條件":"怪物掉落",type+(goal?"擊殺成就":"掉落"),
+        [...names].join("、")+(goal?((ids.length>1?" 合計":" 累計")+Fu+" 次"):"")]);
+    }
+  }
+  monsters(skin.drop,false);
+  monsters(skin.kills,true);
+  if(skin.tower)entries.push(["特殊條件","無限塔","通過第 "+skin.tower+" 層"]);
+  if(skin.collection)entries.push(["特殊條件","收藏商店","噴泉廣場"]);
+  if(skin.ball!=null){
+    const event=XMAS_BALL_IDS.includes(skin.ball)?"聖誕活動":"祭典活動";
+    entries.push(["活動轉蛋",event+" · "+d(Xs[skin.ball]??String(skin.ball)),""]);
+  }
+  return entries.length?entries:[["其他","未標示來源",""]];
+}
 function isBossUpper(skin){
   return skin.slot==="head_top" && Array.isArray(skin.kills) && skin.kills.length>0;
 }
@@ -6941,7 +6966,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <div class="eq-name"><b>${ot(Aa(ae.id))}</b>${pe?`<span class="gs">GS <b>${U5(ae.id,t.job)}</b></span>`:""}</div>
       <span class="muted">${Ge}</span>
       ${Pe}
-    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.collection||P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con Papá Noel en la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if (P.collection && !la(I)) return S(
+    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const sourceBySlot=new Map();const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.collection||P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con Papá Noel en la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if (P.collection && !la(I)) return S(
     "Consigue esta arma en la tienda de colección de la plaza.",
     "Get this weapon from the Collection shop in the plaza.",
     "在噴泉廣場的收藏商店取得這把武器即可解鎖。",
@@ -6975,8 +7000,43 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       };
       filters.append(button);
     }
+    const sources=new Map();
+    if(TE.includes(he)){
+      const groups=new Map(),all=new Set();
+      for(const skin of Object.values(_a)){
+        if(skin.slot!==he||(!unlocked.has(skin.id)&&!ii(skin.id)))continue;
+        const entries=headSources(skin);
+        sources.set(skin.id,entries);
+        all.add(skin.id);
+        for(const [group,label] of entries){
+          if(!groups.has(group))groups.set(group,new Map());
+          const options=groups.get(group);
+          if(!options.has(label))options.set(label,new Set());
+          options.get(label).add(skin.id);
+        }
+      }
+      const select=document.createElement("select");
+      select.id="head-source";
+      select.setAttribute("aria-label","頭飾取得來源");
+      select.className="inv-chip";
+      select.style.cssText="max-width:100%;min-height:32px;color:#283968;background:#f6f8ff";
+      const option=(title,value,ids)=>new Option(title+"（"+[...ids].filter(id=>unlocked.has(id)).length+"/"+ids.size+"）",value);
+      select.add(option("全部來源","",all));
+      for(const name of ["怪物掉落","特殊條件","活動轉蛋","其他"]){
+        const options=groups.get(name);
+        if(!options)continue;
+        const group=document.createElement("optgroup");
+        group.label=name;
+        for(const [label,ids] of [...options].sort(([a],[b])=>a.localeCompare(b,"zh-TW")))group.append(option(label,label,ids));
+        select.append(group);
+      }
+      select.value=sourceBySlot.get(he)||"";
+      select.onchange=()=>{sourceBySlot.set(he,select.value);us=null;yl()};
+      filters.append(select);
+    }
+    const activeSource=filters.querySelector("#head-source")?.value;
     const wornId = wardrobe[he] ?? null;
-    if (us === undefined) us = wornId;
+    if (us === undefined) us = !activeSource||sources.get(wornId)?.some(row=>row[1]===activeSource)?wornId:null;
     const equippedId = Qs(t, {})[my[he] ?? he];
     const shieldTab = he === "shield";
     const currentLabel = shieldTab ? S("Usar equipo", "Use equipped", "依照裝備", "Usar equipado", "装備に合わせる") : d("Tu equipo");
@@ -6987,7 +7047,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     };
     const cells = [cellMarkup("null", equippedId ? `<img src="${Ee(equippedId)}" alt="">` : '<span class="cos-mark">—</span>', currentLabel)];
     if (TE.includes(he)) cells.push(cellMarkup(String(rm), '<span class="cos-mark">✕</span>', d("Ocultar")));
-    const skins = Object.keys(_a).map(Number).filter(id => _a[id].slot === he);
+    const skins = Object.keys(_a).map(Number).filter(id => _a[id].slot === he && (!activeSource||sources.get(id)?.some(row=>row[1]===activeSource)));
     const skinCell = (id, classes) => cellMarkup(String(id), `<img src="${Ee(id)}" alt="">`, kt(id), classes);
     for (const id of skins) if (unlocked.has(id)) cells.push(skinCell(id, Z1(id) ? " locked" : ""));
     for (const id of skins) if (!unlocked.has(id) && ii(id)) cells.push(skinCell(id, " locked cos-todo"));
@@ -7004,6 +7064,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     const owned = !previewId || unlocked.has(previewId);
     const reason = owned ? (previewId ? Z1(previewId) : null) : B3(previewId);
     const covers = previewId ? (_a[previewId].covers ?? []).map(Q1) : [];
+    const originText=sources.get(previewId)?.map(([,label,detail])=>label+(detail?" · "+detail:"")).join(" ／ ");
     const description = previewId === null ? (equippedId ? ot(kt(equippedId)) : d("Nada equipado"))
       : previewId === rm ? d("No se dibuja la pieza que lleves en esa ranura.")
       : [covers.length ? d("Tapa también: {s}.", {s:covers.join(", ")}) : "", reason ?? ""].filter(Boolean).join(" ");
@@ -7039,7 +7100,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       };
     }
     const empty = unlocked.size || shieldTab ? "" : `<div class="empty-note">${d("Aún no tienes cosméticos.")}</div>`;
-    detail.innerHTML = `<div class="eq-name"><b>${title}</b></div>${description ? `<div class="muted">${description}</div>` : ""}
+    detail.innerHTML = `<div class="eq-name"><b>${title}</b></div>${originText?`<div class="head-origin">${ot(originText)}</div>`:""}${description ? `<div class="muted">${description}</div>` : ""}
       ${shieldTab && applied ? "" : `<div class="btn-row"><button class="ro-btn small${canApply ? " primary" : ""}" data-cos-use${canApply ? "" : " disabled"}>${action}</button></div>`}
       ${empty}${Mt()?'<div class="btn-row dev-jobs"><span class="muted">dev:</span><button class="ro-btn small" data-cos-dev>Dar todos</button></div>':""}<div class="muted">${shieldTab
         ? (wardrobe.hideShield
