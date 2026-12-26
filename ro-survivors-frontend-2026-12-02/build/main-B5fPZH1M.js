@@ -527,6 +527,9 @@ function Ch(a){var t,s;const e=((t=We.find(n=>n.id===a||n.story===a))==null?void
     t.runs=previous.runs;t.wins=previous.wins;
   }
   for(const[n,o]of Object.entries(e.killsBy??{}))t.kills[n]=(t.kills[n]??0)+o;for(const n of e.mvps??[])(s=e.killsBy)!=null&&s[n]||(t.kills[n]=(t.kills[n]??0)+1);t.totalKills+=e.kills,t.runs++,e.win&&t.wins++,t.jobs.includes(a.job)||t.jobs.push(a.job),ad(t),oC(t),syncStandaloneShadowDye()}function sC(){var a;return((a=aC())==null?void 0:a.dyes)??[]}function MI(a){const e=wa();e.dyes=wu(e.dyes??[],[a]),ad(e)}function $I(){try{ds.removeItem(xa(Mw))}catch{}}const nC=[{id:"stages",name:"Stages"},{id:"jobs",name:"Jobs y niveles"},{id:"bosses",name:"Jefes"},{id:"hunt",name:"Caza"},{id:"pets",name:"Pets"},{id:"feats",name:"Hazañas"}],Ga=[];function Bt(a,e,t,s,n,o,i,r){Ga.push({id:e,cat:a,name:t,desc:s,vars:r,points:n,goal:o,progress:i})}const Vi=a=>{var e;return((e=Xe[a])==null?void 0:e.name)??a},al=(...a)=>e=>a.reduce((t,s)=>t+(e.kills[s]??0),0),EI=a=>e=>a.filter(t=>(e.kills[t]??0)>0).length,CI=a=>pt[a].bosses.slice(0,-1).map(e=>e.id);for(const[a,e,t]of[["prontera","Campos de Prontera",2],["sewer","Alcantarillas de Prontera",2],["sunken_story","Historia del Barco hundido",2],["sunken","Barco hundido",3],["byalan","Isla de Byalan",3],["payon","Bosque de Payon",3],["payon_cave","Cueva de Payon",4],["prt_castle","Castillo de Prontera",3],["geffen","Campos de Geffen",4],["goblin_camp","Campamento goblin",4],["goblin_throne","Trono goblin",5],["pyramid","Pirámides de Morroc",5],["orc_village","Aldea orca",5],["labyrinth","Bosque laberinto",5],["glast_heim","Castillo de Glast Heim",5],[GEFFEN_DUNGEON_ID,"Mazmorra de Geffen 2F",5],[CLOCK_TOWER_ID,CLOCK_TOWER_NAME,5],[BIOLAB_ID,BIOLAB_NAME,5],[KNIGHTS_ID,KNIGHTS_NAME,5],[PRISON_ID,PRISON_NAME,5],[ABYSS_ID,ABYSS_NAME,5],[SPHINX_ID,SPHINX_NAME,5],[TURTLE_ID,TURTLE_NAME,5]])Bt("stages",`clear_${a}`,"{s}","Supera {s} por primera vez.",t,1,s=>Number(s.stages.includes(a)),{s:e});for(const[a,e]of[["prontera","Campos de Prontera"],["sewer","Alcantarillas de Prontera"],["byalan","Isla de Byalan"],["payon","Bosque de Payon"],["payon_cave","Cueva de Payon"],["geffen","Campos de Geffen"],["goblin_camp","Campamento goblin"],["pyramid","Pirámides de Morroc"],["orc_village","Aldea orca"],["labyrinth","Bosque laberinto"],["glast_heim","Castillo de Glast Heim"],[GEFFEN_DUNGEON_ID,"Mazmorra de Geffen 2F"],[CLOCK_TOWER_ID,CLOCK_TOWER_NAME],[KNIGHTS_ID,KNIGHTS_NAME],[PRISON_ID,PRISON_NAME],[ABYSS_ID,ABYSS_NAME],[SPHINX_ID,SPHINX_NAME],[TURTLE_ID,TURTLE_NAME]]){const t=CI(a);Bt("stages",`minis_${a}`,"Cazajefes: {s}","Vence a todos los mini-jefes de {s} ({list}).",2,t.length,EI(t),{s:e,list:t.map(Vi).join(", ")})}function standaloneFirstJobsPlayed(a){return[...new Set(a.jobs.map(e=>{const t=jL.find(s=>s.id===e);return(t==null?void 0:t.rank)===2&&t.base?t.base:e}))]}const lx=Wt.filter(a=>a.tier==="first").length;Bt("jobs","second_job","Segundo job","Sube a un 2nd job con algún personaje.",3,1,a=>a.promotions.length);Bt("jobs","second_jobs_3","Versátil","Consigue {n} 2nd jobs distintos.",3,3,a=>a.promotions.length,{n:3});Bt("jobs","second_jobs_6","Polivalente","Consigue {n} 2nd jobs distintos.",4,6,a=>a.promotions.length,{n:6});Bt("jobs","second_jobs_all","Maestro de oficios","Consigue los {n} 2nd jobs.",6,za.length,a=>a.promotions.length,{n:za.length});Bt("jobs","first_jobs_3","Curioso","Juega partidas con {n} 1st jobs distintos.",2,3,a=>standaloneFirstJobsPlayed(a).length,{n:3});Bt("jobs","first_jobs_all","Aprendiz de todo","Juega partidas con los {n} 1st jobs clásicos.",3,lx,a=>standaloneFirstJobsPlayed(a).filter(e=>{var t;return((t=jL.find(s=>s.id===e))==null?void 0:t.tier)==="first"}).length,{n:lx});Bt("jobs","job_50","Job al máximo","Llega a Job Lv {n} con algún personaje.",2,50,a=>a.maxJobLevel,{n:50});Bt("jobs","base_30","Aventurero","Llega a Base Lv {n} con algún personaje.",1,30,a=>a.maxLevel,{n:30});Bt("jobs","base_60","Veterano","Llega a Base Lv {n} con algún personaje.",2,60,a=>a.maxLevel,{n:60});Bt("jobs","base_99","Leyenda","Llega a Base Lv {n} con algún personaje.",4,99,a=>a.maxLevel,{n:99});for(const[a,e]of[["mastering",[[1,1],[10,2],[30,3]]],["golden_thief_bug",[[1,1],[19,3],[50,3]]],["drake",[[1,1],[10,2],[30,3]]],["kraken",[[1,1],[10,2],[30,3]]],["eddga",[[1,1],[10,2],[30,3]]],["moonlight",[[1,1],[10,2],[30,3]]],["high_orc",[[1,1],[5,2]]],["kobold_leader",[[1,1],[10,2],[30,3]]],["osiris",[[1,1],[10,2],[30,3]]],["orc_hero",[[1,1],[10,2],[30,3]]],["baphomet",[[1,1],[10,2],[30,3]]],["dark_lord",[[1,1],[10,2],[30,3]]],["doppelganger",[[1,1],[10,2],[30,3]]],["timeholder",[[1,1],[10,2],[30,3]]],[pt[KNIGHTS_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],[pt[PRISON_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],[pt[SPHINX_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],[pt[TURTLE_ID].bosses.at(-1).id,[[1,1],[10,2],[30,3]]],...pt[BIOLAB_ID].bosses.map(({id})=>[id,[[1,1],[10,2],[30,3]]])])for(const[t,s]of e)t===1?Bt("bosses",`mvp_${a}_1`,"Vence a {m}","Vence a {m} por primera vez.",s,1,al(a),{m:Vi(a)}):Bt("bosses",`mvp_${a}_${t}`,"{m} ×{n}","Vence a {m} {n} veces.",s,t,al(a),{m:Vi(a),n:t});for(const[a,e]of[["goblin_king","Campamento goblin"],["goblin_king_t","Trono goblin"]])for(const[t,s]of[[1,1],[10,2],[30,3]])t===1?Bt("bosses",`mvp_${a}_1`,"Vence a {m} ({s})","Vence a {m} en {s} por primera vez.",s,1,al(a),{m:Vi(a),s:e}):Bt("bosses",`mvp_${a}_${t}`,"{m} ×{n} ({s})","Vence a {m} {n} veces en {s}.",s,t,al(a),{m:Vi(a),n:t,s:e});for(const a of Object.values(_a)){if(!a.kills)continue;const e=a.kills.length>1?"Tarou":Vi(a.kills[0]);Ga.push({id:`cos_${a.id}`,cat:"bosses",name:"{m} ×{n}",desc:"Mata {n} veces a {m}. Premio: un cosmético para todos tus personajes.",vars:{m:e,n:Fu},points:1,goal:Fu,progress:al(...a.kills),reward:a.id})}
+function isBossUpper(skin){
+  return skin.slot==="head_top" && Array.isArray(skin.kills) && skin.kills.length>0;
+}
 function unlockUpperLooks(){
   const wardrobeKey=xa("ro-survivors.cosmetics.v1"), historyKey=xa(Mw);
   const before=ds.getItem(wardrobeKey), original=ds.getItem(historyKey);
@@ -535,7 +538,7 @@ function unlockUpperLooks(){
   const record=x=>x&&typeof x==="object"&&!Array.isArray(x);
   if(!record(wardrobe?.worn)||!Array.isArray(wardrobe.owned)||!record(history?.kills))throw Error("Invalid progress");
   const owned=new Set(wardrobe.owned);
-  const missing=Object.values(_a).filter(x=>x.slot==="head_top"&&!owned.has(x.id));
+  const missing=Object.values(_a).filter(x=>isBossUpper(x)&&!owned.has(x.id));
   if(!missing.length)return;
   let added=0;
   for(const skin of missing){
@@ -551,7 +554,7 @@ function unlockUpperLooks(){
     }
     wardrobe.owned.push(skin.id);
   }
-  if(!confirm("解鎖帳號共用的 "+missing.length+" 件頭上外觀？\n依成就門檻補足指定魔物共 "+added+" 次擊殺，可能影響其他成就與寵物進化。活動、掉落與爬塔外觀直接補領，不扣道具，不改目前穿戴。"))return;
+  if(!confirm("解鎖帳號共用的 "+missing.length+" 件打王頭飾？\n依成就門檻補足指定魔物共 "+added+" 次擊殺，可能影響其他成就與寵物進化。只解鎖有擊殺次數門檻的頭上外觀，保留現有穿戴。"))return;
   if(ds.getItem(historyKey)!==original||ds.getItem(wardrobeKey)!==before)throw Error("Changed progress");
   if(added)ds.setItem(historyKey,JSON.stringify(history));
   try{
@@ -6963,9 +6966,9 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       button.type="button";
       button.className="inv-chip";
       button.id="unlock-upper-looks";
-      const left=Object.values(_a).filter(x=>x.slot===he&&!unlocked.has(x.id)).length;
+      const left=Object.values(_a).filter(x=>isBossUpper(x)&&!unlocked.has(x.id)).length;
       button.disabled=!left;
-      button.textContent=left?"一鍵解鎖全部頭上外觀（"+left+"）":"頭上外觀已全部解鎖";
+      button.textContent=left?"解鎖打王頭飾（"+left+"）":"打王頭飾已解鎖";
       button.onclick=()=>{
         try{unlockUpperLooks()}catch{equipmentSaveError();return}
         yl();
