@@ -80,6 +80,34 @@ def recommended_focus_skill(build, skill_ids):
     raise ValueError(f"Focus recommendation does not match a slot: {match.group(1)}")
 
 
+def recommended_gear_skill(build, skill_ids, job_id):
+    """Resolve the skill-affix recommendation from the build page's affix text."""
+    text = build.get("affix", "")
+    aliases = {
+        ("ninja", "投擲風魔飛鏢"): "huuma",
+        ("gunslinger", "百步穿楊"): "tracking",
+    }
+    candidates = []
+    for slot in build.get("slots5", []):
+        label = re.split(r"[（(]", slot)[0].strip()
+        short_label = label.split()[0]
+        skill_id = skill_ids.get(label) or skill_ids.get(short_label)
+        if not skill_id:
+            continue
+        for name in (label, short_label):
+            pos = text.find(name)
+            if pos >= 0:
+                candidates.append((pos, -len(name), skill_id))
+    for (alias_job, name), skill_id in aliases.items():
+        if alias_job == job_id:
+            pos = text.find(name)
+            if pos >= 0:
+                candidates.append((pos, -len(name), skill_id))
+    if not candidates:
+        raise ValueError(f"Missing gear-skill recommendation for {job_id}: {text}")
+    return min(candidates)[2]
+
+
 CRIT_CLEAR_JOBS = {"lord_knight", "sniper", "champion", "assassin_cross", "stalker"}
 
 
@@ -489,7 +517,7 @@ def main():
                     "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                     "skill": recommended_focus_skill(b, skill_ids),
                     "deity": recommended_focus_skill(b, skill_ids),
-                    **({"gearSkill": meta[f"{base_mode}GearSkill"]} if f"{base_mode}GearSkill" in meta else {}),
+                    "gearSkill": recommended_gear_skill(b, skill_ids, jid),
                     "twoHand": two_hand,
                     "primaryStats": m_pri,
                     "secondaryStats": m_sec,
@@ -522,7 +550,7 @@ def main():
                 "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                 "skill": recommended_focus_skill(b, skill_ids),
                 "deity": recommended_focus_skill(b, skill_ids),
-                **({"gearSkill": meta[f"{mode}GearSkill"]} if f"{mode}GearSkill" in meta else {}),
+                "gearSkill": recommended_gear_skill(b, skill_ids, jid),
                 "twoHand": two_hand,
                 "primaryStats": m_pri,
                 "secondaryStats": m_sec,
