@@ -22,7 +22,7 @@ const town = JSON.parse(await readFile(new URL("standalone-town-config.json", fr
 const bus = await townRealtimeFixture();
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0", "--party-server", base], { cwd: fileURLToPath(repo) });
 const HEROES = [
-  { name: "騎士甲", job: "swordsman", promotion: "knight", weapon: 1105, pet: "poring" },
+  { name: "騎士甲", job: "swordsman", promotion: "knight", weapon: 1105, pet: "poring", early: true },
   { name: "巫師乙", job: "mage", promotion: "wizard", weapon: 1601, pet: "" },
   { name: "獵人丙", job: "archer", promotion: "hunter", weapon: 1708, pet: "" },
   { name: "祭司丁", job: "acolyte", promotion: "priest", weapon: 1504, pet: "" },
@@ -79,11 +79,22 @@ async function open(url, hero, viewport = { width: 1280, height: 850 }, extra = 
   // The test can cut this player's connection to the arena.
   const link = { down: false, open: new Set() };
   await page.routeWebSocket(/\/pk-arena\/socket$/, ws => { if (link.down) return void ws.close({ code: 1011 }); ws.connectToServer(); link.open.add(ws); });
-  await page.goto(url, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => window.pkTest && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
-  await page.locator("#sp-play").click();
-  await page.locator("#charselect:not(.hidden)").waitFor();
-  await page.evaluate(value => window.pkTest.make(value), hero);
+  const choose = async () => {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.pkTest && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
+    await page.locator("#sp-play").click();
+    await page.locator("#charselect:not(.hidden)").waitFor();
+    await page.evaluate(value => window.pkTest.make(value), hero);
+  };
+  if (hero.early) { // The service has another version still: everybody is at the gate but the arena's NPC.
+    const older = route => { const { v, ...status } = pkArena.status(); return route.fulfill({ json: status, headers: { "access-control-allow-origin": "*" } }); };
+    await page.route(base + "/pk-arena", older); await choose(); await page.locator("#btn-town").click();
+    await page.waitForFunction(() => window.pkTest.plaza()?.npcs.some(npc => npc.id === "captain") && document.querySelector("#loading").classList.contains("hidden"), null, { timeout: 60000 });
+    await page.waitForTimeout(1000); await page.screenshot({ path: results + "npc-away.png", animations: "disabled" });
+    assert.equal(await page.evaluate(() => window.pkTest.plaza().npcs.some(npc => npc.id === "pk-arena")), false);
+    check("the NPC is away until the service has the same version"); await page.unroute(base + "/pk-arena", older);
+  }
+  await choose();
   if (hero.byPlaza) { // The fountain plaza has no way in: its last NPC to load is there, the arena's is not.
     await page.locator("#btn-play").click();
     await page.waitForFunction(() => window.pkTest.plaza()?.npcs.some(npc => npc.id === "event") && document.querySelector("#loading").classList.contains("hidden"), null, { timeout: 60000 });
@@ -226,8 +237,8 @@ try {
   let calm = true;
   const keep = setInterval(() => { if (calm) for (const room of pkArena.rooms.values()) for (const p of room.players.values()) { if (p.hp > 0) p.hp = p.mhp; p.protect = 0; } }, 20);
   try {
-    await put(b, 1300, 600); await put(a, 1390, 600); await put(c, 1560, 640); await put(d, 1450, 700);
-    await until(async () => (await b.state()).people.every(p => Math.hypot(p.x - 1430, p.y - 640) < 260));
+    await put(b, 2000, 1600); await put(a, 2090, 1600); await put(c, 2260, 1640); await put(d, 2150, 1700);
+    await until(async () => (await b.state()).people.every(p => Math.hypot(p.x - 2130, p.y - 1640) < 260));
     await b.page.waitForTimeout(600);
     const near = await b.page.evaluate(() => window.pkTest.world().nearestEnemies(3, 600).map(e => e.nid));
     assert.equal(near[0], pkNid(seat("騎士甲").id), "without a lock the closest player comes first");
@@ -239,10 +250,15 @@ try {
     await b.shot("locked");
     const aimed = await b.page.evaluate(() => { const g = window.pkTest.world(); return [g.nearestEnemies(1, 600)[0], g.priorityEnemies(1, 600)[0], g.priorityEnemiesOrVisible(1, 600)[0], g.randomEnemiesOrVisible(1, 600)[0], g.randomVisibleEnemies(1)[0], g.clusterSpot(90).e, g.clusterTargets(1, 90)[0], g.strongestVisibleEnemies(1)[0], g.nearestEnemy(600), g.clusterTarget()].map(e => e.nid); });
     assert.deepEqual(aimed, Array(10).fill(pkNid(seat("獵人丙").id)));
+    // A skill keeps the target its cast began with: let those from before the lock finish.
+    await b.page.evaluate(async () => { const g = window.pkTest.world(), begun = [...g.casts]; while (begun.some(cast => g.casts.includes(cast))) await new Promise(resolve => setTimeout(resolve, 30)); });
+    await b.page.waitForTimeout(300);
     log.length = casts.length = 0;
     await until(() => casts.filter(cast => cast.from === "巫師乙").length >= 12, 40000);
     const aims = casts.filter(cast => cast.from === "巫師乙"); console.log("wizard casts, hunter locked:", aims.map(cast => `${cast.skill}>${cast.to}@${cast.away}`).join(" "));
-    assert.deepEqual([...new Set(aims.map(cast => cast.to))], ["獵人丙"]);
+    // The hunter backs away, out of Napalm Beat's 380: that one may take somebody near instead.
+    const reached = aims.filter(cast => cast.skill !== "napalm" || cast.away <= 380); assert.ok(reached.length >= 8, String(reached.length));
+    assert.deepEqual([...new Set(reached.map(cast => cast.to))], ["獵人丙"]);
     await until(() => log.some(hit => hit.from === "巫師乙" && hit.to === "獵人丙"), 10000);
     // The browser reports steps and wishes. No damage, no HP, no healing.
     assert.deepEqual([...sent].filter(key => !["move:f,life,t,x,y", "move:a,f,life,t,x,y"].includes(key)), []);
@@ -257,7 +273,7 @@ try {
     assert.equal((await b.state()).locked, seat("獵人丙").id);
     // The button releases it; Tab and the standings lock too.
     await b.page.evaluate(() => { window.pkTest.world().movePath = null; });
-    await put(b, 1300, 600); await b.page.waitForTimeout(400);
+    await put(b, 2000, 1600); await b.page.waitForTimeout(400);
     await b.page.locator("#pka-target button").click(); assert.equal((await b.state()).locked, null);
     await b.page.keyboard.press("Tab"); assert.equal((await b.state()).locked, seat("騎士甲").id);
     await b.page.locator("#pka-target button").click(); assert.equal((await b.state()).locked, null);
@@ -321,7 +337,7 @@ try {
   walker.send = data => { if (data.startsWith('{"t":"put"')) pulled++; send(data); };
   // Nobody fights meanwhile: being hit, slowed or defeated is another matter.
   const peace = setInterval(() => { for (const p of walker.room.players.values()) p.protect = Infinity; }, 40);
-  await put(a, 1008, 944); // open floor in every direction
+  await put(a, 2240, 1200); // open floor in every direction
   await until(async () => walker.hp > 0 && !(walker.slowed?.until > Date.now()) && !(await a.state()).dead);
   for (const [i, key] of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "ArrowLeft"].entries()) {
     // A stun only stops skills: the last two walks happen during one.
