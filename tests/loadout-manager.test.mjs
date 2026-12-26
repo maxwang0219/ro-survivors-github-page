@@ -320,6 +320,78 @@ test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +
   assert.equal(hero.equipped.weapon, "w-20");
 });
 
+test("applyBuiltInLoadout caps talents to jobLevel and preserves prerequisites for under-leveled characters", () => {
+  const ninja = LOADOUT_JOBS.find(j => j.id === "ninja");
+  const spec = ninja.modes.raid;
+  const wId = spec.gear.weapon[0];
+  const hero = {
+    id: "h-low-lv",
+    job: "ninja",
+    advancedJob: "ninja",
+    jobLevel: 35,
+    inventory: [{ uid: "nw1", itemId: wId, tier: 4, quality: 5, refine: 0, cards: [], affixes: [] }],
+    equipped: {},
+    cards: {},
+    talents: {},
+  };
+  // Build talentsRegistry from ninja.trees.raid.nodes with row metadata
+  const talentsRegistry = {};
+  for (const [b, r, c, pts] of ninja.trees.raid.nodes) {
+    const id = `ninja.${b}.${r - 1}_${c - 1}`;
+    talentsRegistry[id] = { id, job: "ninja", branch: b, row: r - 1, col: c - 1, maxRank: pts, max: pts };
+  }
+  const validateTalents = (entries) => {
+    const out = {};
+    const branchSpent = {};
+    let left = hero.jobLevel;
+    for (const [id, rawLv] of entries) {
+      if (left <= 0) break;
+      const t = talentsRegistry[id] || { branch: 0, row: 0, maxRank: 10 };
+      const lv = Math.max(0, Math.min(t.maxRank || 10, Number(rawLv) || 0));
+      if (!lv) continue;
+      const spent = branchSpent[t.branch] || 0;
+      if (spent < t.row * 5) continue;
+      const take = Math.min(lv, left);
+      if (take > 0) {
+        out[id] = take;
+        branchSpent[t.branch] = spent + take;
+        left -= take;
+      }
+    }
+    return out;
+  };
+  const res = applyBuiltInLoadout({
+    hero,
+    isOwner: false,
+    itemsRegistry: { [wId]: { id: wId, slot: "weapon" } },
+    cardsRegistry: {},
+    talentsRegistry,
+    equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
+    unequipHolder: () => false,
+    cardName: id => id,
+    unsocketCard: () => {},
+    socketCard: () => null,
+    readAccount: () => ({ jewels: {} }),
+    jewelHoles: () => 0,
+    validateTalents,
+    talentSelection: () => [],
+    activeAdvancedTalents: () => new Set(),
+    specializationLimit: () => 2,
+    saveCharacterWithStash: () => {},
+    lineage: () => ["ninja"],
+  }, ninja, "raid", hero);
+  assert.ok(res.talentTotal > 0 && res.talentTotal <= 35, `Expected 0 < talentTotal <= 35, got ${res.talentTotal}`);
+  const spentBeforeRow = {};
+  for (const [id, lv] of Object.entries(hero.talents)) {
+    const t = talentsRegistry[id];
+    const prior = Object.entries(hero.talents)
+      .filter(([oid]) => talentsRegistry[oid].branch === t.branch && talentsRegistry[oid].row < t.row)
+      .reduce((s, [, olv]) => s + olv, 0);
+    assert.ok(prior >= t.row * 5, `Prerequisite violated for ${id} (row ${t.row}): prior=${prior}`);
+    spentBeforeRow[t.branch] = (spentBeforeRow[t.branch] || 0) + lv;
+  }
+});
+
 test("applyBuiltInLoadout audits backpack for primary and secondary stat affixes in addition to gear and skill affixes", () => {
   const lk = LOADOUT_JOBS.find(j => j.id === "lord_knight");
   assert.deepEqual(lk.primaryStats, ["str"]);
