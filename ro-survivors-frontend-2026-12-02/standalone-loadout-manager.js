@@ -1,4 +1,5 @@
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
+import { buildSignature, readPref, trainingLearningEnabled } from "./play-tools.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const RECENT_KEY = "ro-survivors.loadout-recent.v1";
@@ -854,6 +855,17 @@ export function previewOutfit(ctx,job,target,mode,preset){
 }
 const previousGear=new Map();
 const previousPets=new Map();
+function trainingEvidence(hero,jobId,mode){
+  if(!hero)return "";
+  if(!trainingLearningEnabled())return "實戰校準紀錄已關閉。";
+  const signature=buildSignature(hero);
+  const saved=readPref("combat."+hero.id,[]),rows=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&row.build===signature);
+  if(!rows.length)return "相同配裝尚無實戰樣本；完成此流派的關卡後會累積本機資料並隨雲端存檔同步。";
+  const wins=rows.reduce((n,row)=>n+Number(!!row.win),0);
+  const avg=key=>{const values=rows.map(row=>Number(row[key])).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null};
+  const dps=avg("dps"),seconds=avg("seconds"),revives=avg("revives");
+  return `相同配裝實戰 ${rows.length} 場 · 通關 ${Math.round(wins/rows.length*100)}%${dps===null?"":` · 平均 ${Math.round(dps).toLocaleString("zh-TW")} DPS`}${seconds===null?"":` · ${Math.round(seconds)} 秒`}${revives===null?"":` · 復活 ${revives.toFixed(1)} 次`}`;
+}
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
@@ -1009,6 +1021,7 @@ export function openLoadoutManager(ctx) {
           : `<span class="lm-badge">${esc(pet.name)}（尚未擁有）</span>`;
         const petChoices = [...petGuide.pets.map(pet=>petButton(pet)),...petGuide.budgetPets.map(pet=>petButton(pet,true))].join("")
           || `<span class="lm-badge">無法比對持有狀態，請查看攻略並於角色寵物頁手動切換</span>`;
+        const learned=job.id===activeJobId?trainingEvidence(target,job.id,mode):"";
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             <h4><span>${esc(m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
@@ -1028,6 +1041,7 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
             <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
             <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
+            ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
             <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
               <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>一鍵套用</button>

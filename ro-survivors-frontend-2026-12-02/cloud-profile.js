@@ -2,7 +2,7 @@
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
 const names={today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
-const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",loadoutCustom:"ro-survivors.loadout-custom.v1"};
+const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",learning:tools+"learning",loadoutCustom:"ro-survivors.loadout-custom.v1"};
 const deviceFields=["catchUp","catchKey","oled","viewMode","guard","quiet","lite","awake"];
 const fields=["slots5","hunts","rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","distance","skipGreedyLoot","profiles","minutes","losses","quantity","until"];
 const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -21,12 +21,17 @@ export function isProfileKey(k){
 function valid(type,v){
   if(type==="today")return record(v)&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(v.day)&&["rounds","wins","seconds","idleMs","sales","relics","perfect","cards","mini","mvp"].every(k=>count(v[k]));
   if(type==="compare")return typeof v==="boolean";
+  if(type==="learning")return typeof v==="boolean";
   if(type==="wishes")return Array.isArray(v)&&v.length<=30&&v.every(w=>record(w)&&count(w.id)&&typeof w.skill==="string"&&typeof w.attr==="string"&&count(w.min)&&w.min<=20);
   if(type==="favorites")return Array.isArray(v)&&v.every(scalar);
   if(type==="labels")return record(v)&&Object.entries(v).every(([k,x])=>/^\d+$/.test(k)&&typeof x==="string"&&x.length<=32);
   if(type==="rules")return record(v)&&(v.strict19===undefined||typeof v.strict19==="boolean")&&(v.t4Only===undefined||typeof v.t4Only==="boolean")&&(v.requirePair===undefined||typeof v.requirePair==="boolean")&&record(v.slots)&&Object.values(v.slots).every(x=>x===0||count(x)&&x>=15&&x<=20)&&
     [v.items,v.skills,v.pair].every(a=>Array.isArray(a)&&a.every(scalar))&&[0,1,2].includes(v.pair.length)&&(v.minRoll===undefined||[0,15,16,17,18,19,20].includes(v.minRoll))&&typeof v.perfect==="boolean"&&typeof v.foreign==="boolean";
-  if(type==="combat")return Array.isArray(v)&&v.length<=10&&v.every(x=>record(x)&&Number.isFinite(x.dps)&&Array.isArray(x.sums)&&x.sums.every(r=>Array.isArray(r)&&typeof r[0]==="string"&&Number.isFinite(r[1])));
+  if(type==="combat")return Array.isArray(v)&&v.length<=30&&v.every(x=>record(x)&&Number.isFinite(x.dps)&&Array.isArray(x.sums)&&x.sums.every(r=>Array.isArray(r)&&typeof r[0]==="string"&&Number.isFinite(r[1]))&&
+    (x.job===undefined||typeof x.job==="string"&&x.job.length<=40)&&(x.mode===undefined||typeof x.mode==="string"&&x.mode.length<=32)&&
+    (x.build===undefined||typeof x.build==="string"&&/^[a-f0-9]{8}$/.test(x.build))&&(x.auto===undefined||typeof x.auto==="boolean")&&
+    (x.distance===undefined||["auto","melee","ranged"].includes(x.distance))&&(x.squad===undefined||count(x.squad)&&x.squad>=1&&x.squad<=5)&&
+    [x.revives,x.deaths].every(n=>n===undefined||count(n)&&n<=100));
   if(type==="sale")return count(v)&&v>=15&&v<=20;
   if(type==="targets")return Array.isArray(v)&&v.every(scalar);
   if(type==="loadoutCustom")return record(v)&&Object.values(v).every(arr=>Array.isArray(arr)&&arr.length<=4&&arr.every(p=>p===null||record(p)));

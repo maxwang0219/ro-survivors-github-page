@@ -28,6 +28,7 @@ export function writePref(k,v){
     return true;
   } catch {return false}
 }
+export function trainingLearningEnabled(){return readPref("learning",true)!==false}
 function el(tag,parent,text,cls){
   const node=document.createElement(tag);
   if(cls)node.className=cls;
@@ -861,6 +862,21 @@ function limits(api){
     if(!writePref("saleRules",next))return alert("儲存失敗");policy=next;close()
   },true)
 }
+export function buildSignature(character){
+  const byUid=new Map((character?.inventory??[]).map(item=>[item.uid,item]));
+  const equipment=Object.entries(character?.equipped??{}).sort(([a],[b])=>a.localeCompare(b)).map(([slot,uid])=>{
+    const item=byUid.get(uid);if(!item)return [slot,null];
+    return [slot,item.itemId,item.tier??0,item.quality??0,item.refine??0,
+      (item.affixes??[]).map(x=>[x.stat,x.skill??"",Number(x.value)||0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))||String(a[1]).localeCompare(String(b[1]))),
+      item.cards??[],item.jewels??[]];
+  });
+  const payload=JSON.stringify([character?.job??character?.jobId??"",character?.spec??"",equipment,
+    Object.entries(character?.talents??{}).sort(([a],[b])=>a.localeCompare(b)),
+    Object.entries(character?.skills??{}).sort(([a],[b])=>a.localeCompare(b))]);
+  let hash=2166136261;
+  for(let i=0;i<payload.length;i++){hash^=payload.charCodeAt(i);hash=Math.imul(hash,16777619)}
+  return (hash>>>0).toString(16).padStart(8,"0");
+}
 export function realRun(game,hero,win,api){
   const sums=[];
   for(const [key,map] of game.dmgLog||[]){
@@ -869,14 +885,29 @@ export function realRun(game,hero,win,api){
   }
   const total=sums.reduce((n,x)=>n+x[1],0),k="combat."+hero.id;
   const row={at:Date.now(),stage:game.stageId,win,seconds:game.time,dps:total/Math.max(1,game.time),total,sums:sums.sort((a,b)=>b[1]-a[1])};
-  writePref(k,[row,...readPref(k,[])].slice(0,10))
+  if(trainingLearningEnabled()){
+    let loadout=null,plan=null,squad=null;
+    try{loadout=JSON.parse(localStorage.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}
+    try{plan=JSON.parse(localStorage.getItem("leiji.plan.v1."+hero.id)||"null")}catch{}
+    try{squad=JSON.parse(localStorage.getItem("ro.custom.tools.v1.squad."+hero.id)||"null")}catch{}
+    const runState=game._m7Q??{};
+    const pickCount=values=>values.map(Number).find(value=>Number.isSafeInteger(value)&&value>=0&&value<=100);
+    const revives=pickCount([runState.revivesUsed,runState.reviveCount,game.revivesUsed,game.reviveCount]);
+    const deaths=pickCount([runState.deaths,runState.deathCount,game.deaths,game.deathCount]);
+    Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(loadout?.mode??""),build:buildSignature(hero),
+      auto:Boolean(game._m7Q),distance:["melee","ranged","auto"].includes(plan?.distance)?plan.distance:"auto",
+      squad:squad?.enabled?Math.max(1,Math.min(5,Number(squad.count)||1)):1,
+      ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
+  }
+  const history=readPref(k,[]);
+  writePref(k,[row,...(Array.isArray(history)?history:[])].slice(0,trainingLearningEnabled()?30:10))
 }
 function analytics(hero,api){
   const {body}=popup("實戰分析與刷寶效率");
   const limits={readCaps:true},stats=api.stats(hero,limits),warnings=overflow({...stats,...limits});
   el("b",body,"素質檢查");note(body,warnings.length?warnings.join("、")+"。可優先換下超額詞綴，再比較輸出及生存。":"目前未偵測到爆擊、迴避、減傷等常駐屬性溢出。");
   el("b",body,"最近 10 場實戰 · 遊戲內時間");
-  const rows=readPref("combat."+hero.id,[]);
+  const savedRows=readPref("combat."+hero.id,[]),rows=(Array.isArray(savedRows)?savedRows:[]).slice(0,10);
   if(!rows.length)note(body,"更新後完成關卡即可查看。");
   rows.forEach((r,i)=>{
     const d=el("details",body,null,"pt-block");d.open=i===0;
@@ -889,6 +920,16 @@ function analytics(hero,api){
   const stages=(data.stages||[]).filter(r=>r.time>0).sort((a,b)=>rate(b)-rate(a));
   if(!stages.length)note(body,"完成自動練功後顯示。");
   for(const r of stages)note(body,r.label+" · "+r.rounds+" 場 · 淨收入 "+fmt(rate(r))+" 點／時 · 保留 "+fmt(r.kept*36e5/r.time)+" 件／時 · 卡片 "+fmt(r.cardCount*36e5/r.time)+" 張／時");
+  const learningRow=el("label",body,null,"pt-note");
+  const learningToggle=document.createElement("input");learningToggle.type="checkbox";learningToggle.checked=trainingLearningEnabled();learningToggle.style.marginRight="8px";
+  learningRow.append(learningToggle,document.createTextNode("允許配裝與雷基累積本機實戰校準資料（隨現有雲端存檔同步）"));
+  learningToggle.onchange=()=>{if(writePref("learning",learningToggle.checked))note(body,learningToggle.checked?"已開啟；之後完成的關卡會記錄職業、流派、裝備指紋、速度與隊伍設定。":"已關閉；往後只保留原有實戰分析，不再新增校準欄位。");else learningToggle.checked=!learningToggle.checked};
+  note(body,"校準只用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
+  btn(body,"清除這個角色的校準紀錄",()=>{
+    if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths"])delete copy[key];return copy}).slice(0,10);
+    if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
+  });
 }
 export function favorite(uid){return favorites().has(uid)}
 function flipStar(uid){
