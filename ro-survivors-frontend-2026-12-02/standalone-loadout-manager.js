@@ -76,6 +76,7 @@ const SLOT_COMPOUND = {
   acc1: "accessory",
   acc2: "accessory",
 };
+const STAT_AFFIXES = new Set(["str", "agi", "vit", "int", "dex", "luk"]);
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -346,6 +347,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   let weaponNotice = "";
   let equippedCount = 0;
   const missingSlots = [];
+  const attributeRejectedSlots = [];
 
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
@@ -361,20 +363,26 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 
     // Each slot must be a T4 relic with the exact skill affix recommended for
     // this build. Neither a skill-neutral item nor a lower tier can substitute.
-    const compatibleCandidates = candidates.filter(item =>
+    const skillCandidates = candidates.filter(item =>
       item.tier === 4 && item.quality === 5 &&
       item.affixes?.some(af => af.stat === "skill" &&
         gearSkills.some(skill => canonicalSkill(af.skill) === canonicalSkill(skill)))
     );
+    const primaryStats = (spec.primaryStats ?? jobEntry.primaryStats ?? []).map(stat => String(stat).toLowerCase());
+    const secondaryStats = (spec.secondaryStats ?? jobEntry.secondaryStats ?? []).map(stat => String(stat).toLowerCase());
+    const allowedStats = new Set([...primaryStats, ...secondaryStats]);
+    const compatibleCandidates = skillCandidates.filter(item =>
+      (item.affixes ?? []).every(af => !STAT_AFFIXES.has(String(af.stat).toLowerCase()) ||
+        allowedStats.has(String(af.stat).toLowerCase()))
+    );
 
     if (!compatibleCandidates.length) {
       missingSlots.push(slot);
+      if (skillCandidates.length) attributeRejectedSlots.push(slot);
       continue;
     }
 
     compatibleCandidates.sort((a, b) => {
-      const primaryStats = spec.primaryStats ?? jobEntry.primaryStats ?? [];
-      const secondaryStats = spec.secondaryStats ?? jobEntry.secondaryStats ?? [];
       const score = item => {
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
@@ -384,8 +392,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
         for (const af of item.affixes ?? []) {
-          if (primaryStats.includes(af.stat)) s += 160 + (af.value ?? 0) * 10;
-          else if (secondaryStats.includes(af.stat)) s += 60 + (af.value ?? 0) * 5;
+          const stat = String(af.stat).toLowerCase();
+          if (primaryStats.includes(stat)) s += 160 + (af.value ?? 0) * 10;
+          else if (secondaryStats.includes(stat)) s += 60 + (af.value ?? 0) * 5;
         }
         return s;
       };
@@ -408,7 +417,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const labels = missingSlots.map(slot => SLOT_LABELS[slot] || slot).join("、");
     const gearSkillName = gearSkills.map(skill =>
       SKILL_ZH[canonicalSkill(skill)] || ctx.skillName?.(skill) || skill).join("／");
-    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}」的裝備：${labels}。已取消整套套用並取消換裝，原裝備與設定保留。`);
+    const attributeNote = attributeRejectedSlots.length
+      ? `另因能力值詞條不符合主／次要屬性而排除：${attributeRejectedSlots.map(slot => SLOT_LABELS[slot] || slot).join("、")}。`
+      : "";
+    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}」的裝備：${labels}。${attributeNote}已取消整套套用並取消換裝，原裝備與設定保留。`);
   }
   if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
 
