@@ -300,9 +300,12 @@ export function validateRecommendation(ctx, entry, mode, target) {
   const spec = entry.modes[mode];
   const issues = [];
   const gearSkills = spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
+  const requiredAffixes = spec.requiredAffixes ?? [{ stat: "cd", min: 0.04 }];
   if (!spec.gearSkill || !ctx.skillRegistry[canonicalSkill(spec.gearSkill)] ||
       gearSkills.some(id => !id || !ctx.skillRegistry[canonicalSkill(id)]))
     issues.push("缺少有效的流派裝備技能詞條");
+  if (!requiredAffixes.some(affix => String(affix.stat).toLowerCase() === "cd" && Number(affix.min) >= 0.04))
+    issues.push("缺少武器與裝備的 +4% 冷卻縮減綁定條件");
   for (const [slot, ids] of Object.entries(spec.gear)) {
     if (slot === "shield" && spec.twoHand) continue;
     if (!ids.length || ids.some(id => ctx.itemsRegistry[id]?.slot !== (ITEM_SLOT[slot] ?? slot)))
@@ -333,6 +336,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
   const gearSkills = spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
+  const requiredAffixes = spec.requiredAffixes ?? [{ stat: "cd", min: 0.04 }];
 
   if (ctx.inventorySkillsFor) {
     const issues = validateRecommendation(ctx,jobEntry,mode,target);
@@ -348,6 +352,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   let equippedCount = 0;
   const missingSlots = [];
   const attributeRejectedSlots = [];
+  const cooldownRejectedSlots = [];
 
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
@@ -368,17 +373,22 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       item.affixes?.some(af => af.stat === "skill" &&
         gearSkills.some(skill => canonicalSkill(af.skill) === canonicalSkill(skill)))
     );
+    const affixCandidates = skillCandidates.filter(item => requiredAffixes.every(required =>
+      item.affixes?.some(affix => String(affix.stat).toLowerCase() === String(required.stat).toLowerCase() &&
+        Number(affix.value ?? 0) >= Number(required.min ?? 0))
+    ));
     const primaryStats = (spec.primaryStats ?? jobEntry.primaryStats ?? []).map(stat => String(stat).toLowerCase());
     const secondaryStats = (spec.secondaryStats ?? jobEntry.secondaryStats ?? []).map(stat => String(stat).toLowerCase());
     const allowedStats = new Set([...primaryStats, ...secondaryStats]);
-    const compatibleCandidates = skillCandidates.filter(item =>
+    const compatibleCandidates = affixCandidates.filter(item =>
       (item.affixes ?? []).every(af => !STAT_AFFIXES.has(String(af.stat).toLowerCase()) ||
         allowedStats.has(String(af.stat).toLowerCase()))
     );
 
     if (!compatibleCandidates.length) {
       missingSlots.push(slot);
-      if (skillCandidates.length) attributeRejectedSlots.push(slot);
+      if (affixCandidates.length) attributeRejectedSlots.push(slot);
+      else if (skillCandidates.length) cooldownRejectedSlots.push(slot);
       continue;
     }
 
@@ -420,7 +430,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const attributeNote = attributeRejectedSlots.length
       ? `另因能力值詞條不符合主／次要屬性而排除：${attributeRejectedSlots.map(slot => SLOT_LABELS[slot] || slot).join("、")}。`
       : "";
-    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}」的裝備：${labels}。${attributeNote}已取消整套套用並取消換裝，原裝備與設定保留。`);
+    const cooldownNote = cooldownRejectedSlots.length
+      ? `另因缺少 +4% 冷卻縮減詞條而排除：${cooldownRejectedSlots.map(slot => SLOT_LABELS[slot] || slot).join("、")}。`
+      : "";
+    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}＋主／次要屬性＋+4% 冷卻縮減」的裝備：${labels}。${attributeNote}${cooldownNote}已取消整套套用並取消換裝，原裝備與設定保留。`);
   }
   if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
 

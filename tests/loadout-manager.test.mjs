@@ -31,7 +31,7 @@ function matchingGear(job, mode) {
     const itemId = ids[0];
     inventory.push({
       uid: `valid-${slot}`, itemId, tier: 4, quality: 5, refine: 0,
-      affixes: [{ stat: "skill", skill: spec.gearSkill, value: .20 }],
+      affixes: [{ stat: "skill", skill: spec.gearSkill, value: .20 }, { stat: "cd", value: .04 }],
       cards: Array.from({ length: spec.cards[slot]?.length ?? (slot === "weapon" ? 4 : 2) }, () => null),
     });
     itemsRegistry[itemId] = { id: itemId, slot: slot === "acc1" || slot === "acc2" ? "acc" : slot };
@@ -65,6 +65,21 @@ test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets
   assert.equal(resolveLoadoutJobId({ job: "bard", look: { gender: "f" } }), "gypsy");
   assert.equal(resolveLoadoutJobId({ job: "knight", advancedJob: "lord_knight" }), "lord_knight");
   assert.equal(resolveLoadoutJobId({ job: "star_gladiator" }), "star_gladiator");
+});
+
+test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish by flow needs", () => {
+  let replacedCards = 0;
+  let fireTurtleCards = 0;
+  for (const job of LOADOUT_JOBS) for (const mode of Object.values(job.modes)) {
+    assert.deepEqual(mode.requiredAffixes, [{ stat: "cd", min: 0.04 }], `${job.id} ${mode.label}`);
+    for (const slot of ["weapon", "shield", "head_top", "head_mid", "head_low", "armor", "garment", "shoes", "acc1", "acc2"]) {
+      assert.ok(mode.cards[slot].every(id => id !== 4324), `${job.id} ${mode.label} still recommends Swordfish in ${slot}`);
+    }
+    replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
+    fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
+  }
+  assert.ok(replacedCards >= 51, "expected Swordfish replacements to include Stone Shooter on damage-focused flows");
+  assert.ok(fireTurtleCards > 0, "expected crit-focused flows to use Fire Turtle");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -297,7 +312,7 @@ test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +
   const spec = lk.modes.boss;
   const wId = spec.gear.weapon[0];
   const fixture = matchingGear(lk, "boss");
-  const lowRollHighRef = { uid: "w-15", itemId: wId, tier: 4, quality: 5, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill, value: 0.15 }] };
+  const lowRollHighRef = { uid: "w-15", itemId: wId, tier: 4, quality: 5, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill, value: 0.15 }, { stat: "cd", value: 0.039 }] };
   const topRoll = { uid: "w-20", itemId: wId, tier: 4, quality: 5, refine: 4, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill, value: 0.20 }, { stat: "cd", value: 0.04 }] };
   const hero = { id: "h2", job: "knight", advancedJob: "lord_knight", jobLevel: 100, inventory: [...fixture.inventory.filter(item => item.itemId !== wId), lowRollHighRef, topRoll], equipped: {}, cards: {}, talents: {} };
   const ctx = {
@@ -519,7 +534,8 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
       ]) {
         for (const cid of [...new Set(ids)]) {
           const names = ID_TO_NAMES[cid] || [];
-          assert.ok(text.includes("#" + cid) || names.some(n => text.includes(n)),
+          const replacedSwordfish = (cid === 4225 || cid === 4331) && slotName === "acc";
+          assert.ok(replacedSwordfish || text.includes("#" + cid) || names.some(n => text.includes(n)),
             `${lj.id}.${mode}.${slotName} card #${cid} (${names[0] || "?"}) not in builds.html`);
         }
       }
@@ -611,7 +627,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       assert.ok(Array.isArray(spec.gearSkills) && spec.gearSkills.length > 0, `${job.id}.${mode} missing website skill affixes`);
       assert.ok(spec.gearSkills.includes(spec.gearSkill), `${job.id}.${mode} primary gear skill is not allowed`);
       const fixture=matchingGear(job,mode);
-      for (const candidate of fixture.inventory) candidate.affixes=[{stat:"skill",skill:spec.gearSkills.at(-1),value:.2}];
+      for (const candidate of fixture.inventory) candidate.affixes=[{stat:"skill",skill:spec.gearSkills.at(-1),value:.2},{stat:"cd",value:.04}];
       const item=fixture.inventory.find(candidate=>candidate.uid==="valid-weapon");
       item.jewels=["original"];
       const hero={id,job:job.baseJob,inventory:fixture.inventory,cards:{},talents:{},level:99,jobLevel:70};
@@ -754,7 +770,7 @@ test("a shield conflict cancels the full outfit without replacing the current we
   const job = LOADOUT_JOBS.find(j=>j.id==="soul_linker");
   const spec = job.modes.clear;
   const fixture = matchingGear(job,"clear");
-  const validAffix = [{stat:"skill",skill:spec.gearSkill,value:.2}];
+  const validAffix = [{stat:"skill",skill:spec.gearSkill,value:.2},{stat:"cd",value:.04}];
   const hero = {id:"linker",job:job.baseJob,jobLevel:100,equipped:{weapon:"old"},cards:{},talents:{},
     inventory:[...fixture.inventory.filter(item=>item.uid!=="valid-weapon"),...[
       {uid:"book",itemId:1557,refine:99},{uid:"old",itemId:1601,refine:1},{uid:"rod",itemId:1613,refine:10},{uid:"shield",itemId:2115,refine:5},

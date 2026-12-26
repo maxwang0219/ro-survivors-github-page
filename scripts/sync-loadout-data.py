@@ -1,5 +1,8 @@
 """Regenerate standalone-loadout-data.js from builds.html for the 更換裝備員 NPC."""
 
+# Verify card names, IDs, effects and equipment slots against the user's card guide:
+# https://maxwang0219.github.io/ro-survivors-github-page/guide.html?v=2.11.5#cards
+
 import json
 import hashlib
 from pathlib import Path
@@ -188,6 +191,12 @@ def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
 
     acc = extract_cards(after_colon(src.get("acc", "")), card_names, card_map)
     acc = fit_cards(acc, 4, fb["acc1"] + fb["acc2"])
+    # Pair the replacements by build needs: Fire Turtle adds crit when the flow
+    # has no Fire Turtle yet and is crit-focused; otherwise Stone Shooter adds damage.
+    replacement = 4225
+    if 4324 in acc and 4331 not in acc and (mode == "boss" or jid in CRIT_CLEAR_JOBS):
+        replacement = 4331
+    acc = [replacement if card_id == 4324 else card_id for card_id in acc]
     # 歐西里斯 (#4144) is mandatory and non-replaceable in accessory slots for all 17 jobs x 4 modes
     if 4144 not in acc:
         dup_idx = next((idx for idx in range(len(acc) - 1, -1, -1) if acc.count(acc[idx]) > 1), len(acc) - 1)
@@ -530,6 +539,7 @@ def main():
                     "deity": recommended_focus_skill(b, skill_ids),
                     "gearSkill": gear_skills[0],
                     "gearSkills": gear_skills,
+                    "requiredAffixes": [{"stat": "cd", "min": 0.04}],
                     "twoHand": two_hand,
                     "primaryStats": m_pri,
                     "secondaryStats": m_sec,
@@ -565,6 +575,7 @@ def main():
                 "deity": recommended_focus_skill(b, skill_ids),
                 "gearSkill": gear_skills[0],
                 "gearSkills": gear_skills,
+                "requiredAffixes": [{"stat": "cd", "min": 0.04}],
                 "twoHand": two_hand,
                 "primaryStats": m_pri,
                 "secondaryStats": m_sec,
