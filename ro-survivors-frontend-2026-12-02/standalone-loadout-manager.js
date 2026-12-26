@@ -404,7 +404,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if (missingSlots.length) {
     const labels = missingSlots.map(slot => SLOT_LABELS[slot] || slot).join("、");
     const gearSkillName = SKILL_ZH[canonicalSkill(spec.gearSkill)] || ctx.skillName?.(spec.gearSkill) || spec.gearSkill;
-    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}」的裝備：${labels}。已取消整套套用，原裝備與設定保留。`);
+    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}」的裝備：${labels}。已取消整套套用並取消換裝，原裝備與設定保留。`);
   }
   if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
 

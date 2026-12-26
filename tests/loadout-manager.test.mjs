@@ -22,6 +22,23 @@ import {
   syncSquadConfig,
 } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 
+function matchingGear(job, mode) {
+  const spec = job.modes[mode];
+  const inventory = [];
+  const itemsRegistry = {};
+  for (const [slot, ids] of Object.entries(spec.gear)) {
+    if (!ids.length || (slot === "shield" && spec.twoHand)) continue;
+    const itemId = ids[0];
+    inventory.push({
+      uid: `valid-${slot}`, itemId, tier: 4, quality: 5, refine: 0,
+      affixes: [{ stat: "skill", skill: spec.gearSkill, value: .20 }],
+      cards: Array.from({ length: spec.cards[slot]?.length ?? (slot === "weapon" ? 4 : 2) }, () => null),
+    });
+    itemsRegistry[itemId] = { id: itemId, slot: slot === "acc1" || slot === "acc2" ? "acc" : slot };
+  }
+  return { inventory, itemsRegistry };
+}
+
 test("recommended jewel details use the same skill and mode rules as one-click loadouts",()=>{
   const skillJewels={lookup:id=>id==="pierce"?{dmg:true,utils:["haste","area","pierce"]}:null};
   const spec={skill:"pierce"};
@@ -153,15 +170,15 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
 
   const inventory = [
     { uid: "u-w", itemId: 1138, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: "pierce", value: .2 }], cards: [null, null, null, null] },
-    { uid: "u-s", itemId: 2115, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-ht", itemId: 5038, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-hm", itemId: 5090, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-hl", itemId: 2292, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-ar", itemId: 2367, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-ga", itemId: 2507, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-sh", itemId: 2418, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-a1", itemId: 2678, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
-    { uid: "u-a2", itemId: 2679, tier: 4, quality: 5, refine: 0, affixes: [], cards: [null, null] },
+    { uid: "u-s", itemId: 2115, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-ht", itemId: 5038, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-hm", itemId: 5090, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-hl", itemId: 2292, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-ar", itemId: 2367, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-ga", itemId: 2507, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-sh", itemId: 2418, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-a1", itemId: 2678, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
+    { uid: "u-a2", itemId: 2679, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
   ];
 
   const hero = {
@@ -293,13 +310,14 @@ test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +
   const lk = LOADOUT_JOBS.find(j => j.id === "lord_knight");
   const spec = lk.modes.boss;
   const wId = spec.gear.weapon[0];
-  const lowRollHighRef = { uid: "w-15", itemId: wId, tier: 4, quality: 2, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.skill, value: 0.15 }] };
-  const topRoll = { uid: "w-20", itemId: wId, tier: 4, quality: 1, refine: 4, cards: [null, null], affixes: [{ stat: "skill", skill: spec.skill, value: 0.20 }, { stat: "cd", value: 0.04 }] };
-  const hero = { id: "h2", job: "knight", advancedJob: "lord_knight", jobLevel: 100, inventory: [lowRollHighRef, topRoll], equipped: {}, cards: {}, talents: {} };
+  const fixture = matchingGear(lk, "boss");
+  const lowRollHighRef = { uid: "w-15", itemId: wId, tier: 4, quality: 5, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill, value: 0.15 }] };
+  const topRoll = { uid: "w-20", itemId: wId, tier: 4, quality: 5, refine: 4, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill, value: 0.20 }, { stat: "cd", value: 0.04 }] };
+  const hero = { id: "h2", job: "knight", advancedJob: "lord_knight", jobLevel: 100, inventory: [...fixture.inventory.filter(item => item.itemId !== wId), lowRollHighRef, topRoll], equipped: {}, cards: {}, talents: {} };
   const ctx = {
     hero,
     isOwner: false,
-    itemsRegistry: { [wId]: { id: wId, slot: "weapon" } },
+    itemsRegistry: fixture.itemsRegistry,
     cardsRegistry: {},
     talentsRegistry: {},
     equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
@@ -323,13 +341,13 @@ test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +
 test("applyBuiltInLoadout caps talents to jobLevel and preserves prerequisites for under-leveled characters", () => {
   const ninja = LOADOUT_JOBS.find(j => j.id === "ninja");
   const spec = ninja.modes.raid;
-  const wId = spec.gear.weapon[0];
+  const fixture = matchingGear(ninja, "raid");
   const hero = {
     id: "h-low-lv",
     job: "ninja",
     advancedJob: "ninja",
     jobLevel: 35,
-    inventory: [{ uid: "nw1", itemId: wId, tier: 4, quality: 5, refine: 0, cards: [], affixes: [] }],
+    inventory: fixture.inventory,
     equipped: {},
     cards: {},
     talents: {},
@@ -363,7 +381,7 @@ test("applyBuiltInLoadout caps talents to jobLevel and preserves prerequisites f
   const res = applyBuiltInLoadout({
     hero,
     isOwner: false,
-    itemsRegistry: { [wId]: { id: wId, slot: "weapon" } },
+    itemsRegistry: fixture.itemsRegistry,
     cardsRegistry: {},
     talentsRegistry,
     equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
@@ -398,13 +416,14 @@ test("applyBuiltInLoadout audits backpack for primary and secondary stat affixes
   assert.deepEqual(lk.secondaryStats, ["vit", "agi"]);
   const spec = lk.modes.boss;
   const wId = spec.gear.weapon[0];
+  const fixture = matchingGear(lk, "boss");
   const offStat = { uid: "off-stat", itemId: wId, tier: 4, quality: 5, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill || spec.skill, value: 0.20 }, { stat: "cd", value: 0.04 }, { stat: "int", value: 8 }, { stat: "luk", value: 6 }] };
   const priStat = { uid: "pri-stat", itemId: wId, tier: 4, quality: 5, refine: 10, cards: [null, null], affixes: [{ stat: "skill", skill: spec.gearSkill || spec.skill, value: 0.20 }, { stat: "cd", value: 0.04 }, { stat: "str", value: 8 }, { stat: "vit", value: 6 }] };
-  const hero = { id: "h-stat", job: "knight", advancedJob: "lord_knight", jobLevel: 100, inventory: [offStat, priStat], equipped: {}, cards: {}, talents: {} };
+  const hero = { id: "h-stat", job: "knight", advancedJob: "lord_knight", jobLevel: 100, inventory: [...fixture.inventory.filter(item => item.itemId !== wId), offStat, priStat], equipped: {}, cards: {}, talents: {} };
   applyBuiltInLoadout({
     hero,
     isOwner: false,
-    itemsRegistry: { [wId]: { id: wId, slot: "weapon" } },
+    itemsRegistry: fixture.itemsRegistry,
     cardsRegistry: {},
     talentsRegistry: {},
     equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
@@ -603,9 +622,11 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       const report={rounds:155,sales:15500,cost:1550};
       const saved={stage:"lake",leiji:{version:1,id,difficulty:{easy:1},round:156,report,
         plan:{stage:"lake",rounds:200,targets:[],skills:["old"],byStage:{lake:{chest:"slot"}}}}};
-      const item={uid:"w",tier:4,itemId:spec.gear.weapon[0],cards:[],jewels:["original"],affixes:[]};
-      const hero={id,job:job.baseJob,inventory:[item],cards:{},talents:{},level:99,jobLevel:70};
-      const ctx={storage,hero,isOwner:true,itemsRegistry:{[item.itemId]:{slot:"weapon"}},cardsRegistry:{},
+      const fixture=matchingGear(job,mode);
+      const item=fixture.inventory.find(candidate=>candidate.uid==="valid-weapon");
+      item.jewels=["original"];
+      const hero={id,job:job.baseJob,inventory:fixture.inventory,cards:{},talents:{},level:99,jobLevel:70};
+      const ctx={storage,hero,isOwner:true,itemsRegistry:fixture.itemsRegistry,cardsRegistry:{},
         talentsRegistry:{},lineage:()=>[job.baseJob],specializationLimit:()=>2,talentSelection:()=>[],
         activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),unequipHolder:()=>null,
         equipItem:(h,k,s)=>h.equipped[s]=k,loadoutJeweler,readAccount:()=>({jewels:{},dust:100,kafra:1000}),saveCharacterWithStash(){},
@@ -742,10 +763,14 @@ test("Soul linker uses a legal rod in all four guides and preserves the Phreeoni
 
 test("rejected weapons fall back by score, and a shield cannot evict the chosen weapon", () => {
   const job = LOADOUT_JOBS.find(j=>j.id==="soul_linker");
+  const spec = job.modes.clear;
+  const fixture = matchingGear(job,"clear");
+  const validAffix = [{stat:"skill",skill:spec.gearSkill,value:.2}];
   const hero = {id:"linker",job:job.baseJob,jobLevel:100,equipped:{weapon:"old"},cards:{},talents:{},
-    inventory:["book","old","rod","shield"].map((uid,i)=>({uid,itemId:[1557,1601,1613,2115][i],
-      refine:[99,1,10,5][i],tier:4,quality:4,cards:[],affixes:[]}))};
-  const ctx = {hero,itemsRegistry:{1557:{slot:"weapon"},1601:{slot:"weapon"},1613:{slot:"weapon"},2115:{slot:"shield"}},
+    inventory:[...fixture.inventory.filter(item=>item.uid!=="valid-weapon"),...[
+      {uid:"book",itemId:1557,refine:99},{uid:"old",itemId:1601,refine:1},{uid:"rod",itemId:1613,refine:10},{uid:"shield",itemId:2115,refine:5},
+    ].map(item=>({...item,tier:4,quality:5,cards:[],affixes:validAffix}))]};
+  const ctx = {hero,itemsRegistry:{...fixture.itemsRegistry,1557:{slot:"weapon"},1601:{slot:"weapon"},1613:{slot:"weapon"},2115:{slot:"shield"}},
     storage:{setItem(){},getItem(){return null}},cardsRegistry:{},talentsRegistry:{},unequipHolder:()=>false,
     equipItem(h,uid,slot){
       if(uid==="book")return false;
@@ -761,6 +786,7 @@ test("rejected weapons fall back by score, and a shield cannot evict the chosen 
   assert.match(result.weaponNotice,/替代武器/);
   assert.ok(result.missingSlots.includes("shield"));
   hero.inventory=hero.inventory.filter(it=>it.uid!=="old");
+  for(const item of hero.inventory)item.affixes=[{stat:"skill",skill:job.modes.boss.gearSkill,value:.2}];
   assert.match(applyBuiltInLoadout(ctx,job,"boss",hero).weaponNotice,/保留原武器/);
 });
 
