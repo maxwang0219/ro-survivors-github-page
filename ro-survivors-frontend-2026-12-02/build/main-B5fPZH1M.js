@@ -14071,6 +14071,27 @@ lobby.$uP10Q=$uP10Q;
         });
       });
       styleNpcLabel("loadout-manager","#4ade80");
+      const ownerHero=()=>st(a);
+      const supportNpc=(id,sheet,name,description,x,color,onTalk)=>{
+        lobby.addNpc(id,re.sheetInfo(sheet)?sheet:"npc_counselor",name,description,x,820,5,onTalk);
+        styleNpcLabel(id,color);
+      };
+      supportNpc("battle-analyst","npc_lab_director","戰鬥分析員","查看實戰輸出、屬性溢出與刷寶效率",-420,"#fbbf24",()=>{
+        const hero=ownerHero();if(ce===lobby&&$wQ0Z()&&hero&&!document.querySelector("dialog[open]"))playerTools().analytics(hero);
+      });
+      supportNpc("dungeon-coach","npc_bishop","副本戰術教官","檢視隊伍職責並設定虛擬隊友",-320,"#fb7185",()=>{
+        const hero=ownerHero();if(ce===lobby&&$wQ0Z()&&hero&&!document.querySelector("dialog[open]"))playerTools().tactics(hero,node=>{if(ce===lobby&&$wQ0Z())squadSetup(node,hero)});
+      });
+      supportNpc("collection-tracker","npc_butler","收藏追蹤員","查看缺少卡片與收藏進度",-220,"#a3e635",()=>{
+        const hero=ownerHero();if(ce===lobby&&$wQ0Z()&&hero&&!document.querySelector("dialog[open]"))playerTools().guide(hero,"缺卡");
+      });
+      supportNpc("inventory-organizer","npc_counselor","背包整理員","預覽重複裝備與背包整理方向",-120,"#38bdf8",()=>{
+        const hero=ownerHero();if(ce===lobby&&$wQ0Z()&&hero&&!document.querySelector("dialog[open]"))playerTools().organize(hero,()=>{if(ce===lobby&&$wQ0Z())A3(a)});
+      });
+      supportNpc("save-guardian","npc_lab_director","存檔守護員","開啟雲端存檔與版本備份管理",-20,"#c4b5fd",()=>{
+        if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
+        Ws();jc();requestAnimationFrame(()=>document.getElementById("google-cloud-save")?.click());
+      });
     });
   };
   syncOwnerNpcs=mountOwnerNpcs;

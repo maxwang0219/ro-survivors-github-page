@@ -630,7 +630,7 @@ export function makeTools(api){
     if(stats.querySelector(".pt-up"))note(stats.querySelector(".go-loot"),"↑ 可替換部位的裝備分數提升，雙手武器未扣副手。");
     if(replay){const b=btn($("btn-restart").parentElement,"再戰同一關",()=>{b.disabled=true;replay()},true);b.id="pt-replay"}
   }
-  return {desk:(c,commands)=>adventureDesk(c,api,{...commands,study:()=>study(c,null),cards:()=>guide(c,"建議")}),inventory,comparison,guide,plans,finish,summary,review:hero=>lootReview(hero,api)};
+  return {desk:(c,commands)=>adventureDesk(c,api,{...commands,study:()=>study(c,null),cards:()=>guide(c,"建議")}),inventory,comparison,guide,plans,finish,summary,review:hero=>lootReview(hero,api),analytics:hero=>analytics(hero,api),organize:(hero,openBag)=>organizeInventory(hero,api,openBag),tactics:(hero,openSquad)=>tacticsDesk(hero,openSquad)};
 }
 
 export function gestures(grid,detail,active,lock,step){
@@ -1026,6 +1026,48 @@ function capacity(hero,api){
   }
   note(body,hero.inventory.length+" 件 · 同品項、階級、品質及詞綴種類重複 "+[...repeats.values()].reduce((a,b)=>a+b-1,0)+" 件");
   for(const [name,r] of groups){el("b",body,name+" · "+r.reduce((a,b)=>a+b,0));note(body,r.map((n,i)=>n?["普通","優良","稀有","史詩","傳說","聖物"][i]+" "+n:"").filter(Boolean).join("　"))}
+}
+
+function organizeInventory(hero,api,openBag){
+  const {body,close}=popup("背包整理預覽");
+  const groups=new Map();
+  for(const item of hero.inventory){
+    const def=api.gear[item.itemId];
+    if(!def)continue;
+    const key=[item.itemId,item.tier,item.quality,...(item.affixes||[]).map(x=>x.skill||x.stat).sort(),JSON.stringify(item.cards||[]),JSON.stringify(item.jewels||[])].join("/");
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(item);
+  }
+  const duplicates=[...groups.values()].filter(items=>items.length>1).sort((a,b)=>b.length-a.length);
+  el("b",body,"背包概況");
+  note(body,hero.inventory.length+" 件裝備 · "+duplicates.reduce((n,items)=>n+items.length-1,0)+" 件同階級、品質及詞綴組合的重複裝備");
+  note(body,"這裡只提供檢視清單，不會自動出售、拆卡、拔寶石或更動已穿戴裝備。整理前可先檢查保護與收藏標記。");
+  if(!duplicates.length)note(body,"目前沒有相同詞綴組合的重複裝備。");
+  for(const items of duplicates.slice(0,30)){
+    const sorted=[...items].sort((a,b)=>api.score(b,hero)-api.score(a,hero));
+    const block=el("details",body,null,"pt-block");
+    el("summary",block,api.name(sorted[0])+" · "+items.length+" 件");
+    for(const item of sorted){
+      const worn=api.equipped(hero,item.uid),parts=["T"+item.tier,api.qualities[item.quality]?.name||"",api.score(item,hero)+" 分",worn?"已穿戴":"",protectedGear(item)?"已保護":"",item.cards?.some(Boolean)?"已插卡":"",item.jewels?.some(Boolean)?"已鑲寶石":""].filter(Boolean);
+      note(block,parts.join(" · "));
+    }
+  }
+  if(duplicates.length>30)note(body,"另有 "+(duplicates.length-30)+" 組，請到背包查看完整清單。");
+  if(openBag)btn(body,"開啟角色背包",()=>{close();openBag()},true);
+}
+
+function tacticsDesk(hero,openSquad){
+  const {body,close}=popup("副本戰術教官");
+  el("b",body,hero.name+" · Base Lv "+hero.level+" ／ Job Lv "+hero.jobLevel);
+  note(body,"依關卡挑選隊伍人數與坦克、奶媽、輔助、協防、後援職責。虛擬隊友等級依目前角色，不額外提高等級。");
+  const priorities=[
+    ["高壓頭目", "坦克承受主要傷害；奶媽優先維持隊伍；主攻與協防集中處理頭目。"],
+    ["長時間遠征", "保留奶媽與協防位；坦克姿態可提高承傷穩定度，後援補足隊伍輸出。"],
+    ["快速清場", "以主攻、協防及後援為主；遇到高傷害關卡再加入坦克與奶媽。"]
+  ];
+  for(const [title,description] of priorities){const block=el("div",body,null,"pt-block");el("b",block,title);note(block,description)}
+  note(body,"實際裝備、天賦與卡片依隊友職業及目前版本資料配置；可在設定畫面逐位調整。");
+  if(openSquad)btn(body,"在此設定隊伍",()=>{openSquad(body)},true);
 }
 
 async function deviceInfo(){
