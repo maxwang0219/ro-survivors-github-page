@@ -45,6 +45,8 @@ def compact_tree(tree):
         for n in b.get("nodes", [])
         if n.get("pts", 0) > 0
     ]
+    if len({tuple(row[:3]) for row in nodes}) != len(nodes) or sum(row[3] for row in nodes) != tree["total"]:
+        raise ValueError("Duplicate talent position or inconsistent talent points")
     return {"specs": specs, "nodes": nodes}
 
 
@@ -105,12 +107,9 @@ def extract_cards(seg, card_names, card_map):
 
 
 def fit_cards(cards, n, fallback):
-    res = list(cards)
-    if not res:
-        res = list(fallback)
-    while len(res) < n and res:
-        res.append(res[-1])
-    return res[:n]
+    if len(cards) != n:
+        raise ValueError(f"Expected {n} cards, parsed {cards}. Check CARD_LINK_MAP and card quantities.")
+    return cards
 
 
 def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
@@ -286,30 +285,30 @@ def parse_stats_pair(stats_obj, fallback_obj=None):
 def gear_from_builds(src, fallback, two_hand):
     def first_id(pattern, text):
         m = re.search(pattern, text or "")
-        return [int(m.group(1))] if m else None
+        if not m:
+            raise ValueError(f"Missing gear ID for {pattern} in {text}")
+        return [int(m.group(1))]
 
-    w_m = re.search(r"#(\d+)", src.get("weapon", ""))
-    w_ids = [int(w_m.group(1))] if w_m else list(fallback["weapon"])
-    if two_hand:
-        s_ids = []
-    else:
-        s_m = re.search(r"#(\d+)", src.get("shield", ""))
-        s_ids = [int(s_m.group(1))] if s_m else list(fallback["shield"])
+    w_ids = first_id(r"#(\d+)", src["weapon"].split("：")[0])
+    s_ids = [] if two_hand else first_id(r"#(\d+)", src["shield"].split("：")[0])
 
     head_txt = src.get("head", "").split("｜")[0]
-    ht = first_id(r"頭上：[^＋#]*#(\d+)", head_txt) or list(fallback["head_top"])
-    hm = first_id(r"頭中：[^＋#]*#(\d+)", head_txt) or list(fallback["head_mid"])
-    hl = first_id(r"頭下：[^＋#]*#(\d+)", head_txt) or list(fallback["head_low"])
+    ht = first_id(r"頭上：[^＋#]*#(\d+)", head_txt)
+    hm = first_id(r"頭中：[^＋#]*#(\d+)", head_txt)
+    hl = first_id(r"頭下：[^＋#]*#(\d+)", head_txt)
 
     arm_txt = src.get("armor", "")
-    ar = first_id(r"護甲：[^｜#]*#(\d+)", arm_txt) or list(fallback["armor"])
-    ga = first_id(r"披肩：[^｜#]*#(\d+)", arm_txt) or list(fallback["garment"])
-    sh = first_id(r"鞋：[^｜#]*#(\d+)", arm_txt) or list(fallback["shoes"])
+    ar = first_id(r"護甲：[^｜#]*#(\d+)", arm_txt)
+    ga = first_id(r"披肩：[^｜#]*#(\d+)", arm_txt)
+    sh = first_id(r"鞋：[^｜#]*#(\d+)", arm_txt)
 
     acc_head = src.get("acc", "").split("：")[0]
     acc_ids = [int(x) for x in re.findall(r"#(\d+)", acc_head)]
-    acc1 = [acc_ids[0]] if len(acc_ids) >= 1 else list(fallback["acc1"])
-    acc2 = [acc_ids[1]] if len(acc_ids) >= 2 else list(fallback["acc2"])
+    if len(acc_ids) == 1 and re.search(r"[×x]\s*2", acc_head):
+        acc_ids *= 2
+    if len(acc_ids) != 2:
+        raise ValueError(f"Expected two accessory IDs: {acc_head}")
+    acc1, acc2 = [acc_ids[0]], [acc_ids[1]]
 
     return {
         "weapon": w_ids,

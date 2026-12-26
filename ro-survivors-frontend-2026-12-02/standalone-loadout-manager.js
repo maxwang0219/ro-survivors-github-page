@@ -275,10 +275,51 @@ function trySlot(ctx, target, equipped, slot, candidates) {
 
 const noWeapon = "找不到可穿戴的武器，已取消換裝。原裝備、卡片與雷基設定均保留。";
 
+// Bard and Gypsy masteries can share a grid cell. Resolve it within the
+// character's advancement before reading the rank or validating the build.
+function talentAt(nodes, job, branch, row, col, allowed) {
+  return nodes.find(n => n.job === job && n.branch === branch &&
+    n.row === row - 1 && n.col === col - 1 &&
+    (!n.advanced || !allowed || allowed.has(n.id)));
+}
+
+export function validateRecommendation(ctx, entry, mode, target) {
+  const spec = entry.modes[mode];
+  const issues = [];
+  for (const [slot, ids] of Object.entries(spec.gear)) {
+    if (slot === "shield" && spec.twoHand) continue;
+    if (!ids.length || ids.some(id => ctx.itemsRegistry[id]?.slot !== (ITEM_SLOT[slot] ?? slot)))
+      issues.push("裝備 " + slot + " #" + ids.join("/"));
+    const cards = spec.cards[slot];
+    if (cards?.length !== (slot === "weapon" ? 4 : 2) ||
+        cards.some(id => ctx.cardsRegistry[id]?.compound !== SLOT_COMPOUND[slot]))
+      issues.push("卡片 " + slot);
+  }
+  const skills = ctx.inventorySkillsFor(target);
+  for (const id of [...spec.skillIds, spec.skill, spec.deity])
+    if (!skills.has(id) || !ctx.skillRegistry[id]) issues.push("技能 " + id);
+  const nodes = Object.values(ctx.talentsRegistry);
+  const allowed = new Set(ctx.advancedTalentIdsFor(ctx.promoted(target)));
+  const first = (mode === "raid" && entry.trees.raid_first) || entry.trees.first;
+  if (!entry.trees[mode]) issues.push("缺少天賦樹");
+  for (const [tree, job] of [[first,ctx.lineage(target.job)[0]], [entry.trees[mode],target.job]]) {
+    for (const [b,r,c,pts] of tree?.nodes ?? []) {
+      const node = talentAt(nodes,job,b,r,c,allowed);
+      if (!node || pts > node.maxRank) issues.push("天賦 " + [job,b,r,c].join("/"));
+    }
+  }
+  return [...new Set(issues)];
+}
+
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
+
+  if (ctx.inventorySkillsFor) {
+    const issues = validateRecommendation(ctx,jobEntry,mode,target);
+    if (issues.length) throw Error("攻略資料不符，已取消換裝：" + issues.join("、"));
+  }
 
   // Plan the outfit before touching talents, cards or training settings.
   const usedUids = new Set();
@@ -346,11 +387,11 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const jobChain = ctx.lineage(target.job);
   const firstJobId = jobChain[0];
 
+  const allowed = ctx.advancedTalentIdsFor ? new Set(ctx.advancedTalentIdsFor(target)) : null;
   const assignTree = (tree, targetJob) => {
     if (!tree || !targetJob) return;
     for (const [branch, r, c, pts] of tree.nodes) {
-      const node = allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r - 1 && n.col === c - 1)
-        ?? allNodes.find(n => n.job === targetJob && n.branch === branch && n.row === r && n.col === c);
+      const node = talentAt(allNodes, targetJob, branch, r, c, allowed);
       if (node) rawTalents[node.id] = pts;
     }
   };
@@ -960,7 +1001,7 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
-            <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).join("、"))}</div>
+            <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).map((label,i) => { const name = ctx.skillRegistry?.[m.skillIds[i]]?.name; return name && !label.startsWith(name) ? name + "〔攻略：" + label + "〕" : label; }).join("、"))}</div>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
             <details class="lm-recommendation">
               <summary>完整配裝、卡片、寶石與推薦思路</summary>

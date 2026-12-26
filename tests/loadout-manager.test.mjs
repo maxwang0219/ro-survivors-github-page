@@ -695,3 +695,28 @@ test("no legal weapon cancels before changing equipment, stock, talents or train
     assert.deepEqual(target,before);
   }
 });
+
+test("boss armor, twin accessories and Gypsy mastery follow the guide",()=>{
+  const nightmare = LOADOUT_JOBS.filter(j=>j.modes.boss.gear.armor[0]===2367);
+  assert.equal(nightmare.length,14);
+  for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,[4299,4166],job.id);
+  for(const spec of Object.values(LOADOUT_JOBS.find(j=>j.id==="paladin").modes)){
+    assert.deepEqual([spec.gear.acc1,spec.gear.acc2],[[2679],[2679]]);
+  }
+  const job=LOADOUT_JOBS.find(j=>j.id==="gypsy");
+  for(const mode of ["clear","hybrid","raid"]){
+    assert.ok(job.trees[mode].nodes.some(([b,r,c,p])=>b===0&&r===2&&c===6&&p===5));
+  }
+});
+
+test("reject mismatched catalog entries before touching character or stash",async()=>{
+  const {validateRecommendation}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const job=LOADOUT_JOBS.find(j=>j.id==="gypsy"), hero={job:"bard",look:{gender:"f"},talents:{}};
+  const ctx={inventorySkillsFor:()=>new Set(),skillRegistry:{},advancedTalentIdsFor:()=>[],
+    promoted:c=>c,lineage:()=>["archer","bard"],itemsRegistry:{},cardsRegistry:{},talentsRegistry:{}};
+  const problems=validateRecommendation(ctx,job,"clear",hero);
+  for(const label of ["裝備","卡片","技能","天賦"]) assert.ok(problems.some(x=>x.startsWith(label)));
+  const before=structuredClone(hero);
+  assert.throws(()=>applyBuiltInLoadout(ctx,job,"clear",hero),/攻略資料不符/);
+  assert.deepEqual(hero,before);
+});
