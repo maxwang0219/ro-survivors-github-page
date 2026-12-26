@@ -552,10 +552,10 @@ function headSources(skin){
   }
   return entries.length?entries:[["其他","未標示來源",""]];
 }
-function isBossUpper(skin){
-  return skin.slot==="head_top" && Array.isArray(skin.kills) && skin.kills.length>0;
+function isBossHeadwear(skin,slot){
+  return TE.includes(slot) && skin.slot===slot && Array.isArray(skin.kills) && skin.kills.length>0;
 }
-function unlockUpperLooks(){
+function unlockBossHeadwear(slot){
   const wardrobeKey=xa("ro-survivors.cosmetics.v1"), historyKey=xa(Mw);
   const before=ds.getItem(wardrobeKey), original=ds.getItem(historyKey);
   const wardrobe=before===null?{owned:[],worn:{}}:JSON.parse(before);
@@ -563,7 +563,7 @@ function unlockUpperLooks(){
   const record=x=>x&&typeof x==="object"&&!Array.isArray(x);
   if(!record(wardrobe?.worn)||!Array.isArray(wardrobe.owned)||!record(history?.kills))throw Error("Invalid progress");
   const owned=new Set(wardrobe.owned);
-  const missing=Object.values(_a).filter(x=>isBossUpper(x)&&!owned.has(x.id));
+  const missing=Object.values(_a).filter(x=>isBossHeadwear(x,slot)&&!owned.has(x.id));
   if(!missing.length)return;
   let added=0;
   for(const skin of missing){
@@ -579,7 +579,7 @@ function unlockUpperLooks(){
     }
     wardrobe.owned.push(skin.id);
   }
-  if(!confirm("解鎖帳號共用的 "+missing.length+" 件打王頭飾？\n依成就門檻補足指定魔物共 "+added+" 次擊殺，可能影響其他成就與寵物進化。只解鎖有擊殺次數門檻的頭上外觀，保留現有穿戴。"))return;
+  if(!confirm("解鎖帳號共用的 "+missing.length+" 件打王頭飾？\n依成就門檻補足指定魔物共 "+added+" 次擊殺，可能影響其他成就與寵物進化。只解鎖有擊殺次數門檻的「"+({head_top:"頭上",head_mid:"頭中",head_low:"頭下"})[slot]+"」外觀，保留現有穿戴。"))return;
   if(ds.getItem(historyKey)!==original||ds.getItem(wardrobeKey)!==before)throw Error("Changed progress");
   if(added)ds.setItem(historyKey,JSON.stringify(history));
   try{
@@ -6986,16 +6986,17 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     filters.querySelectorAll(".inv-chip").forEach(button => {
       button.onclick = () => { he = button.dataset.s; us = undefined; yl(); };
     });
-    if(he==="head_top"){
+    if(TE.includes(he)){
+      const targetSlot=he;
       const button=document.createElement("button");
       button.type="button";
       button.className="inv-chip";
       button.id="unlock-upper-looks";
-      const left=Object.values(_a).filter(x=>isBossUpper(x)&&!unlocked.has(x.id)).length;
+      const left=Object.values(_a).filter(x=>isBossHeadwear(x,targetSlot)&&!unlocked.has(x.id)).length;
       button.disabled=!left;
       button.textContent=left?"解鎖打王頭飾（"+left+"）":"打王頭飾已解鎖";
       button.onclick=()=>{
-        try{unlockUpperLooks()}catch{equipmentSaveError();return}
+        try{unlockBossHeadwear(targetSlot)}catch{equipmentSaveError();return}
         yl();
       };
       filters.append(button);
