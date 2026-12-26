@@ -209,6 +209,14 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
     account.dust=next.dust;
     account.kafra=next.kafra;
   });
+  let unfunded = 0;
+  function materialShortage() {
+    if (!unfunded || !ctx.craftDust || !ctx.craftKafra) return "";
+    const dust = Math.max(0, unfunded * ctx.craftDust - (account.dust ?? 0));
+    const points = Math.max(0, unfunded * ctx.craftKafra - (account.kafra ?? 0));
+    return "補齊 " + unfunded + " 顆還缺 " +
+      [dust && dust.toLocaleString("zh-TW") + " 粉塵", points && points.toLocaleString("zh-TW") + " 卡普拉點數"].filter(Boolean).join("、");
+  }
   function take(want) {
     const spec=want.slice(0,-2);
     // Keep the best available matching quality. Never reroll a filled socket.
@@ -218,6 +226,7 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
         key=jeweler.craft(spec,target.id);
         crafted.set(key,(crafted.get(key)??0)+1);
       } catch (error) {
+        if (error.code === "missing") unfunded++;
         if (!["invalid","missing","overflow"].includes(error.code)) throw error;
       }
     }
@@ -228,7 +237,7 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
     account.jewels[key]--;
     return key;
   }
-  return { account,take };
+  return { account,take,materialShortage };
 }
 
 // Release changed sockets across the whole outfit before consuming any stock.
@@ -245,16 +254,18 @@ function releaseSockets(ctx, target, previous, stash, desired) {
       }
     });
   }
+  // An empty destination (e.g. two-handed weapon) still retires the old gear.
+  // Never strip an accessory moved to another slot or a different hero's gear.
+  for (const uid of new Set(SLOTS.map(slot => previous[slot]))) {
+    if (!uid || active.has(uid)) continue;
+    const retired = target.inventory.find(item => item.uid === uid);
+    if (retired && !ctx.unequipHolder(target,uid)) release(retired,[],[]);
+  }
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
     if (!uid) continue;
     const item = target.inventory.find(x => x.uid === uid);
     if (!item) continue;
-    const old = previous[slot];
-    if (old && !active.has(old)) {
-      const retired = target.inventory.find(x => x.uid === old);
-      if (retired && !ctx.unequipHolder(target,old)) release(retired,[],[]);
-    }
     const [cards,jewels] = desired(slot,uid,item);
     release(item,cards,jewels);
   }
@@ -430,7 +441,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   let jewelCount = 0;
   let alreadyJewels = 0;
   let noRecipe=false;
-  const {account,take} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
+  const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
 
   const desiredJewelsForSlot = slot => recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels);
@@ -532,6 +543,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     deliveredCards: [...deliveredCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
     craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
     missingCards: [...missingCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
+    materialShortage: materialShortage(),
     missingJewels: [...missingJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
     missingSlots,
   };
@@ -584,7 +596,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   let alreadyCards = 0;
   let jewelCount = 0;
   let alreadyJewels = 0;
-  const {account,take} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
+  const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
     const key = preset.equipped?.[slot]?.uid;
@@ -658,6 +670,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
     jewelCount,
     alreadyJewels,
     deliveredCards: [...deliveredCards.entries()].map(([id, n]) => `${ctx.cardName(id)} ×${n}`),
+    materialShortage: materialShortage(),
     missingJewels: [...missingJewels.entries()].map(([k,n])=> (ctx.jewelName?.(k) ?? k)+" ×"+n),
     craftedJewels: [...craftedJewels.entries()].map(([k, n]) => `${ctx.jewelName ? ctx.jewelName(k) : k} ×${n}`),
     missingCards: [],
@@ -835,6 +848,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(result.missingSlots?.length)lines.push("背包缺少裝備："+result.missingSlots.map(slot=>SLOT_LABELS[slot]||slot).join("、"));
   if(result.missingCards?.length)lines.push("缺少推薦卡片："+result.missingCards.join("、"));
   if(result.missingJewels.length)lines.push("缺少寶石／材料："+result.missingJewels.join("、"));
+  if(result.materialShortage)lines.push(result.materialShortage);
   if(result.noRecipe)lines.push("部分技能沒有對應寶石配方。");
   return {lines,copy,count,dust,points};
 }
@@ -1131,6 +1145,7 @@ export function openLoadoutManager(ctx) {
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
           res.noRecipe ? "<br>⚠️ 部分欄位無對應寶石配方，保留原有寶石。" : "",
+          res.materialShortage ? "<br>⚠️ " + esc(res.materialShortage) : "",
           res.missingJewels?.length ? `<br>⚠️ 材料不足或無法製作，未裝入寶石：${esc(res.missingJewels.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 珠寶商製作：${esc(res.craftedJewels.join("、"))}` : "",
           res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
@@ -1153,6 +1168,7 @@ export function openLoadoutManager(ctx) {
         const extra = [
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
+          res.materialShortage ? "<br>⚠️ " + esc(res.materialShortage) : "",
           res.missingJewels?.length ? `<br>⚠️ 材料不足或無法製作，未裝入寶石：${esc(res.missingJewels.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 珠寶商製作：${esc(res.craftedJewels.join("、"))}` : "",
           res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
