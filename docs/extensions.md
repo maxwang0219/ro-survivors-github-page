@@ -46,8 +46,8 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `gearSources` | 以自己的怪物 ID 對應已註冊的掉落來源，複製裝備掉落，不複製卡片。跨模組使用時宣告 `requires`。 |
 | `gearExtras` | 以怪物 ID 對應額外的 `[{ id, rate }]`，追加至 `gearSources` 複製的裝備清單。來源怪物的掉落維持不變。 |
 | `gearDrops` | 以自己的怪物 ID 對應 `[{ id, rate }]`，使用遊戲既有裝備 ID 與掉落率單位。同一怪物只能選擇一種裝備來源。明列和複製的掉落都會核對遊戲的裝備定義，僅有物品圖示的 ID 無法註冊。 |
-| `soloWaves` | 每筆含 `stage`、從 0 起算的 `wave` 與自己的普通怪物 `monster`。只為這次一般單人遠征複製並擴充怪物池。組隊、回放、無盡之塔、競技場、季節活動及劇情專用關卡沿用原有波次。古城首次救援與劇情續玩也沿用原波次，通關後的一般遠征才會套用 MOD。 |
-| `townNpcs` | 南門的 NPC，每筆含唯一的 `id`、圖集 `sheet`、`name`、`action`（交談提示）、`southGate`（`{ x, y, dir }`）及 `open(context)`。選填的非同步函式 `available()` 回傳 `false` 時，這次進南門不會出現這個 NPC。座標以城門中線與出生列為原點，單位為格。`context` 見[自訂戰鬥場景](#自訂戰鬥場景)。 |
+| `soloWaves` | 每筆含 `stage`、從 0 起算的 `wave` 與自己的普怪 `monster`。只為這次一般單人遠征複製並擴充怪物池。組隊、回放、無盡之塔、競技場、季節活動及劇情專用關卡沿用原有波次。古城首次救援與劇情續玩也沿用原波次，通關後的一般遠征才會套用 MOD。 |
+| `townNpcs` | 南門的 NPC，每筆含唯一的 `id`、圖集 `sheet`、`name`、`action`（交談提示）、`southGate`（`{ x, y, dir }`）及 `open(context)`。`name` 與 `action` 寫繁體中文，其他語言的譯文放在介面文字表（`standalone-ui-*.js`）。選填的非同步函式 `available()` 回傳 `false` 時，這次進南門不會出現這個 NPC。座標以城門中線與出生列為原點，單位為格。`context` 見[自訂戰鬥場景](#自訂戰鬥場景)。 |
 | `partyTrips` | 南門隊伍的目的地，每筆含 `stage`、`name`、回傳純文字說明的 `summary(trip)` 與 `enter(context)`。`stage` 也要加入 `standalone-party-protocol.js` 的 `validatePartyTrip`、`partyHuntTrip` 與戰鬥服務的 `grounds`，由服務替全隊保留位置並發票券。`context` 另含這位隊員的 `ticket`，見[自訂戰鬥場景](#自訂戰鬥場景)。 |
 | `composeLook` | 選用的非同步函式，讓 MOD 畫出整個角色，見下方「自訂角色外觀」。 |
 | `hooks` | 使用下表的生命週期函式。掛鉤的回傳值可為同步清理函式。 |
@@ -55,7 +55,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | 掛鉤 | 可讀資料與時機 |
 | --- | --- |
 | `ready` | 首頁就緒後收到 `language`，頁面結束時清理。 |
-| `town` | 地圖就緒後收到 `map`、`language`、`say(es, en, zh, pt, ja)`、`addNpc(npc)` 與 `openStylist(opener, title)`。噴泉廣場為 `prontera_plaza`，南門為 `prt_fild08`。一般角色在噴泉廣場另有選用的 `usePlaza`。 |
+| `town` | 地圖就緒後收到 `map`、`language`、`say(es, en, zh, pt, ja)`、`addNpc(npc)`、`openStylist(opener, title)` 與 `announce(title, detail)`。`announce` 在南門顯示公告條並寫入自己的聊天列，其他玩家看不到，在噴泉廣場沒有作用。噴泉廣場為 `prontera_plaza`，南門為 `prt_fild08`。一般角色在噴泉廣場另有選用的 `usePlaza`。 |
 | `battle` | 戰鬥建立後收到 `stage`、`job`、`party`、`resumed`、`language` 與 `stats()`。一般戰鬥讀檔與無盡之塔續玩都會將 `resumed` 設為真。呼叫 `stats()` 取得當下的 `time`、`kills`、`level` 快照。 |
 | `stylist` | 開啟造型師視窗時收到 `opener`（造型師本人為 `stylist`，其他為 `openStylist` 傳入的代號）、`panel`（視窗元素）、`draft`（尚未套用的外觀，可以修改）、`say(es, en, zh, pt, ja)`、`changed()` 與 `useTab(tab)`。修改 `draft` 後呼叫 `changed()`。`tab` 提供 `refresh()`、`note()` 與 `showsCustomLook()`。目前存檔只保留 `costume` 與 `costumeFx` 兩個擴充欄位。關閉視窗時清理。 |
 | `wiki` | 開啟 Wiki 時收到 `language`、`addPage(page)`、`character()` 與 `account()`。關閉 Wiki 時清理。 |
@@ -92,7 +92,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `update(dt)` | 每張畫面一次，`dt` 為秒。選卡片時也會執行。 |
 | `follow(enemy, dt, ms)` | 每次模擬更新時，對每個敵人執行一次。回傳真值代表位置由場景決定，略過怪物行動。 |
 | `pick(clientX, clientY)` | 滑鼠點擊或輕觸。回傳真值時，這次點擊不會讓角色走路。 |
-| `drawMinimap(context, project, scale)` | 繪製小地圖標記。`project(x, y)` 將地圖座標換成畫布座標。 |
+| `drawMinimap(context, project, scale)` | 在地圖的小地圖圖片上繪製標記。圖片不適合這一區時，也可以先畫出地形再畫標記。`project(x, y)` 將地圖座標換成畫布座標。 |
 | `quit()`、`quitLabel` | 暫停選單的離開按鈕。 |
 | `destroy()` | 離開戰鬥時。移除自己的 DOM、監聽器與連線。 |
 

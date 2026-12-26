@@ -46,7 +46,7 @@ let browser;
 const report={};
 try{
   browser=await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:["--enable-unsafe-swiftshader"]});
-  const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:"block"});
+  const context=await browser.newContext({viewport:{width:1280,height:900},locale:"zh-TW",serviceWorkers:"block"});
   const page=await context.newPage(),errors=[],requests=[];
   page.on("pageerror",e=>{errors.push(e.message);console.error("Page error:",e.stack);});
   page.on("request",r=>{if(/\/api\/(?:endless|ladder)/.test(r.url()))requests.push(r.url());});
@@ -95,6 +95,15 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.setViewportSize({width:1280,height:900});
 
+  await page.locator('#tk-nav [data-tab="floors"]').click();
+  const rank=page.locator('#tkp-card .tkp-card-body span').first();
+  assert.equal(await rank.innerText(),"沒有頭目");
+  for(const [floor,prefix] of [[3,"小頭目："],[10,"MVP："]]){
+    await page.locator(`#tkp-scroll [data-floor="${floor}"]`).click();
+    await page.locator(`#tkp-scroll .focus[data-floor="${floor}"]`).waitFor();
+    assert.ok((await rank.innerText()).startsWith(prefix));
+  }
+
   await page.locator('#tk-nav [data-tab="skills"]').click();
   const tile=page.locator('#tk-detail .tk-tile[data-skill]').first();
   const skill=await tile.getAttribute('data-skill');
@@ -133,13 +142,16 @@ try{
     await page.reload({waitUntil:"domcontentloaded"});
     await ready();
     let failed = false;
-    await page.route("**/assets/" + file, route => {
+    // Keep this dependency unavailable through the automatic retries.
+    const asset = "**/assets/" + file;
+    await page.route(asset, route => {
       failed = true;
       return route.fulfill({status,body:"offline"});
-    }, {times:1});
+    });
     await page.evaluate(()=>window.__towerTest.show());
     await page.locator('#tk-continue').click();
     await page.locator('#npc-dialog:not(.hidden) #npc-options button.primary').waitFor();
+    await page.unroute(asset);
     assert.ok(failed, file);
     assert.equal(await page.locator('#loading').isVisible(), false);
     assert.equal(await page.evaluate(()=>window.__towerTest.store.info('tower-browser').suspended?.run), report.scoreCheckpoint.run);
