@@ -1,18 +1,13 @@
 // The registration window of the PK arena manager NPC, and the way in for a party.
-import { partyServerURL } from "../../standalone-party-client.js";
 import { PARTY_PK_ARENA_STAGE, validatePartyTrip } from "../../standalone-party-protocol.js";
 import { PK_CAP, PK_LEVEL_NAMES, PK_MAP, PK_TEAM_CAP, pkLevel, pkTag } from "./protocol.js";
 import { savedChoice, savedRoom, saveRoom } from "./picks.js";
 import { mountArena } from "./arena.js";
+import { arenaServer, arenaStatus, closedText } from "./service.js";
 
 const TITLE = "PK 場", CHOICE_SECONDS = 20;
 let dialog = null;
 
-async function arenaServer() {
-  const config = await (await fetch(new URL("../../standalone-party-config.json", import.meta.url), { signal: AbortSignal.timeout(6000) })).json();
-  if (config?.enabled !== true) throw Error("disabled");
-  return new URL("pk-arena", partyServerURL(config.serverUrl)).href;
-}
 const launch = (context, options) => context.launchScene({
   ...PK_MAP, target: "orc_warrior", title: TITLE, loading: "正在前往 PK 場…", startSkills: false,
   mount: (game, native) => mountArena({ game, native, heroId: context.character().id, ...options }),
@@ -95,14 +90,12 @@ export function openPanel(context) {
     ready(false); status.textContent = "正在查詢 PK 場…";
     try {
       server = await arenaServer();
-      const response = await fetch(server, { cache: "no-store", signal: AbortSignal.timeout(6000) });
-      if (!response.ok) throw Error(String(response.status));
-      const { players, levels, respawn } = await response.json();
+      const { players, levels, respawn } = await arenaStatus(server);
       get("respawn").textContent = respawnText(respawn);
       status.textContent = players > 0 ? `開放中 · 目前 ${players} 人在場內${party ? "" : `，你的級別 ${levels[level]} 人`}` : "開放中 · 目前沒有人，邀朋友一起來吧";
       ready(true);
     } catch (error) {
-      status.textContent = ["404", "disabled"].includes(error.message) ? "PK 場尚未開放。" : "連不上 PK 場，請檢查網路後重新打開這個視窗。";
+      status.textContent = closedText(error) ?? "連不上 PK 場，請檢查網路後重新打開這個視窗。";
     }
   }
   function roomCode() {

@@ -4,7 +4,7 @@
 // hits, healing, defeats and revivals. Each opponent gets a hidden stand-in enemy at
 // their position, so skills find and aim at them like at any monster.
 import {
-  PK_PROTOCOL, PK_PICKS, PK_SEND_MS, PK_COMBAT_MS, PK_MAX_ACTIONS,
+  PK_PROTOCOL, PK_PICKS, PK_SEND_MS, PK_COMBAT_MS, PK_MAX_ACTIONS, PK_HALL,
   PK_IN, PK_DOWN, PK_SAFE, PK_HELD, PK_AWAY, PK_HIT, PK_MISS, PK_HEAL, PK_REVIVE, pkNid,
 } from "./protocol.js";
 import { arenaName } from "../../standalone-world-boss-arena.js";
@@ -45,6 +45,7 @@ export function mountArena({ game: g, native, server, code = null, ticket = null
   const actor = id => id === own.id ? g.player : people.get(id)?.avatar?.player ?? null;
 
   // --- The battle of this one game: no monsters, loot, levels or own HP rules.
+  g.bounds = { ...PK_HALL };
   g.pvp = {};
   Object.assign(g.script, { bosses: [], rare: undefined });
   g.mvpUntil = -1; g.nextHordeAt = 1e9; g.stats.revives = 0; g.revivesUsed = Number.MAX_SAFE_INTEGER;

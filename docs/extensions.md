@@ -47,7 +47,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `gearExtras` | 以怪物 ID 對應額外的 `[{ id, rate }]`，追加至 `gearSources` 複製的裝備清單。來源怪物的掉落維持不變。 |
 | `gearDrops` | 以自己的怪物 ID 對應 `[{ id, rate }]`，使用遊戲既有裝備 ID 與掉落率單位。同一怪物只能選擇一種裝備來源。明列和複製的掉落都會核對遊戲的裝備定義，僅有物品圖示的 ID 無法註冊。 |
 | `soloWaves` | 每筆含 `stage`、從 0 起算的 `wave` 與自己的普通怪物 `monster`。只為這次一般單人遠征複製並擴充怪物池。組隊、回放、無盡之塔、競技場、季節活動及劇情專用關卡沿用原有波次。古城首次救援與劇情續玩也沿用原波次，通關後的一般遠征才會套用 MOD。 |
-| `townNpcs` | 南門的 NPC，每筆含唯一的 `id`、圖集 `sheet`、`name`、`action`（交談提示）、`southGate`（`{ x, y, dir }`）及 `open(context)`。座標以城門中線與出生列為原點，單位為格。`context` 見[自訂戰鬥場景](#自訂戰鬥場景)。 |
+| `townNpcs` | 南門的 NPC，每筆含唯一的 `id`、圖集 `sheet`、`name`、`action`（交談提示）、`southGate`（`{ x, y, dir }`）及 `open(context)`。選填的非同步函式 `available()` 回傳 `false` 時，這次進南門不會出現這個 NPC。座標以城門中線與出生列為原點，單位為格。`context` 見[自訂戰鬥場景](#自訂戰鬥場景)。 |
 | `partyTrips` | 南門隊伍的目的地，每筆含 `stage`、`name`、回傳純文字說明的 `summary(trip)` 與 `enter(context)`。`stage` 也要加入 `standalone-party-protocol.js` 的 `validatePartyTrip`、`partyHuntTrip` 與戰鬥服務的 `grounds`，由服務替全隊保留位置並發票券。`context` 另含這位隊員的 `ticket`，見[自訂戰鬥場景](#自訂戰鬥場景)。 |
 | `composeLook` | 選用的非同步函式，讓 MOD 畫出整個角色，見下方「自訂角色外觀」。 |
 | `hooks` | 使用下表的生命週期函式。掛鉤的回傳值可為同步清理函式。 |
@@ -82,7 +82,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `solo(title, launch)` | 玩家在隊伍中時提示先離隊，否則呼叫 `launch`。 |
 | `party()` | 南門隊伍的 `leader`（自己是不是隊長）、`members`（人數）、`trip` 與 `setTrip(trip)`。沒有隊伍或隊伍是 PVP 房間時為 `null`。`setTrip` 只有隊長能用，無法送出時回傳 `false`。 |
 | `showDialog(title, html, buttons)` | 遊戲的對話視窗。`html` 會直接插入頁面，請勿放入玩家輸入的文字。 |
-| `launchScene({ map, bgm, target, loading, title, mount })` | 以目前角色的裝備、卡片、天賦與寵物開啟一場戰鬥。`map` 為 `assets/manifest.json` 中的地圖，`target` 為替身敵人的怪物 ID。內建的 `mod_player` 是中型、無屬性的人形。無法開啟時回傳 `false`。 |
+| `launchScene({ map, bgm, mood, areas, target, loading, title, mount })` | 以目前角色的裝備、卡片、天賦與寵物開啟一場戰鬥。`map` 為 `assets/manifest.json` 中的地圖，`target` 為替身敵人的怪物 ID。內建的 `mod_player` 是中型、無屬性的人形。`mood` 與 `areas` 選填，和關卡腳本相同：場地燈光（例如 `"hall"`），以及小地圖的分區與名稱。無法開啟時回傳 `false`。 |
 
 這種戰鬥沒有波次、經驗、掉落與中途存檔，角色存檔不會改變。`mount(game, native)` 在戰鬥建立後執行，回傳的場景物件會成為 `game.modScene`，引擎依下列名稱呼叫，`quit` 以外皆可省略：
 
@@ -104,17 +104,27 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 
 ### 自訂角色外觀
 
-載入任何玩家角色時，引擎會依序呼叫 `composeLook({ look, Sheet, assets })`，採用第一個有結果的 MOD。回傳 `null`、發生錯誤或下載失敗時，顯示原本的角色。其他玩家的 `look.costume` 只檢查格式，MOD 必須自行確認是否認得該代號。
+載入任何玩家角色時，引擎會依序呼叫 `composeLook({ look, Sheet, assets, Container, Sprite, Texture })`，採用第一個有結果的 MOD。回傳 `null`、發生錯誤或下載失敗時，顯示原本的角色。其他玩家的 `look.costume` 只檢查格式，MOD 必須自行確認是否認得該代號。
 
 結果為 `{ body, custom }`。`body` 是 `new Sheet(canvas, { frames, scale, actions })`，`custom` 提供：
 
 | 欄位 | 約定 |
 | --- | --- |
-| `pose(action, dir, index, now)` | 必填。回傳 `{ layers, count, delay }`。每層為 `{ role, sheet, frame, x, y, alpha }`，`role` 可用 `customBack`、`body`、`customFront`。 |
+| `pose(action, dir, index, now)` | 必填。回傳 `{ layers, count, delay }`。每層為 `{ role, sheet, frame, x, y, alpha }`，`role` 可用 `customBack`、`body`、`customFront`。加上 `effect: true` 的圖層不計入角色大小。 |
 | `overlay(sprite, now)` | 選用。回傳 `role` 為 `customTop` 的一層，或 `null`。這層不影響角色的點選範圍。 |
 | `cue(sprite, kind, now)` | 選用。角色攻擊時 `kind` 為 `attack`，施法時為 `cast`。圖片由所有角色共用，個別狀態請以 `sprite` 區分。 |
+| `battle` | 選用。替換自己在戰鬥中的箭矢與命中畫面，見下表。其他玩家的畫面不會呼叫。 |
 | `portrait` | 選用。戰鬥頭像的 canvas。 |
 | `ownWalkSpeed` | 選用。設為 `true` 時走路動畫使用圖片自己的速度。 |
+
+`battle` 的函式都是選用。`game` 是進行中的戰鬥，只能用來加入特效，不可更改戰鬥數值。
+
+| 函式 | 時機 |
+| --- | --- |
+| `shot(game, fx, { parts, arrows })` | 箭矢技能建立特效時。`parts` 是原本的模型。每支箭有 `at(t)`（0 至 1 的位置）、`delay` 與 `ms`。 |
+| `projectile(game, shot)` | 投射物加入戰鬥前，例如弓的普通攻擊。可以替換 `view`。 |
+| `release(game, skill)` | 普通攻擊或技能成功施放後。 |
+| `hit(game, enemy, damage, hit)` | 傷害成立後。 |
 
 圖片放在 `extensions/<id>/art/`，網址加上版本參數。這個目錄的圖片在首次顯示時下載並保留供離線使用，不會列入首次安裝清單。
 

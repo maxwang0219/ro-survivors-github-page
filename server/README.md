@@ -118,12 +118,12 @@ docker compose logs --since 24h --no-log-prefix party | grep '"type":"world_boss
 
 ## PK 場
 
-多人混戰場，規則、數值與防作弊方式見 [PK 場設計](../docs/pk-arena-design.md)。傷害、HP、冷卻與戰力都由這個服務計算，請先更新服務再發布網站，協定版本不同時玩家會被要求重新整理。
+多人混戰場，規則、數值與防作弊方式見 [PK 場設計](../docs/pk-arena-design.md)。傷害、HP、冷卻與戰力都由這個服務計算，協定版本不同時無法進場：新網站不會顯示 NPC，舊網頁會要求玩家重新整理。
 
 調整裝備、卡片、珠寶或寵物後執行 `npm run build:pk-arena`，並一併部署 `server/pk-arena-data.mjs`。
 
-- `GET /pk-arena` 回傳每場上限、場數、在場人數與公開場各戰力級別的人數（`levels`），連線走 `/pk-arena/socket`。`/health` 也包含這些數字。
-- `PK_ARENA=off` 關閉。關閉後兩個路徑都無法使用，遊戲的報名視窗會顯示尚未開放。
+- `GET /pk-arena` 回傳協定版本（`v`）、每場上限、場數、在場人數與公開場各戰力級別的人數（`levels`），連線走 `/pk-arena/socket`。`/health` 也包含這些數字。
+- `PK_ARENA=off` 關閉。關閉後兩個路徑都無法使用，南門不會出現「PK 場管理員」。
 - `PK_ARENA_CAP` 設定每場人數，範圍 4–16，預設 16。服務最多同時開 20 場。
 - `PK_ARENA_FILE` 指定後台設定的存放位置，實際檔名為 `<PK_ARENA_FILE>.settings.sqlite`，Compose 預設放在 `/data/pk-arena.settings.sqlite`。未設定時，後台的變更在服務重啟後還原為預設值。檔案無法讀取時 PK 場照預設值開放，後台會顯示無法儲存。
 - 管理員透過 `POST /pk-arena/control` 調整傷害上限、復活時間與同一網路人數，授權方式與公會戰相同，需要設定 `RO_ADMIN_ORIGIN`。操作說明見[後台說明](../admin/README.md#pk-場管理)。
