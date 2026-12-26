@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
 <title id="title">普隆德拉冒險者支援區位置預覽</title>
-<desc id="desc">五位新NPC排在圖書館附近同一排，位置在圖書館上方偏西，郵差在圖書館右側。</desc>
+<desc id="desc">五位新NPC排在圖書館附近同一排，整組右移並置中。戰鬥分析員至存檔守護員的世界座標分別為負360、負260、負160、負60及40，y為820。</desc>
 <defs>
   <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#d9e9ff"/><stop offset="1" stop-color="#eff6ff"/></linearGradient>
   <linearGradient id="road" x2="0" y2="1"><stop stop-color="#eadfc4"/><stop offset="1" stop-color="#d6c8a5"/></linearGradient>
@@ -33,5 +33,5 @@
 <rect x="684" y="590" width="420" height="72" rx="16" fill="#ffffff" opacity=".85" stroke="#b1c4df"/>
 <text x="704" y="620" font-family="Segoe UI, Noto Sans CJK TC, sans-serif" font-size="15" font-weight="700" fill="#375278">建議優點</text>
 <text x="704" y="645" font-family="Segoe UI, Noto Sans CJK TC, sans-serif" font-size="14" fill="#526789">圖書館與冒險支援功能集中；五位 NPC 同列，手機平移也容易辨認。</text>
-<text x="52" y="690" font-family="Segoe UI, Noto Sans CJK TC, sans-serif" font-size="12" fill="#60738f">示意圖依 NPC 世界座標製作，背景道路與地景為位置概念圖，非遊戲實際截圖。</text>
+<text x="52" y="690" font-family="Segoe UI, Noto Sans CJK TC, sans-serif" font-size="12" fill="#60738f">五位 NPC 已整組右移並置中。世界座標 x：-360、-260、-160、-60、40；y：820。背景道路與地景為概念圖，非遊戲實際截圖。</text>
 </svg>
