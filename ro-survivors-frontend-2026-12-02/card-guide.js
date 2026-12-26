@@ -128,6 +128,35 @@ export function buildCardCatalog({
     });
   }
 
+  if (!result.some(c => c.id === 4121)) {
+    result.push({
+      id: 4121,
+      name: "皮里恩卡片",
+      icon: cardIcon ? cardIcon(4121) : "",
+      compound: "weapon",
+      slotName: slotLabel ? slotLabel("weapon") : "武器",
+      rank: "mvp",
+      rankLabel: RANK_LABEL.mvp,
+      unique: false,
+      bonuses: ["全傷害 +10%", "DEX +5"],
+      sources: [{
+        stageId: "sograt_desert",
+        stageName: "蘇克拉特沙漠（副本王・皮里恩）",
+        stageTier: 4,
+        stageCategory: "special",
+        stageCategoryLabel: "特殊副本",
+        mobId: "phreeoni",
+        mobName: "皮里恩",
+        mobKind: "mvp",
+        mobKindLabel: "MVP",
+        ballId: null,
+        viaBall: "",
+        rate: 0.1,
+        rateText: "尾刀限定 10%",
+      }],
+    });
+  }
+
   result.sort((a, b) =>
     (RANK_ORDER[b.rank] - RANK_ORDER[a.rank]) ||
     ((slotIndex.get(a.compound) ?? 99) - (slotIndex.get(b.compound) ?? 99)) ||

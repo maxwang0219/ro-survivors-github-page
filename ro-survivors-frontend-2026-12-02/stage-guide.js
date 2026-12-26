@@ -289,6 +289,67 @@ export function buildStageCatalog({
   }
 
   for (const extra of specialStages) catalog.push(extra);
+  if (!catalog.some(s => s.id === "sograt_desert")) {
+    const pGearWeights = [[2288, "4/15"], [2248, "3/15"], [2615, "3/15"], [2604, "3/15"], [1219, "2/15"]];
+    const pGear = pGearWeights.map(([id, w]) => ({
+      id,
+      name: itemName ? itemName(id) : `#${id}`,
+      icon: itemIcon ? itemIcon(id) : "",
+      rate: 0.1,
+      rateText: `T4 聖物（鑽地 10% · 權重 ${w}）`,
+    }));
+    catalog.push({
+      id: "sograt_desert",
+      name: "蘇克拉特沙漠（副本王・皮里恩）",
+      category: "special",
+      categoryLabel: CATEGORY_LABEL.special,
+      tier: 4,
+      storyOnly: false,
+      levelsLabel: "Lv 44–50（2 倍血條）",
+      durationText: "15:00",
+      expSummary: "每小時整點全服討伐",
+      expNote: "🏜️ v2.11.0 新副本王！每小時整點（:00）開放，血條加厚為 2 倍（1× 攻擊）；每小時 30 分百人世界王仍為蟻后（3× 攻擊）。",
+      summaryNote: "⚠️ 必躲機制：扇形 4 秒大口吞噬（站王身上躲不掉，必往外側拉開）、4 秒預警範圍石化 6 秒、鑽地三連噴（第 3 爆 2.2×）、長舌甩擊（吞沙妖最多 +30% 傷）與地震兩連爆。",
+      modes: ["每小時整點討伐", "全服共享血條"],
+      requirements: ["每小時整點（:00）於南門進入（無裝分門檻）"],
+      mvps: [{
+        id: "phreeoni",
+        name: "皮里恩",
+        kind: "mvp",
+        kindLabel: KIND_LABEL.mvp,
+        level: 50,
+        spawnText: "開場登場",
+        note: "貢獻前 5 名與尾刀必得 T4 聖物裝備；鑽地時 10% 機率掉落裝備；尾刀 10% 機率額外獲得皮里恩卡片！",
+        traits: ["動物", "無", "大型"],
+        weak: "",
+        gear: pGear,
+        card: {
+          id: 4121,
+          name: "皮里恩卡片",
+          icon: cardIcon ? cardIcon(4121) : "",
+          rate: 0.1,
+          rateText: "尾刀限定 10%",
+        },
+        ball: null,
+        pet: {
+          name: "皮里恩寵物蛋 (#9151 · +3% 傷害 · +2% 爆擊)",
+          rateText: "討伐參與獎",
+        },
+      }],
+      minis: [],
+      normals: [
+        { id: "hode", name: "沙妖", kind: "normal", kindLabel: KIND_LABEL.normal, level: 46, spawnText: "", note: "被皮里恩吞噬會使其長舌傷害 +10%（最多疊 3 層）", traits: ["動物", "地", "中型"], weak: "火", gear: [], card: null, ball: null, pet: null },
+        { id: "scorpion", name: "蠍子", kind: "normal", kindLabel: KIND_LABEL.normal, level: 44, spawnText: "", note: "", traits: ["昆蟲", "火", "小型"], weak: "水", gear: [], card: null, ball: null, pet: null },
+        { id: "frilldora", name: "傘蜥", kind: "normal", kindLabel: KIND_LABEL.normal, level: 47, spawnText: "", note: "", traits: ["動物", "火", "中型"], weak: "水", gear: [], card: null, ball: null, pet: null },
+        { id: "magnolia", name: "麥斯特", kind: "normal", kindLabel: KIND_LABEL.normal, level: 45, spawnText: "", note: "", traits: ["惡魔", "水", "小型"], weak: "風", gear: [], card: null, ball: null, pet: null },
+      ],
+      balls: [],
+      rewards: [
+        { kind: "card", id: 4121, name: "皮里恩卡片", icon: cardIcon ? cardIcon(4121) : "", note: "尾刀限定 10%（武器 · 全傷害 +10% · DEX +5）", mobId: "phreeoni", mobName: "皮里恩", mobKind: "mvp" },
+        ...pGear.map(g => ({ kind: "gear", id: g.id, name: g.name, icon: g.icon, note: "貢獻前 5 / 尾刀必掉 T4 聖物" })),
+      ],
+    });
+  }
   return catalog;
 }
 
