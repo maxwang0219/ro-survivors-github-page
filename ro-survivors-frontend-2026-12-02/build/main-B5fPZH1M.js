@@ -3438,6 +3438,7 @@ const _2=.5,normalMobScale=.7,SN=1e5,$c={min:1,max:2},MN=2.5,Fi=[{key:"count",na
   // Clocked warnings start at cast time. The first FX update runs in that same tick.
   const start = t.fixedWarning ? a.time : null;
   if (start === null) s /= bossAttackRate(e);
+  if (a._m7Q && e.def.id === 'detale') $pX.trackAbyssWarning(a,e,t,s/1000,id);
   const phase=e.tierFury,i=ei(a,t),r=!!e.def.t3||!!t.purple;
   if (t.overlay) i.mat.depthTest = false;
   r&&i.setTint(.68,.38,1),i.alpha=0;let l=0,c=-1,u=!1;a.addFx({view:new be,update(h){if(c<0&&(e.dead||e.removed||phase!==e.tierFury)&&(c=0),c>=0){c+=h;const f=Math.min(1,c/ks);return i.flash=u?1-f:0,i.alpha=1-f*f,f<1?!1:(i.dispose(),!0)}

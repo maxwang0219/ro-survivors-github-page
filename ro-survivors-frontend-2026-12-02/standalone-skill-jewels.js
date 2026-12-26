@@ -32,6 +32,13 @@ export function createSkillJewelCatalog({ firstJobs, secondJobs, talents, skills
   for (const [job, entries] of Object.entries(firstJobs)) {
     for (const [id, recipe] of Object.entries(entries)) add(job, id, recipe);
   }
+  // Gunslinger is a standalone first job without a second-job learn node.
+  // Use the weapon's actual aspects and preserve explicit upstream recipes.
+  for (const id of ["tracking", "desperado"]) {
+    if (skills[id]?.create && !groups.get("gunslinger")?.has(id)) {
+      add("gunslinger", id, promotedRecipe(id, skills[id]));
+    }
+  }
   const learned = Object.values(talents).filter(talent => talent.learn);
   for (const { id: job } of secondJobs) {
     for (const talent of learned) {

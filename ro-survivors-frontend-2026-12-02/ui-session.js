@@ -125,7 +125,14 @@ S.addEventListener("change",showRaidChoice);showRaidChoice();const G=new Set(a);
     stage:S.selectedOptions[0]?.textContent||S.value,
     autoRevive:C.checked&&u>0,reviveBalance:k,reviveCost:l
   }));
-  b("footer button").onclick=()=>{if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),F[q]=r(),g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,x.close(),v(g)}},document.body.append(x),x.showModal()}function Lt(t,e){const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,o=t.slots.length>=t.maxSkills,a=o?focus&&(t.slots.includes(focus)||focus===t.basicAttack&&!t.banished?.has(focus))?[focus]:[]:t.freshChoices().map(l=>l.id).filter(l=>n.skills.includes(l)||l===n.deity&&t.level<=20&&n.skills.length<t.maxSkills);for(;a.length&&t.perksLeft.reroll>0&&!e.some(l=>a.includes(l.id));){const l=t.rerollDeck(e);if(!l?.length)break;e=l}if(o&&focus){const l=e.find(u=>u.id===focus);if(l)return t.perksLeft.focus>0&&!t.focused.has(l.id)&&t.focusCard(l),l}const i=n.skills.slice();if(!o&&a.includes(n.deity)&&t.level<=20&&(i.includes(n.deity)||i.length<t.maxSkills)&&i.unshift(n.deity),!o)for(const l of i){const u=e.find(k=>k.id===l&&k.isNew);if(u)return u}const s=e.filter(l=>!l.isNew&&l.id!=="potion"),f=a.length>0;if(!o&&!f){const l=e.find(u=>u.isNew);if(l)return l}for(const l of i){const u=s.find(k=>k.id===l);if(u)return u}return s[0]||e.find(l=>l.id!=="potion")||e[0]}
+  b("footer button").onclick=()=>{if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),F[q]=r(),g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,x.close(),v(g)}},document.body.append(x),x.showModal()}function Lt(t,e){const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,o=t.slots.length>=t.maxSkills,a=o?focus&&(t.slots.includes(focus)||focus===t.basicAttack&&!t.banished?.has(focus))?[focus]:[]:t.freshChoices().map(l=>l.id).filter(l=>n.skills.includes(l)||l===n.deity&&t.level<=20&&n.skills.length<t.maxSkills);for(;a.length&&t.perksLeft.reroll>0&&!e.some(l=>a.includes(l.id));){const l=t.rerollDeck(e);if(!l?.length)break;e=l}if(o&&focus){const l=e.find(u=>u.id===focus);if(l)return t.perksLeft.focus>0&&!t.focused.has(l.id)&&t.focusCard(l),l}const i=n.skills.slice();
+  // Keep the designated focus first. Between Tracking upgrades, invest in
+  // Triple Action so ranged shots still connect outside the breath radius.
+  if(o&&!t.coop&&t.raid?.state?.floor!=null&&focus==="tracking"&&n.strategy==="boss"&&i.includes("triple_action")){
+    i.splice(i.indexOf("triple_action"),1);
+    i.unshift("triple_action");
+  }
+  if(!o&&a.includes(n.deity)&&t.level<=20&&(i.includes(n.deity)||i.length<t.maxSkills)&&i.unshift(n.deity),!o)for(const l of i){const u=e.find(k=>k.id===l&&k.isNew);if(u)return u}const s=e.filter(l=>!l.isNew&&l.id!=="potion"),f=a.length>0;if(!o&&!f){const l=e.find(u=>u.isNew);if(l)return l}for(const l of i){const u=s.find(k=>k.id===l);if(u)return u}return s[0]||e.find(l=>l.id!=="potion")||e[0]}
 const slotOrder = slot => ({potion:1,blessing:2,deity:3,elixir:4,dish:4})[slot]??5;function closeChestPanel(panel){
   panel.open=false;
   if(panel.lastElementChild) panel.lastElementChild.style.display="none";
@@ -445,6 +452,28 @@ function moonHeading(game,bell){
   return len?[(goal.x-p.x)/len,(goal.y-p.y)/len]:[0,0];
 }
 // Return to regular steering for blocked paths and explicit distance choices.
+// Only follow visible Detardeurus warnings; do not persist them in a plan.
+const abyssWarnings = new WeakMap();
+export function trackAbyssWarning(game,boss,shape,seconds,contains){
+  if(!game._m7Q||game.coop||!game.soloSquad||boss.def?.id!=="detale"||game.raid?.boss!==boss)return;
+  const active=(abyssWarnings.get(game)||[]).filter(w=>w.end>game.time&&w.boss===boss);
+  active.push({boss,phase:boss.tierFury,end:game.time+seconds,hit:(x,y)=>contains(shape,x,y)});
+  abyssWarnings.set(game,active);
+}
+function sidestep(game,boss,angle){
+  const warnings=abyssWarnings.get(game);
+  if(!warnings)return;
+  const p=game.player;
+  const unsafe=(x,y)=>warnings.some(w=>w.end>=game.time&&w.boss===boss&&w.phase===boss.tierFury&&w.hit(x,y));
+  if(!unsafe(p.x,p.y)&&!unsafe(p.x+Math.cos(angle)*65,p.y+Math.sin(angle)*65))return;
+  for(const step of [65,125,200,290,380,480]){
+    for(const turn of ht){
+      const x=Math.cos(angle+turn),y=Math.sin(angle+turn);
+      const tx=p.x+x*step,ty=p.y+y*step;
+      if(!unsafe(tx,ty)&&Z(game,tx,ty))return [x,y];
+    }
+  }
+}
 function abyssHeading(game){
   const raid=game.raid,plan=game._m7Q?.plan;
   if(!plan||game.coop||!Number.isInteger(raid?.state?.floor)||!game.soloSquad)return;
@@ -459,9 +488,14 @@ function abyssHeading(game){
   // Spread Attack and Desperado are centered on the gunner.
   const withdraw=s.shield>raid.shieldHp*.25&&s.expires-s.time<1.35;
   const burst=gun&&!withdraw&&(s.shield>0||s.stun-s.time>1.5);
-  const gap=burst?122:danger?435:400;
+  // Clear the 560-unit fire cone between shields and avoid contact while firing.
+  const gap=gun&&b.def?.id==="detale" ? (burst?185:610) : burst?122:danger?435:400;
   const d=J(p,b),toward=Math.atan2(b.y-p.y,b.x-p.x);
   const angle=toward+(d>gap+16?0:d<gap-16?Math.PI:Math.PI/2);
+  if(gun){
+    const evade=sidestep(game,b,angle);
+    if(evade)return evade;
+  }
   for(const turn of [0,.65,-.65,1.35,-1.35,Math.PI/2,-Math.PI/2]){
     const x=Math.cos(angle+turn),y=Math.sin(angle+turn);
     if(Z(game,p.x+x*45,p.y+y*45)){

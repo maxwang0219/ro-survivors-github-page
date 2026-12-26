@@ -133,10 +133,12 @@ export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkil
     if (!picked.length) return [];
     return [`y.${skill}.${picked[slot === "acc1" ? 0 : 1] ?? picked[0]}.4`, `y.${skill}.${picked[slot === "acc1" ? 0 : 1] ?? picked[0]}.4`];
   }
+  const gunRaid = mode === "raid" && spec?.skill === "tracking";
   if (["head_top", "head_mid", "head_low"].includes(slot)) {
+    if (gunRaid) return ["o.cd.4", "o.critDmg.4"];
     return mode === "clear" ? ["o.cd.4", "o.area.4"] : mode === "boss" ? ["o.cd.4", "o.critDmg.4"] : ["o.cd.4", "o.crit.4"];
   }
-  if (["armor", "garment", "shoes"].includes(slot)) return ["b.dr.4", "b.hp.4"];
+  if (["armor", "garment", "shoes"].includes(slot)) return gunRaid ? ["b.dr.4", "b.dr.4"] : ["b.dr.4", "b.hp.4"];
   return [];
 }
 
@@ -399,6 +401,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
         const skillAf = item.affixes?.find(af => af.stat === "skill" &&
           gearSkills.some(skill => canonicalSkill(af.skill) === canonicalSkill(skill)));
+        // For the same recommended item prefer the ranged shield skill to the clearing skill.
+        if (mode === "raid" && jobEntry.id === "gunslinger" && skillAf?.skill === spec.skill) s += 300;
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
         for (const af of item.affixes ?? []) {

@@ -863,3 +863,59 @@ for (const [name, loose, dust, kafra, crafted, shortage] of [
     assert.equal(hero.inventory.length,3);
   }
 });
+
+import {createSkillJewelCatalog} from "../ro-survivors-frontend-2026-12-02/standalone-skill-jewels.js";
+import {trackAbyssWarning,z9 as moveGun,z7 as pickGun} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
+
+test("Gunslinger jewels use native aspects and are job restricted",()=>{
+  const skill=aspects=>({create:()=>({aspects:()=>aspects})});
+  const skills={tracking:skill(["cd","dmg"]),desperado:skill(["area","dmg","cd"])};
+  const catalog=createSkillJewelCatalog({firstJobs:{},secondJobs:[],talents:{},skills,jobLine:id=>[id]});
+  const hero={job:"gunslinger"};
+  for(const what of Object.keys(skills)){
+    assert.ok(catalog.canCraft(hero,{color:"r",what}));
+    assert.ok(catalog.canUse(hero,{color:"y",what,util:"haste"}));
+    assert.ok(!catalog.canUse({job:"ninja"},{color:"r",what}));
+    assert.equal(catalog.canCraft(hero,{color:"y",what,util:"area"}),what==="desperado");
+  }
+  const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
+  for(const [slot,key] of [["weapon","r.tracking.4"],["acc1","y.tracking.haste.4"],["acc2","y.tracking.haste.4"],["armor","b.dr.4"]])
+    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),[key,key]);
+  assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.cd.4","o.critDmg.4"]);
+});
+test("Gunslinger raid resolves equally refined duplicate gear to Tracking without requiring it",()=>{
+  const job=LOADOUT_JOBS.find(j=>j.id==="gunslinger");
+  for(const both of [true,false]){
+    const {inventory,itemsRegistry}=matchingGear(job,"raid");
+    const backup=structuredClone(inventory[0]);
+    backup.uid="backup";backup.affixes[0].skill="desperado";
+    if(!both)inventory.shift();
+    inventory.unshift(backup);
+    const hero={id:"gun",job:"gunslinger",inventory,cards:{},talents:{},level:99,jobLevel:100,equipped:{}};
+    const ctx={hero,itemsRegistry,cardsRegistry:{},talentsRegistry:{},lineage:()=>[job.baseJob],
+      specializationLimit:()=>2,talentSelection:()=>[],activeAdvancedTalents:()=>new Set(),
+      validateTalents:()=>({}),unequipHolder:()=>null,equipItem:(h,k,s)=>h.equipped[s]=k,
+      readAccount:()=>({jewels:{}}),saveCharacterWithStash(){},jewelHoles:()=>0,cardName:String};
+    applyBuiltInLoadout(ctx,job,"raid",hero);
+    assert.equal(hero.equipped.weapon,both?"valid-weapon":"backup");
+  }
+});
+test("Tracking stays primary and ranged follow-up never changes the saved plan",()=>{
+  const skills=Object.freeze(["tracking","desperado","spread_attack","triple_action","ground_drift"]);
+  const plan=Object.freeze({focus:"tracking",strategy:"boss",skills});
+  const g={_m7Q:{plan},slots:skills,maxSkills:5,perksLeft:{reroll:0,focus:0},raid:{state:{floor:2}}};
+  const rows=skills.map(id=>({id}));
+  assert.equal(pickGun(g,rows).id,"tracking");
+  assert.equal(pickGun(g,rows.slice(1)).id,"triple_action");
+  delete g.raid;
+  assert.equal(pickGun(g,rows.slice(1)).id,"desperado");
+});
+test("Detardeurus gunner steps out of a visible lane until it expires",()=>{
+  const boss={x:250,y:0,hp:400,def:{id:"detale",boss:"mvp"}};
+  const game={time:1,player:{x:0,y:0},hp:100,stats:{maxHp:100},soloSquad:{members:[{hp:100}]},
+    _m7Q:{plan:{strategy:"boss",focus:"tracking"}},raid:{boss,state:{floor:2,time:1,shield:0,stun:0}}};
+  trackAbyssWarning(game,boss,{width:45},1,(shape,x,y)=>Math.abs(y)<shape.width);
+  assert.ok(Math.abs(moveGun(game)[1])>.5);
+  game.time=2.1;
+  assert.ok(Math.abs(moveGun(game)[1])<.01);
+});
