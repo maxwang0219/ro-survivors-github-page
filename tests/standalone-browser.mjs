@@ -46,7 +46,8 @@ const url = await new Promise((resolve, reject) => {
 // Instrument only the response in an isolated browser context. These helpers
 // are never written into the shipped game or the user's browser profile.
 const hook = `
-window.__roTest={camera:ut,movementScale:pm,skillDeityMinimum:Hu.level,
+window.__roTest={loadout:{It,ao,Mv,PE,specializationLimit,activeAdvancedTalents,advancedTalentIdsFor,glastAdvancement},
+ camera:ut,movementScale:pm,skillDeityMinimum:Hu.level,
  skillJewels,advancedSkillsFor,glastAdvancement,pg,yi,
  OI,II,BI,Aw,vg,yg,st,io,Yo,Pt,js,za,Wt,Ae,Zt,It,we,Gr,na,f_,PB,qB,QU,A3,
  Rw,ao,ob,Rk,ub,Lh,ig,kn,X5,LG,Ta,RE,Cn,Qs,ox,I1,e3,sC,MI,Bc,ww,D5,b9,g9,$h,ug,Rc,Lv,
@@ -190,6 +191,36 @@ try {
   });
   assert.equal(report.migration.length, 14);
   report.talentGates = await verifyTalentGates(page, context, url);
+  report.loadoutBudgets = await page.evaluate(async () => {
+    const {applyBuiltInLoadout} = await import("./standalone-loadout-manager.js");
+    const {LOADOUT_JOBS} = await import("./standalone-loadout-data.js");
+    const engine = await import("./build/soul_linker-JI7_ZzFw.js");
+    const {It,ao,Mv,PE,specializationLimit,activeAdvancedTalents,advancedTalentIdsFor,glastAdvancement} = window.__roTest.loadout;
+    const ctx = {preview:true,storage:{},itemsRegistry:{},talentsRegistry:It,lineage:ao,
+      activeAdvancedTalents,advancedTalentIdsFor,specializationLimit,talentSelection:Mv,
+      validateTalents:PE,saveCharacterWithStash(){}};
+    let count=0;
+    for (const entry of LOADOUT_JOBS) {
+      const job=entry.baseJob, first=ao(job)[0];
+      const hero={id:"test",job,look:{gender:entry.gender||"m"},inventory:[],equipped:{},talents:{},stagesCleared:["prt_castle"]};
+      hero.advancedJob=glastAdvancement(hero)?.id;
+      for(const level of [1,25,49,50,51,70,99,100]) {
+        hero.jobLevel=level;
+        for(const mode of ["clear","hybrid","boss","raid","clear"]) {
+          applyBuiltInLoadout(ctx,entry,mode,hero);
+          const points=Object.entries(hero.talents);
+          const sum=id=>points.reduce((n,[key,v])=>n+(It[key].job===id?v:0),0);
+          const replay=PE(points,job,level,Mv(hero));
+          if(sum(job)!==level || (first!==job && sum(first)!==50) || !engine.cp(hero.talents) ||
+             points.some(([k,v])=>replay[k]!==v)) throw Error([job,level,mode,sum(job),sum(first)].join("/"));
+          count++;
+        }
+      }
+    }
+    return count;
+  });
+  assert.equal(report.loadoutBudgets, 17*8*5);
+
   report.falcon = await verifyFalcon(page);
   report.mount = await verifyMount(page);
 

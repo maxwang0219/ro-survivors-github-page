@@ -87,6 +87,15 @@ test("all 68 focus and Lv20 deity presets match the skill recommended by builds.
   assert.equal(checked, 68);
 });
 
+test("full Job 100 builds use independent first and main talent budgets",()=>{
+  for(const entry of LOADOUT_JOBS){
+    const extended=["ninja","gunslinger"].includes(entry.id);
+    const spent=tree=>tree?.nodes.reduce((total,node)=>total+node[3],0)??0;
+    for(const k of ["first","raid_first"]) assert.equal(spent(entry.trees[k]),extended?0:50,entry.id+"/"+k);
+    for(const k of ["clear","hybrid","boss","raid"]) assert.equal(spent(entry.trees[k]),100,entry.id+"/"+k);
+  }
+});
+
 test("all 68 automatic talent trees match the four builds.html tree sources", () => {
   const html = fs.readFileSync(new URL("../ro-survivors-frontend-2026-12-02/builds.html", import.meta.url), "utf8");
   const sourceTree = name => {

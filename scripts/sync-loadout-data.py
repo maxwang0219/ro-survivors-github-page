@@ -35,9 +35,14 @@ JOB_META = {
 MAGIC_JOBS = {"high_wizard", "professor", "high_priest", "soul_linker"}
 
 
-def compact_tree(tree):
-    if not tree:
-        return None
+def compact_tree(tree, budget, label):
+    if not tree or tree.get("cap") != budget or tree.get("total") != budget:
+        raise ValueError(f"{label}: expected a full {budget}-point talent tree")
+    for branch in tree["branches"]:
+        if sum(node["pts"] for node in branch["nodes"]) != branch["spent"]:
+            raise ValueError(f"{label}: branch total mismatch")
+        if any(not 0 <= node["pts"] <= node["max"] for node in branch["nodes"]):
+            raise ValueError(f"{label}: invalid talent rank")
     specs = [b["branch"] for b in tree.get("branches", []) if b.get("spent", 0) > 0]
     nodes = [
         [b["branch"], n["r"], n["c"], n["pts"]]
@@ -435,6 +440,7 @@ def main():
     for j in jobs:
         jid = j["id"]
         meta = JOB_META[jid]
+        has_first = jid not in ("ninja", "gunslinger")
         stats6 = j.get("stats6") or {}
         pri_stats, sec_stats = parse_stats_pair(stats6)
         entry = {
@@ -445,12 +451,12 @@ def main():
             "primaryStats": pri_stats,
             "secondaryStats": sec_stats,
             "trees": {
-                "first": compact_tree(first_trees.get(jid)),
-                "raid_first": compact_tree(raid_first_trees.get(jid)),
-                "clear": compact_tree(all_trees.get(jid)),
-                "hybrid": compact_tree(hybrid_trees.get(jid)),
-                "boss": compact_tree(boss_trees.get(jid)),
-                "raid": compact_tree(raid_trees.get(jid)),
+                "first": compact_tree(first_trees.get(jid), 50, f"{jid}/first") if has_first else None,
+                "raid_first": compact_tree(raid_first_trees.get(jid), 50, f"{jid}/raid_first") if has_first else None,
+                "clear": compact_tree(all_trees.get(jid), 100, f"{jid}/clear"),
+                "hybrid": compact_tree(hybrid_trees.get(jid), 100, f"{jid}/hybrid"),
+                "boss": compact_tree(boss_trees.get(jid), 100, f"{jid}/boss"),
+                "raid": compact_tree(raid_trees.get(jid), 100, f"{jid}/raid"),
             },
             "modes": {},
             "petGuide": pet_guides[jid],
