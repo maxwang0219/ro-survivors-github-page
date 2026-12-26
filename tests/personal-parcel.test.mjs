@@ -1371,7 +1371,13 @@ test("owner 17-class hybrid gear (184 pcs) and 100x cards + jewels (+10 reserve)
     skillJewels:{lookup:()=>({dmg:true,utils:["haste","area"]})},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.loadoutSupplyInbox();
-  assert.equal(inbox.mail[0].attach.cards.length,33);
+  const expectedCards = new Set(LOADOUT_JOBS.flatMap(job =>
+    ["clear", "hybrid", "boss"].flatMap(mode => Object.values(job.modes[mode].cards).flat())));
+  const supplied = Array.from(inbox.mail[0].attach.cards);
+  assert.ok(expectedCards.has(4137));
+  assert.equal(supplied.length,expectedCards.size);
+  assert.deepEqual(new Set(supplied.map(card=>card.id)),expectedCards);
+  assert.ok(supplied.every(card=>card.count===100));
   assert.equal(inbox.mail[1].attach.gear.length,184);
   const oldIds=Array.from(inbox.mail.slice(2),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
