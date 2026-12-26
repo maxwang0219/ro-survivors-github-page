@@ -115,10 +115,17 @@ export function createBattlePace({ enabled = true, isTouch = () => true, storage
       if (!hunt && pace.transitioning && !world?._m7Q) return base;
       const touch = !!world && supports(world) && isTouch();
       const plan = touch && world._m7Q?.plan;
-      const scale = hunt ? Math.min(renderScale, 1) : plan ? (plan.viewMode === 2 || plan.viewMode === 4 ? 0.75 : 1) : Infinity;
-      setActive(touch && speed > 1 && (world.state !== "over" || !!plan), scale);
+      // Leiji's energy-saving view and the text consoles already hide most game
+      // frames. Cap the actual ticker too, so the phone does less renderer work.
+      // Fixed simulation steps are still batched and all gameplay/drop rules stay intact.
+      const lowPower = !!plan && world.state === "playing" && [1, 2, 4].includes(plan.viewMode);
+      const autoCap = plan?.viewMode === 3 && world.state === "playing" ? Number(world._m7Q?.autoRate) || 0 : 0;
+      const adaptiveAuto = autoCap > 0;
+      const scale = hunt ? Math.min(renderScale, 1) : plan ? ([1, 2, 4].includes(plan.viewMode) || adaptiveAuto && autoCap < 30 ? 0.75 : 1) : Infinity;
+      setActive(touch && (lowPower || adaptiveAuto || speed > 1 && (world.state !== "over" || !!plan)), scale);
       if (!active && !hunt) return base;
-      const cap = pace.cap;
+      const trainingCap = lowPower ? speed >= 5 ? 12 : speed >= 4 ? 15 : 20 : adaptiveAuto ? autoCap : 0;
+      const cap = trainingCap || pace.cap;
       const limit = cap && base > 0 ? Math.min(base, cap) : cap || base;
       if (world.state !== "playing" || globalThis.document?.hidden || world.world3d.loading ||
           !(ms > 0 && ms < 1000)) {

@@ -109,6 +109,32 @@ test("touch training holds render scale through settlement and releases it outsi
   }
 });
 
+test("touch Leiji energy-saving views cap the ticker and render resolution at every speed",()=>{
+  const pace=createBattlePace();
+  for(const viewMode of [1,2,4]){
+    const world=battle({_m7Q:{plan:{viewMode}}});
+    for(const [speed,expected] of [[1,20],[3,20],[4,15],[5,12]]){
+      assert.equal(pace.frame(0,world,speed,16),expected,`view ${viewMode} at ${speed}×`);
+      assert.equal(pace.resolution(1.5),.75,`view ${viewMode} render scale`);
+    }
+  }
+  const normal=createBattlePace();
+  assert.equal(normal.frame(0,battle({_m7Q:{plan:{viewMode:0}}}),1,16),0);
+  assert.equal(normal.resolution(1.5),1,"normal view keeps its existing render scale");
+  const party=createBattlePace();
+  assert.equal(party.frame(0,battle({standaloneParty:true,_m7Q:{plan:{viewMode:1}}}),1,16),0);
+  assert.equal(party.resolution(1.5),1.5,"network party cadence stays unchanged");
+});
+
+test("touch Leiji automatic view follows its adaptive frame rate and reduces pixels when needed",()=>{
+  const pace=createBattlePace();
+  for(const [autoRate,expected,scale] of [[30,30,1],[20,20,.75],[12,12,.75]]){
+    const world=battle({_m7Q:{plan:{viewMode:3},autoRate}});
+    assert.equal(pace.frame(0,world,1,16),expected,`auto ${autoRate} FPS cap`);
+    assert.equal(pace.resolution(1.5),scale,`auto ${autoRate} FPS resolution`);
+  }
+});
+
 test("touch hunts reduce pixels without changing shared updates, frame cap or saved pace", () => {
   for (const patch of [{wbRun: {}}, {wbRun: {arena:true}}, {script:{worldRun:true}}]) {
     const world = battle(patch), writes = [];
