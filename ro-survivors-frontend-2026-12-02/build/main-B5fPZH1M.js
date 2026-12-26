@@ -6,6 +6,8 @@ import { skillFX } from "./soul_linker-JI7_ZzFw.js";
 import { createMvpBadge } from "../standalone-mvp.js";
 import { uiText, uiLabel, loadUiText } from "../standalone-ui-text.js";
 import { BOSSES } from "../standalone-world-boss-protocol.js";
+const MAYA_CARD = BOSSES.maya.card;
+const MAYA_WORLD_LOOT = BOSSES.maya.gear;
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import {beforeUpgrade as $beforePlus} from "../local-archive.js";
 import {matchesKeep,groupSlot,lootReview,saleRule,SELL_BELOW_RELIC,policies,transferDialog,favorite,quick,markFavorite,filterRows,cardCategories,soloRoster,squadPanel,startSquad,alertPanel,startDropAlerts} from "../play-tools.js";
@@ -8646,12 +8648,12 @@ export async function mountCustomDirectory(gear,skills,stagesMount,cardsMount,na
         tier:4,storyOnly:false,levelsLabel:"Lv 70+",durationText:"15:00",
         modes:["世界王（多人共圖）","副本王（單人／組隊）"],
         requirements:["南門城牆旁「特殊副本」依場次進場"],
-        summaryNote:`鑽地階段有 ${stageMod.formatDropRate(antHell.WORLD_BOSS_BURROW_LOOT_CHANCE)} 機率掉落 T4 裝備；勝利時在場可得蟻后寵物蛋（已持有改得 T4 裝），討伐點前 10 名另得 T4 聖物。`,
+        summaryNote:`鑽地階段有 ${stageMod.formatDropRate((antHell.WORLD_BOSS_BURROW_LOOT_CHANCE ?? 0.1))} 機率掉落 T4 裝備；勝利時在場可得蟻后寵物蛋（已持有改得 T4 裝），討伐點前 10 名另得 T4 聖物。`,
         mvps:[{
           id:"maya",name:uu("maya"),kind:"mvp",kindLabel:"MVP",level:Xe.maya?.level??75,
           spawnText:"進場即登場",note:"全服共享血條，鑽地機率掉裝，最後一擊獎勵蟻后卡片。",
           traits:mobTraits("maya"),weak:mobWeak("maya"),
-          gear:MAYA_WORLD_LOOT.map(({id})=>({id,name:kt(id),icon:Ee(id),rate:antHell.WORLD_BOSS_BURROW_LOOT_CHANCE,rateText:`鑽地 ${stageMod.formatDropRate(antHell.WORLD_BOSS_BURROW_LOOT_CHANCE)} ／ 勝利池`})),
+          gear:MAYA_WORLD_LOOT.map(({id})=>({id,name:kt(id),icon:Ee(id),rate:(antHell.WORLD_BOSS_BURROW_LOOT_CHANCE ?? 0.1),rateText:`鑽地 ${stageMod.formatDropRate((antHell.WORLD_BOSS_BURROW_LOOT_CHANCE ?? 0.1))} ／ 勝利池`})),
           card:Zt[MAYA_CARD]?{id:MAYA_CARD,name:jt(MAYA_CARD),icon:cardIconUrl(MAYA_CARD),rate:null,rateText:"最後一擊獎勵"}:null,
           ball:null,pet:{name:uu("maya")+" 寵物蛋",rateText:"勝利時在場 100%（未持有）"}
         }],
