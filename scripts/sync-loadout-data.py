@@ -80,32 +80,42 @@ def recommended_focus_skill(build, skill_ids):
     raise ValueError(f"Focus recommendation does not match a slot: {match.group(1)}")
 
 
-def recommended_gear_skill(build, skill_ids, job_id):
-    """Resolve the skill-affix recommendation from the build page's affix text."""
+def recommended_gear_skills(build, skill_ids, job_id):
+    """Resolve every skill-affix allowed by the build page's affix text."""
     text = build.get("affix", "")
     aliases = {
         ("ninja", "投擲風魔飛鏢"): "huuma",
+        ("ninja", "投擲飛刀"): "kunai",
+        ("ninja", "投擲飛鏢"): "shuriken",
         ("gunslinger", "百步穿楊"): "tracking",
+        ("creator", "生命體召喚"): "call_homunculus",
+        ("whitesmith", "旋風斧"): "axe_tornado",
     }
     candidates = []
+    allowed_ids = set()
     for slot in build.get("slots5", []):
         label = re.split(r"[（(]", slot)[0].strip()
         short_label = label.split()[0]
         skill_id = skill_ids.get(label) or skill_ids.get(short_label)
-        if not skill_id:
-            continue
-        for name in (label, short_label):
-            pos = text.find(name)
+        if skill_id:
+            allowed_ids.add(skill_id)
+    prefix = re.sub(r"普攻\s*[+＋]?\s*\d+%?", "", text)
+    # Exclude explanations such as "進階技不出在裝備詞條上" while
+    # preserving skill labels in parentheses, for example "聖十字審判（分支1）".
+    prefix = re.sub(r"[（(][^（）()]*?(?:不出在裝備詞條|靠|改拿|才出)[^（）()]*?[）)]", "", prefix)
+    for name, skill_id in skill_ids.items():
+        if skill_id in allowed_ids:
+            pos = prefix.find(name)
             if pos >= 0:
                 candidates.append((pos, -len(name), skill_id))
     for (alias_job, name), skill_id in aliases.items():
-        if alias_job == job_id:
-            pos = text.find(name)
+        if alias_job == job_id and skill_id in allowed_ids:
+            pos = prefix.find(name)
             if pos >= 0:
                 candidates.append((pos, -len(name), skill_id))
     if not candidates:
         raise ValueError(f"Missing gear-skill recommendation for {job_id}: {text}")
-    return min(candidates)[2]
+    return list(dict.fromkeys(item[2] for item in sorted(candidates)))
 
 
 CRIT_CLEAR_JOBS = {"lord_knight", "sniper", "champion", "assassin_cross", "stalker"}
@@ -511,13 +521,15 @@ def main():
                     "acc2": [2679],
                 }
                 m_pri, m_sec = parse_stats_pair(rj.get("stats"), stats6)
+                gear_skills = recommended_gear_skills(b, skill_ids, jid)
                 entry["modes"][mode] = {
                     "label": label,
                     "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
                     "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                     "skill": recommended_focus_skill(b, skill_ids),
                     "deity": recommended_focus_skill(b, skill_ids),
-                    "gearSkill": recommended_gear_skill(b, skill_ids, jid),
+                    "gearSkill": gear_skills[0],
+                    "gearSkills": gear_skills,
                     "twoHand": two_hand,
                     "primaryStats": m_pri,
                     "secondaryStats": m_sec,
@@ -529,6 +541,7 @@ def main():
             b = j[mode]
             is_boss = mode == "boss"
             two_hand = "雙手武器不可持盾" in b.get("shield", "")
+            gear_skills = recommended_gear_skills(b, skill_ids, jid)
             w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
             s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
             fb_gear = {
@@ -550,7 +563,8 @@ def main():
                 "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                 "skill": recommended_focus_skill(b, skill_ids),
                 "deity": recommended_focus_skill(b, skill_ids),
-                "gearSkill": recommended_gear_skill(b, skill_ids, jid),
+                "gearSkill": gear_skills[0],
+                "gearSkills": gear_skills,
                 "twoHand": two_hand,
                 "primaryStats": m_pri,
                 "secondaryStats": m_sec,

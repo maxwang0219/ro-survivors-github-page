@@ -120,8 +120,8 @@ export function applyRecommendedPet(ctx, target, petId) {
   return ctx.applyPet?.(target, petId) === true;
 }
 
-export function recommendedJewelsForSlot(spec, mode, slot, skillJewels) {
-  const skill = spec?.gearSkill || spec?.skill;
+export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
+  const skill = gearSkillOverride || spec?.gearSkill || spec?.skill;
   if ((slot === "weapon" || slot === "shield") && skill) {
     const recipe = skillJewels?.lookup?.(skill);
     return recipe?.dmg ? [`r.${skill}.4`, `r.${skill}.4`] : [];
@@ -298,7 +298,9 @@ function talentAt(nodes, job, branch, row, col, allowed) {
 export function validateRecommendation(ctx, entry, mode, target) {
   const spec = entry.modes[mode];
   const issues = [];
-  if (!spec.gearSkill || !ctx.skillRegistry[canonicalSkill(spec.gearSkill)])
+  const gearSkills = spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
+  if (!spec.gearSkill || !ctx.skillRegistry[canonicalSkill(spec.gearSkill)] ||
+      gearSkills.some(id => !id || !ctx.skillRegistry[canonicalSkill(id)]))
     issues.push("缺少有效的流派裝備技能詞條");
   for (const [slot, ids] of Object.entries(spec.gear)) {
     if (slot === "shield" && spec.twoHand) continue;
@@ -329,6 +331,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
+  const gearSkills = spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
 
   if (ctx.inventorySkillsFor) {
     const issues = validateRecommendation(ctx,jobEntry,mode,target);
@@ -361,7 +364,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const compatibleCandidates = candidates.filter(item =>
       item.tier === 4 && item.quality === 5 &&
       item.affixes?.some(af => af.stat === "skill" &&
-        canonicalSkill(af.skill) === canonicalSkill(spec.gearSkill))
+        gearSkills.some(skill => canonicalSkill(af.skill) === canonicalSkill(skill)))
     );
 
     if (!compatibleCandidates.length) {
@@ -377,7 +380,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         const prefIdx = preferredIds.indexOf(item.itemId);
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
         const skillAf = item.affixes?.find(af => af.stat === "skill" &&
-          canonicalSkill(af.skill) === canonicalSkill(spec.gearSkill));
+          gearSkills.some(skill => canonicalSkill(af.skill) === canonicalSkill(skill)));
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
         for (const af of item.affixes ?? []) {
@@ -403,7 +406,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   }
   if (missingSlots.length && !ctx.preview) {
     const labels = missingSlots.map(slot => SLOT_LABELS[slot] || slot).join("、");
-    const gearSkillName = SKILL_ZH[canonicalSkill(spec.gearSkill)] || ctx.skillName?.(spec.gearSkill) || spec.gearSkill;
+    const gearSkillName = gearSkills.map(skill =>
+      SKILL_ZH[canonicalSkill(skill)] || ctx.skillName?.(skill) || skill).join("／");
     throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}」的裝備：${labels}。已取消整套套用並取消換裝，原裝備與設定保留。`);
   }
   if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
@@ -460,7 +464,12 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
 
-  const desiredJewelsForSlot = slot => recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels);
+  const desiredJewelsForSlot = slot => {
+    const item = target.inventory.find(candidate => candidate.uid === equipped[slot]);
+    const actualSkill = item?.affixes?.find(affix => affix.stat === "skill" &&
+      gearSkills.some(skill => canonicalSkill(skill) === canonicalSkill(affix.skill)))?.skill;
+    return recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, canonicalSkill(actualSkill));
+  };
 
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
     const keys = desiredJewelsForSlot(slot);

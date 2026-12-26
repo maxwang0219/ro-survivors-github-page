@@ -40,13 +40,14 @@ function matchingGear(job, mode) {
 }
 
 test("recommended jewel details use the same skill and mode rules as one-click loadouts",()=>{
-  const skillJewels={lookup:id=>id==="pierce"?{dmg:true,utils:["haste","area","pierce"]}:null};
+  const skillJewels={lookup:id=>id==="pierce"?{dmg:true,utils:["haste","area","pierce"]}:id==="storm_gust"?{dmg:true,utils:["haste"]}:null};
   const spec={skill:"pierce"};
   assert.deepEqual(recommendedJewelsForSlot(spec,"clear","weapon",skillJewels),["r.pierce.4","r.pierce.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"clear","acc1",skillJewels),["y.pierce.haste.4","y.pierce.haste.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"clear","acc2",skillJewels),["y.pierce.area.4","y.pierce.area.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"boss","head_top",skillJewels),["o.cd.4","o.critDmg.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"raid","armor",skillJewels),["b.dr.4","b.hp.4"]);
+  assert.deepEqual(recommendedJewelsForSlot(spec,"clear","weapon",skillJewels,"storm_gust"),["r.storm_gust.4","r.storm_gust.4"]);
 });
 
 test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets and valid trees", () => {
@@ -607,7 +608,10 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       const report={rounds:155,sales:15500,cost:1550};
       const saved={stage:"lake",leiji:{version:1,id,difficulty:{easy:1},round:156,report,
         plan:{stage:"lake",rounds:200,targets:[],skills:["old"],byStage:{lake:{chest:"slot"}}}}};
+      assert.ok(Array.isArray(spec.gearSkills) && spec.gearSkills.length > 0, `${job.id}.${mode} missing website skill affixes`);
+      assert.ok(spec.gearSkills.includes(spec.gearSkill), `${job.id}.${mode} primary gear skill is not allowed`);
       const fixture=matchingGear(job,mode);
+      for (const candidate of fixture.inventory) candidate.affixes=[{stat:"skill",skill:spec.gearSkills.at(-1),value:.2}];
       const item=fixture.inventory.find(candidate=>candidate.uid==="valid-weapon");
       item.jewels=["original"];
       const hero={id,job:job.baseJob,inventory:fixture.inventory,cards:{},talents:{},level:99,jobLevel:70};
