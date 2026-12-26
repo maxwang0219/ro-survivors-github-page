@@ -13941,6 +13941,8 @@ lobby.$uP10Q=$uP10Q;
           lineage:ao,
           petCatalog:Fo,
           petName:Aa,
+          petEffects:petId=>vu(petId,1.5),
+          petScore:(petId,jobId)=>U5(petId,jobId),
           readPets:Bc,
           applyPet:(target,petId)=>{
             if(!target||(petId&&!Bc()?.pets?.[petId]))return false;

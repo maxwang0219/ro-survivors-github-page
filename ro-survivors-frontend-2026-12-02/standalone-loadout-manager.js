@@ -1,6 +1,8 @@
-import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
+import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
+const RECENT_KEY = "ro-survivors.loadout-recent.v1";
+const MAX_CUSTOM_LOADOUTS = 8;
 const SKILL_ZH = {
   bowling_bash: "怪物互擊",
   pierce: "連刺攻擊",
@@ -70,7 +72,7 @@ const SLOT_COMPOUND = {
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPets = {}, petName = id => id) {
+export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPets = {}, petName = id => id, petEffects = () => [], petScore = () => 0) {
   const guide = jobEntry?.petGuide ?? {};
   const text = mode === "clear" ? guide.clear : mode === "hybrid" ? [guide.clear, guide.boss].filter(Boolean).join(" ｜ ") : guide.boss;
   const source = mode === "clear" ? "攻略清圖／跑圖推薦" : mode === "hybrid" ? "攻略清圖＋打王兩類建議（同職業通用說明）" : mode === "raid" ? "攻略打王／深淵湖推薦（同職業通用說明）" : "攻略打王推薦（同職業通用說明）";
@@ -80,7 +82,28 @@ export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPet
     .map(pet => ({ ...pet, owned: Boolean(ownedPets?.[pet.id]) }));
   const pets = match(text);
   const budgetPets = match(guide.budget);
-  return { text: text || "", source, reason: guide.note || "", pets, budget: guide.budget || "", budgetPets };
+  const spec = jobEntry?.modes?.[mode];
+  const tank = mode === "raid" && Boolean(spec?.squad?.selfStance);
+  const rules = tank
+    ? [[/\b(hp|health|armor|defen[cs]e|heal|regen|reduction)\b|生命|護甲|防禦|減傷|回復|回血/i,4,"生存／續航"],[/\b(damage|atk|crit|cooldown)\b|傷害|攻擊|暴擊|冷卻/i,1,"輸出"]]
+    : mode === "clear"
+      ? [[/\b(area|aoe)\b|範圍/i,3,"範圍清怪"],[/\b(move|speed)\b|移速|移動速度/i,3,"移動效率"],[/\b(cooldown|haste)\b|冷卻|攻速/i,2,"技能循環"],[/\b(damage|atk)\b|傷害|攻擊/i,1,"清怪輸出"]]
+      : mode === "hybrid"
+        ? [[/\b(damage|atk)\b|傷害|攻擊/i,2,"輸出"],[/\b(cooldown|haste)\b|冷卻|攻速/i,2,"技能循環"],[/\b(move|speed|area|aoe)\b|移速|移動速度|範圍/i,1,"推圖效率"],[/\b(hp|health|armor|heal|regen)\b|生命|護甲|回復|回血/i,1,"續航"]]
+        : [[/\b(damage|atk)\b|傷害|攻擊/i,3,"首領傷害"],[/\b(crit|critical)\b|暴擊/i,2,"暴擊"],[/\b(cooldown|haste|skill)\b|冷卻|技能/i,1,"技能循環"],[/\b(hp|health|armor|heal|regen|reduction)\b|生命|護甲|防禦|減傷|回復|回血/i,1,"生存"]];
+  const ctxPetEffects = id => {
+    try { return (petEffects?.(id) ?? []).map(String); } catch { return []; }
+  };
+  const explain = list => list.map((pet,guideOrder) => {
+    const effects = ctxPetEffects(pet.id);
+    const matched = rules.filter(([pattern]) => effects.some(effect => pattern.test(effect)));
+    const score = matched.reduce((sum,[,weight])=>sum+weight,0);
+    const gameScore = Number(petScore?.(pet.id,jobEntry?.id)) || 0;
+    return { ...pet, effects, score, gameScore, guideOrder,
+      reason: matched.map(([, ,label])=>label).join("＋") || (mode === "raid" && tank ? "依攻略主坦用途" : "依攻略用途首選") };
+  });
+  const sortByEffect = list => explain(list).sort((a,b)=>b.score-a.score||b.gameScore-a.gameScore||a.guideOrder-b.guideOrder);
+  return { text: text || "", source, reason: guide.note || "", pets: sortByEffect(pets), budget: guide.budget || "", budgetPets: sortByEffect(budgetPets) };
 }
 
 export function applyRecommendedPet(ctx, target, petId) {
@@ -88,6 +111,30 @@ export function applyRecommendedPet(ctx, target, petId) {
   const catalog = Array.isArray(ctx.petCatalog) ? ctx.petCatalog : Object.values(ctx.petCatalog ?? {});
   if (!catalog.some(pet => pet.id === petId) || !ctx.readPets?.()?.pets?.[petId]) return false;
   return ctx.applyPet?.(target, petId) === true;
+}
+
+export function visibleCustomSlotCount(slots = []) {
+  const list = Array.isArray(slots) ? slots : [];
+  let lastUsed = -1;
+  list.forEach((preset,index)=>{ if(preset?.equipped&&Object.keys(preset.equipped).length)lastUsed=index; });
+  return Math.min(MAX_CUSTOM_LOADOUTS,Math.max(2,list.length,lastUsed+2));
+}
+
+export function readRecentLoadouts(ctx) {
+  try {
+    const key=ctx.keyFor?.(RECENT_KEY) ?? RECENT_KEY;
+    const raw=(ctx.storage ?? globalThis.localStorage)?.getItem(key);
+    const value=raw?JSON.parse(raw):[];
+    return Array.isArray(value)?value.filter(x=>x&&typeof x.job==="string"&&["apply-builtin","apply-custom"].includes(x.kind)).slice(0,8):[];
+  } catch { return []; }
+}
+
+export function rememberRecentLoadout(ctx, item) {
+  try {
+    const key=ctx.keyFor?.(RECENT_KEY) ?? RECENT_KEY;
+    const next=[item,...readRecentLoadouts(ctx).filter(x=>!(x.job===item.job&&x.kind===item.kind&&x.mode===item.mode&&x.slot===item.slot))].slice(0,8);
+    (ctx.storage ?? globalThis.localStorage)?.setItem(key,JSON.stringify(next));
+  } catch {}
 }
 
 export function resolveLoadoutJobId(character) {
@@ -687,9 +734,29 @@ export function previewOutfit(ctx,job,target,mode,preset){
       lines.push(label+"　"+show(before[k])+" → "+show(after[k]));
     }
   }
-  const name=uid=>{const item=target.inventory.find(x=>x.uid===uid);return item?(ctx.itemName?.(item)||item.itemId):"空"};
-  for(const slot of SLOTS)if(target.equipped?.[slot]!==copy.equipped[slot])
-    lines.push((SLOT_LABELS[slot]||slot)+"　"+name(target.equipped?.[slot])+" → "+name(copy.equipped[slot]));
+  const itemByUid=(character,uid)=>character.inventory.find(x=>x.uid===uid);
+  const name=uid=>{const item=itemByUid(target,uid);return item?(ctx.itemName?.(item)||item.itemId):"?"};
+  for(const slot of SLOTS){
+    const oldUid=target.equipped?.[slot],newUid=copy.equipped[slot];
+    if(oldUid!==newUid)lines.push((SLOT_LABELS[slot]||slot)+" "+name(oldUid)+"  "+(itemByUid(copy,newUid)?ctx.itemName?.(itemByUid(copy,newUid))||itemByUid(copy,newUid).itemId:"?"));
+    const oldItem=itemByUid(target,oldUid),newItem=itemByUid(copy,newUid);
+    const oldCards=oldItem?.cards??[],newCards=newItem?.cards??[];
+    const changedCards=[];
+    for(let i=0;i<Math.max(oldCards.length,newCards.length);i++)if(oldCards[i]!==newCards[i])changedCards.push(`${ctx.cardName?.(oldCards[i])||oldCards[i]||"空"} → ${ctx.cardName?.(newCards[i])||newCards[i]||"空"}`);
+    if(changedCards.length)lines.push((SLOT_LABELS[slot]||slot)+" 卡片："+changedCards.join("、"));
+    const oldJewels=oldItem?.jewels??[],newJewels=newItem?.jewels??[];
+    const changedJewels=[];
+    for(let i=0;i<Math.max(oldJewels.length,newJewels.length);i++)if(oldJewels[i]!==newJewels[i])changedJewels.push(`${ctx.jewelName?.(oldJewels[i])||oldJewels[i]||"空"} → ${ctx.jewelName?.(newJewels[i])||newJewels[i]||"空"}`);
+    if(changedJewels.length)lines.push((SLOT_LABELS[slot]||slot)+" 寶石："+changedJewels.join("、"));
+  }
+  const talentChanged=Object.keys({...target.talents,...copy.talents}).filter(id=>(target.talents?.[id]||0)!==(copy.talents?.[id]||0)).length;
+  const talentBefore=Object.values(target.talents||{}).reduce((sum,n)=>sum+n,0),talentAfter=Object.values(copy.talents||{}).reduce((sum,n)=>sum+n,0);
+  if(talentChanged)lines.push(`天賦：${talentChanged} 個節點調整 · ${talentBefore} → ${talentAfter} 點`);
+  try {
+    const plan=JSON.parse(ctx.storage?.getItem?.(`leiji.plan.v1.${target.id}`)||"null");
+    const nextPlan=preset?.leiji||(mode?job.modes[mode]:null);
+    if(nextPlan?.slots5){const current=(plan?.slots5||[]).join("、"),next=nextPlan.slots5.join("、");if(current!==next)lines.push(`雷基技能：${current||"未設定"} → ${next}`)}
+  } catch {}
   const dust=(stock.dust||0)-(next.dust||0),points=(stock.kafra||0)-(next.kafra||0);
   const count=result.craftedJewels.reduce((n,x)=>n+Number(x.split("×").pop()),0);
   lines.push("預估製作寶石 "+count+" 顆 · 消耗塵埃 "+format(dust)+" · 卡普拉點數 "+format(points));
@@ -760,7 +827,10 @@ export function openLoadoutManager(ctx) {
     <div class="lm-body">
       <button class="lm-btn" type="button" id="lm-undo" hidden>恢復上次穿戴（本次開啟遊戲內）</button>
       ${ctx.isOwner ? `<p>優先使用同類寶石。缺少時每孔製作一次，消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點，品質隨機。</p>` : ""}
-      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略</label>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略 <b id="lm-sync-state">開啟</b></label>
+      <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
+      <input id="lm-filter" type="search" placeholder="搜尋職業、流派或收藏名稱" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10131b;color:#eef1f7;border:1px solid #3c4663">
+      <div id="lm-recent" class="lm-meta"></div>
       <div class="lm-status" id="lm-status" role="status"></div>
       <div id="lm-list" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>
@@ -815,12 +885,17 @@ export function openLoadoutManager(ctx) {
 
   const orderedJobs = [...LOADOUT_JOBS].sort((a, b) => (a.id === activeJobId ? -1 : b.id === activeJobId ? 1 : 0));
 
+  let searchTerm="";
   const render = () => {
     dialog.querySelector("#lm-undo").hidden=!(previousGear.has(ctx.hero?.id)||previousPets.has(ctx.hero?.id));
+    const recent=readRecentLoadouts(ctx);
+    dialog.querySelector("#lm-recent").innerHTML=recent.length?`最近使用：${recent.slice(0,5).map(x=>`<button type="button" class="lm-btn" data-act="apply-recent" data-kind="${x.kind}" data-job="${esc(x.job)}" data-mode="${esc(x.mode||"")}" data-slot="${Number(x.slot)||0}">${esc(x.label||x.job)}</button>`).join("")}`:"最近使用：尚無紀錄";
     const customStore = readCustomStore(ctx);
     const listEl = dialog.querySelector("#lm-list");
     const expanded = listEl.children.length ? [...listEl.children].map(row => row.open) : null;
-    listEl.innerHTML = orderedJobs.map((job,index) => {
+    const query=searchTerm.trim().toLocaleLowerCase();
+    const visibleJobs=orderedJobs.filter(job=>!query||[job.name,job.id,...Object.values(job.modes).flatMap(m=>[m.label,m.spec]),...(Array.isArray(customStore[job.id])?customStore[job.id]:[]).map(p=>p?.name||"")].join(" ").toLocaleLowerCase().includes(query));
+    listEl.innerHTML = visibleJobs.map((job,index) => {
       const target = resolveTarget(job);
       const isCurrent = job.id === activeJobId;
       const activeKey = getActiveLoadoutKey(target, job.id);
@@ -833,9 +908,9 @@ export function openLoadoutManager(ctx) {
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         const deityId = m.deity || m.skill;
         const deityName = ctx.skillName?.(deityId) || SKILL_ZH[deityId] || deityId || "無";
-        const petGuide = recommendedPetsForMode(job, mode, ctx.petCatalog, ctx.readPets?.()?.pets, ctx.petName);
+        const petGuide = recommendedPetsForMode(job, mode, ctx.petCatalog, ctx.readPets?.()?.pets, ctx.petName, ctx.petEffects, ctx.petScore);
         const petButton = (pet, budget = false) => pet.owned
-          ? `<button type="button" class="lm-btn" data-act="apply-pet" data-pet-id="${esc(pet.id)}" data-job="${job.id}" data-mode="${mode}" title="${budget ? "攻略平價替代" : "攻略首選"}">${budget ? "平價替代：" : "推薦："}${esc(pet.name)}${target?.pet===pet.id?"（目前攜帶）":""}</button>`
+          ? `<button type="button" class="lm-btn" data-act="apply-pet" data-pet-id="${esc(pet.id)}" data-job="${job.id}" data-mode="${mode}" title="${budget ? "攻略平價替代" : "攻略首選"}">${budget ? "平價替代：" : "推薦："}${esc(pet.name)} · ${esc(pet.reason)}${target?.pet===pet.id?"（目前攜帶）":""}</button>`
           : `<span class="lm-badge">${esc(pet.name)}（尚未擁有）</span>`;
         const petChoices = [...petGuide.pets.map(pet=>petButton(pet)),...petGuide.budgetPets.map(pet=>petButton(pet,true))].join("")
           || `<span class="lm-badge">無法比對持有狀態，請查看攻略並於角色寵物頁手動切換</span>`;
@@ -858,7 +933,7 @@ export function openLoadoutManager(ctx) {
         `;
       }).join("");
 
-      const customCards = [0, 1].map(slotIdx => {
+      const customCards = Array.from({length:visibleCustomSlotCount(customSlots)},(_,slotIdx) => {
         const preset = customSlots[slotIdx];
         const hasGear = !!preset?.equipped && Object.keys(preset.equipped).length > 0;
         const isEquipped = hasGear && activeKey === `custom:${slotIdx}`;
@@ -950,7 +1025,7 @@ export function openLoadoutManager(ctx) {
   dialog.addEventListener("click", e => {
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
-    const act = btn.dataset.act;
+    const act = btn.dataset.act === "apply-recent" ? btn.dataset.kind : btn.dataset.act;
     const job = LOADOUT_JOBS.find(j => j.id === btn.dataset.job);
     if (!job) return;
     const target = resolveTarget(job);
@@ -972,6 +1047,7 @@ export function openLoadoutManager(ctx) {
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
+        rememberRecentLoadout(ctx,{kind:"apply-builtin",job:job.id,mode:btn.dataset.mode,label:`${job.name} · ${job.modes[btn.dataset.mode].label}`,at:Date.now()});
         setActiveLoadoutKey(target, btn.dataset.mode);
         if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target) {
           try {
@@ -995,6 +1071,7 @@ export function openLoadoutManager(ctx) {
         const prior=rememberBefore(target,job,null,preset);if(!prior)return;
         const res = applyCustomLoadout(ctx, job, preset, target);
         previousGear.set(target.id,prior);
+        rememberRecentLoadout(ctx,{kind:"apply-custom",job:job.id,slot:Number(btn.dataset.slot),label:`${job.name} · ${preset.name||`收藏 ${Number(btn.dataset.slot)+1}`}`,at:Date.now()});
         setActiveLoadoutKey(target, `custom:${Number(btn.dataset.slot)}`);
         if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target && preset?.leiji) {
           try {
@@ -1054,6 +1131,8 @@ export function openLoadoutManager(ctx) {
     }
   });
 
+  dialog.querySelector("#lm-filter").addEventListener("input",event=>{searchTerm=event.target.value;render();const field=dialog.querySelector("#lm-filter");field.focus();field.setSelectionRange(searchTerm.length,searchTerm.length)});
+  dialog.querySelector("#lm-sync-leiji").addEventListener("change",event=>{dialog.querySelector("#lm-sync-state").textContent=event.target.checked?"開啟":"關閉"});
   render();
   dialog.showModal();
 }

@@ -8,11 +8,12 @@ const loadoutJeweler=(readStash,writeStash,roll=.99)=>createStandaloneJeweler({
 import test from "node:test";
 import assert from "node:assert/strict";
 import {pathToFileURL} from "node:url";
-const {LOADOUT_JOBS}=await import(process.env.RO_STAGED_GAME
+const {LOADOUT_JOBS,LOADOUT_SOURCE}=await import(process.env.RO_STAGED_GAME
   ? pathToFileURL(process.env.RO_STAGED_GAME+"/standalone-loadout-data.js").href
   : "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js");
 import {
   readCustomStore, previewOutfit, resolveLoadoutJobId, recommendedPetsForMode, applyRecommendedPet,
+  visibleCustomSlotCount, readRecentLoadouts, rememberRecentLoadout,
   applyBuiltInLoadout,
   captureCustomLoadout,
   applyCustomLoadout,
@@ -128,6 +129,10 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.equal(preview.points,18000);
   assert.equal(preview.dust,1800);
   assert.ok(preview.lines.some(line=>line.includes("預計製作：")));
+  assert.ok(preview.lines.some(line=>line.includes("卡片：")));
+  assert.ok(preview.lines.some(line=>line.includes("寶石：")));
+  assert.ok(preview.lines.some(line=>line.includes("天賦：")));
+  assert.ok(preview.lines.some(line=>line.includes("雷基技能：")));
   const emptyBag=previewOutfit(ctx,lk,{...structuredClone(hero),inventory:[],equipped:{}},"boss");
   assert.ok(emptyBag.lines.some(line=>line.includes("背包缺少裝備：")));
   const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
@@ -497,7 +502,8 @@ test("pet recommendations follow the published flow guidance and mark owned choi
   const clear=recommendedPetsForMode(job,"clear",pets,{poring:{intimacy:1000}},id=>({poring:"Poring",maya:"Maya",garm:"Garm"}[id]));
   assert.equal(clear.text,"Poring for clear");
   assert.equal(clear.source,"攻略清圖／跑圖推薦");
-  assert.deepEqual(clear.pets,[{id:"poring",name:"Poring",owned:true}]);
+  assert.equal(clear.pets[0].id,"poring");
+  assert.equal(clear.pets[0].owned,true);
   const boss=recommendedPetsForMode(job,"boss",pets,{},id=>({poring:"Poring",maya:"Maya",garm:"Garm"}[id]));
   assert.equal(boss.pets[0].owned,false);
   assert.equal(boss.source,"攻略打王推薦（同職業通用說明）");
@@ -526,4 +532,38 @@ test("same-job pet guidance distinguishes clear and boss categories without clai
   assert.match(sniper.petGuide.boss,/哥布靈首領/);
   const hybrid=recommendedPetsForMode(sniper,"hybrid",[],{});
   assert.match(hybrid.source,/清圖.*打王.*通用說明/);
+});
+
+
+test("pet rankings use real effect text and change with mode needs", () => {
+  const job={id:"sniper",petGuide:{clear:"Poring / Maya",boss:"Poring / Maya"},modes:{raid:{squad:{selfStance:true}}}};
+  const catalog=[{id:"poring"},{id:"maya"}];
+  const effects={poring:["+4% damage","+3% move speed"],maya:["+8% HP","+3 armor","+8 HP/s"]};
+  const args=(mode)=>recommendedPetsForMode(job,mode,catalog,{poring:{},maya:{}},id=>({poring:"Poring",maya:"Maya"}[id]),id=>effects[id]);
+  assert.equal(args("clear").pets[0].id,"poring");
+  assert.match(args("clear").pets[0].reason,/移動效率/);
+  assert.equal(args("raid").pets[0].id,"maya");
+  assert.match(args("raid").pets[0].reason,/生存／續航/);
+});
+
+test("favorites expand to eight slots and recents stay bounded and replayable", () => {
+  assert.equal(visibleCustomSlotCount([]),2);
+  assert.equal(visibleCustomSlotCount([{equipped:{weapon:{}}},{equipped:{armor:{}}}]),3);
+  assert.equal(visibleCustomSlotCount(Array.from({length:8},()=>null)),8);
+  const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)},ctx={storage};
+  for(let i=0;i<10;i++)rememberRecentLoadout(ctx,{kind:"apply-builtin",job:"sniper",mode:`mode${i}`,label:`Preset ${i}`,at:i});
+  assert.equal(readRecentLoadouts(ctx).length,8);
+  assert.equal(readRecentLoadouts(ctx)[0].label,"Preset 9");
+  rememberRecentLoadout(ctx,{kind:"apply-builtin",job:"sniper",mode:"mode9",label:"Preset 9 updated",at:11});
+  assert.equal(readRecentLoadouts(ctx)[0].label,"Preset 9 updated");
+});
+
+
+test("loadout source status fingerprint tracks the exact published builds.html", async () => {
+  const fs=await import("node:fs");
+  const crypto=await import("node:crypto");
+  assert.equal(LOADOUT_SOURCE.page,"builds.html");
+  assert.equal(LOADOUT_SOURCE.jobs,17);
+  assert.equal(LOADOUT_SOURCE.modesPerJob,4);
+  assert.equal(LOADOUT_SOURCE.sha256,crypto.createHash("sha256").update(fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html")).digest("hex").slice(0,16));
 });

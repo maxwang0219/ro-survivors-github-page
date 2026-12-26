@@ -1,6 +1,7 @@
 """Regenerate standalone-loadout-data.js from builds.html for the 更換裝備員 NPC."""
 
 import json
+import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -507,8 +508,16 @@ def main():
             spec["skillIds"] = ids
         out_jobs.append(entry)
 
+    source = {
+        "page": "builds.html",
+        "sha256": hashlib.sha256(BUILDS_HTML.read_bytes()).hexdigest()[:16],
+        "jobs": len(out_jobs),
+        "modesPerJob": 4,
+    }
     generated = (
-        "// Auto-generated from builds.html for 更換裝備員 NPC\nexport const LOADOUT_JOBS = "
+        "// Auto-generated from builds.html for 配裝 NPC\nexport const LOADOUT_SOURCE = "
+        + json.dumps(source, ensure_ascii=False, separators=(",", ":"))
+        + ";\nexport const LOADOUT_JOBS = "
         + json.dumps(out_jobs, ensure_ascii=False, separators=(",", ":"))
         + ";\n"
     )
