@@ -627,10 +627,12 @@ function reviveLabel(parent){
   let previous=0;
   return game=>{
     const count=runRevives(game,previous);
-    if(count===previous)return;
-    previous=count;
-    label.textContent="復活 "+count+" 次";
-    label.style.color=count>=2?"#ff8888":count===1?"#ffda65":"";
+    if(count!==previous){
+      previous=count;
+      label.textContent="復活 "+count+" 次";
+      label.style.color=count>=2?"#ff8888":count===1?"#ffda65":"";
+    }
+    return count;
   };
 }
 export function terminalExp(label,level,exp,needed){
@@ -677,9 +679,10 @@ function trainingConsole(root,game,session,controls){
     write(state,status+"  ×"+pace);
     write(location,(controls?.name?controls.name+" / ":"")+stage);
     write(counter,"["+round+"/"+plan.rounds+"]");
-    revives(game);
+    const reviveCount=revives(game);
+    hp.dataset.revive=String(Math.min(2,reviveCount));
     write(hp,"HP ["+"#".repeat(bars)+"-".repeat(10-bars)+"] "+life+"/"+max+"  "+pct+"%");
-    hp.style.color=pct<=25?"#ff827c":"";
+    hp.style.color=reviveCount>=2?"#ec3542":reviveCount===1?"#ffcb32":pct<=25?"#ff827c":"";
     const xp=controls?.characterProgress?.();
     if(xp){
       write(baseLine,terminalExp("Base",...xp.base));
@@ -841,6 +844,7 @@ pause.type="button";
 const live=h(o,"details",null,"ro-live"),toggle=h(live,"summary","掛機戰報"),ledger=h(live,"div");
 const hold=h(live,"button","暫停／繼續");
 hold.type="button";hold.onclick=()=>{
+  if(n.viewMode===4){live.open=false;return;}
   if(S||C||n.guard||e.timer||t._m7Q!==e)return;
   if([2,4].includes(n.viewMode))pause.click();
   else if(t.state==="playing"){live.open=false;speed?.togglePause?.()}
@@ -851,7 +855,7 @@ function refreshLive(){
   if(!live.open||live.hidden)return;
   const msg=trainingSummary(e);
   if(ledger.textContent!==msg)ledger.textContent=msg;
-  hold.textContent=t.state==="paused"?"繼續掛機":"暫停掛機";
+  hold.textContent=n.viewMode===4?"關閉":t.state==="paused"?"繼續掛機":"暫停掛機";
 }
 live.ontoggle=refreshLive;
 const exitRaid=speed?.quitRaid?h(c,"button","結束本局","term-exit"):null;
@@ -910,7 +914,7 @@ if(speedBar){
     };
   }
 }
-let x=0,b=null,S=!1,C=!1;function z(){clearTimeout(x),x=0,b=null,m.classList.remove("ec-press")}function A(r){if(speedBar)for(const button of speedBar.children)button.disabled=r;z(),n.guard=r,live.hidden=r,o.classList.toggle("ec-locked",r),w.hidden=!r,c.hidden=r||C,e.button.disabled=r,r&&t.keys?.clear(),(n.viewMode===2||n.viewMode===4)&&syncPause()}function G(r){if(!(b!==null||r.button!==0||r.isPrimary===!1)){r.preventDefault(),b=r.pointerId;try{m.setPointerCapture(b)}catch{}m.classList.add("ec-press"),x=setTimeout(()=>{!S&&b!==null&&!document.hidden&&A(!1)},1200)}}m.onpointerdown=G,m.onpointermove=r=>{if(b!==r.pointerId)return;const y=m.getBoundingClientRect();(r.clientX<y.left-8||r.clientX>y.right+8||r.clientY<y.top-8||r.clientY>y.bottom+8)&&z()},m.onpointerup=m.onpointercancel=m.onlostpointercapture=z,m.oncontextmenu=r=>r.preventDefault(),m.onclick=r=>{r.detail===0&&r.isTrusted&&confirm("\u89E3\u9664\u9632\u8AA4\u89F8\u9396\u5B9A\uFF1F")&&A(!1)};for(const r of["pointerdown","pointerup","pointermove","touchstart","touchmove","touchend","mousedown","click","contextmenu"])o.addEventListener(r,y=>{y.stopPropagation(),r==="contextmenu"&&y.preventDefault()});document.addEventListener("visibilitychange",z),window.addEventListener("blur",z);function U(){refreshLive();if(S||document.hidden||t.state==="over"||(n.viewMode!==2&&n.viewMode!==4))return;syncPause();syncSpeed();drawer.refresh();if(n.viewMode===4)return updateTerminal();miniRevives(t);const r=e.timing,y=r.total+r.current;s.textContent="\u7B2C "+e.round+" / "+n.rounds+" \u5834",f.textContent="本場 "+Q(r.current)+"　總計 "+Q(y)+"\n"+roundEstimate(r,n,e.round);const I=Math.max(1,t.stats?.maxHp||1);l.value=Math.max(0,(t.hp||0)/I),u.textContent="HP "+T(Math.max(0,Math.ceil(t.hp||0)))+" / "+T(Math.ceil(I)),k.textContent="\u64CA\u6BBA "+T(t.kills||0)+"\u3000\u982D\u76EE "+T(t.bossKills||0)+`
+let x=0,b=null,S=!1,C=!1;function z(){clearTimeout(x),x=0,b=null,m.classList.remove("ec-press")}function A(r){if(speedBar)for(const button of speedBar.children)button.disabled=r;z(),n.guard=r,live.hidden=r,o.classList.toggle("ec-locked",r),w.hidden=!r,c.hidden=r||C,e.button.disabled=r,r&&t.keys?.clear(),(n.viewMode===2||n.viewMode===4)&&syncPause()}function G(r){if(!(b!==null||r.button!==0||r.isPrimary===!1)){r.preventDefault(),b=r.pointerId;try{m.setPointerCapture(b)}catch{}m.classList.add("ec-press"),x=setTimeout(()=>{!S&&b!==null&&!document.hidden&&A(!1)},1200)}}m.onpointerdown=G,m.onpointermove=r=>{if(b!==r.pointerId)return;const y=m.getBoundingClientRect();(r.clientX<y.left-8||r.clientX>y.right+8||r.clientY<y.top-8||r.clientY>y.bottom+8)&&z()},m.onpointerup=m.onpointercancel=m.onlostpointercapture=z,m.oncontextmenu=r=>r.preventDefault(),m.onclick=r=>{r.detail===0&&r.isTrusted&&confirm("\u89E3\u9664\u9632\u8AA4\u89F8\u9396\u5B9A\uFF1F")&&A(!1)};for(const r of["pointerdown","pointerup","pointermove","touchstart","touchmove","touchend","mousedown","click","contextmenu"])o.addEventListener(r,y=>{y.stopPropagation(),r==="contextmenu"&&y.preventDefault()});document.addEventListener("visibilitychange",z),window.addEventListener("blur",z);function U(){refreshLive();if(S||document.hidden||t.state==="over"||(n.viewMode!==2&&n.viewMode!==4))return;syncPause();syncSpeed();drawer.refresh();if(n.viewMode===4)return updateTerminal();l.dataset.revive=String(Math.min(2,miniRevives(t)));const r=e.timing,y=r.total+r.current;s.textContent="\u7B2C "+e.round+" / "+n.rounds+" \u5834",f.textContent="本場 "+Q(r.current)+"　總計 "+Q(y)+"\n"+roundEstimate(r,n,e.round);const I=Math.max(1,t.stats?.maxHp||1);l.value=Math.max(0,(t.hp||0)/I),u.textContent="HP "+T(Math.max(0,Math.ceil(t.hp||0)))+" / "+T(Math.ceil(I)),k.textContent="\u64CA\u6BBA "+T(t.kills||0)+"\u3000\u982D\u76EE "+T(t.bossKills||0)+`
 \u672C\u5834\u62FE\u53D6\u88DD\u5099 `+(t.runLoot?.length||0)+"\u3000\u5361\u7247 "+(t.runCards?.length||0)}let g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0;function R(r){n.viewMode=r,g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0,d.textContent=et[r]+" \u25B8",d.setAttribute("aria-label","\u5207\u63DB\u639B\u6A5F\u756B\u9762\uFF0C\u76EE\u524D"+et[r]),a.hidden=r!==2&&r!==4,i.hidden=r!==2,terminal.hidden=r!==4,speedBar&&(r===4?terminal:i).append(speedBar),(r===4?terminal:o).append(c),o.classList.toggle("ec-min",r===2),o.classList.toggle("ec-bot",r===4),U()}d.onclick=()=>R(viewOrder[(viewOrder.indexOf(n.viewMode)+1)%viewOrder.length]),v.onclick=()=>A(!0),R(et[n.viewMode]?n.viewMode:0),A(n.guard===!0);const _=setInterval(U,500),O=t.app?.renderer,W=O?.render,V=()=>!S&&t.state==="playing"&&!t.world3d?.loading&&t._m7Q===e;function D(...r){if(!(!H&&r[0]?.container===t.app.stage&&V()))return W.apply(this,r)}typeof W=="function"&&(O.render=D);e.frame=r=>{
   const mode=n.viewMode,pace=t.difficulty?.pace;
   const eco=document.documentElement?.classList?.contains("ro-eco");if(!V()||(!mode&&!eco)){H=true;g=F=0;return true}

@@ -124,6 +124,10 @@
 @media(max-height:720px){.ec-card{gap:3px;padding:12px}.ec-overview{padding-top:185px}}
 @media(min-width:620px) and (min-height:511px){.ec-toolbar{top:calc(108px + env(safe-area-inset-top));left:calc(182px + env(safe-area-inset-left))}}
 .ec-overview progress{width:min(68vw,330px);height:12px;accent-color:#5ac198}
+.ec-overview progress[data-revive="1"]{accent-color:#ffcb32}
+.ec-overview progress[data-revive="2"]{accent-color:#ec3542}
+.ec-panel .term-hp[data-revive="1"]{color:#ffcb32!important}
+.ec-panel .term-hp[data-revive="2"]{color:#ec3542!important}
 .ec-guard{z-index:100005;background:#03122712;justify-content:flex-end;padding-bottom:calc(22px + env(safe-area-inset-bottom));-webkit-touch-callout:none}
 .ec-guard button{position:relative;touch-action:none;overflow:hidden;min-width:185px;min-height:50px;border-radius:25px;box-shadow:0 2px 12px #0005}
 .ec-press::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:#82e3c4;animation:ec-fill 1.2s linear forwards;transform-origin:left}
