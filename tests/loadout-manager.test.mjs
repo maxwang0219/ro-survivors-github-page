@@ -153,11 +153,6 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
     const id = `knight.${b}.${r - 1}_${c - 1}`;
     talentsRegistry[id] = { id, job: "knight", branch: b, row: r - 1, col: c - 1, maxRank: pts };
   }
-  const itemsRegistry = {
-    1138: { slot: "weapon" }, 2115: { slot: "shield" }, 5038: { slot: "head_top" },
-    5090: { slot: "head_mid" }, 2292: { slot: "head_low" }, 2367: { slot: "armor" },
-    2507: { slot: "garment" }, 2418: { slot: "shoes" }, 2678: { slot: "acc" }, 2679: { slot: "acc" },
-  };
   const slotCompound = {
     weapon: "weapon", shield: "shield", head_top: "headgear", head_mid: "headgear",
     head_low: "headgear", armor: "armor", garment: "garment", shoes: "shoes", acc: "accessory",
@@ -168,18 +163,8 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
     for (const cid of ids) cardsRegistry[cid] = { id: cid, compound: comp };
   }
 
-  const inventory = [
-    { uid: "u-w", itemId: 1138, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: "pierce", value: .2 }], cards: [null, null, null, null] },
-    { uid: "u-s", itemId: 2115, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-ht", itemId: 5038, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-hm", itemId: 5090, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-hl", itemId: 2292, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-ar", itemId: 2367, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-ga", itemId: 2507, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-sh", itemId: 2418, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-a1", itemId: 2678, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-    { uid: "u-a2", itemId: 2679, tier: 4, quality: 5, refine: 0, affixes: [{ stat: "skill", skill: lk.modes.boss.gearSkill, value: .2 }], cards: [null, null] },
-  ];
+  const gearFixture = matchingGear(lk, "boss");
+  const inventory = gearFixture.inventory;
 
   const hero = {
     id: "c1", name: "TestLK", job: "knight", advancedJob: "lord_knight", level: 99, jobLevel: 70,
@@ -194,7 +179,7 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
     characters: [hero],
     isOwner: true,
     talentsRegistry,
-    itemsRegistry,
+    itemsRegistry: gearFixture.itemsRegistry,
     cardsRegistry,
     cardName: id => `Card#${id}`,
     jobName: k => k,
@@ -633,7 +618,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
         jewelHoles:()=>1,skillJewels:{lookup:k=>k==="beast_strafing"?{dmg:true}:null},cardName:String};
       const result=applyBuiltInLoadout(ctx,job,mode,hero);
       assert.equal(result.syncFailed,false);
-      assert.equal(item.jewels[0],spec.skill==="beast_strafing"?"r.beast_strafing.4":"original");
+      assert.equal(item.jewels[0],spec.gearSkill==="beast_strafing"?"r.beast_strafing.4":"original");
       const rec=JSON.parse(storage.getItem("leiji.loadout.v1.hero"));
       assert.deepEqual(resume(id,saved).plan.skills,["old"]);
       syncTraining(storage,id,{...rec,focus:rec.skill,strategy:mode==="clear"?"crowd":"boss"},spec.squad);
@@ -761,7 +746,7 @@ test("Soul linker uses a legal rod in all four guides and preserves the Phreeoni
   }
 });
 
-test("rejected weapons fall back by score, and a shield cannot evict the chosen weapon", () => {
+test("a shield conflict cancels the full outfit without replacing the current weapon", () => {
   const job = LOADOUT_JOBS.find(j=>j.id==="soul_linker");
   const spec = job.modes.clear;
   const fixture = matchingGear(job,"clear");
@@ -781,13 +766,8 @@ test("rejected weapons fall back by score, and a shield cannot evict the chosen 
     readAccount:()=>({jewels:{}}),jewelHoles:()=>0,saveCharacterWithStash(){},
     lineage:()=>[hero.job],specializationLimit:()=>2,validateTalents:()=>({}),
     talentSelection:()=>[],activeAdvancedTalents:()=>new Set()};
-  const result=applyBuiltInLoadout(ctx,job,"clear",hero);
-  assert.deepEqual(hero.equipped,{weapon:"rod"});
-  assert.match(result.weaponNotice,/替代武器/);
-  assert.ok(result.missingSlots.includes("shield"));
-  hero.inventory=hero.inventory.filter(it=>it.uid!=="old");
-  for(const item of hero.inventory)item.affixes=[{stat:"skill",skill:job.modes.boss.gearSkill,value:.2}];
-  assert.match(applyBuiltInLoadout(ctx,job,"boss",hero).weaponNotice,/保留原武器/);
+  assert.throws(()=>applyBuiltInLoadout(ctx,job,"clear",hero),/盾牌/);
+  assert.deepEqual(hero.equipped,{weapon:"old"});
 });
 
 test("no legal weapon cancels before changing equipment, stock, talents or training", () => {

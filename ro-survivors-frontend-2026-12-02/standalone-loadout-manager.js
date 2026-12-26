@@ -401,7 +401,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       weaponNotice = "推薦武器缺少或無法穿戴，" + action + "：" + (ctx.itemName?.(chosen) || "#" + chosen.itemId);
     }
   }
-  if (missingSlots.length) {
+  if (missingSlots.length && !ctx.preview) {
     const labels = missingSlots.map(slot => SLOT_LABELS[slot] || slot).join("、");
     const gearSkillName = SKILL_ZH[canonicalSkill(spec.gearSkill)] || ctx.skillName?.(spec.gearSkill) || spec.gearSkill;
     throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}」的裝備：${labels}。已取消整套套用並取消換裝，原裝備與設定保留。`);
