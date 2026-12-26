@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {soloRoster,startSquad} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {soloRoster,startSquad,squadReadiness} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
 
 const tank={job:"knight",role:"tank"},heal={job:"priest",role:"heal"},strike={job:"assassin",role:"strike"},cover={job:"wizard",role:"cover"};
 test("companions require an explicit choice and occupy at most four slots",()=>{
@@ -9,7 +9,15 @@ test("companions require an explicit choice and occupy at most four slots",()=>{
   assert.deepEqual(soloRoster({enabled:true,members:[tank,heal,tank,heal,tank]},jobs),[tank,heal,tank,heal]);
   assert.deepEqual(soloRoster({enabled:true,members:[strike,{job:"knight",role:"bad"}]},jobs),[]);
 });
-function setup(rows,run={},growth){
+test("pre-run squad summary reflects party size, level, role coverage and tank stance",()=>{
+  const ready=squadReadiness({count:3,members:[tank,heal]},50);
+  assert.equal(ready.ready,true);assert.match(ready.summary,/Lv\.50/);assert.deepEqual(ready.warnings,[]);
+  const warn=squadReadiness({count:3,members:[strike,heal]},70);
+  assert.equal(warn.ready,true);assert.match(warn.warnings[0],/\u5766\u8077/);
+  assert.equal(squadReadiness({count:5,members:[tank,heal]},33).ready,false);
+  assert.deepEqual(squadReadiness({count:2,stance:true,members:[strike]},30).warnings,[]);
+
+});function setup(rows,run={},growth){
   const hits=[];
   const game={state:"playing",player:{x:0,y:0},hp:45,stats:{maxHp:100,atk:45},time:1,
     enemies:[{x:10,y:4,def:{}},{x:43,y:8,def:{boss:"mvp"}}],

@@ -1524,6 +1524,21 @@ function trialPanel(parent,c,api){
   for(const field of [a,b,extra])field.onchange=()=>{out.replaceChildren();status.textContent=""}
 }
 
+export function squadReadiness(config={},level=1){
+  const count=Math.max(1,Math.min(5,Number(config.count)||1)),warnings=[],roles=[];
+  const tanks=config.stance?["玩家"]:[];
+  for(let i=0;i<count-1;i++){
+    const m=config.members?.[i],label="隊友 "+(i+1);
+    if(!m?.job||!Object.hasOwn(squadRoles,m.role)){warnings.push(label+" 缺職業或分工");continue}
+    roles.push(squadRoles[m.role]);
+    if(m.stance)tanks.push(label);
+  }
+  const ready=!warnings.length;
+  if(count>1&&!tanks.length&&!roles.includes(squadRoles.tank))warnings.push("未設坦職或坦克姿態");
+  const summary=count+" 人 · Base Lv."+level+" · "+(roles.join(" / ")||"無同行隊友")+
+    " · 坦克姿態："+(tanks.join("、")||"未開啟")+(count>1?" · 隊友本局等級跟隨玩家":"");
+  return {ready,summary,warnings};
+}
 const squadRoles={tank:"坦克",heal:"奶媽",aid:"輔助",cover:"協防",reserve:"後援",strike:"主攻擊手"};
 function squadStyle(id){
   if(["mage","wizard","sage","soul_linker","alchemist"].includes(id))return "magic";
@@ -1577,8 +1592,8 @@ export function squadPanel(parent,hero,jobs,build){
   }
   stance(area,config,"我的");
   el("small",area,"姿態開啟時，傷害 −20%、承傷 −15%、仇恨 ×5。");
-  const list=el("div",area),info=el("small",area);
-  const save=()=>{if(!writePref(key,config))info.textContent="設定未儲存，請檢查裝置空間。"};
+  const list=el("div",area),info=el("small",area),readiness=()=>{const r=squadReadiness(config,hero.level);info.textContent=r.summary+(r.warnings.length?"\n\u6AA2\u67E5\uFF1A"+r.warnings.join("\u3001"):"\n\u968A\u4F0D\u57FA\u672C\u7D44\u5408\u5B8C\u6574")};
+  const save=()=>{if(!writePref(key,config))info.textContent="設定未儲存，請檢查裝置空間。";else readiness()};
   for(let n=1;n<=5;n++){
     const choice=el("button",group,n+" 人","inv-chip");choice.type="button";
     choice.onclick=()=>{config.count=n;config.enabled=n>1;draw();save()};
@@ -1586,7 +1601,7 @@ export function squadPanel(parent,hero,jobs,build){
   function draw(){
     [...group.children].forEach((b,i)=>{b.classList.toggle("active",config.count===i+1);b.setAttribute("aria-pressed",String(config.count===i+1))});
     list.replaceChildren();
-    info.textContent="依角色記住設定，遠征、可同行的副本、活動與自動練功共用。不消耗背包物品。";
+    readiness();
     for(let i=0;i<config.count-1;i++){
       const entry=config.members[i],box=el("div",list,null,"squad-member");
       const row=el("div",box,null,"solo-row");

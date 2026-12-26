@@ -1,8 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {z7 as pick,z8 as chest,z9 as move,z11 as stop,z12 as finish} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
+import {z7 as pick,z8 as chest,z9 as move,z11 as stop,z12 as finish,leijiReadiness,saveChestPreset,applyChestPreset,clearChestTargets,chestPresetState} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
 
-function battle(draws=[]) {
+test("Leiji pre-run checks summarize the configured run and flag missing setup",()=>{
+  assert.equal(leijiReadiness({stage:"abyss",rounds:200,skills:["heal"],targets:[{id:"p_hp"}]}).ready,true);
+  const check=leijiReadiness({rounds:0,autoRevive:true,reviveBalance:5,reviveCost:10});
+  assert.equal(check.ready,false);
+  assert.equal(check.issues.length,3);
+});
+test("Leiji chest favorites save, restore, cap at four, and clear only active targets",()=>{
+  const plan={targets:[{id:"p_hp",slot:"potion"}]};
+  saveChestPreset(plan,"heal");plan.targets=[{id:"b_atk",slot:"blessing"}];
+  assert.equal(applyChestPreset(plan,0),true);assert.equal(plan.targets[0].id,"p_hp");
+  for(let i=0;i<5;i++){plan.targets=[{id:`x${i}`,slot:"dish"}];saveChestPreset(plan,`set${i}`)}
+  assert.equal(chestPresetState(plan).length,4);assert.equal(applyChestPreset(plan,99),false);
+  const reloaded=JSON.parse(JSON.stringify(plan));assert.equal(applyChestPreset(reloaded,3),true);
+
+  clearChestTargets(plan);assert.deepEqual(plan.targets,[]);assert.equal(chestPresetState(plan).length,4);
+});function battle(draws=[]) {
   return {
     _m7Q:{plan:{skills:["a","b"],focus:"b",deity:"a",chest:"quality"}},
     level:5,slots:[],maxSkills:2,perksLeft:{reroll:draws.length,focus:1},focused:new Set(),
