@@ -366,3 +366,32 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
   #hud #run-party.squad-live .rp-row{height:19px;font-size:11px}
   #hud #run-party.squad-live small{display:none}
 }
+
+/* Device-local controls, isolated from battle movement and account data. */
+.ro-compare{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.ro-compare td{padding:7px 5px;border-bottom:1px solid #8295b850;overflow-wrap:anywhere}
+.ro-compare td:not(:first-child){text-align:right}
+.ro-compare tr:first-child{background:#5679ac20;font-weight:bold}
+.ro-sync-date{font-size:12px;line-height:1.25;align-self:center;max-width:13em}
+.ro-alert,.ro-live{position:fixed;z-index:99996;color:#fff;background:#142441ed;border:1px solid #9fc8ee;border-radius:12px;font:600 14px/1.5 system-ui;box-shadow:0 4px 18px #07122942}
+.ro-alert{top:calc(17% + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:86vw;width:max-content;text-align:center;pointer-events:none;padding:6px 12px;color:#ffe08a}
+.ro-live{bottom:calc(env(safe-area-inset-bottom) + 12px);left:50%;transform:translateX(-50%);max-width:91vw;width:max-content;max-height:65dvh;overflow:auto;overscroll-behavior:contain;pointer-events:auto}
+.ro-live summary{cursor:pointer;padding:10px 16px;color:#b9edff;text-align:center}
+.ro-live div{white-space:pre-line;max-width:min(78vw,390px);padding:0 14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ro-live button{margin:10px}
+.ro-shortcuts{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:7px}
+.ro-shortcuts button,.ro-desk{min-height:44px;touch-action:manipulation}
+.ro-dim body:has(.ec-panel:not(.ec-locked))::after{content:"";position:fixed;inset:0;background:#0005;pointer-events:none;z-index:99995}
+:root[data-ro-size="large"]{--ro-text:17px}
+:root[data-ro-size="xl"]{--ro-text:20px}
+:root:is([data-ro-size="large"],[data-ro-size="xl"]) :is(.pt-modal,.lm-dialog,.ro-live,.ro-alert,.ro-compare,.ro-desk,.ec-panel,.save-transfer) :is(button,label,select,small,p,.lm-meta,.lm-sub,.pt-note,summary,.lm-status),:root:is([data-ro-size="large"],[data-ro-size="xl"]) :is(.ro-alert,.ro-live,.ro-desk,.ro-compare){font-size:var(--ro-text)!important;line-height:1.35;overflow-wrap:anywhere}
+@media(pointer:coarse){.ec-panel button,#leiji-stop,.pt-modal .inv-chip,#leiji-plan select{min-height:46px!important;touch-action:manipulation}}
+@media(orientation:landscape) and (max-height:560px){.ro-live{bottom:5px;max-height:80dvh}.ro-alert{top:4px}.ro-shortcuts{grid-template-columns:repeat(3,1fr)}}
+.select-window #save-transfer-actions{gap:4px;padding-inline:6px}
+.select-window #save-transfer-actions .ro-btn{padding-inline:5px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.select-window #save-transfer-actions #save-to-official{flex-basis:10em}
+@media(max-width:760px){
+  .select-window #save-transfer-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .select-window #save-transfer-actions #save-to-official{grid-column:auto}
+  .select-window #save-transfer-actions .ro-btn{margin:0;font-size:12px;padding:3px;min-height:44px}
+}

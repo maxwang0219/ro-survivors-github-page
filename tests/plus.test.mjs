@@ -30,13 +30,13 @@ test("completion limits stop the queue before replay",()=>{
     assert.ok(session.reason);
   }
 });
-test("presence sends only online status and drops stale callbacks",async()=>{
-  globalThis.document={getElementById:()=>null};
+test("presence sends tab visibility without account identifiers and drops stale callbacks",async()=>{
+  globalThis.document={getElementById:()=>null,hidden:false,addEventListener(){},removeEventListener(){}};
   let sync,tracked,removed=false;
-  const c={on(_,__,cb){sync=cb;return c},subscribe(cb){cb("SUBSCRIBED")},async track(v){tracked=v},presenceState:()=>({a:[{}]})};
+  const c={on(_,__,cb){sync=cb;return c},subscribe(cb){cb("SUBSCRIBED")},async track(v){tracked=v},presenceState:()=>({a:[tracked]})};
   const p=monitor({channel:name=>{assert.match(name,/^save-[0-9a-f]{64}$/);return c},async removeChannel(){removed=true}});
   await p.start("mock");
-  assert.deepEqual(tracked,{online:true});
+  assert.match(tracked.tab,/^\d+(-\d+){3}$/);assert.deepEqual(tracked,{online:true,tab:tracked.tab,hidden:false});
   sync();assert.match(p.text,/未偵測/);
   p.reset();sync();assert.ok(removed);assert.equal(p.text,"未連線");
 });

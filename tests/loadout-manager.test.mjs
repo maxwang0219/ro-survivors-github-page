@@ -12,7 +12,7 @@ const {LOADOUT_JOBS}=await import(process.env.RO_STAGED_GAME
   ? pathToFileURL(process.env.RO_STAGED_GAME+"/standalone-loadout-data.js").href
   : "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js");
 import {
-  resolveLoadoutJobId,
+  readCustomStore, previewOutfit, resolveLoadoutJobId,
   applyBuiltInLoadout,
   captureCustomLoadout,
   applyCustomLoadout,
@@ -116,7 +116,17 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   ctx.storage.setItem = (k, v) => ctx.storage.set(k, v);
   ctx.storage.getItem = k => ctx.storage.get(k) ?? null;
 
+  const snapshot=structuredClone({account,hero});
+  ctx.previewJeweler=(read,write)=>loadoutJeweler(read,write,0);
+  ctx.stats=c=>({maxHp:c.level,atk:c.jobLevel,haste:.1});
+  const preview=previewOutfit(ctx,lk,hero,"boss");
+  assert.deepEqual({account,hero},snapshot);
+  assert.equal(saved+refreshed+ctx.storage.size,0);
+  assert.equal(preview.count,18);
+  assert.equal(preview.points,18000);
+  assert.equal(preview.dust,1800);
   const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
+  assert.equal(previewOutfit(ctx,lk,hero,"boss").points,0);
   assert.equal(res.equippedCount, 9);
   assert.equal(res.socketedCount, 20);
   assert.equal(res.jewelCount, 18);assert.equal(account.dust,1900);assert.equal(account.kafra,19000);
@@ -457,4 +467,20 @@ test("squad-only custom presets preserve manual skills and team size",async()=>{
   assert.equal(squad.count,3);
   assert.equal(squad.stance,true);
   assert.equal(squad.members[0].job,"priest");
+});
+
+test("opening loadouts never moves or overwrites legacy preset slots, even without a migration flag",()=>{
+  const one={name:"打王",equipped:{weapon:{uid:"keep"}}},two={name:"自定義組合 2",talents:{x:2}};
+  for(const slots of [[one],[one,null],[null,two],[one,two],[one,two,null,one]]){
+    for(const useAccount of [true,false]){
+      const saved={lord_knight:structuredClone(slots)};
+      let writes=0;
+      const ctx={keyFor:k=>k,storage:{getItem:k=>k==="ro-survivors.loadout-custom.v1"?JSON.stringify(saved):null,
+        setItem(){writes++}},readAccount:()=>useAccount?{customLoadouts:saved}:{},writeAccount(){writes++}};
+      const data=readCustomStore(ctx);
+      assert.deepEqual(data.lord_knight,slots);
+      data.lord_knight[0]=null;
+      assert.deepEqual(saved.lord_knight,slots);assert.equal(writes,0);
+    }
+  }
 });

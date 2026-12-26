@@ -70,7 +70,7 @@ test("Ninja learns Mirror Image from its Stealth tree, with its icon, effects an
 });
 
 test("the battle chases, hits and shares the clone in place of the player", () => {
-  assert.match(main, /e\.netTo=this\.coop\.midOf\(s\)\),mirrorDecoyFor\$\(e,s\)\?\?s\}/);
+  assert.match(main, /e\.netTo=this\.coop\.midOf\(s\)\),mirrorDecoyFor\$\(e,s\)\?\?this\.soloSquad\?\.attract\(e\)\?\?s\}/);
   assert.match(main, /v\?this\.hurtPlayer\(p\.damage,p\):b\.mirror&&!b\.remote&&b\.hit\(p\.damage\)/);
   assert.match(main, /const c=mirrorDecoyFor\$\(e,this\.player\)\?\?this\.player/);
   assert.match(main, /c\.mirror\?c\.hit\(e\.damage\):this\.hurtPlayer\(e\.damage,e\)/);

@@ -1200,6 +1200,30 @@ function duration(seconds){
   const n=Math.round(seconds);
   return (n>=3600?Math.floor(n/3600)+"時":"")+Math.floor(n%3600/60)+"分"+String(n%60).padStart(2,"0")+"秒"
 }
+function readLoadoutRecord(id){
+  try{return JSON.parse(localStorage.getItem("leiji.loadout.v1."+id))}catch{return null}
+}
+function applyTouch(){
+  const prefs=readPref("display",{})||{};
+  const root=document.documentElement;
+  root.dataset.roSize=["large","xl"].includes(prefs.size)?prefs.size:"normal";
+  root.classList.toggle("ro-dim",!!prefs.dim);
+  root.classList.toggle("ro-eco",!!prefs.eco);
+}
+function touchSettings(body){
+  const wrap=el("details",body,null,"pt-block");
+  el("summary",wrap,"平板顯示與掛機省電");
+  const prefs=readPref("display",{})||{};
+  const save=()=>{if(writePref("display",prefs))applyTouch();else note(wrap,"裝置無法儲存顯示設定")};
+  const size=el("select",el("label",wrap,"介面及文字 "));
+  for(const [id,title] of [["normal","標準"],["large","放大"],["xl","特大"]])el("option",size,title).value=id;
+  size.value=prefs.size||"normal";size.onchange=()=>{prefs.size=size.value;save()};
+  for(const [key,label] of [["dim","掛機畫面調暗"],["eco","掛機省電（一般畫面上限 15 FPS）"]]){
+    const line=el("label",wrap,null,"plus-option"),input=el("input",line);input.type="checkbox";input.checked=!!prefs[key];
+    line.append(label);input.onchange=()=>{prefs[key]=input.checked;save()};
+  }
+}
+if(typeof document!=="undefined"&&document.documentElement?.dataset)applyTouch();
 function adventureDesk(hero,api,commands){
   const {body,close}=popup("冒險者管理中心");
   body.classList.add("adv-center");
@@ -1211,6 +1235,25 @@ function adventureDesk(hero,api,commands){
   const summary=el("div",body,null,"adv-summary");
   el("b",summary,hero.name+" · Base Lv "+hero.level+" ／ Job Lv "+hero.jobLevel);
   el("div",summary,"穿戴 T4 聖物 "+worn.filter(i=>i.tier===4&&i.quality===5).length+"／"+worn.length+" 件　·　關卡卡片 "+found+"／"+catalog.length+" 種");
+  const shortcuts=el("div",body,null,"adv-actions ro-shortcuts");
+  const open=(label,fn)=>btn(shortcuts,label,()=>{close();fn()});
+  if(commands.solo&&commands.openNpc){
+    open("一鍵配裝",()=>commands.openNpc("loadout-manager"));
+    if(commands.queue)open("雷基掛機",commands.queue);
+    open("遠征挑戰",()=>commands.openNpc("captain"));
+    if(commands.team){
+      const team=el("div",body);team.hidden=true;
+      btn(shortcuts,"虛擬隊友",()=>{team.hidden=!team.hidden;if(!team.hidden)commands.team(team)});
+    }
+  }
+  if(commands.bag)open("角色背包",commands.bag);
+  const dailyTime=today.idleMs||0;
+  note(summary,"今日通關率 "+(today.rounds?Math.round(100*today.wins/today.rounds)+"%":"—")+" · 掛機 "+duration(dailyTime/1000));
+  const state=$("google-cloud-save");
+  if(state)note(summary,state.textContent+" "+(state.dataset?.synced||""));
+  const rec=readLoadoutRecord(hero.id);
+  if(rec?.label)note(summary,"最近套用 · "+rec.label);
+  touchSettings(body);
   el("b",body,"今日冒險 · "+new Date().toLocaleDateString("zh-TW"));
   const stats=el("div",body,null,"adv-totals");
   for(const [label,value] of [
@@ -1226,7 +1269,7 @@ function adventureDesk(hero,api,commands){
   btn(actions,"裝備分析",()=>capacity(hero,api));
   btn(actions,"刷寶統計",()=>analytics(hero,api));
   btn(actions,"角色養成",commands.study);
-  if(commands.queue)btn(actions,"掛機管理",()=>{close();commands.queue()});
+  if(commands.queue&&!commands.solo)btn(actions,"掛機管理",()=>{close();commands.queue()});
   btn(actions,"卡片圖鑑",commands.cards);
   btn(actions,"系統資訊",deviceInfo);
   const trigger=$("google-cloud-save");
@@ -1235,7 +1278,7 @@ function adventureDesk(hero,api,commands){
       if(!confirm("離開普隆德拉，回到選角畫面開啟存檔管理？"))return;
       close();commands.saves()
     });
-    if(trigger.textContent&&trigger.textContent!=="雲端存檔")note(body,"雲端存檔 · "+trigger.textContent)
+    if(trigger.textContent&&trigger.textContent!=="Google 雲端存檔"&&trigger.textContent!=="雲端存檔")note(body,"雲端存檔 · "+trigger.textContent)
   }
   return body.closest("dialog")
 }

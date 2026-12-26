@@ -112,6 +112,6 @@ test("walls pull the opening monster closer, and fall back to a normal spawn poi
 });
 
 test("only fresh stage runs outside the tower, story and arenas get the opening wave", () => {
-  assert.match(main, /W\.storyRewards=\(\)=>R3\(a,s\),e\?W\.restore\(e\):W\.openingDue=!c&&!m\.story&&!W\.script\.arena,/);
+  assert.match(main, /W\.storyRewards=\(\)=>R3\(a,s\),[^\n]*?e\?\(W\.restore\(e\),[^\n]*?\):W\.openingDue=!c&&!m\.story&&!W\.script\.arena,/);
   assert.doesNotMatch(main, /openingDue:this\.openingDue/, "the flag is never saved, so a resume cannot replay it");
 });

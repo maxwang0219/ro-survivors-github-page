@@ -399,3 +399,22 @@ test("Moonlight steers around a wall and overrides a rescue until the toll",()=>
   delete game.moonBell;game.player.x=0;
   assert.equal(leijiMove(game)[0],-1);
 });
+
+import {hintText,trainingSummary} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
+test("battle messages use current bell, shield and recovery state",()=>{
+  const g={moonBell:{open:true,x:0,y:0,left:2.2},player:{x:146,y:0},raid:{shieldHp:120,state:{shield:30,time:1,expires:5}}};
+  assert.match(hintText(g),/快進入.*3 秒/);
+  g.player.x=145;assert.match(hintText(g),/已在鐘下/);
+  delete g.moonBell;assert.match(hintText(g),/25%.*4 秒/);
+  delete g.raid;g.soloSquad={members:[{hp:0,returnIn:8,down:1.5}]};
+  assert.match(hintText(g),/施救中.*2 秒/);
+  g.soloSquad.members[0].hp=100;assert.equal(hintText(g),"");
+});
+test("running ledger preserves older reports and counts only known outcomes",()=>{
+  const e={round:156,plan:{rounds:200},timing:{current:0,total:3600000,count:155},report:{rounds:155,time:3600000,sales:10000,cost:2000}};
+  const old=structuredClone(e);
+  assert.match(trainingSummary(e),/156／200.*待結算/);
+  assert.match(trainingSummary(e),/每小時 8,000/);
+  assert.deepEqual(e,old);
+  Object.assign(e.report,{decided:2,victories:1});assert.match(trainingSummary(e),/50%/);
+});

@@ -20,6 +20,7 @@ function fixture({ saved = null, mvps = [], record = {} } = {}) {
     } };
   const notifications = [];
   const context = {
+    saleThreshold:()=>19, policies:()=>({perfect:false}),
     hallChronicle,
     js: () => [structuredClone(hero)], aC: () => structuredClone(achievements),
     ad: state => { achievements = structuredClone(state); },

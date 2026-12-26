@@ -123,7 +123,14 @@ export async function installCloud(config, game, makeClient = createClient) {
   trigger.className = "ro-btn small";
   trigger.type = "button";
   game.actions.append(trigger);
-  const status = message => { trigger.textContent = message; };
+  const lastSync=document.createElement("small");
+  lastSync.className="ro-sync-date";lastSync.hidden=true;game.actions.after?.(lastSync);
+  function syncDate(base){
+    lastSync.textContent=base?.at?"上次同步 "+date(base.at):"";
+    if(trigger.dataset)trigger.dataset.synced=lastSync.textContent;
+    lastSync.hidden=!base?.at;
+  }
+  const status = message => { trigger.textContent = message === "雲端存檔" ? "Google 雲端存檔" : message; };
   status("雲端存檔");
   let busy = false, panel, generation = 0;
   let failed = false, verified;
@@ -228,6 +235,7 @@ export async function installCloud(config, game, makeClient = createClient) {
   }
   function remember(user, revision, hash, save, at) {
     localStorage.setItem(key, JSON.stringify({owner:user.id, revision, hash, progress:progress(save),at:at||null}));
+    syncDate({at});
     reviewBase=null;
     verified=undefined;
     status("已同步");
@@ -275,7 +283,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     const user = await session();
     if (!user) return status("請登入");
     if(!idle())return;
-    const base = baseline(user);
+    const base = baseline(user);syncDate(base);
     if (!base) return status("請比對");
     // An unchanged device only needs to ask for the server revision. Check
     // the actual stored strings so changes in other tabs are never skipped.
@@ -378,7 +386,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       notice("本機 · "+deviceType()+" · JSON "+storageSize(bytes)+" ／ 16 MiB 上限");
       if(bytes>=14*1024*1024)notice("接近備份容量上限，請先另存 JSON。","save-warning");
     }
-    const cachedBase=baseline(user);
+    const cachedBase=baseline(user);syncDate(cachedBase);
     if(cachedBase?.at)notice("本機上次同步的雲端版本 v"+cachedBase.revision+" · "+date(cachedBase.at));
     const remote = await rpc(user);
     if (!safe()) throw Error("Changed");
@@ -399,6 +407,23 @@ export async function installCloud(config, game, makeClient = createClient) {
       notice(name+"完整性檢查 · "+(issues.join("、")||"角色、裝備識別碼與庫存正常"),issues.length?"save-warning":"save-note")
     }
     if(local&&cloud){
+      const table=document.createElement("table");table.className="ro-compare";
+      const row=(...values)=>{
+        const tr=table.insertRow();
+        for(const val of values)tr.insertCell().textContent=String(val);
+      };
+      const left=inspectProgress(local),right=inspectProgress(cloud);
+      row("存檔項目","本機","雲端");
+      const sum=v=>Object.values(v||{}).reduce((a,b)=>a+Number(b||0),0);
+      for(const [name,read] of [["卡普拉點",x=>x.account.kafra],["裝備",x=>x.ids.size],["庫存卡片",x=>sum(x.account.cards)],["庫存寶石",x=>sum(x.account.jewels)]]){
+        row(name,...[left,right].map(x=>Number(read(x)||0).toLocaleString("zh-TW")));
+      }
+      for(const id of new Set([...left.people.keys(),...right.people.keys()])){
+        row((left.people.get(id)||right.people.get(id)).name,...[left,right].map(x=>x.people.has(id)?"Lv."+x.people.get(id).level:"缺少"));
+      }
+      panel.append(table);
+      const older=regression(progress(local),cloud);
+      if(older)notice("雲端"+older+"，使用雲端可能失去本機進度。","save-warning");
       const detail=document.createElement("details"),title=document.createElement("summary"),diff=document.createElement("div");
       detail.className="pt-block";title.textContent="比較本機與雲端進度";diff.style.whiteSpace="pre-wrap";
       detail.append(title,diff);panel.append(detail);
@@ -605,7 +630,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       }catch{health.note("storage")}
       health.event(event,auth);
     }
-    if (event === "SIGNED_OUT") { generation++; localStorage.removeItem(key); status("雲端存檔"); }
+    if (event === "SIGNED_OUT") { syncDate(null);generation++; localStorage.removeItem(key); status("雲端存檔"); }
   });
   if(privateAccess){
     let lastCheck=0;

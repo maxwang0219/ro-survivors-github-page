@@ -86,10 +86,12 @@ try {
         && copy.top >= title.top && paste.bottom <= title.bottom && paste.bottom <= files.top
         && [...document.querySelectorAll("#save-transfer-actions button")].every(button => {
           const box = button.getBoundingClientRect();
-          return !box.width || (box.top === rect("#save-export").top && box.right <= files.right);
+          return !box.width || ((innerWidth<=760?box.height>=44:box.top===rect("#save-export").top)
+            && box.left>=files.left && box.right<=files.right+.5 && box.bottom<=files.bottom+.5
+            && button.scrollWidth<=button.clientWidth+1);
         });
     });
-    assert.ok(visible, "code buttons must fit beside the title above a single row of file actions");
+    assert.ok(visible, "code buttons must fit beside the title above responsive file actions without clipped text");
   };
   await enter();
   await page.evaluate(() => window.makeSaveFixture());

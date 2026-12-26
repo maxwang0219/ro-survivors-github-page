@@ -5,7 +5,7 @@ const source=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/mai
 const extract=(start,end)=>source.split(start)[1].split(end)[0];
 const body=["useLocalFestivalIncense","useXmasStocking"].map(name=>"function "+name+extract("function "+name,"\n}")+"\n}").join("\n");
 const spawn=extract("if(localFestival&&m.rare&&!e){","\n  }");
-const launch=extract("await Zi(t,void 0,{...e.difficulty},n,null,1,null,null,null,", "),$uP0Q");
+const launch=extract("await Zi(t,void 0,diff,n,null,1,null,null,null,", "),$uP0Q");
 for(const stage of ["louyang","xmas"]){
   test(stage+" training consumes only its own enabled offering, retaining manual preferences",()=>{
     const run=new Function("s","e","manual","materials",`
