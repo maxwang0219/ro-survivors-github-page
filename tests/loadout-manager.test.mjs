@@ -7,18 +7,30 @@ const loadoutJeweler=(readStash,writeStash,roll=.99)=>createStandaloneJeweler({
 });
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {pathToFileURL} from "node:url";
 const {LOADOUT_JOBS,LOADOUT_SOURCE}=await import(process.env.RO_STAGED_GAME
   ? pathToFileURL(process.env.RO_STAGED_GAME+"/standalone-loadout-data.js").href
   : "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js");
 import {
   readCustomStore, previewOutfit, resolveLoadoutJobId, recommendedPetsForMode, applyRecommendedPet,
+  recommendedJewelsForSlot,
   visibleCustomSlotCount, readRecentLoadouts, rememberRecentLoadout,
   applyBuiltInLoadout,
   captureCustomLoadout,
   applyCustomLoadout,
   syncSquadConfig,
 } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+
+test("recommended jewel details use the same skill and mode rules as one-click loadouts",()=>{
+  const skillJewels={lookup:id=>id==="pierce"?{dmg:true,utils:["haste","area","pierce"]}:null};
+  const spec={skill:"pierce"};
+  assert.deepEqual(recommendedJewelsForSlot(spec,"clear","weapon",skillJewels),["r.pierce.4","r.pierce.4"]);
+  assert.deepEqual(recommendedJewelsForSlot(spec,"clear","acc1",skillJewels),["y.pierce.haste.4","y.pierce.haste.4"]);
+  assert.deepEqual(recommendedJewelsForSlot(spec,"clear","acc2",skillJewels),["y.pierce.area.4","y.pierce.area.4"]);
+  assert.deepEqual(recommendedJewelsForSlot(spec,"boss","head_top",skillJewels),["o.cd.4","o.critDmg.4"]);
+  assert.deepEqual(recommendedJewelsForSlot(spec,"raid","armor",skillJewels),["b.dr.4","b.hp.4"]);
+});
 
 test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets and valid trees", () => {
   assert.equal(LOADOUT_JOBS.length, 17);
@@ -35,6 +47,44 @@ test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets
   assert.equal(resolveLoadoutJobId({ job: "bard", look: { gender: "f" } }), "gypsy");
   assert.equal(resolveLoadoutJobId({ job: "knight", advancedJob: "lord_knight" }), "lord_knight");
   assert.equal(resolveLoadoutJobId({ job: "star_gladiator" }), "star_gladiator");
+});
+
+test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
+  const html = fs.readFileSync(new URL("../ro-survivors-frontend-2026-12-02/builds.html", import.meta.url), "utf8");
+  const start = html.indexOf("const JOBS = ") + "const JOBS = ".length;
+  const end = html.indexOf(";", start);
+  const sourceJobs = Object.fromEntries(JSON.parse(html.slice(start, end)).map(job => [job.id, job]));
+  const skillIds = JSON.parse(fs.readFileSync(new URL("../scripts/loadout-skills.json", import.meta.url), "utf8"));
+  const recommendedSkill = build => {
+    const match = build.skills.match(/專注鎖定[^：:]*：\s*【([^】]+)】/);
+    assert.ok(match, `Missing focus guidance for ${build.spec}`);
+    for (const raw of match[1].split(/或/)) {
+      const names = [raw, ...[...raw.matchAll(/[（(]([^）)]+)[）)]/g)].map(item => item[1]), raw.replace(/[（(].*?[）)]/g, "").trim()];
+      for (const slot of build.slots5) {
+        const label = slot.split(/[（(]/)[0].trim();
+        if (names.some(name => name && (label === name || label.startsWith(name) || name.startsWith(label))) && skillIds[label]) return skillIds[label];
+      }
+    }
+    assert.fail(`Cannot map focus guidance ${match[1]} to a skill slot`);
+  };
+  let checked = 0;
+  for (const job of LOADOUT_JOBS) {
+    const source = sourceJobs[job.id];
+    for (const mode of ["clear", "hybrid", "boss"]) {
+      const expected = recommendedSkill(source[mode]);
+      assert.equal(job.modes[mode].skill, expected, `${job.name} ${mode} focus`);
+      assert.equal(job.modes[mode].deity, expected, `${job.name} ${mode} Lv20 deity`);
+      checked++;
+    }
+    const raid = job.modes.raid;
+    const baseMode = ["hybrid", "boss", "clear"].find(mode => JSON.stringify(job.modes[mode].slots5) === JSON.stringify(raid.slots5));
+    assert.ok(baseMode, `${job.name} raid must reuse a documented flow`);
+    const expected = recommendedSkill(source[baseMode]);
+    assert.equal(raid.skill, expected, `${job.name} raid focus`);
+    assert.equal(raid.deity, expected, `${job.name} raid Lv20 deity`);
+    checked++;
+  }
+  assert.equal(checked, 68);
 });
 
 test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for owner, adjusts talents, and round-trips custom presets", () => {

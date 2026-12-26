@@ -1533,8 +1533,8 @@ export function squadReadiness(config={},level=1){
     roles.push(squadRoles[m.role]);
     if(m.stance)tanks.push(label);
   }
-  const ready=!warnings.length;
   if(count>1&&!tanks.length&&!roles.includes(squadRoles.tank))warnings.push("未設坦職或坦克姿態");
+  const ready=!warnings.length;
   const summary=count+" 人 · Base Lv."+level+" · "+(roles.join(" / ")||"無同行隊友")+
     " · 坦克姿態："+(tanks.join("、")||"未開啟")+(count>1?" · 隊友本局等級跟隨玩家":"");
   return {ready,summary,warnings};

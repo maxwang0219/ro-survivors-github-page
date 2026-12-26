@@ -48,6 +48,31 @@ def compact_tree(tree):
     return {"specs": specs, "nodes": nodes}
 
 
+def recommended_focus_skill(build, skill_ids):
+    """Resolve the first supported focus skill named by builds.html."""
+    text = build.get("skills", "")
+    match = re.search(r"專注鎖定[^：:]*：\s*【([^】]+)】", text)
+    if not match:
+        raise ValueError(f"Missing focus recommendation in build: {build.get('spec', '')[:80]}")
+
+    candidates = [part.strip() for part in re.split(r"或", match.group(1))]
+    slots = build.get("slots5", [])
+    for candidate in candidates:
+        # Some labels include an alternate name in parentheses, such as
+        # 神槍瞄準（百步穿楊） or 苦無投擲（投擲飛刀）.
+        names = [candidate]
+        names.extend(re.findall(r"[（(]([^）)]+)[）)]", candidate))
+        names.append(re.sub(r"[（(].*?[）)]", "", candidate).strip())
+        names = [re.sub(r"^v[0-9.]+\s*", "", name).strip() for name in names]
+        for slot in slots:
+            label = re.split(r"[（(]", slot)[0].strip()
+            if any(name and (label == name or label.startswith(name) or name.startswith(label)) for name in names):
+                skill_id = skill_ids.get(label)
+                if skill_id:
+                    return skill_id
+    raise ValueError(f"Focus recommendation does not match a slot: {match.group(1)}")
+
+
 CRIT_CLEAR_JOBS = {"lord_knight", "sniper", "champion", "assassin_cross", "stalker"}
 
 
@@ -457,8 +482,8 @@ def main():
                     "label": label,
                     "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
                     "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
-                    "skill": meta[f"{base_mode}Skill"],
-                    "deity": meta.get(f"{base_mode}Deity", meta[f"{base_mode}Skill"]),
+                    "skill": recommended_focus_skill(b, skill_ids),
+                    "deity": recommended_focus_skill(b, skill_ids),
                     **({"gearSkill": meta[f"{base_mode}GearSkill"]} if f"{base_mode}GearSkill" in meta else {}),
                     "twoHand": two_hand,
                     "primaryStats": m_pri,
@@ -490,8 +515,8 @@ def main():
                 "label": label,
                 "spec": b.get("spec", ""),
                 "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
-                "skill": meta[f"{mode}Skill"],
-                "deity": meta.get(f"{mode}Deity", meta[f"{mode}Skill"]),
+                "skill": recommended_focus_skill(b, skill_ids),
+                "deity": recommended_focus_skill(b, skill_ids),
                 **({"gearSkill": meta[f"{mode}GearSkill"]} if f"{mode}GearSkill" in meta else {}),
                 "twoHand": two_hand,
                 "primaryStats": m_pri,

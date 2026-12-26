@@ -13,7 +13,7 @@ test("pre-run squad summary reflects party size, level, role coverage and tank s
   const ready=squadReadiness({count:3,members:[tank,heal]},50);
   assert.equal(ready.ready,true);assert.match(ready.summary,/Lv\.50/);assert.deepEqual(ready.warnings,[]);
   const warn=squadReadiness({count:3,members:[strike,heal]},70);
-  assert.equal(warn.ready,true);assert.match(warn.warnings[0],/\u5766\u8077/);
+  assert.equal(warn.ready,false);assert.match(warn.warnings[0],/\u5766\u8077/);
   assert.equal(squadReadiness({count:5,members:[tank,heal]},33).ready,false);
   assert.deepEqual(squadReadiness({count:2,stance:true,members:[strike]},30).warnings,[]);
 

@@ -13,10 +13,14 @@ const SKILL_ZH = {
   heavens_drive: "崩裂術",
   earth_spike: "地震術",
   phantasmic_arrow: "幻影箭",
+  advanced_sharpshot: "銳利射擊",
   beast_strafing: "動物猛擊",
+  advanced_falcon_assault: "獵鷹突擊",
   arrow_vulcan: "奧義箭亂舞",
+  advanced_tarot: "命運的塔羅牌",
   magnus_exorcismus: "十字驅魔攻擊",
   finger_offensive: "彈指神通",
+  advanced_palm_strike: "猛虎硬爬山",
   asura_strike: "阿修羅霸凰拳",
   grimtooth: "無影之牙",
   sonic_blow: "音速投擲",
@@ -39,9 +43,11 @@ const SKILL_ZH = {
   advanced_soul_burn: "精神耗弱術",
   advanced_investigate: "浸透勁",
   advanced_soul_rend: "心靈震波",
+  advanced_preserve: "自由保護",
   advanced_cart_termination: "手推車終結技",
   advanced_sphere_mine: "氣泡蟲召喚",
   advanced_acid_bomb: "強酸火煙瓶投擲",
+  warmth_sun: "太陽的溫暖",
 };
 const SLOTS = ["weapon", "shield", "head_top", "head_mid", "head_low", "armor", "garment", "shoes", "acc1", "acc2"];
 const SLOT_LABELS = {
@@ -111,6 +117,25 @@ export function applyRecommendedPet(ctx, target, petId) {
   const catalog = Array.isArray(ctx.petCatalog) ? ctx.petCatalog : Object.values(ctx.petCatalog ?? {});
   if (!catalog.some(pet => pet.id === petId) || !ctx.readPets?.()?.pets?.[petId]) return false;
   return ctx.applyPet?.(target, petId) === true;
+}
+
+export function recommendedJewelsForSlot(spec, mode, slot, skillJewels) {
+  const skill = spec?.gearSkill || spec?.skill;
+  if ((slot === "weapon" || slot === "shield") && skill) {
+    const recipe = skillJewels?.lookup?.(skill);
+    return recipe?.dmg ? [`r.${skill}.4`, `r.${skill}.4`] : [];
+  }
+  if ((slot === "acc1" || slot === "acc2") && skill) {
+    const utils = skillJewels?.lookup?.(skill)?.utils ?? [];
+    const picked = ["haste", "area", "reach", "duration", "pierce"].filter(key => utils.includes(key));
+    if (!picked.length) return [];
+    return [`y.${skill}.${picked[slot === "acc1" ? 0 : 1] ?? picked[0]}.4`, `y.${skill}.${picked[slot === "acc1" ? 0 : 1] ?? picked[0]}.4`];
+  }
+  if (["head_top", "head_mid", "head_low"].includes(slot)) {
+    return mode === "clear" ? ["o.cd.4", "o.area.4"] : mode === "boss" ? ["o.cd.4", "o.critDmg.4"] : ["o.cd.4", "o.crit.4"];
+  }
+  if (["armor", "garment", "shoes"].includes(slot)) return ["b.dr.4", "b.hp.4"];
+  return [];
 }
 
 export function visibleCustomSlotCount(slots = []) {
@@ -343,32 +368,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const {account,take} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
 
-  const desiredJewelsForSlot = (slot) => {
-    const skill = spec.gearSkill || spec.skill;
-    if (slot === "weapon" || slot === "shield") {
-      const recipe = ctx.skillJewels?.lookup?.(skill);
-      if (recipe?.dmg) return [`r.${skill}.4`, `r.${skill}.4`];
-      return [];
-    }
-    if (slot === "acc1" || slot === "acc2") {
-      const recipe = ctx.skillJewels?.lookup?.(skill);
-      const utils = recipe?.utils ?? [];
-      const order = ["haste", "area", "reach", "duration", "pierce"];
-      const picked = order.filter(u => utils.includes(u));
-      if (!picked.length) return [];
-      const u1 = picked[0];
-      const u2 = picked[1] ?? picked[0];
-      const u = slot === "acc1" ? u1 : u2;
-      return [`y.${skill}.${u}.4`, `y.${skill}.${u}.4`];
-    }
-    if (slot === "head_top" || slot === "head_mid" || slot === "head_low") {
-      return mode === "clear" ? ["o.cd.4", "o.area.4"] : mode === "boss" ? ["o.cd.4", "o.critDmg.4"] : ["o.cd.4", "o.crit.4"];
-    }
-    if (slot === "armor" || slot === "garment" || slot === "shoes") {
-      return ["b.dr.4", "b.hp.4"];
-    }
-    return [];
-  };
+  const desiredJewelsForSlot = slot => recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels);
 
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
     const keys = desiredJewelsForSlot(slot);
@@ -804,6 +804,9 @@ export function openLoadoutManager(ctx) {
       .lm-eq-tag{font-size:11px;padding:2px 8px;border-radius:999px;background:#065f46;color:#a7f3d0;border:1px solid #34d399;font-weight:700;white-space:nowrap}
       .lm-meta{font-size:12px;color:#9aa5bf;line-height:1.45}
       .lm-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+      .lm-recommendation{border:1px solid #343d55;border-radius:8px;background:#171b27;padding:0 9px;font-size:12px;color:#cbd5e1;line-height:1.5}
+      .lm-recommendation summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:#c5d5ff;font-weight:700}
+      .lm-recommendation p{margin:4px 0 8px;overflow-wrap:anywhere}
       .lm-btn{border:1px solid #3c4663;background:#252c3f;color:#eef1f7;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer}
       .lm-btn:hover{background:#323b54}
       .lm-btn.primary{background:linear-gradient(135deg,#c99a3a,#9a6f1f);border-color:#e0b75c;color:#111}
@@ -819,7 +822,7 @@ export function openLoadoutManager(ctx) {
     </style>
     <div class="lm-head">
       <div>
-        <h2>更換裝備員 · 長按流派查看裝備與技能</h2>
+        <h2>更換裝備員 · 展開流派看完整建議</h2>
         <div class="lm-sub" id="lm-hero-info"></div>
       </div>
       <button type="button" class="lm-close" id="lm-close">關閉</button>
@@ -908,6 +911,14 @@ export function openLoadoutManager(ctx) {
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         const deityId = m.deity || m.skill;
         const deityName = ctx.skillName?.(deityId) || SKILL_ZH[deityId] || deityId || "無";
+        const gearLines = Object.entries(m.gear ?? {}).filter(([slot,ids])=>ids?.length&&!(m.twoHand&&slot==="shield"))
+          .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.gearName?.(id)||`#${id}`).join("／")}`);
+        const cardLines = Object.entries(m.cards ?? {}).filter(([,ids])=>ids?.length)
+          .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.cardName?.(id)||`#${id}`).join("、")}`);
+        const jewelLines = Object.keys(m.gear ?? {}).filter(slot=>!(m.twoHand&&slot==="shield"))
+          .map(slot=>[slot,recommendedJewelsForSlot(m,mode,slot,ctx.skillJewels)])
+          .filter(([,keys])=>keys.length)
+          .map(([slot,keys])=>`${SLOT_LABELS[slot]||slot}：${[...new Set(keys)].map(key=>ctx.jewelName?.(key)||key).join("、")}`);
         const petGuide = recommendedPetsForMode(job, mode, ctx.petCatalog, ctx.readPets?.()?.pets, ctx.petName, ctx.petEffects, ctx.petScore);
         const petButton = (pet, budget = false) => pet.owned
           ? `<button type="button" class="lm-btn" data-act="apply-pet" data-pet-id="${esc(pet.id)}" data-job="${job.id}" data-mode="${mode}" title="${budget ? "攻略平價替代" : "攻略首選"}">${budget ? "平價替代：" : "推薦："}${esc(pet.name)} · ${esc(pet.reason)}${target?.pet===pet.id?"（目前攜帶）":""}</button>`
@@ -922,6 +933,14 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).join("、"))}</div>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
+            <details class="lm-recommendation">
+              <summary>完整配裝、卡片、寶石與推薦思路</summary>
+              <p><b>流派用途：</b>${esc(m.spec || m.label)}。核心技能為 ${esc(focusName)}；主要屬性 ${esc((m.primaryStats||job.primaryStats||[]).map(x=>x.toUpperCase()).join("、")||"依角色")}${m.secondaryStats?.length?`，輔助屬性 ${esc(m.secondaryStats.map(x=>x.toUpperCase()).join("、"))}`:""}。</p>
+              <p><b>裝備候選：</b>${esc(gearLines.join("；")||"未列裝備")}</p>
+              <p><b>卡片配置：</b>${esc(cardLines.join("；")||"未列卡片")}</p>
+              <p><b>寶石建議：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
+              <p>套用時會再依背包可用裝備、技能詞條及屬性評分挑選；寶石依技能配方與流派用途配置。實際效果仍以角色可用孔位和材料為準。</p>
+            </details>
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
             <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
             <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
@@ -971,25 +990,6 @@ export function openLoadoutManager(ctx) {
     return (ctx.characters || []).find(c => resolveLoadoutJobId(c) === job.id) || null;
   }
 
-  let hold;
-  let origin;
-  const cancelHold=()=>{origin=null;clearTimeout(hold)};
-  dialog.addEventListener("pointerdown",event=>{
-    cancelHold();
-    const card=event.target.closest(".lm-card");
-    const button=card?.querySelector('[data-act="apply-builtin"]');
-    if(!button||event.target.closest("button"))return;
-    const job=LOADOUT_JOBS.find(j=>j.id===button.dataset.job),spec=job.modes[button.dataset.mode];
-    origin=[event.clientX,event.clientY];
-    hold=setTimeout(()=>{
-      if(!dialog.open)return;
-      const gear=Object.entries(spec.gear).filter(([slot,ids])=>ids.length&&!(spec.twoHand&&slot==="shield"))
-        .map(([slot,ids])=>SLOT_LABELS[slot]+" · "+ids.map(id=>ctx.gearName?.(id)||id).join("／"));
-      window.alert(job.name+" · "+spec.label+"\n"+spec.slots5.join("、")+"\n"+gear.join("\n"));
-    },550);
-  });
-  dialog.addEventListener("pointermove",e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>9)cancelHold()});
-  for(const name of ["pointerup","pointercancel","scroll","close"])dialog.addEventListener(name,cancelHold,true);
   const rememberBefore=(target,job,mode,preset)=>{
     ctx.refreshInventory?.(target);
     const preview=previewOutfit(ctx,job,target,mode,preset);
