@@ -87,6 +87,39 @@ test("all 68 focus and Lv20 deity presets match the skill recommended by builds.
   assert.equal(checked, 68);
 });
 
+test("all 68 automatic talent trees match the four builds.html tree sources", () => {
+  const html = fs.readFileSync(new URL("../ro-survivors-frontend-2026-12-02/builds.html", import.meta.url), "utf8");
+  const sourceTree = name => {
+    const match = html.match(new RegExp(`const ${name} = (.*?);`));
+    assert.ok(match, `Missing ${name} in builds.html`);
+    return JSON.parse(match[1]);
+  };
+  const sources = {
+    clear: sourceTree("ALL_TREES"),
+    hybrid: sourceTree("HYBRID_TREES"),
+    boss: sourceTree("BOSS_TREES"),
+    raid: sourceTree("RAID_TREES").abyss_03,
+  };
+  const compactTree = tree => {
+    if (!tree) return null;
+    const branches = tree.branches.filter(branch => branch.spent > 0);
+    return {
+      specs: branches.map(branch => branch.branch),
+      nodes: branches.flatMap(branch => branch.nodes
+        .filter(node => node.pts > 0)
+        .map(node => [branch.branch, node.r, node.c, node.pts])),
+    };
+  };
+  let checked = 0;
+  for (const job of LOADOUT_JOBS) {
+    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+      assert.deepEqual(job.trees[mode], compactTree(sources[mode][job.id]), `${job.name} ${mode} talent tree`);
+      checked++;
+    }
+  }
+  assert.equal(checked, 68);
+});
+
 test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for owner, adjusts talents, and round-trips custom presets", () => {
   const lk = LOADOUT_JOBS.find(j => j.id === "lord_knight");
   const talentsRegistry = {};
