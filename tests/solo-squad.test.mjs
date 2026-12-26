@@ -426,3 +426,37 @@ test("running ledger preserves older reports and counts only known outcomes",()=
   assert.deepEqual(e,old);
   Object.assign(e.report,{decided:2,victories:1});assert.match(trainingSummary(e),/50%/);
 });
+
+test("Abyss tank takes aggro only in reach and retries after the cooldown",()=>{
+  const {game,squad}=setup([{...tank,stance:true}],{hp:100});
+  const state={floor:2,target:0,time:1,until:0};
+  const calls=[];
+  const boss=game.enemies[1];boss.hp=500;boss.x=300;
+  game.raid={boss,state,provoke:id=>calls.push(id)};
+  squad.step(.1);assert.deepEqual(calls,[]);
+  boss.x=50;squad.step(.1);assert.deepEqual(calls,[1]);
+  game.time=6;squad.step(.1);assert.deepEqual(calls,[1]);
+  game.time=7;state.target=1;squad.step(.1);assert.deepEqual(calls,[1]);
+  state.target=0;squad.step(.1);assert.deepEqual(calls,[1,1]);
+  boss.dead=true;game.time=15;squad.step(.1);assert.equal(calls.length,2);
+});
+test("Abyss healer saves the leader before a more wounded ally",()=>{
+  const {game,squad}=setup([heal,strike]);
+  const boss=game.enemies[1];boss.hp=500;
+  game.raid={boss,state:{floor:2}};
+  squad.members[1].hp=10;
+  squad.step(.1);assert.ok(game.hp>45);assert.equal(squad.members[1].hp,10);
+});
+test("Abyss gunner closes on shield and retreats on expiry or aggro without changing settings",()=>{
+  const plan=Object.freeze({strategy:"boss",focus:"tracking",distance:"auto"});
+  const {game,squad}=setup([strike],{hp:100,_m7Q:{plan}});
+  game.soloSquad=squad;
+  const boss=game.enemies[1];boss.x=240;boss.y=0;boss.hp=500;
+  const state={floor:2,time:25,target:0,shield:0,stun:0,expires:35};
+  game.raid={boss,state,me:0,shieldHp:100};
+  assert.ok(leijiMove(game)[0]<0);
+  state.shield=100;assert.ok(leijiMove(game)[0]>0);
+  state.time=34;assert.ok(leijiMove(game)[0]<0);
+  state.shield=0;assert.ok(leijiMove(game)[0]<0);
+  assert.equal(game._m7Q.plan,plan);
+});

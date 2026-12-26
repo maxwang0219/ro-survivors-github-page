@@ -1835,6 +1835,13 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const shelter=bell?.open&&!bell.owner.dead?bell:null;
     const boss=bell?.cat||(game.raid?.state?.shield>0?game.raid.boss:null);
     const shield=boss&&!boss.dead&&!boss.removed&&!(boss.hp<=0)&&!(boss.hiddenUntil>game.time);
+    const raid=game.raid;
+    const dragon=Number.isInteger(raid?.state?.floor)&&!game.coop?raid.boss:null;
+    const fighting=dragon&&!dragon.dead&&!dragon.removed&&dragon.hp>0&&!shelter;
+    const guard=fighting&&m.stance&&front&&
+      ["knight","crusader","swordsman","paladin","lord_knight"].includes(m.build?.c?.job??m.job);
+    const protect=fighting&&healer&&game.hp>0&&health(player)<.6;
+    if(guard)target=dragon;
     if(shield)target=boss;
     if(target&&!m.rescue&&!shield&&game._m7Q&&members.length>1)
       claims.set(target,(claims.get(target)||0)+1);
@@ -1853,6 +1860,18 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     }else if(m.rescue){
       x=m.rescue.x;y=m.rescue.y;m.action="施救";
       if(dist(m,m.rescue)<55){x=p.x;y=p.y}
+    }else if(guard){
+      // Face breath attacks away from the back line.
+      const [ux,uy]=unit(player,dragon);
+      x=dragon.x+ux*60;y=dragon.y+uy*60;m.action="接敵";
+    }else if(shield&&fighting&&!retreat&&!protect&&range>160){
+      // Stay within the equipped skill's reach; fan out to avoid stacking.
+      const [ux,uy]=unit(dragon,player);
+      x=dragon.x+ux*range*.76-uy*side*45;
+      y=dragon.y+uy*range*.76+ux*side*45;
+      m.action="破盾";
+    }else if(protect&&dist(m,player)>190){
+      x=player.x;y=player.y;m.action="護援";
     }else if(target&&!retreat){
       const [ux,uy]=unit(anchor,target),gap=dist(anchor,target);
       const flank=side*(front?14:range<150?32:64);
@@ -1866,8 +1885,15 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         x=p.x+rx*95-ry*side*35;y=p.y+ry*95+rx*side*35;m.action="拉開";
       }
     }
+    // Keep the healer inside cast range even when the leader is kiting.
+    if(fighting&&healer&&!m.rescue&&!retreat){
+      const reach=Math.hypot(x-player.x,y-player.y);
+      if(reach>225&&(!shield||protect)){
+        x=player.x+(x-player.x)*225/reach;y=player.y+(y-player.y)*225/reach;
+      }
+    }
     const radius=Math.hypot(x-player.x,y-player.y);
-    if(!shelter&&!shield&&radius>405&&!m.rescue){
+    if(!shelter&&!shield&&!guard&&radius>405&&!m.rescue){
       x=player.x+(x-player.x)*405/radius;y=player.y+(y-player.y)*405/radius;
     }
     // Regi-style optimized pathing: A* detour around walls + multi-angle crowd/wall steering + smooth heading.
@@ -1944,8 +1970,17 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       }
     }else{m.heading=null}
     a.update(dt,vx,vy);
+    // Sword line Provoke has 170 reach and a six second base cooldown.
+    // Let the raid own threat, forced duration and expiry.
+    if(guard&&!m.rescue&&raid.provoke&&raid.state.target!==m.mid&&raid.state.until<=raid.state.time&&
+       game.time>=(m.provokeAt??0)&&dist(m,dragon)<=170&&
+       (!game.walk||game.walk.lineClear(p.x,p.y,dragon.x,dragon.y))){
+      raid.provoke(m.mid);
+      m.provokeAt=game.time+6;m.action="挑釁";
+    }
     if(m.aid<=0&&healer){
-      const low=[{hp:game.hp,max:game.stats.maxHp},...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
+      const leader={hp:game.hp,max:game.stats.maxHp};
+      const low=protect?leader:[leader,...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
       if(low.hp<low.max*(backup?.42:.94)&&dist(m,low.actor?low:player)<300){
         const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2+(m.build?.stats.int||0)*.5);
         const effective=Math.min(amount,low.max-low.hp);if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else if(game.healFromSquad)game.healFromSquad(amount,m.mid);else game.healPlayer(amount);
@@ -1954,7 +1989,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       }
     }
     if(shelter||m.rescue)return;
-    if(support&&inRange.length&&m.aid<=0){
+    if(support&&!shield&&inRange.length&&m.aid<=0){
       for(const enemy of inRange)enemy.slowUntil=Math.max(enemy.slowUntil||0,game.time+1.5);
       m.aid=2.5*(m.build?.haste??1);
     }
