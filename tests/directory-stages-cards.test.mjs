@@ -133,7 +133,12 @@ test("buildStageCatalog includes expedition, festival, rare mob, and drop rates"
   assert.deepEqual(xmas.balls[0].droppers, ["冰巨人"]);
 
   assert.equal(filterStages(stageCatalog, { category: "expedition" }).length, 1);
-  assert.equal(filterStages(stageCatalog, { category: "event" }).length, 2);
+  const events = filterStages(stageCatalog, { category: "event" });
+  assert.equal(events.length, 3);
+  const desert = events.find(stage => stage.id === "sograt_desert");
+  assert.equal(desert.category, "special");
+  assert.equal(desert.mvps[0].id, "phreeoni");
+  assert.equal(desert.mvps[0].card.id, 4121);
   assert.deepEqual(filterStages(stageCatalog, { query: "巨大白幽靈" }).map(s => s.id), ["glast_heim"]);
 });
 
@@ -153,7 +158,7 @@ test("buildCardCatalog classifies normal/mini/mvp and compound slots with stage 
 
   assert.deepEqual(filterCards(cardCatalog, { rank: "mini" }).map(c => c.id).sort(), [4303, 4417]);
   assert.deepEqual(filterCards(cardCatalog, { slot: "garment" }).map(c => c.id).sort(), [4133, 4303]);
-  assert.deepEqual(filterCards(cardCatalog, { rank: "mvp", slot: "weapon" }).map(c => c.id).sort(), [4147, 4318]);
+  assert.deepEqual(filterCards(cardCatalog, { rank: "mvp", slot: "weapon" }).map(c => c.id).sort(), [4121, 4147, 4318]);
   assert.deepEqual(filterCards(cardCatalog, { query: "薑餅城" }).map(c => c.id).sort(), [4196, 4318, 4324, 4417]);
   assert.deepEqual(filterCards(cardCatalog, { query: "愛麗絲" }).map(c => c.id), [4253]);
 });
