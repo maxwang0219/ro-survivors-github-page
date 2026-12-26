@@ -720,3 +720,39 @@ test("reject mismatched catalog entries before touching character or stash",asyn
   assert.throws(()=>applyBuiltInLoadout(ctx,job,"clear",hero),/攻略資料不符/);
   assert.deepEqual(hero,before);
 });
+
+
+// The same release and supply helpers service both presets and guide builds.
+for (const [name, loose, dust, kafra, crafted, shortage] of [
+  ["stocked",2,200,2000,0,""],
+  ["empty",0,200,2000,2,""],
+  ["partial",0,130,1400,1,"補齊 1 顆還缺 70 粉塵、600 卡普拉點數"],
+  ["dust",0,99,2000,0,"補齊 2 顆還缺 101 粉塵"],
+  ["points",0,200,999,0,"補齊 2 顆還缺 1,001 卡普拉點數"],
+  ["neither",0,0,0,0,"補齊 2 顆還缺 200 粉塵、2,000 卡普拉點數"],
+  ["mixed quality",1,200,2000,1,""],
+]) test("retired shield returns sockets before crafting: "+name,()=>{
+  const weapon={uid:"w",itemId:1477,cards:[],jewels:[]};
+  const shield={uid:"s",itemId:2115,cards:[4138],jewels:["r.pierce.1","r.pierce.2"]};
+  const acc={uid:"a",itemId:2679,cards:[],jewels:[]};
+  const hero={id:"k",job:"knight",inventory:[weapon,shield,acc],equipped:{shield:"s"},cards:{},talents:{}};
+  let account={dust,kafra,jewels:{"y.pierce.haste.1":loose}};
+  const ctx={isOwner:true,craftDust:100,craftKafra:1000,loadoutJeweler,jewelHoles:()=>2,
+    readAccount:()=>account,saveCharacterWithStash:(_,next)=>{account=next},
+    unequipHolder:()=>null,equipItem:(h,id,slot)=>{h.equipped[slot]=id},
+    unsocketCard(h,id,i){assert.equal(id,"s");h.cards[shield.cards[i]]=1;shield.cards[i]=null},
+    talentSelection:()=>[],activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),storage:{}};
+  const preset={equipped:{weapon,acc1:acc},jewels:{w:["r.pierce.4","r.pierce.4"],a:["y.pierce.haste.4","y.pierce.haste.4"]}};
+  for(let i=0;i<2;i++){
+    const result=applyCustomLoadout(ctx,LOADOUT_JOBS[0],preset,hero);
+    assert.equal(result.materialShortage,shortage);
+    assert.deepEqual(shield.cards,[null]);
+    assert.deepEqual(shield.jewels,[null,null]);
+    assert.deepEqual(hero.cards,{4138:1});
+    assert.deepEqual([...weapon.jewels].sort(),["r.pierce.1","r.pierce.2"]);
+    assert.equal(acc.jewels.filter(Boolean).length,loose+crafted);
+    assert.equal(account.dust,dust-crafted*100);
+    assert.equal(account.kafra,kafra-crafted*1000);
+    assert.equal(hero.inventory.length,3);
+  }
+});
