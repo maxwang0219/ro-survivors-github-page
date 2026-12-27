@@ -430,9 +430,11 @@ export function validateRecommendation(ctx, entry, mode, target) {
 function fixedLoadoutWeapon(job, mode) {
   if (["champion","star_gladiator"].includes(job.id) && ["boss","raid"].includes(mode)) return {id:1812, name:"鷹爪拳套"};
   if (job.id === "stalker" && ["hybrid","boss","raid"].includes(mode)) return {id:1219, name:"長柄短劍"};
+  if (job.id === "ninja" && mode === "boss") return {id:13303,name:"風魔熱火飛鏢"};
+  if (job.id === "sniper" && ["hybrid","boss","raid"].includes(mode)) return {id:1722,name:"貝利斯塔強弩"};
   if (job.id !== "high_priest") return null;
-  if (mode === "hybrid" || mode === "boss") return {id:1528, name:"聖錘 十字星"};
-  if (mode === "clear" || mode === "raid") return {id:1557, name:"預言錄"};
+
+  if (["clear","hybrid","boss","raid"].includes(mode)) return {id:1557, name:"預言錄"};
   return null;
 }
 
@@ -461,7 +463,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
     const expectedItemSlot = ITEM_SLOT[slot] ?? slot;
-    const fixed = slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
+    const fixed = slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
+      ? {id:2288,name:"整人面具"} : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
       if (fixed && item.itemId !== fixed.id) return false;
@@ -492,13 +495,13 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const compatibleCandidates = affixCandidates;
 
     if (fixed && !compatibleCandidates.length) {
-      const reason = !target.inventory.some(item=>item.itemId===fixed.id) ? "背包中沒有這把武器"
-        : !candidates.length ? "武器已由其他角色使用或無法選取"
+      const reason = !target.inventory.some(item=>item.itemId===fixed.id) ? "背包中沒有這件裝備"
+        : !candidates.length ? "裝備已由其他角色使用或無法選取"
         : !skillCandidates.length ? "需 T4 聖物與符合流派的詞條（"+allowed.map(id=>id==="basic"?"普攻 +20%":(SKILL_ZH[id] || ctx.skillName?.(id) || id)).join("／")+"）"
         : "缺少 +4% 冷卻縮減詞條";
       const error = new Error(spec.label+" 指定 "+fixed.name+"（#"+fixed.id+"）。"+reason+"。已保留原裝備與設定。");
       error.code = "loadout-missing-required-gear";
-      error.missingSlots = ["weapon"];
+      error.missingSlots = [slot];
       throw error;
     }
     if (!compatibleCandidates.length) {
@@ -529,9 +532,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 
     const chosen = trySlot(ctx, target, equipped, slot, compatibleCandidates);
     if (!chosen && fixed) {
-      const error = new Error("目前無法穿戴指定武器「"+fixed.name+"」，已保留原裝備與設定。");
+      const error = new Error("目前無法穿戴指定裝備「"+fixed.name+"」，已保留原裝備與設定。");
       error.code = "loadout-missing-required-gear";
-      error.missingSlots = ["weapon"];
+      error.missingSlots = [slot];
       throw error;
     }
     if (!chosen) {
