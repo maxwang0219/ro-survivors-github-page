@@ -79,7 +79,11 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
   assert.equal(replacedCards, 50, "Stone Shooter count after five measured Fire Turtle swaps");
-  assert.equal(fireTurtleCards, 84, "Fire Turtle count after seven measured swaps");
+  for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
+    const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
+    assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
+  }
+  assert.equal(fireTurtleCards, 80, "Fire Turtle count after four Gazeti replacements");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
