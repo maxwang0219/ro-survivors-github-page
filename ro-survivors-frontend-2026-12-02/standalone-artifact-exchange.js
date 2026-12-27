@@ -3,6 +3,7 @@ import { guildArtifacts, isGuildArtifact } from "./standalone-guild-artifacts.js
 export const ARTIFACT_EXCHANGE_KEY = "ro-survivors.artifact-exchange.v1";
 export const CHEST_COST = 25;
 export const PITY_LIMIT = 10;
+export const DAILY_MERIT_CAP = 300;
 
 // v2.13.0 official Guild Artifact Chest material pool & probabilities
 export const MATERIALS = [
@@ -22,15 +23,22 @@ export const ARTIFACT_RECIPES = Object.fromEntries(
 );
 
 const MERIT_RULES = {
-  expedition: { label: "遠征", winBase: 20, consBase: 5 },
-  event: { label: "活動", winBase: 35, consBase: 10 },
-  raid: { label: "大型遠征", winBase: 60, consBase: 15 },
+  expedition: { label: "遠征", winBase: 10, consBase: 3 },
+  event: { label: "活動", winBase: 5, consBase: 1 },
+  raid: { label: "大型遠征", winBase: 15, consBase: 5 },
 };
+
+export function localDayKey(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 function emptyState() {
   return {
     merit: 0,
     totalMerit: 0,
+    dailyDay: "",
+    dailyMerit: 0,
     opened: 0,
     misses: 0,
     stock: { sacred_rock: 0, hugin_soul: 0, munin_soul: 0, magic_chain: 0, sun_symbol: 0 },
@@ -46,6 +54,8 @@ function sanitizeState(raw) {
   const nonNeg = v => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
   base.merit = nonNeg(raw.merit);
   base.totalMerit = Math.max(base.merit, nonNeg(raw.totalMerit));
+  base.dailyDay = typeof raw.dailyDay === "string" && /^\d{4}-\d{1,2}-\d{1,2}$/.test(raw.dailyDay) ? raw.dailyDay : "";
+  base.dailyMerit = base.dailyDay ? Math.min(DAILY_MERIT_CAP, nonNeg(raw.dailyMerit)) : 0;
   base.opened = nonNeg(raw.opened);
   base.misses = Math.min(PITY_LIMIT - 1, nonNeg(raw.misses));
   if (raw.stock && typeof raw.stock === "object") {
@@ -108,12 +118,22 @@ export function computeRunMerit({ kind = "expedition", win = false, time = 0, di
 
 export function awardRunMerit(ctx, runInfo) {
   const calc = computeRunMerit(runInfo);
-  if (calc.merit <= 0) return { awarded: 0, label: calc.label, state: readArtifactState(ctx.storage, ctx.keyFor) };
   const state = readArtifactState(ctx.storage, ctx.keyFor);
-  state.merit += calc.merit;
-  state.totalMerit += calc.merit;
+  const day = runInfo?.day || localDayKey();
+  if (state.dailyDay !== day) {
+    state.dailyDay = day;
+    state.dailyMerit = 0;
+  }
+  const remaining = Math.max(0, DAILY_MERIT_CAP - state.dailyMerit);
+  const awarded = Math.min(calc.merit, remaining);
+  if (awarded <= 0) {
+    return { awarded: 0, capped: calc.merit > 0 && remaining === 0, dailyMerit: state.dailyMerit, dailyCap: DAILY_MERIT_CAP, label: calc.label, state };
+  }
+  state.merit += awarded;
+  state.totalMerit += awarded;
+  state.dailyMerit += awarded;
   const saved = writeArtifactState(ctx.storage, ctx.keyFor, state, ctx.notifyCloudCheckpoint);
-  return { awarded: calc.merit, label: calc.label, state: saved };
+  return { awarded, capped: awarded < calc.merit, dailyMerit: saved.dailyMerit, dailyCap: DAILY_MERIT_CAP, label: calc.label, state: saved };
 }
 
 function rollSingleBox(misses, rng) {
@@ -265,6 +285,8 @@ export function openArtifactExchangeDialog(ctx) {
 
   function render() {
     const state = readArtifactState(ctx.storage, ctx.keyFor);
+    const today = localDayKey();
+    const todayMerit = state.dailyDay === today ? state.dailyMerit : 0;
     const equippedInfo = guildArtifacts.find(([id]) => id === state.equipped);
     const ownedTypes = guildArtifacts.filter(([id]) => (state.forged[id] ?? 0) > 0).length;
     const pityLeft = PITY_LIMIT - state.misses;
@@ -281,7 +303,7 @@ export function openArtifactExchangeDialog(ctx) {
       <div class="ae-body">
         <div class="ae-bar">
           <div class="ae-stat"><small>可用戰功</small><strong>${state.merit.toLocaleString("zh-TW")}</strong></div>
-          <div class="ae-stat"><small>累積總戰功</small><strong>${state.totalMerit.toLocaleString("zh-TW")}</strong></div>
+          <div class="ae-stat"><small>今日戰功（上限 ${DAILY_MERIT_CAP}）</small><strong>${todayMerit} / ${DAILY_MERIT_CAP}</strong></div>
           <div class="ae-stat"><small>已兌換神器</small><strong>${ownedTypes} / ${guildArtifacts.length} 種</strong></div>
           <div class="ae-stat"><small>目前配戴神器</small><strong style="color:${equippedInfo ? "#4ade80" : "#94a3b8"}">${equippedInfo ? equippedInfo[1] : "未配戴"}</strong></div>
         </div>
@@ -298,7 +320,7 @@ export function openArtifactExchangeDialog(ctx) {
           <div class="ae-rules">
             <b style="color:#fde047;font-size:13.5px;">📜 v2.13.0 公會神器兌換條件說明（不使用卡普拉點數）</b>
             <ol>
-              <li><b>累積戰功</b>（手動通關與雷基自動練功皆可累積）：一般遠征通關 <b>20 × 難度倍率</b>（未通關撐滿 3 分鐘得 5）；活動關卡通關 <b>35 × 難度倍率</b>（撐滿 3 分鐘得 10）；大型遠征通關 <b>60 × 難度倍率</b>（撐滿 3 分鐘得 15）。</li>
+              <li><b>累積戰功</b>（手動通關與雷基自動練功皆可累積，<b>每日上限 ${DAILY_MERIT_CAP} 戰功</b>）：一般遠征通關 <b>10 × 難度倍率</b>（未通關撐滿 3 分鐘得 3）；活動關卡通關 <b>5 × 難度倍率</b>（撐滿 3 分鐘得 1）；大型遠征通關 <b>15 × 難度倍率</b>（撐滿 3 分鐘得 5）。</li>
               <li><b>開啟神器材料寶箱</b>：<b>25 戰功開 1 箱</b>／<b>250 戰功開 10 箱</b>。一般箱機率：神聖岩石碎片 53%、福金之魂 20%、霧尼之魂 20%、魔法鐵鏈 5%、太陽神的象徵 2%。<b>保底規則</b>：連續 9 箱未中魔法鐵鏈，第 10 箱 <b>100% 必得魔法鐵鏈</b>（提早抽中歸零；太陽神的象徵僅於一般箱隨機出現）。</li>
               <li><b>材料兌換神器</b>：
                 <br>• <b>雷神之錘、雷神腰帶、史雷普尼爾之靴、女神頸鍊</b>：每件需 <b>神聖岩石碎片 ×20 ＋ 福金之魂 ×7 ＋ 霧尼之魂 ×7 ＋ 魔法鐵鏈 ×5</b>。
