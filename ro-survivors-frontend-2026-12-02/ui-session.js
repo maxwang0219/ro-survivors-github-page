@@ -239,14 +239,58 @@ function distancePicker(root,basic,held,initial){
   set(initial);
   return {get value(){return mode},set};
 }
+function dragonWaves(game){
+  return trackingTrip(game)&&game.raid.state.floor===2&&!game.raid.boss&&
+    (!game._m7Q.plan.distance||game._m7Q.plan.distance==="auto");
+}
 function bufferRadius(game,enemy){
   const boss=enemy.def?.boss;
   const tier=boss==="mvp"?2:boss||enemy.elite?1:0;
   const safe=game._m7Q?.plan?.strategy==="safe";
   if(game.weaponBasic==="atk_whip")return 90+18*tier+(safe?6:0);
+  if(dragonWaves(game))return 310+50*tier;
   return 200+80*tier+(safe?40:0);
 }
 // Score routes against the closest approach, including when pursuing a pickup.
+// Dense waves can surround a stationary gunner in seconds. Score clear
+// lanes ahead of the player, including enemies outside the nearest ten.
+function waveLane(game,state,heading){
+  const p=game.player,now=game.time;
+  if(now<state.laneUntil&&Z(game,p.x+state.laneX*40,p.y+state.laneY*40))return state.lane;
+  const nearby=[];
+  for(const enemy of game.enemies){
+    if(enemy.dead||enemy.removed||enemy.hiddenUntil>now||enemy.def?.hatch)continue;
+    const x=enemy.x-p.x,y=enemy.y-p.y,d=x*x+y*y;
+    if(d<520*520)nearby.push({x,y,d});
+  }
+  const base=state.heading??heading;
+  let best=heading,high=-Infinity;
+  for(let i=0;i<20;i++){
+    const angle=base+i*Math.PI/10,x=Math.cos(angle),y=Math.sin(angle);
+    if(!Z(game,p.x+x*24,p.y+y*24))continue;
+    const open=Z(game,p.x+x*430,p.y+y*430)?430:Z(game,p.x+x*260,p.y+y*260)?260:Z(game,p.x+x*135,p.y+y*135)?135:24;
+    let score=open*.04+6*Math.cos(angle-base)+Math.cos(angle-heading);
+    // Prefer a lane with room to turn on either side before the next pack.
+    for(const side of [-1,1]){
+      if(Z(game,p.x+x*190-y*side*110,p.y+y*190+x*side*110))score+=3;
+    }
+    let pressure=0,peak=0;
+    for(const e of nearby){
+      const dot=e.x*x+e.y*y;
+      if(dot<=0)continue;
+      const t=Math.min(320,dot),sep=e.d-t*(2*dot-t);
+      if(sep>=180*180)continue;
+      const risk=(1-Math.sqrt(Math.max(0,sep))/180)*(1-t/500);
+      pressure+=risk;
+      peak=Math.max(peak,risk);
+    }
+    score-=Math.min(24,pressure*2)+peak*11;
+    if(score>high){best=angle;high=score}
+  }
+  state.laneUntil=now+.12;
+  state.lane=best;state.laneX=Math.cos(best);state.laneY=Math.sin(best);
+  return best;
+}
 function evade(game,state,heading){
   const p=game.player;
   let best=heading,high=-Infinity;
@@ -342,7 +386,7 @@ function Nt(t,e,n){const o=t.player,a=t._m7Q?.plan?.strategy,skipBossLoot=t._m7Q
     }
     if(e.ranged&&d<510){
       const radius=bufferRadius(t,c);
-      if(d<radius+105){
+      if(d<radius+(dragonWaves(t)?170:105)){
         const gap=d-radius;
         const rows=e.threats;
         if(rows.length<10||gap<rows[9].gap){
@@ -508,6 +552,21 @@ function sidestep(game,boss,angle){
     }
   }
 }
+const acidusRoutes=new WeakMap();
+function acidusDetour(game,boss){
+  const walk=game.walk,p=game.player;
+  if(!walk?.nearestWalkable||!walk.pathTo)return;
+  let route=acidusRoutes.get(game);
+  if(!route||route.boss!==boss||game.time>=route.refresh){
+    const end=walk.nearestWalkable(boss.x,boss.y);
+    route={boss,path:end&&walk.pathTo(p.x,p.y,...end),refresh:game.time+.7};
+    acidusRoutes.set(game,route);
+  }
+  const step=nextStep(game,route.path);
+  if(!step)return;
+  const angle=Math.atan2(step.y-p.y,step.x-p.x);
+  return [Math.cos(angle),Math.sin(angle)];
+}
 function abyssHeading(game){
   const raid=game.raid,plan=game._m7Q?.plan;
   if(!plan||game.coop||!Number.isInteger(raid?.state?.floor)||!game.soloSquad)return;
@@ -526,23 +585,30 @@ function abyssHeading(game){
   const withdraw=s.shield>raid.shieldHp*.25&&s.expires-s.time<1.35;
   const burst=gun&&!withdraw&&(s.shield>0||s.stun-s.time>1.5);
   // Clear the 560-unit fire cone between shields and avoid contact while firing.
-  const gap=gun&&b.def?.id==="detale" ? (burst?185:610) : gunRaid ? (burst&&!regroup?145:regroup?565:485) : burst?122:danger?435:400;
+  // Use the raid timer to close the gap before Acidus raises its shield.
+  // A downed ally should not strand a healthy shooter outside AoE range.
+  const acidus=gunRaid&&s.floor===0&&b.def?.id==="acidus";
+  const ready=acidus&&!withdraw&&game.hp>=game.stats.maxHp*.45;
+  const approach=ready&&!frozen&&s.barrier>s.time&&s.barrier-s.time<=1.6;
+  const gap=ready&&s.shield>0?105:approach?205:gun&&b.def?.id==="detale" ? (burst?185:610) : gunRaid ? (burst&&!regroup?145:regroup?565:485) : burst?122:danger?435:400;
   const d=J(p,b),toward=Math.atan2(b.y-p.y,b.x-p.x);
   let angle=toward+(d>gap+16?0:d<gap-16?Math.PI:Math.PI/2);
   // Keep a lane through the adds on the first two floors.
   if(gunRaid&&s.floor<2){
-    let nearest=185;
+    let nearest=ready&&s.shield>0?78:185;
     for(const enemy of game.enemies||[]){
       if(enemy===b||enemy.dead||enemy.removed||enemy.hiddenUntil>game.time)continue;
       const distance=J(enemy,p);
       if(distance<nearest){nearest=distance;angle=Math.atan2(p.y-enemy.y,p.x-enemy.x)}
     }
   }
+  if(acidus&&s.shield>0)focusShaman(game,b);
   if(gun){
     const evade=sidestep(game,b,angle);
     if(evade)return evade;
   }
-  if(!Z(game,b.x,b.y))return;
+  if(!Z(game,b.x,b.y))return acidus?acidusDetour(game,b):undefined;
+  acidusRoutes.delete(game);
   for(const turn of [0,.65,-.65,1.35,-1.35,Math.PI/2,-Math.PI/2]){
     const x=Math.cos(angle+turn),y=Math.sin(angle+turn);
     if(Z(game,p.x+x*45,p.y+y*45)){
@@ -618,7 +684,7 @@ function Ot(t){
   else o.away=null;
   if(o.ranged&&o.threats.length){
     if(!waypoint&&(!i||o.path||n<o.escape))s=combatHeading(t,o,i,s);
-    const angle=evade(t,o,s);
+    const angle=dragonWaves(t)?waveLane(t,o,s):evade(t,o,s);
     o.heading=angle;
     return [Math.cos(angle),Math.sin(angle)];
   }

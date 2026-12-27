@@ -706,3 +706,55 @@ test("Tracking weighs DEX and recovery while keeping explicit targets and co-op 
   g._m7Q.plan.targets=[{slot:"dish",id:"d_str"}];
   assert.equal(chest(g,[str,dex,hp]),str);
 });
+
+test("Tracking approaches Acidus before the barrier, stays on target during a rescue and retreats at low HP",()=>{
+  const boss={x:340,y:0,hp:500,def:{boss:"mvp",id:"acidus"}};
+  const state={floor:0,time:22,barrier:25,shield:0,stun:0};
+  const game={player:{x:0,y:0},time:22,hp:100,stats:{maxHp:100},enemies:[boss],soloSquad:{members:[{hp:0},{hp:10}]},
+    raid:{boss,state,shieldHp:100},_m7Q:{plan:{strategy:"boss",distance:"auto",focus:"tracking"}}};
+  assert.ok(move(game)[0]<0);
+  state.time=24;
+  assert.ok(move(game)[0]>0);
+  state.time=25;state.shield=100;state.expires=35;
+  game.enemies.unshift({x:155,y:0,def:{}});
+  assert.ok(move(game)[0]>0);
+  assert.equal(game._m7Q.focusEnemy,boss);
+  game.enemies.shift();
+  game.hp=25;
+  assert.ok(move(game)[0]<0);
+  game.hp=100;state.time=34;
+  assert.ok(move(game)[0]<0);
+});
+test("Tracking widens the third-floor mob buffer only on automatic distance, outside co-op",()=>{
+  const heading=(floor,distance,coop)=>move({time:5,weaponBasic:"atk_gun",player:{x:0,y:0},pickups:[],
+    enemies:[{x:290,y:0,def:{}}],raid:{state:{floor}},coop,_m7Q:{plan:{strategy:"boss",focus:"tracking",distance}}})[0];
+  assert.ok(heading(2,"auto",false)<0);
+  assert.ok(heading(1,"auto",false)>0);
+  assert.ok(heading(2,"ranged",false)>0);
+  assert.ok(heading(2,"auto",true)>0);
+});
+test("Acidus behind a wall uses the accessible path, then returns to direct shield pursuit",()=>{
+  const boss={x:400,y:0,hp:500,def:{boss:"mvp",id:"acidus"}};
+  let calls=0;
+  const game={time:1,stats:{maxHp:100},hp:90,player:{x:0,y:0},soloSquad:{members:[]},enemies:[boss],
+    raid:{boss,state:{floor:0,time:25,shield:100,expires:35},shieldHp:100},
+    _m7Q:{plan:{strategy:"boss",distance:"auto",focus:"tracking"}},
+    walk:{lineClear:(x,y,X)=>X<100,nearestWalkable:(x,y)=>[x,y],
+      pathTo(){calls++;return [{x:0,y:120},{x:400,y:120}]}}};
+  assert.ok(move(game)[1]>.99);
+  game.time+=.1;
+  assert.ok(move(game)[1]>.99);
+  assert.equal(calls,1);
+  game.walk.lineClear=()=>true;
+  assert.ok(move(game)[0]>.99);
+});
+test("third-floor evasion turns before a dead end and rechecks blocked lanes",()=>{
+  const game={time:12,weaponBasic:"atk_gun",player:{x:0,y:0},pickups:[],
+    enemies:[{x:125,y:0,def:{}}],raid:{state:{floor:2}},
+    walk:{lineClear:(x,y,X)=>X>=-85},_m7Q:{plan:{strategy:"boss",focus:"tracking",distance:"auto"}}};
+  const [x,y]=move(game);
+  assert.ok(Math.abs(y)>.85&&x*260>=-85);
+  game.time+=.1;
+  game.walk.lineClear=(a,b,X,Y)=>X>=-85&&Y*y<=0;
+  assert.ok(move(game)[1]*y<=0);
+});
