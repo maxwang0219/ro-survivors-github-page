@@ -429,7 +429,8 @@ export function validateRecommendation(ctx, entry, mode, target) {
 
 const priorityArmor = {
   "lord_knight/boss": {
-    "armor": 2367
+    "armor": 2367,
+    "head_low": 2288
   },
   "paladin/boss": {
     "armor": 2367,
@@ -437,7 +438,8 @@ const priorityArmor = {
     "acc1": 2678
   },
   "high_priest/boss": {
-    "armor": 2367
+    "armor": 2367,
+    "head_top": 2235
   },
   "high_wizard/clear": {
     "head_mid": 2212
@@ -461,7 +463,8 @@ const priorityArmor = {
     "shield": 2110
   },
   "gypsy/raid": {
-    "shield": 2110
+    "shield": 2110,
+    "head_top": 5038
   },
   "high_priest/raid": {
     "shield": 2110
@@ -480,6 +483,24 @@ const priorityArmor = {
   },
   "soul_linker/raid": {
     "shield": 2110
+  },
+  "lord_knight/clear": {
+    "head_low": 2288
+  },
+  "stalker/boss": {
+    "head_low": 2288
+  },
+  "creator/boss": {
+    "head_low": 2288
+  },
+  "clown/boss": {
+    "head_top": 2234
+  },
+  "gypsy/clear": {
+    "head_top": 2234
+  },
+  "soul_linker/boss": {
+    "head_top": 5038
   }
 };
 function fixedLoadoutWeapon(job, mode) {
