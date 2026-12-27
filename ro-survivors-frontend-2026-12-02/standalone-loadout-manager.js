@@ -427,6 +427,62 @@ export function validateRecommendation(ctx, entry, mode, target) {
   return [...new Set(issues)];
 }
 
+const requiredArmor = {
+  "lord_knight/boss": {
+    "armor": 2367
+  },
+  "paladin/boss": {
+    "armor": 2367,
+    "garment": 2507,
+    "acc1": 2678
+  },
+  "high_priest/boss": {
+    "armor": 2367
+  },
+  "high_wizard/clear": {
+    "head_mid": 2212
+  },
+  "high_priest/clear": {
+    "head_mid": 2212
+  },
+  "soul_linker/clear": {
+    "head_mid": 2212
+  },
+  "lord_knight/raid": {
+    "shield": 2110
+  },
+  "paladin/raid": {
+    "shield": 2110
+  },
+  "high_wizard/raid": {
+    "shield": 2110
+  },
+  "professor/raid": {
+    "shield": 2110
+  },
+  "gypsy/raid": {
+    "shield": 2110
+  },
+  "high_priest/raid": {
+    "shield": 2110
+  },
+  "champion/raid": {
+    "shield": 2110
+  },
+  "stalker/raid": {
+    "shield": 2110
+  },
+  "creator/raid": {
+    "shield": 2110
+  },
+  "star_gladiator/raid": {
+    "shield": 2110
+  },
+  "soul_linker/raid": {
+    "shield": 2110
+  }
+};
+
 function fixedLoadoutWeapon(job, mode) {
   if (["champion","star_gladiator"].includes(job.id) && ["boss","raid"].includes(mode)) return {id:1812, name:"鷹爪拳套"};
   if (job.id === "stalker" && ["hybrid","boss","raid"].includes(mode)) return {id:1219, name:"長柄短劍"};
@@ -463,7 +519,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
     const expectedItemSlot = ITEM_SLOT[slot] ?? slot;
-    const fixed = slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
+    const armorId = requiredArmor[jobEntry.id+"/"+mode]?.[slot];
+    const fixed = armorId && spec.gear[slot]?.[0] === armorId ? {id:armorId,name:ctx.gearName?.(armorId)||SLOT_LABELS[slot]} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
       ? {id:2288,name:"整人面具"} : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
