@@ -810,10 +810,70 @@ test("no legal weapon cancels before changing equipment, stock, talents or train
 
 test("boss armor, twin accessories and Gypsy mastery follow the guide",()=>{
   const nightmare = LOADOUT_JOBS.filter(j=>j.modes.boss.gear.armor[0]===2367);
-  assert.equal(nightmare.length,14);
-  for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,[4299,4166],job.id);
-  for(const spec of Object.values(LOADOUT_JOBS.find(j=>j.id==="paladin").modes)){
-    assert.deepEqual([spec.gear.acc1,spec.gear.acc2],[[2679],[2679]]);
+  assert.equal(nightmare.length,17);
+  for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,["lord_knight","paladin","high_priest"].includes(job.id)?[4299,4220]:[4299,4166],job.id);
+  for(const [mode,spec] of Object.entries(LOADOUT_JOBS.find(j=>j.id==="paladin").modes)){
+    assert.deepEqual([spec.gear.acc1,spec.gear.acc2],[[mode==="boss"?2678:2679],[2679]]);
+  }
+  const targets={
+  "lord_knight/boss": {
+    "armor": 2367
+  },
+  "paladin/boss": {
+    "armor": 2367,
+    "garment": 2507,
+    "acc1": 2678
+  },
+  "high_priest/boss": {
+    "armor": 2367
+  },
+  "high_wizard/clear": {
+    "head_mid": 2212
+  },
+  "high_priest/clear": {
+    "head_mid": 2212
+  },
+  "soul_linker/clear": {
+    "head_mid": 2212
+  },
+  "lord_knight/raid": {
+    "shield": 2110
+  },
+  "paladin/raid": {
+    "shield": 2110
+  },
+  "high_wizard/raid": {
+    "shield": 2110
+  },
+  "professor/raid": {
+    "shield": 2110
+  },
+  "gypsy/raid": {
+    "shield": 2110
+  },
+  "high_priest/raid": {
+    "shield": 2110
+  },
+  "champion/raid": {
+    "shield": 2110
+  },
+  "stalker/raid": {
+    "shield": 2110
+  },
+  "creator/raid": {
+    "shield": 2110
+  },
+  "star_gladiator/raid": {
+    "shield": 2110
+  },
+  "soul_linker/raid": {
+    "shield": 2110
+  }
+};
+  for(const [key,slots] of Object.entries(targets)){
+    const [id,mode]=key.split("/");
+    const gear=LOADOUT_JOBS.find(j=>j.id===id).modes[mode].gear;
+    for(const [slot,item] of Object.entries(slots)) assert.deepEqual(gear[slot],[item],key+" "+slot);
   }
   const job=LOADOUT_JOBS.find(j=>j.id==="gypsy");
   for(const mode of ["clear","hybrid","raid"]){

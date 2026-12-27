@@ -427,7 +427,7 @@ export function validateRecommendation(ctx, entry, mode, target) {
   return [...new Set(issues)];
 }
 
-const requiredArmor = {
+const priorityArmor = {
   "lord_knight/boss": {
     "armor": 2367
   },
@@ -482,7 +482,6 @@ const requiredArmor = {
     "shield": 2110
   }
 };
-
 function fixedLoadoutWeapon(job, mode) {
   if (["champion","star_gladiator"].includes(job.id) && ["boss","raid"].includes(mode)) return {id:1812, name:"鷹爪拳套"};
   if (job.id === "stalker" && ["hybrid","boss","raid"].includes(mode)) return {id:1219, name:"長柄短劍"};
@@ -519,8 +518,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
     const expectedItemSlot = ITEM_SLOT[slot] ?? slot;
-    const armorId = requiredArmor[jobEntry.id+"/"+mode]?.[slot];
-    const fixed = armorId && spec.gear[slot]?.[0] === armorId ? {id:armorId,name:ctx.gearName?.(armorId)||SLOT_LABELS[slot]} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
+    const fixed = slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
       ? {id:2288,name:"整人面具"} : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
@@ -584,6 +582,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         return s;
       };
       const priority = item => allowed.indexOf(affixId(match(item)));
+      const preferred = priorityArmor[jobEntry.id+"/"+mode]?.[slot];
+      if (preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
       return priority(a) - priority(b) || score(b) - score(a);
     });
 
