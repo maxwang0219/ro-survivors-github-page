@@ -519,6 +519,10 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
         assert.ok(allH.includes(hid), `${lj.id}.${mode} head #${hid} not in ${JSON.stringify(allH)}`);
       }
       const c = lj.modes[mode].cards;
+      const headCards = [...src.head.split("｜").at(-1).matchAll(/\(#(\d+)\)\s*×(\d+)/g)]
+        .flatMap(match => Array(Number(match[2])).fill(Number(match[1])));
+      assert.equal(headCards.length, 6, `${lj.id}.${mode} guide headgear sockets`);
+      assert.deepEqual([...c.head_top, ...c.head_mid, ...c.head_low], headCards, `${lj.id}.${mode} NPC headgear counts`);
       for (const [slotName, ids] of Object.entries(c)) {
         for (const cid of ids) {
           assert.equal(compoundOf[cid], SLOT_COMP[slotName], `${lj.id}.${mode}.${slotName} card #${cid} has compound=${compoundOf[cid]}, expected ${SLOT_COMP[slotName]}`);
