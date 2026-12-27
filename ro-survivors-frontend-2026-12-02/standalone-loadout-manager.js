@@ -935,25 +935,50 @@ function trainingEvidence(hero,jobId,mode){
   if(!hero)return "";
   if(!trainingLearningEnabled())return "實戰校準紀錄已關閉。";
   const signature=buildSignature(hero);
-  const saved=readPref("combat."+hero.id,[]),rows=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&row.build===signature);
-  const comparable=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&row.build&&Number.isFinite(row.dps));
+  const saved=readPref("combat."+hero.id,[]),all=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&row.build&&Number.isFinite(row.dps));
+  const rows=all.filter(row=>row.build===signature),latest=rows[0];
+  const contextKey=row=>JSON.stringify([row.stage??"",row.distance??"auto",row.squad??1,row.strategy??"",row.pace??""]);
+  const comparable=latest?all.filter(row=>contextKey(row)===contextKey(latest)):all;
   const groups=new Map();
   for(const row of comparable){const group=groups.get(row.build)||[];group.push(row);groups.set(row.build,group)}
   const average=group=>group.reduce((sum,row)=>sum+Number(row.dps||0),0)/Math.max(1,group.length);
   const rate=group=>group.filter(row=>row.win).length/Math.max(1,group.length);
+  const avgRevives=group=>{const values=group.map(row=>Number(row.revives)).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null};
   const alternatives=[...groups.entries()].filter(([build,group])=>build!==signature&&group.length>=5)
-    .sort((a,b)=>rate(b[1])-rate(a[1])||average(b[1])-average(a[1]));
-  if(!rows.length)return comparable.length<5
+    .sort((a,b)=>rate(b[1])-rate(a[1])||(avgRevives(a[1])??Infinity)-(avgRevives(b[1])??Infinity)||average(b[1])-average(a[1]));
+  if(!rows.length)return all.length<5
     ? "相同配裝尚無實戰樣本；完成此流派的關卡後會累積本機資料並隨雲端存檔同步。"
-    : `目前配裝 ${comparable.length} 場；不同配裝至少各累積 5 場後才會比較，不會用少量結果改動推薦。`;
-  const wins=rows.reduce((n,row)=>n+Number(!!row.win),0);
-  const avg=key=>{const values=rows.map(row=>Number(row[key])).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null};
-  const dps=avg("dps"),seconds=avg("seconds"),revives=avg("revives");
-  const currentRate=Math.round(wins/rows.length*100);
-  const recommendation=rows.length>=5&&alternatives.length
-    ? ` · 另一配裝 ${alternatives[0][1].length} 場通關 ${Math.round(rate(alternatives[0][1])*100)}%`
-    : comparable.length>=5&&rows.length<5?" · 目前樣本偏少，先不比較": "";
-  return `相同配裝實戰 ${rows.length} 場 · 通關 ${currentRate}%${dps===null?"":` · 平均 ${Math.round(dps).toLocaleString("zh-TW")} DPS`}${seconds===null?"":` · ${Math.round(seconds)} 秒`}${revives===null?"":` · 復活 ${revives.toFixed(1)} 次`}${recommendation}`;
+    : `目前配裝尚無同條件樣本；至少累積 5 場才會比較，不會混用不同關卡、距離或隊伍資料。`;
+  const sampleRows=latest?rows.filter(row=>contextKey(row)===contextKey(latest)):rows;
+  const wins=sampleRows.reduce((n,row)=>n+Number(!!row.win),0);
+  const avg=key=>{const values=sampleRows.map(row=>Number(row[key])).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null};
+  const dps=avg("dps"),seconds=avg("seconds"),currentRevives=avg("revives");
+  const currentRate=Math.round(wins/Math.max(1,sampleRows.length)*100),candidate=alternatives[0];
+  const candidateBetter=sampleRows.length>=5&&candidate&&(
+    rate(candidate[1])>=currentRate/100+.10&&average(candidate[1])>=(dps??0)*.85||
+    rate(candidate[1])>=currentRate/100&&(avgRevives(candidate[1])??Infinity)<=(currentRevives??Infinity)-.5||
+    rate(candidate[1])>=currentRate/100-.05&&average(candidate[1])>=(dps??0)*1.15);
+  const recommendation=candidateBetter
+    ? ` · 校準建議試用配裝 ${candidate[0]}（${candidate[1].length} 場、通關 ${Math.round(rate(candidate[1])*100)}%、平均 ${Math.round(average(candidate[1])).toLocaleString("zh-TW")} DPS）；只比較相同關卡、距離及隊伍條件。`
+    : sampleRows.length<5?" · 同條件樣本未滿 5 場，暫不改變建議。":"";
+  const leijiRows=latest?all.filter(row=>row.build===signature&&row.stage===latest.stage):[];
+  const configKey=row=>JSON.stringify([row.distance??"auto",row.squad??1]);
+  const configs=new Map();
+  for(const row of leijiRows){const key=configKey(row),group=configs.get(key)||[];group.push(row);configs.set(key,group)}
+  const currentConfig=latest?configs.get(configKey(latest))||[]:[];
+  const otherConfigs=[...configs.entries()].filter(([key,group])=>key!==configKey(latest||{})&&group.length>=5)
+    .sort((a,b)=>rate(b[1])-rate(a[1])||(avgRevives(a[1])??Infinity)-(avgRevives(b[1])??Infinity)||average(b[1])-average(a[1]));
+  const bestConfig=otherConfigs[0],configWins=rate(currentConfig),configDps=average(currentConfig),configRevives=avgRevives(currentConfig);
+  const configBetter=currentConfig.length>=5&&bestConfig&&(
+    rate(bestConfig[1])>=configWins+.10&&average(bestConfig[1])>=configDps*.85||
+    rate(bestConfig[1])>=configWins&&(avgRevives(bestConfig[1])??Infinity)<=(configRevives??Infinity)-.5||
+    rate(bestConfig[1])>=configWins-.05&&average(bestConfig[1])>=configDps*1.15);
+  let strategyAdvice="";
+  if(configBetter){
+    const [distance,squad]=JSON.parse(bestConfig[0]),distanceName={melee:"近戰",ranged:"遠攻",auto:"依武器"}[distance]||"依武器";
+    strategyAdvice=` · 掛機校準建議試 ${distanceName}、${squad} 人隊伍（${bestConfig[1].length} 場、通關 ${Math.round(rate(bestConfig[1])*100)}%）；只比較相同關卡及配裝。`;
+  }
+  return `相同配裝同條件實戰 ${sampleRows.length} 場 · 通關 ${currentRate}%${dps===null?"":` · 平均 ${Math.round(dps).toLocaleString("zh-TW")} DPS`}${seconds===null?"":` · ${Math.round(seconds)} 秒`}${currentRevives===null?"":` · 復活 ${currentRevives.toFixed(1)} 次`}${recommendation}${strategyAdvice}`;
 }
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
