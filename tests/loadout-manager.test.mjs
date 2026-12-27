@@ -811,7 +811,8 @@ test("no legal weapon cancels before changing equipment, stock, talents or train
 test("boss armor, twin accessories and Gypsy mastery follow the guide",()=>{
   const nightmare = LOADOUT_JOBS.filter(j=>j.modes.boss.gear.armor[0]===2367);
   assert.equal(nightmare.length,17);
-  for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,["lord_knight","paladin","high_priest"].includes(job.id)?[4299,4220]:[4299,4166],job.id);
+  for(const id of ["high_wizard","professor","high_priest","creator","soul_linker"]) assert.deepEqual(LOADOUT_JOBS.find(j=>j.id===id).modes.clear.cards.armor,[4299,4419],id);
+  for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,job.id==="high_priest"?[4299,4419]:["lord_knight","paladin"].includes(job.id)?[4299,4220]:[4299,4166],job.id);
   for(const [mode,spec] of Object.entries(LOADOUT_JOBS.find(j=>j.id==="paladin").modes)){
     assert.deepEqual([spec.gear.acc1,spec.gear.acc2],[[mode==="boss"?2678:2679],[2679]]);
   }
