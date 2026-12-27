@@ -31,7 +31,7 @@ function matchingGear(job, mode) {
     const itemId = ids[0];
     inventory.push({
       uid: `valid-${slot}`, itemId, tier: 4, quality: 5, refine: 0,
-      affixes: [{ stat: "skill", skill: spec.gearSkill, value: .20 }, { stat: "cd", value: .04 }],
+      affixes: [spec.gearSkill === "basic" ? {stat:"basic",value:.2} : { stat: "skill", skill: spec.gearSkill, value: .20 }, { stat: "cd", value: .04 }],
       cards: Array.from({ length: spec.cards[slot]?.length ?? (slot === "weapon" ? 4 : 2) }, () => null),
     });
     itemsRegistry[itemId] = { id: itemId, slot: slot === "acc1" || slot === "acc2" ? "acc" : slot };
@@ -627,7 +627,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       assert.ok(Array.isArray(spec.gearSkills) && spec.gearSkills.length > 0, `${job.id}.${mode} missing website skill affixes`);
       assert.ok(spec.gearSkills.includes(spec.gearSkill), `${job.id}.${mode} primary gear skill is not allowed`);
       const fixture=matchingGear(job,mode);
-      for (const candidate of fixture.inventory) candidate.affixes=[{stat:"skill",skill:spec.gearSkills.at(-1),value:.2},{stat:"cd",value:.04}];
+      for (const candidate of fixture.inventory) candidate.affixes=[spec.gearSkill==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:spec.gearSkills.at(-1),value:.2},{stat:"cd",value:.04}];
       const item=fixture.inventory.find(candidate=>candidate.uid==="valid-weapon");
       item.jewels=["original"];
       const hero={id,job:job.baseJob,inventory:fixture.inventory,cards:{},talents:{},level:99,jobLevel:70};
@@ -947,4 +947,21 @@ test("extended job recommendations retain craftable attack and utility recipes",
       }
     }
   }
+});
+
+test("T4 recommendations keep weapon alternatives separate from armor and active slots", () => {
+  const modes = job => LOADOUT_JOBS.find(j => j.id === job).modes;
+  assert.deepEqual(modes("gunslinger").boss.weaponSkills, ["tracking","triple_action","spread_attack"]);
+  assert.deepEqual(modes("gunslinger").boss.gearSkills, ["tracking"]);
+  assert.deepEqual(modes("ninja").raid.weaponSkills, ["kunai","huuma","lightning_strike"]);
+  assert.deepEqual(modes("ninja").raid.gearSkills, ["kunai","huuma"]);
+  assert.deepEqual(modes("creator").clear.weaponSkills, ["acid_terror"]);
+  assert.deepEqual(modes("star_gladiator").hybrid.gearSkills, ["falling_star","warmth_sun"]);
+  assert.deepEqual(modes("high_wizard").raid.gearSkills, ["meteor_storm","storm_gust"]);
+  assert.deepEqual(modes("soul_linker").hybrid.gearSkills, ["esma","estun"]);
+  const smith = modes("whitesmith").clear;
+  assert.deepEqual(smith.gearSkills, ["basic"]);
+  assert.ok(smith.skillIds.includes("axe_tornado"));
+  assert.deepEqual(recommendedJewelsForSlot(smith,"clear","weapon",{lookup:id=>({dmg:id==="advanced_cart_termination"})}),
+    ["r.advanced_cart_termination.4","r.advanced_cart_termination.4"]);
 });

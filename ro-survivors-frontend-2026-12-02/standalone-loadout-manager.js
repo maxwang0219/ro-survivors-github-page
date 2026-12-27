@@ -121,8 +121,20 @@ export function applyRecommendedPet(ctx, target, petId) {
   return ctx.applyPet?.(target, petId) === true;
 }
 
+export function slotSkills(spec, slot) {
+  if (slot === "weapon" && spec.weaponSkills?.length) return spec.weaponSkills;
+  return spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
+}
+
+function affixId(af) {
+  if (af.stat === "basic") return "basic";
+  if (af.stat === "skill" && af.skill !== "basic") return canonicalSkill(af.skill);
+}
+
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
-  const skill = gearSkillOverride || spec?.gearSkill || spec?.skill;
+  const affix = gearSkillOverride || spec?.gearSkill || spec?.skill;
+  // Basic attacks have no cooldown. Enhance the build's active attack instead.
+  const skill = affix === "basic" ? (spec.gearSkill === "basic" ? spec.skill : spec.gearSkill) : affix;
   if ((slot === "weapon" || slot === "shield") && skill) {
     const recipe = skillJewels?.lookup?.(skill);
     return recipe?.dmg ? [`r.${skill}.4`, `r.${skill}.4`] : [];
@@ -301,10 +313,10 @@ function talentAt(nodes, job, branch, row, col, allowed) {
 export function validateRecommendation(ctx, entry, mode, target) {
   const spec = entry.modes[mode];
   const issues = [];
-  const gearSkills = spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
+  const gearSkills = [...new Set([...slotSkills(spec,"weapon"), ...slotSkills(spec,"armor")])];
   const requiredAffixes = spec.requiredAffixes ?? [{ stat: "cd", min: 0.04 }];
-  if (!spec.gearSkill || !ctx.skillRegistry[canonicalSkill(spec.gearSkill)] ||
-      gearSkills.some(id => !id || !ctx.skillRegistry[canonicalSkill(id)]))
+  if (!spec.gearSkill ||
+      gearSkills.some(id => !id || (id !== "basic" && !ctx.skillRegistry[canonicalSkill(id)])))
     issues.push("缺少有效的流派裝備技能詞條");
   if (!requiredAffixes.some(affix => String(affix.stat).toLowerCase() === "cd" && Number(affix.min) >= 0.04))
     issues.push("缺少武器與裝備的 +4% 冷卻縮減綁定條件");
@@ -337,7 +349,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
-  const gearSkills = spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
+
   const requiredAffixes = spec.requiredAffixes ?? [{ stat: "cd", min: 0.04 }];
 
   if (ctx.inventorySkillsFor) {
@@ -368,13 +380,15 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       return true;
     });
 
-    // Each slot must be a T4 relic with the exact skill affix recommended for
-    // this build. Neither a skill-neutral item nor a lower tier can substitute.
-    const skillCandidates = candidates.filter(item =>
-      item.tier === 4 && item.quality === 5 &&
-      item.affixes?.some(af => af.stat === "skill" &&
-        gearSkills.some(skill => canonicalSkill(af.skill) === canonicalSkill(skill)))
-    );
+    const allowed = slotSkills(spec,slot).map(canonicalSkill);
+    const match = item => item.affixes?.find(af => allowed.includes(affixId(af)));
+    const skillCandidates = candidates.filter(item => {
+      if (item.tier !== 4 || item.quality !== 5) return false;
+      const af = match(item);
+      if (!af) return false;
+      if (af.stat === "basic") return af.value === .2;
+      return !ctx.gearRules || ctx.gearRules.pool(item.itemId,target.job,4).includes(affixId(af));
+    });
     const affixCandidates = skillCandidates.filter(item => requiredAffixes.every(required =>
       item.affixes?.some(affix => String(affix.stat).toLowerCase() === String(required.stat).toLowerCase() &&
         Number(affix.value ?? 0) >= Number(required.min ?? 0))
@@ -399,10 +413,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
-        const skillAf = item.affixes?.find(af => af.stat === "skill" &&
-          gearSkills.some(skill => canonicalSkill(af.skill) === canonicalSkill(skill)));
-        // For the same recommended item prefer the ranged shield skill to the clearing skill.
-        if (mode === "raid" && jobEntry.id === "gunslinger" && skillAf?.skill === spec.skill) s += 300;
+        const skillAf = match(item);
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
         for (const af of item.affixes ?? []) {
@@ -412,7 +423,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         }
         return s;
       };
-      return score(b) - score(a);
+      const priority = item => allowed.indexOf(affixId(match(item)));
+      return priority(a) - priority(b) || score(b) - score(a);
     });
 
     const chosen = trySlot(ctx, target, equipped, slot, compatibleCandidates);
@@ -429,8 +441,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   }
   if (missingSlots.length && !ctx.preview) {
     const labels = missingSlots.map(slot => SLOT_LABELS[slot] || slot).join("、");
-    const gearSkillName = gearSkills.map(skill =>
-      SKILL_ZH[canonicalSkill(skill)] || ctx.skillName?.(skill) || skill).join("／");
+    const gearSkillName = [...new Set(missingSlots.map(slot =>
+      slotSkills(spec,slot).map(skill => skill === "basic" ? "普通攻擊" :
+        SKILL_ZH[canonicalSkill(skill)] || ctx.skillName?.(skill) || skill).join("／")))].join("、");
     const attributeNote = attributeRejectedSlots.length
       ? `另因能力值詞條不符合主／次要屬性而排除：${attributeRejectedSlots.map(slot => SLOT_LABELS[slot] || slot).join("、")}。`
       : "";
@@ -496,9 +509,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 
   const desiredJewelsForSlot = slot => {
     const item = target.inventory.find(candidate => candidate.uid === equipped[slot]);
-    const actualSkill = item?.affixes?.find(affix => affix.stat === "skill" &&
-      gearSkills.some(skill => canonicalSkill(skill) === canonicalSkill(affix.skill)))?.skill;
-    return recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, canonicalSkill(actualSkill));
+    const allowed = slotSkills(spec,slot).map(canonicalSkill);
+    const actualSkill = item?.affixes?.map(affixId).find(id => allowed.includes(id));
+    return recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, actualSkill);
   };
 
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
@@ -1083,6 +1096,9 @@ export function openLoadoutManager(ctx) {
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         const deityId = m.deity || m.skill;
         const deityName = ctx.skillName?.(deityId) || SKILL_ZH[deityId] || deityId || "無";
+        const affixNames = slot => slotSkills(m,slot).map(id =>
+          id === "basic" ? "普通攻擊" : ctx.skillRegistry?.[id]?.name || SKILL_ZH[id] || id
+        ).join(" → ");
         const gearLines = Object.entries(m.gear ?? {}).filter(([slot,ids])=>ids?.length&&!(m.twoHand&&slot==="shield"))
           .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.gearName?.(id)||`#${id}`).join("／")}`);
         const cardLines = Object.entries(m.cards ?? {}).filter(([,ids])=>ids?.length)
@@ -1110,6 +1126,8 @@ export function openLoadoutManager(ctx) {
               <summary>完整配裝、卡片、寶石與推薦思路</summary>
               <p><b>流派用途：</b>${esc(m.spec || m.label)}。核心技能為 ${esc(focusName)}；主要屬性 ${esc((m.primaryStats||job.primaryStats||[]).map(x=>x.toUpperCase()).join("、")||"依角色")}${m.secondaryStats?.length?`，輔助屬性 ${esc(m.secondaryStats.map(x=>x.toUpperCase()).join("、"))}`:""}。</p>
               <p><b>裝備候選：</b>${esc(gearLines.join("；")||"未列裝備")}</p>
+              <p><b>武器詞綴優先順序</b> ${esc(affixNames("weapon"))}</p>
+              <p><b>防具、盾牌與飾品詞綴優先順序</b> ${esc(affixNames("armor"))}</p>
               <p><b>卡片配置：</b>${esc(cardLines.join("；")||"未列卡片")}</p>
               <p><b>寶石建議：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
               <p>套用時會再依背包可用裝備、技能詞條及屬性評分挑選；寶石依技能配方與流派用途配置。實際效果仍以角色可用孔位和材料為準。</p>

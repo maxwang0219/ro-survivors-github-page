@@ -83,42 +83,44 @@ def recommended_focus_skill(build, skill_ids):
     raise ValueError(f"Focus recommendation does not match a slot: {match.group(1)}")
 
 
-def recommended_gear_skills(build, skill_ids, job_id):
-    """Resolve every skill-affix allowed by the build page's affix text."""
-    text = build.get("affix", "")
-    aliases = {
-        ("ninja", "投擲風魔飛鏢"): "huuma",
-        ("ninja", "投擲飛刀"): "kunai",
-        ("ninja", "投擲飛鏢"): "shuriken",
-        ("gunslinger", "百步穿楊"): "tracking",
-        ("creator", "生命體召喚"): "call_homunculus",
-        ("whitesmith", "旋風斧"): "axe_tornado",
-    }
-    candidates = []
-    allowed_ids = set()
-    for slot in build.get("slots5", []):
-        label = re.split(r"[（(]", slot)[0].strip()
-        short_label = label.split()[0]
-        skill_id = skill_ids.get(label) or skill_ids.get(short_label)
-        if skill_id:
-            allowed_ids.add(skill_id)
-    prefix = re.sub(r"普攻\s*[+＋]?\s*\d+%?", "", text)
-    # Exclude explanations such as "進階技不出在裝備詞條上" while
-    # preserving skill labels in parentheses, for example "聖十字審判（分支1）".
-    prefix = re.sub(r"[（(][^（）()]*?(?:不出在裝備|靠|改拿|才出)[^（）()]*?[）)]", "", prefix)
-    for name, skill_id in skill_ids.items():
-        if skill_id in allowed_ids:
-            pos = prefix.find(name)
-            if pos >= 0:
-                candidates.append((pos, -len(name), skill_id))
-    for (alias_job, name), skill_id in aliases.items():
-        if alias_job == job_id and skill_id in allowed_ids:
-            pos = prefix.find(name)
-            if pos >= 0:
-                candidates.append((pos, -len(name), skill_id))
-    if not candidates:
-        raise ValueError(f"Missing gear-skill recommendation for {job_id}: {text}")
-    return list(dict.fromkeys(item[2] for item in sorted(candidates)))
+def read_affix_pools(txt):
+    # Only read the structured labels rendered by slotAffixTag, never the prose notes.
+    block = txt.split("const AFFIX_POOLS = {", 1)[1].split("\n};", 1)[0]
+    pools = {}
+    for line in block.splitlines():
+        job = re.fullmatch(r"  (\w+): \{", line)
+        if job:
+            jid = job[1]
+            pools[jid] = {}
+        mode = re.match(r'    (\w+):\s*\{ w: ("[^"]+"), d: ("[^"]+")', line)
+        if mode:
+            pools[jid][mode[1]] = [json.loads(v) for v in mode.groups()[1:]]
+    return pools
+
+
+def recommended_gear_skills(labels, skill_ids):
+    names = {**skill_ids, "普通攻擊": "basic", "聖錘 十字星": "grand_cross",
+             "流星墜落": "falling_star", "艾斯提": "estin", "生命體召喚": "call_homunculus",
+             "投擲風魔飛鏢": "huuma", "投擲飛刀": "kunai", "百步穿楊": "tracking"}
+
+    def parse(label):
+        main, _, note = label.partition("（")
+        # Conditional Heal requires a healer build. None of the current five-slot
+        # recommendations include it. Never infer an affix from an explanatory note.
+        parts = [main]
+        if note.startswith("副選：") and "若" not in note:
+            parts.append(note[3:].split("）")[0])
+        ids = []
+        for part in parts:
+            for item in part.split("／"):
+                name, suffix = item.strip().rsplit("+", 1)
+                if suffix != "20%" or name.strip() not in names:
+                    raise ValueError(f"Unknown T4 affix {item}")
+                ids.append(names[name.strip()])
+        return ids
+
+    weapon, defense = map(parse, labels)
+    return {"gearSkill": defense[0], "gearSkills": defense, "weaponSkills": weapon}
 
 
 CRIT_CLEAR_JOBS = {"lord_knight", "sniper", "champion", "assassin_cross", "stalker"}
@@ -456,6 +458,7 @@ def main():
     card_map = parse_card_map(txt)
     card_names = sorted(card_map.keys(), key=len, reverse=True)
     jobs = json.loads(re.search(r"const JOBS = (\[.*?\]);", txt).group(1))
+    pools = read_affix_pools(txt)
     pet_match = re.search(r"const PET_GUIDES = (\{.*?\});", txt, re.S)
     if not pet_match:
         raise ValueError("Missing PET_GUIDES in builds.html")
@@ -530,15 +533,14 @@ def main():
                     "acc2": [2679],
                 }
                 m_pri, m_sec = parse_stats_pair(rj.get("stats"), stats6)
-                gear_skills = recommended_gear_skills(b, skill_ids, jid)
+                gear_skills = recommended_gear_skills(pools[jid][base_mode], skill_ids)
                 entry["modes"][mode] = {
                     "label": label,
                     "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
                     "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                     "skill": recommended_focus_skill(b, skill_ids),
                     "deity": recommended_focus_skill(b, skill_ids),
-                    "gearSkill": gear_skills[0],
-                    "gearSkills": gear_skills,
+                    **gear_skills,
                     "requiredAffixes": [{"stat": "cd", "min": 0.04}],
                     "twoHand": two_hand,
                     "primaryStats": m_pri,
@@ -551,7 +553,7 @@ def main():
             b = j[mode]
             is_boss = mode == "boss"
             two_hand = "雙手武器不可持盾" in b.get("shield", "")
-            gear_skills = recommended_gear_skills(b, skill_ids, jid)
+            gear_skills = recommended_gear_skills(pools[jid][mode], skill_ids)
             w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
             s_ids = [] if two_hand else (meta.get("sBoss", meta["s"]) if is_boss else meta["s"])
             fb_gear = {
@@ -573,8 +575,7 @@ def main():
                 "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                 "skill": recommended_focus_skill(b, skill_ids),
                 "deity": recommended_focus_skill(b, skill_ids),
-                "gearSkill": gear_skills[0],
-                "gearSkills": gear_skills,
+                **gear_skills,
                 "requiredAffixes": [{"stat": "cd", "min": 0.04}],
                 "twoHand": two_hand,
                 "primaryStats": m_pri,
@@ -588,6 +589,9 @@ def main():
             ids = [skill_ids.get(label) for label in labels]
             if None in ids or len(ids) != 5 or len(set(ids)) != 5 or spec["skill"] not in ids:
                 raise ValueError(f"Invalid skills for {jid}/{mode}: {labels} -> {ids}")
+            for key in ("gearSkills", "weaponSkills"):
+                if any(skill != "basic" and skill not in ids for skill in spec[key]):
+                    raise ValueError(f"Inactive recommendation for {jid}/{mode}: {spec[key]}")
             spec["skillIds"] = ids
         out_jobs.append(entry)
 

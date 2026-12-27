@@ -206,19 +206,19 @@ try {
       hero.advancedJob=glastAdvancement(hero)?.id;
       const {skillJewels,na} = window.__roTest;
       for (const [mode,spec] of Object.entries(entry.modes)) {
-        for (const skill of spec.gearSkills) {
-          for (const [slot,ids] of Object.entries(spec.gear)) {
+        for (const [slot,ids] of Object.entries(spec.gear)) {
+          for (const skill of slot === "weapon" ? spec.weaponSkills : spec.gearSkills) {
             if (slot === "shield" && spec.twoHand) continue;
             const label = [entry.id,mode,slot,skill].join("/");
             for (const id of ids) {
               const pool = engine.gearRules.pool(id,job,4);
-              const index = pool.indexOf(skill);
+              const index = skill === "basic" ? pool.length : pool.indexOf(skill);
               if (index < 0) throw Error("Cannot roll "+label+" #"+id);
               const random = Math.random;
               try {
                 Math.random = () => (index + 0.5) / (pool.length + 1);
                 const rolled = window.__roTest.rollAffixes(5,4,id,job).at(-1);
-                if (rolled?.skill !== skill) throw Error("Unexpected affix "+label+" #"+id);
+                if ((rolled?.skill ?? rolled?.stat) !== skill) throw Error("Unexpected affix "+label+" #"+id);
               } finally { Math.random = random; }
             }
             const gems = recommendedJewelsForSlot(spec,mode,slot,skillJewels,skill);

@@ -14156,7 +14156,7 @@ lobby.$uP10Q=$uP10Q;
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         const hero=st(a);
         openLoadoutManager({
-          inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
+          gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
           promoted:c=>({...c,advancedJob:glastAdvancement(c)?.id}),
           hero,
           characters:js(),
