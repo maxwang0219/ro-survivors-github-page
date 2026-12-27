@@ -1083,7 +1083,7 @@ async function verifyProtectedSync(base) {
     history: [],
     rpc(name, args) {
       if (name === "ro_cloud_claim") {
-        return {lease_id: lease, head: row && {revision: row.revision, updated_at: row.updated_at}};
+        return {lease_id: lease, full_text: 1, head: row && {revision: row.revision, updated_at: row.updated_at}};
       }
       assert.equal(name, "ro_cloud_commit");
       assert.equal(args.p_lease, lease);
@@ -1118,6 +1118,10 @@ async function verifyProtectedSync(base) {
   const dropResponse = async (name, {leaseExpires = false} = {}) => {
     // The server commits normally. Only the response is lost.
     await page.route("**/rpc/ro_cloud_commit", route => {
+      if (name === "CheckpointOne") {
+        assert.equal(route.request().headers()["content-type"], "text/plain");
+        assert.equal(route.request().postDataJSON().p_save.data[charactersKey][0].future.length, 270000);
+      }
       protection.rpc("ro_cloud_commit", route.request().postDataJSON());
       if (leaseExpires) lease = randomUUID();
       return route.abort("connectionreset");
@@ -1138,6 +1142,14 @@ async function verifyProtectedSync(base) {
     assert.equal(await blocker.count(), 0, "a lost acknowledgement must not interrupt play");
   };
   await enterGame();
+  // Exercise the real SDK and the ordinary lost-response receipt over both transports.
+  await page.evaluate(async key => {
+    const {progressStorage} = await import("./save-storage.js");
+    const slot = (await import("./save-slots.js")).saveKey(key);
+    const chars = JSON.parse(progressStorage.getItem(slot));
+    chars[0].future = "x".repeat(270000);
+    progressStorage.setItem(slot, JSON.stringify(chars));
+  }, charactersKey);
   await dropResponse("CheckpointOne");
   await checkpoint("CheckpointTwo");
   await expectSynced();

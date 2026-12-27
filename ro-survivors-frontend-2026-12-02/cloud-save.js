@@ -1,3 +1,4 @@
+import {fullSaveFetch} from "./cloud-full-transport.js";
 import {accountMode, accountQuery, officialSite} from "./official-account.js";
 import {createWhispers} from "./standalone-whisper-panel.js";
 import * as sync from "./cloud-save-sync.js";
@@ -1267,7 +1268,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const {createClient} = await import("./vendor/supabase-client.js");
     return createClient(config.url, config.publishableKey, {
       auth: {detectSessionInUrl: false, flowType: "pkce", ...auth},
-      global: {fetch: accountFetch},
+      global: {fetch: fullSaveFetch(accountFetch)},
     });
   }
 
