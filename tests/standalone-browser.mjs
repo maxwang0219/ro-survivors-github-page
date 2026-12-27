@@ -192,7 +192,7 @@ try {
   assert.equal(report.migration.length, 14);
   report.talentGates = await verifyTalentGates(page, context, url);
   report.loadoutBudgets = await page.evaluate(async () => {
-    const {applyBuiltInLoadout} = await import("./standalone-loadout-manager.js");
+    const {applyBuiltInLoadout,recommendedJewelsForSlot} = await import("./standalone-loadout-manager.js");
     const {LOADOUT_JOBS} = await import("./standalone-loadout-data.js");
     const engine = await import("./build/soul_linker-JI7_ZzFw.js");
     const {It,ao,Mv,PE,specializationLimit,activeAdvancedTalents,advancedTalentIdsFor,glastAdvancement} = window.__roTest.loadout;
@@ -204,6 +204,31 @@ try {
       const job=entry.baseJob, first=ao(job)[0];
       const hero={id:"test",job,look:{gender:entry.gender||"m"},inventory:[],equipped:{},talents:{},stagesCleared:["prt_castle"]};
       hero.advancedJob=glastAdvancement(hero)?.id;
+      const {skillJewels,na} = window.__roTest;
+      for (const [mode,spec] of Object.entries(entry.modes)) {
+        for (const skill of spec.gearSkills) {
+          for (const [slot,ids] of Object.entries(spec.gear)) {
+            if (slot === "shield" && spec.twoHand) continue;
+            const label = [entry.id,mode,slot,skill].join("/");
+            for (const id of ids) {
+              const pool = engine.gearRules.pool(id,job,4);
+              const index = pool.indexOf(skill);
+              if (index < 0) throw Error("Cannot roll "+label+" #"+id);
+              const random = Math.random;
+              try {
+                Math.random = () => (index + 0.5) / (pool.length + 1);
+                const rolled = window.__roTest.rollAffixes(5,4,id,job).at(-1);
+                if (rolled?.skill !== skill) throw Error("Unexpected affix "+label+" #"+id);
+              } finally { Math.random = random; }
+            }
+            const gems = recommendedJewelsForSlot(spec,mode,slot,skillJewels,skill);
+            if (gems.length !== 2 || gems.some(key => {
+              const gem = na(key);
+              return !gem || !skillJewels.canCraft(hero,gem) || !skillJewels.canUse(hero,gem);
+            })) throw Error("Missing jewel recipe "+label);
+          }
+        }
+      }
       for(const level of [1,25,49,50,51,70,99,100]) {
         hero.jobLevel=level;
         for(const mode of ["clear","hybrid","boss","raid","clear"]) {

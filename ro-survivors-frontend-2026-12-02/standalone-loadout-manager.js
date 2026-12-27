@@ -490,6 +490,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   let jewelCount = 0;
   let alreadyJewels = 0;
   let noRecipe=false;
+  const openSockets = [];
   const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
 
@@ -556,6 +557,14 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
   }
 
+  // Inspect the actual result, including preserved gems and failed crafts.
+  for (const slot of SLOTS) {
+    const item = target.inventory.find(x => x.uid === target.equipped[slot]);
+    if (!item) continue;
+    const holes = ctx.jewelHoles?.(item.tier, item.quality) ?? 0;
+    const empty = holes - (item.jewels ?? []).slice(0, holes).filter(Boolean).length;
+    if (empty > 0) openSockets.push(SLOT_LABELS[slot] + " ×" + empty);
+  }
   ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
   if (ctx.hero && target.id === ctx.hero.id) {
     ctx.refreshAvatar?.(target.id);
@@ -587,7 +596,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);
   return {
     jobName: jobEntry.name,
-    syncFailed,noRecipe,weaponNotice,modeLabel: spec.label,
+    syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
     equippedCount,
     talentTotal,
     socketedCount,
@@ -903,6 +912,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(result.missingCards?.length)lines.push("缺少推薦卡片："+result.missingCards.join("、"));
   if(result.missingJewels.length)lines.push("缺少寶石／材料："+result.missingJewels.join("、"));
   if(result.materialShortage)lines.push(result.materialShortage);
+  if(result.openSockets?.length)lines.push("尚有空孔："+result.openSockets.join("、"));
   if(result.noRecipe)lines.push("部分技能沒有對應寶石配方。");
   return {lines,copy,count,dust,points};
 }
@@ -1224,6 +1234,7 @@ export function openLoadoutManager(ctx) {
           res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
+          res.openSockets?.length ? "<br>⚠️ 尚有空孔：" + esc(res.openSockets.join("、")) : "",
           res.noRecipe ? "<br>⚠️ 部分欄位無對應寶石配方，保留原有寶石。" : "",
           res.materialShortage ? "<br>⚠️ " + esc(res.materialShortage) : "",
           res.missingJewels?.length ? `<br>⚠️ 材料不足或無法製作，未裝入寶石：${esc(res.missingJewels.join("、"))}` : "",

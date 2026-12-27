@@ -105,7 +105,7 @@ def recommended_gear_skills(build, skill_ids, job_id):
     prefix = re.sub(r"普攻\s*[+＋]?\s*\d+%?", "", text)
     # Exclude explanations such as "進階技不出在裝備詞條上" while
     # preserving skill labels in parentheses, for example "聖十字審判（分支1）".
-    prefix = re.sub(r"[（(][^（）()]*?(?:不出在裝備詞條|靠|改拿|才出)[^（）()]*?[）)]", "", prefix)
+    prefix = re.sub(r"[（(][^（）()]*?(?:不出在裝備|靠|改拿|才出)[^（）()]*?[）)]", "", prefix)
     for name, skill_id in skill_ids.items():
         if skill_id in allowed_ids:
             pos = prefix.find(name)

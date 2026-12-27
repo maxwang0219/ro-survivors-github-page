@@ -919,3 +919,32 @@ test("Detardeurus gunner steps out of a visible lane until it expires",()=>{
   game.time=2.1;
   assert.ok(Math.abs(moveGun(game)[1])<.01);
 });
+
+test("guide exclusions stay out of affixes without removing Leiji buffs", () => {
+  const spec = LOADOUT_JOBS.find(j => j.id === "clown").modes.boss;
+  assert.equal(spec.skillIds[3], "drum_battlefield");
+  assert.ok(!spec.gearSkills.includes("drum_battlefield"));
+  assert.ok(spec.gearSkills.includes("arrow_vulcan"));
+});
+
+test("extended job recommendations retain craftable attack and utility recipes", () => {
+  const jobs = ["ninja", "gunslinger", "star_gladiator"];
+  const ids = ["huuma","kunai","shuriken","lightning_strike","tracking","desperado",
+    "spread_attack","triple_action","tornado_kick","heel_drop"];
+  const attack = {create: () => ({aspects: () => ["dmg","cd"]})};
+  const catalog = createSkillJewelCatalog({
+    firstJobs:{},secondJobs:[],talents:{},skills:Object.fromEntries(ids.map(id => [id,attack])),
+    jobLine: job => job === "star_gladiator" ? ["taekwon",job] : [job],
+  });
+  for (const entry of LOADOUT_JOBS.filter(j => jobs.includes(j.id))) {
+    for (const spec of Object.values(entry.modes)) {
+      for (const what of spec.gearSkills) {
+        if (entry.id === "star_gladiator" && ["warmth_sun","solar_burst","falling_star"].includes(what)) continue;
+        const hero = {job:entry.baseJob};
+        assert.ok(catalog.canCraft(hero,{color:"r",what}),what);
+        assert.ok(catalog.canCraft(hero,{color:"y",what,util:"haste"}),what);
+        assert.ok(!catalog.canCraft({job:"mage"},{color:"r",what}),what);
+      }
+    }
+  }
+});
