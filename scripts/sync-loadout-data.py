@@ -23,7 +23,7 @@ JOB_META = {
     "sniper": {"base": "hunter", "clearSkill": "phantasmic_arrow", "hybridSkill": "beast_strafing", "bossSkill": "beast_strafing", "w": [1722], "s": [], "2h": True},
     "clown": {"base": "bard", "gender": "m", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1913], "s": [2115, 2114], "2h": False},
     "gypsy": {"base": "bard", "gender": "f", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1964], "s": [2115, 2114], "2h": False},
-    "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1558, 1557], "s": [2115, 2114], "2h": False},
+    "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1557], "s": [2115, 2114], "2h": False},
     "champion": {"base": "monk", "clearSkill": "finger_offensive", "hybridSkill": "advanced_investigate", "hybridGearSkill": "asura_strike", "bossSkill": "asura_strike", "w": [1813, 1812], "wBoss": [1812, 1813], "s": [2115, 2114], "2h": False},
     "assassin_cross": {"base": "assassin", "clearSkill": "grimtooth", "hybridSkill": "advanced_soul_rend", "hybridGearSkill": "sonic_blow", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
     "stalker": {"base": "rogue", "clearSkill": "raid", "hybridSkill": "back_stab", "bossSkill": "back_stab", "w": [1265, 1216, 13046, 1234, 1228], "s": [2115, 2114], "2h": False},
@@ -598,7 +598,8 @@ def main():
             # If upstream changes cards or skills, retain the normal dynamic recipe.
             source_build = raid_abyss.get(jid, {}) if mode == "raid" else j[mode]
             trial = source_build.get("testedJewels")
-            if (trial and trial.get("gear") == spec["gear"] and trial.get("skills") == ids and trial.get("cards") == spec["cards"]
+            previous_book = (jid == "high_priest" and mode == "boss" and spec["gear"]["weapon"] == [1557] and trial and trial.get("gear") == {**spec["gear"], "weapon": [1558]})
+            if (trial and (trial.get("gear") == spec["gear"] or previous_book) and trial.get("skills") == ids and trial.get("cards") == spec["cards"]
                     and trial.get("gearSkills") == spec["gearSkills"]):
                 patterns = {
                     **dict.fromkeys(("weapon", "shield", "acc1", "acc2"), r"g\.(?:str|agi|vit|int|dex|luk)\.4"),
@@ -614,7 +615,10 @@ def main():
                         matched = re.fullmatch(patterns[slot], key)
                         if not matched:
                             raise ValueError(f"Invalid jewel for {jid}/{mode}/{slot}: {key}")
-                spec["testedJewels"] = trial["slots"]
+                if previous_book:
+                    spec["recommendedJewels"] = {k:v for k,v in trial["slots"].items() if k.startswith("head_")}
+                else:
+                    spec["testedJewels"] = trial["slots"]
         out_jobs.append(entry)
 
     source = {

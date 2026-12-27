@@ -209,7 +209,7 @@ const customOnlyRecipes = new Set([
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
   const affix = gearSkillOverride || spec?.gearSkill || spec?.skill;
   // The generator only emits slot-validated universal, head and armor pairs.
-  const pair = spec?.testedJewels?.[slot];
+  const pair = spec?.testedJewels?.[slot] ?? spec?.recommendedJewels?.[slot];
   if (pair?.length === 2) return [...pair];
   // Basic attacks have no cooldown. Enhance the build's active attack instead.
   const skill = affix === "basic" ? (spec.gearSkill === "basic" ? spec.skill : spec.gearSkill) : affix;
