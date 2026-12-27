@@ -1,3 +1,72 @@
+export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
+  // Adjust talents (1st job + 2nd/awakened job)
+  const rawTalents = {};
+  const allNodes = Object.values(ctx.talentsRegistry);
+  const jobChain = ctx.lineage(target.job);
+  const firstJobId = jobChain[0];
+
+  const allowed = ctx.advancedTalentIdsFor ? new Set(ctx.advancedTalentIdsFor(target)) : null;
+  const assignTree = (tree, targetJob) => {
+    if (!tree || !targetJob) return;
+    for (const [branch, r, c, pts] of tree.nodes) {
+      const node = talentAt(allNodes, targetJob, branch, r, c, allowed);
+      if (node) rawTalents[node.id] = pts;
+    }
+  };
+
+  const firstTree = (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
+  if (firstTree && firstJobId && firstJobId !== target.job) {
+    assignTree(firstTree, firstJobId);
+  }
+  const mainTree = jobEntry.trees[mode] || jobEntry.trees.hybrid || jobEntry.trees.clear;
+  assignTree(mainTree, target.job);
+
+  const chosenSpecs = (mainTree?.specs ?? []).slice(0, ctx.specializationLimit(target));
+  if (appendOnly && [target.spec,target.secondarySpec].some(s=>Number.isInteger(s)&&!chosenSpecs.includes(s)))
+    throw Error("目前專精與這個流派不同。請選擇相同專精，或用一鍵套用切換流派。");
+  if (chosenSpecs.length >= 1) target.spec = chosenSpecs[0];
+  if (chosenSpecs.length >= 2) target.secondarySpec = chosenSpecs[1];
+  else delete target.secondarySpec;
+
+  const incoming = { ...target, talents: rawTalents };
+  const selection = ctx.talentSelection(incoming, chosenSpecs);
+  const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
+  const filteredEntries = Object.entries(rawTalents).filter(([id, rank]) => {
+    const t = ctx.talentsRegistry[id];
+    return t && Number.isInteger(rank) && rank > 0 && (!t.advanced || advanced.has(t));
+  });
+  const validate = entries => ctx.validateTalents(entries, target.job, target.jobLevel, selection);
+  const validatedTalents = appendOnly ? {...target.talents} : validate(filteredEntries);
+  const spent = ranks => Object.entries(ranks ?? {}).reduce((n,[id,r]) =>
+    n + (ctx.talentsRegistry[id]?.job === target.job ? r : 0),0);
+  const before = spent(target.talents);
+  // Advanced nodes can supply row requirements in the guide but are locked
+  // before advancement. Spend within the selected branch, retrying the guide
+  // after every point. The game's own rules check paths, ranks and budget.
+  if (ctx.canRankTalent && spent(validatedTalents) < target.jobLevel) {
+    const preferred = filteredEntries.map(([id])=>ctx.talentsRegistry[id])
+      .filter(t=>t.job===target.job).sort((a,b)=>a.row-b.row);
+    const alternatives = allNodes.filter(t=>t.job===target.job && !t.advanced &&
+      (!chosenSpecs.length || chosenSpecs.includes(t.branch)))
+      .sort((a,b)=>Number(!!rawTalents[b.id])-Number(!!rawTalents[a.id]) ||
+        b.row-a.row || a.col-b.col);
+    const legal = t => (validatedTalents[t.id]??0)<t.maxRank &&
+      ctx.canRankTalent(t,target.job,target.jobLevel,validatedTalents,selection);
+    for(let used=spent(validatedTalents);used<target.jobLevel;used++){
+      const node=preferred.find(t=>(validatedTalents[t.id]??0)<rawTalents[t.id] && legal(t))
+        ?? alternatives.find(legal);
+      if(!node) break;
+      validatedTalents[node.id]=(validatedTalents[node.id]??0)+1;
+    }
+    const checked=validate(Object.entries(validatedTalents));
+    if(Object.entries(validatedTalents).some(([id,r])=>checked[id]!==r))
+      throw Error("天賦未通過遊戲檢查，已取消配點。");
+  }
+  target.talents = validatedTalents;
+
+  return {validatedTalents,before,after:spent(validatedTalents)};
+}
+
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
 import { buildSignature, readPref, trainingLearningEnabled } from "./play-tools.js";
 
@@ -464,44 +533,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   }
   if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
 
-  // Adjust talents (1st job + 2nd/awakened job)
-  const rawTalents = {};
-  const allNodes = Object.values(ctx.talentsRegistry);
-  const jobChain = ctx.lineage(target.job);
-  const firstJobId = jobChain[0];
-
-  const allowed = ctx.advancedTalentIdsFor ? new Set(ctx.advancedTalentIdsFor(target)) : null;
-  const assignTree = (tree, targetJob) => {
-    if (!tree || !targetJob) return;
-    for (const [branch, r, c, pts] of tree.nodes) {
-      const node = talentAt(allNodes, targetJob, branch, r, c, allowed);
-      if (node) rawTalents[node.id] = pts;
-    }
-  };
-
-  const firstTree = (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
-  if (firstTree && firstJobId && firstJobId !== target.job) {
-    assignTree(firstTree, firstJobId);
-  }
-  const mainTree = jobEntry.trees[mode] || jobEntry.trees.hybrid || jobEntry.trees.clear;
-  assignTree(mainTree, target.job);
-
-  const chosenSpecs = (mainTree?.specs ?? []).slice(0, ctx.specializationLimit(target));
-  if (chosenSpecs.length >= 1) target.spec = chosenSpecs[0];
-  if (chosenSpecs.length >= 2) target.secondarySpec = chosenSpecs[1];
-  else delete target.secondarySpec;
-
-  const incoming = { ...target, talents: rawTalents };
-  const selection = ctx.talentSelection(incoming, chosenSpecs);
-  const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
-  const filteredEntries = Object.entries(rawTalents).filter(([id, rank]) => {
-    const t = ctx.talentsRegistry[id];
-    return t && Number.isInteger(rank) && rank > 0 && (!t.advanced || advanced.has(t));
-  });
-  const recommendedTalentTotal = filteredEntries.reduce((sum, [, rank]) => sum + rank, 0);
-  const validatedTalents = ctx.validateTalents(filteredEntries, target.job, target.jobLevel, selection);
-  target.talents = validatedTalents;
-
+  const {validatedTalents,before,after}=planTalents(ctx,jobEntry,mode,target);
   target.equipped = equipped;
 
   // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
@@ -618,12 +650,13 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   } catch {syncFailed=true}
 
   const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);
-  const talentPointsPending = Math.max(0, recommendedTalentTotal - talentTotal);
+  const talentPointsPending = Math.max(0, target.jobLevel - after);
   return {
     jobName: jobEntry.name,
     syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
     equippedCount,
     talentTotal,
+    before,after,
     talentPointsPending,
     socketedCount,
     alreadyCards,
@@ -1181,6 +1214,7 @@ export function openLoadoutManager(ctx) {
             <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
               <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>一鍵套用</button>
+              <button type="button" class="lm-btn" data-act="talents-only" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>只補天賦</button>
             </div>
           </div>
         `;
@@ -1284,6 +1318,23 @@ export function openLoadoutManager(ctx) {
     }
 
     try {
+      if (act === "talents-only") {
+        const copy={...target};
+        const {before,after}=planTalents(ctx,job,btn.dataset.mode,copy,true);
+        if(after===before){
+          showStatus(after===target.jobLevel ? "目前職業的天賦點數已用完。" : "目前專精沒有可補的節點。",after!==target.jobLevel);
+          return;
+        }
+        if(!confirm(`${target.name || job.name} · ${job.modes[btn.dataset.mode].label}\n職業天賦 ${before} → ${after} / ${target.jobLevel} 點。保留原有天賦、裝備及雷基設定，確認補點？`))return;
+        ctx.refreshInventory?.(target);
+        target.talents=copy.talents;
+        target.spec=copy.spec;
+        target.secondarySpec=copy.secondarySpec;
+        ctx.saveCharacterWithStash(target,{...ctx.readAccount()});
+        showStatus(`職業天賦已補 ${after-before} 點，目前 ${after}/${target.jobLevel} 點。`);
+        render();
+        return;
+      }
       if (act === "apply-builtin") {
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
@@ -1305,7 +1356,8 @@ export function openLoadoutManager(ctx) {
           res.materialShortage ? "<br>⚠️ " + esc(res.materialShortage) : "",
           res.missingJewels?.length ? `<br>⚠️ 材料不足或無法製作，未裝入寶石：${esc(res.missingJewels.join("、"))}` : "",
           res.craftedJewels?.length ? `<br>💎 珠寶商製作：${esc(res.craftedJewels.join("、"))}` : "",
-          res.talentPointsPending ? `<br>🌱 目前 Job Lv 尚有 ${res.talentPointsPending} 點推薦天賦無法配置；角色升級後再次套用此流派即可補點。` : "",
+          `<br>職業天賦 ${res.before} → ${res.after}/${target.jobLevel} 點。` ,
+          res.talentPointsPending ? `尚有 ${res.talentPointsPending} 點未配置，請查看職業面板。` : "",
           res.missingSlots?.length ? `<br>⚠️ 背包無對應裝備而空缺：${esc(res.missingSlots.map(s => SLOT_LABELS[s] || s).join("、"))}` : "",
         ].join("");
         showStatus(`✅ 已為 <b>${esc(res.jobName)}</b> 套用「<b>${esc(res.modeLabel)}</b>」：裝備 ${res.equippedCount} 件、插卡 ${res.socketedCount + (res.alreadyCards ?? 0)} 張（新插 ${res.socketedCount}）、寶石 ${res.jewelCount + (res.alreadyJewels ?? 0)} 顆（新鑲 ${res.jewelCount}）、天賦 ${res.talentTotal} 點。${extra}`);

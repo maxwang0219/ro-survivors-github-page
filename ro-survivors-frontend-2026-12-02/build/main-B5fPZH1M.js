@@ -14353,6 +14353,7 @@ lobby.$uP10Q=$uP10Q;
           unsocketCard:Xu,
           socketCard:vb,
           validateTalents:PE,
+          canRankTalent:ob,
           talentSelection:Mv,
           activeAdvancedTalents,
           specializationLimit,
