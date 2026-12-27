@@ -598,7 +598,7 @@ def main():
             # If upstream changes cards or skills, retain the normal dynamic recipe.
             source_build = raid_abyss.get(jid, {}) if mode == "raid" else j[mode]
             trial = source_build.get("testedJewels")
-            previous_book = (jid == "high_priest" and mode == "boss" and spec["gear"]["weapon"] == [1557] and trial and trial.get("gear") == {**spec["gear"], "weapon": [1558]})
+            previous_book = (jid == "high_priest" and mode == "boss" and spec["gear"]["weapon"] == [1528] and trial and trial.get("gear") == {**spec["gear"], "weapon": [1558]})
             if (trial and (trial.get("gear") == spec["gear"] or previous_book) and trial.get("skills") == ids and trial.get("cards") == spec["cards"]
                     and trial.get("gearSkills") == spec["gearSkills"]):
                 patterns = {
