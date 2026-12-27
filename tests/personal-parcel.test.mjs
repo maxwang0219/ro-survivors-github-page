@@ -1454,8 +1454,8 @@ test("owner v2.9.10 LK spears and Stalker stiletto (4 pcs) require verification 
     we:{pierce:{},back_stab:{},raid:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[5].attach.gear.length,4);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==5),letter=>letter.id);
+  assert.equal(inbox.mail[6].attach.gear.length,4);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==6),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2910Weapons());
@@ -1477,9 +1477,9 @@ test("owner v2.9.14 Raid weapons (1558, 13301) and cards (4099, 4112) require ve
     we:{heavens_drive:{},earth_spike:{},magnus_exorcismus:{},huuma:{},kunai:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[4].attach.gear.length,5);
-  assert.deepEqual({...inbox.mail[4].attach.cards},{4099:100,4112:100});
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==4),letter=>letter.id);
+  assert.equal(inbox.mail[5].attach.gear.length,5);
+  assert.deepEqual({...inbox.mail[5].attach.cards},{4099:100,4112:100});
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==5),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2914Raid());
@@ -1514,8 +1514,8 @@ test("owner v2.10.0 Turtle Island 7 cards x100 require verification and claim cl
     LOADOUT_JOBS,
     Zt:Object.fromEntries(turtleIds.map(id=>[id,{id}]))});
   const inbox=ctx.customInbox();
-  assert.deepEqual({...inbox.mail[3].attach.cards},Object.fromEntries(turtleIds.map(id=>[id,100])));
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==3),letter=>letter.id);
+  assert.deepEqual({...inbox.mail[4].attach.cards},Object.fromEntries(turtleIds.map(id=>[id,100])));
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==4),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2100TurtleCards());
@@ -1537,7 +1537,7 @@ test("owner v2.10.7 32 valid headgears (2212, 5113, 18893) require verification 
     we:Object.fromEntries(skills.map(s=>[s,{}])),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  const g=inbox.mail[2].attach.gear;
+  const g=inbox.mail[3].attach.gear;
   assert.equal(g.length,32);
   for(const it of g){
     assert.ok(it.itemId!==2260);
@@ -1548,7 +1548,7 @@ test("owner v2.10.7 32 valid headgears (2212, 5113, 18893) require verification 
     assert.ok(it.affixes.some(a=>a.stat==="skill"&&a.value===0.20));
     assert.ok(!it.affixes.some(a=>a.stat==="discovery"));
   }
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==2),letter=>letter.id);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==3),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2107HeadgearV2());
@@ -1567,9 +1567,9 @@ test("owner v2.11.4 Phreeoni card #4121 x100 and pet #9151 require verification 
     Zt:{4121:{id:4121}},
     D5:500});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[1].attach.cards[4121],100);
-  assert.deepEqual(JSON.parse(JSON.stringify(inbox.mail[1].attach.pets)),[{item:9151}]);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==1),letter=>letter.id);
+  assert.equal(inbox.mail[2].attach.cards[4121],100);
+  assert.deepEqual(JSON.parse(JSON.stringify(inbox.mail[2].attach.pets)),[{item:9151}]);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==2),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2114Phreeoni());
@@ -1590,7 +1590,7 @@ test("owner v2.11.5 T4 gap-fill 109 pieces cover every 68-build slot with skill,
     we:new Proxy({},{get:()=>({})}),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  const letter=inbox.mail[0];
+  const letter=inbox.mail[1];
   const g=letter.attach.gear;
   assert.equal(g.length,109);
   const STAT=new Set(["str","agi","vit","int","dex","luk"]);
@@ -1627,7 +1627,7 @@ test("owner v2.11.5 T4 gap-fill 109 pieces cover every 68-build slot with skill,
     }
   }
   assert.deepEqual(blocked,[]);
-  const oldIds=Array.from(inbox.mail.slice(1),m=>m.id);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==1),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2115GapFill());
@@ -1636,4 +1636,36 @@ test("owner v2.11.5 T4 gap-fill 109 pieces cover every 68-build slot with skill,
   assert.equal(get("account").inventory.length,109);
   assert.deepEqual(Array.from(ctx.customInbox().mail,m=>m.id),oldIds);
   assert.throws(()=>ctx.claimV2115GapFill());
+});
+
+test("owner v2.11.5 Priest Grand Cross #1528 T4 relic (INT/VIT +4% CD +20% Magnus) requires verification and claims cleanly",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:{1528:{slot:"weapon"}},
+    we:{magnus_exorcismus:{}},
+    ig:()=>4,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
+  const inbox=ctx.customInbox();
+  const letter=inbox.mail[0];
+  const g=letter.attach.gear;
+  assert.equal(g.length,1);
+  assert.equal(g[0].itemId,1528);
+  assert.equal(g[0].tier,4);
+  assert.equal(g[0].quality,5);
+  assert.equal(g[0].refine,0);
+  assert.deepEqual(JSON.parse(JSON.stringify(g[0].affixes)),[
+    {stat:"int",value:4},{stat:"vit",value:4},{stat:"cd",value:0.04},
+    {stat:"armor",value:1.6},{stat:"skill",skill:"magnus_exorcismus",value:0.20}
+  ]);
+  const oldIds=Array.from(inbox.mail.slice(1),m=>m.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2115PriestCross());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimV2115PriestCross();
+  assert.equal(get("account").inventory.length,1);
+  assert.equal(get("account").inventory[0].itemId,1528);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,m=>m.id),oldIds);
+  assert.throws(()=>ctx.claimV2115PriestCross());
 });
