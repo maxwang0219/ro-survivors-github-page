@@ -726,7 +726,7 @@ function trainingConsole(root,game,session,controls){
   h(header,"strong",">_ RO BOT");
   const state=h(header,"span");
   const data=h(root,"div",null,"term-data");
-  const title=h(data,"div",null,"term-title"),hpLine=h(data,"div",null,"ec-life"),hp=h(hpLine,"span",null,"term-hp"),revives=reviveLabel(hpLine);
+  const title=h(data,"div",null,"term-title"),hpLine=h(data,"div",null,"ec-life"),hp=h(hpLine,"span",null,"term-hp");
   const location=h(title,"span"),progress=h(title,"span");
   const difficulty=controls?.difficultyLabel;
   if(difficulty){
@@ -734,6 +734,7 @@ function trainingConsole(root,game,session,controls){
     badge.style.color=({"簡單":"#83ef9d","普通":"#ffda73","標準":"#ffda73","困難":"#ff827c"})[difficulty]||"#72dcff";
   }
   const counter=h(progress,"span");
+  const revives=reviveLabel(progress);
   const baseLine=h(data,"div",null,"term-xp term-base");
   const jobLine=h(data,"div",null,"term-xp term-job");
   let priorBase,priorJob;
