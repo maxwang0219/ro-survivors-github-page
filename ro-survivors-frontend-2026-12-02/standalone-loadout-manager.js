@@ -427,6 +427,13 @@ export function validateRecommendation(ctx, entry, mode, target) {
   return [...new Set(issues)];
 }
 
+function priestWeapon(job, mode) {
+  if (job.id !== "high_priest") return null;
+  if (mode === "hybrid" || mode === "boss") return {id:1528, name:"聖錘 十字星"};
+  if (mode === "clear" || mode === "raid") return {id:1557, name:"預言錄"};
+  return null;
+}
+
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");
@@ -452,8 +459,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
     const expectedItemSlot = ITEM_SLOT[slot] ?? slot;
-    const preferredIds = spec.gear[slot] ?? [];
+    const fixed = slot === "weapon" && priestWeapon(jobEntry, mode);
+    const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
+      if (fixed && item.itemId !== fixed.id) return false;
       if (usedUids.has(item.uid)) return false;
       const def = ctx.itemsRegistry[item.itemId];
       if (!def || def.slot !== expectedItemSlot) return false;
@@ -480,6 +489,16 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     // improve priority so a usable T4 item is not rejected for an off-stat.
     const compatibleCandidates = affixCandidates;
 
+    if (fixed && !compatibleCandidates.length) {
+      const reason = !target.inventory.some(item=>item.itemId===fixed.id) ? "背包中沒有這把武器"
+        : !candidates.length ? "武器已由其他角色使用或無法選取"
+        : !skillCandidates.length ? "需 T4 聖物與符合流派的詞條（"+allowed.map(id=>id==="basic"?"普攻 +20%":"十字驅魔攻擊").join("／")+"）"
+        : "缺少 +4% 冷卻縮減詞條";
+      const error = new Error(spec.label+" 指定 "+fixed.name+"（#"+fixed.id+"）。"+reason+"。已保留原裝備與設定。");
+      error.code = "loadout-missing-required-gear";
+      error.missingSlots = ["weapon"];
+      throw error;
+    }
     if (!compatibleCandidates.length) {
       missingSlots.push(slot);
       if (skillCandidates.length) cooldownRejectedSlots.push(slot);
@@ -507,6 +526,12 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     });
 
     const chosen = trySlot(ctx, target, equipped, slot, compatibleCandidates);
+    if (!chosen && fixed) {
+      const error = new Error("目前無法穿戴指定武器「"+fixed.name+"」，已保留原裝備與設定。");
+      error.code = "loadout-missing-required-gear";
+      error.missingSlots = ["weapon"];
+      throw error;
+    }
     if (!chosen) {
       missingSlots.push(slot);
       continue;
@@ -1174,7 +1199,8 @@ export function openLoadoutManager(ctx) {
         const affixNames = slot => slotSkills(m,slot).map(id =>
           id === "basic" ? "普通攻擊" : ctx.skillRegistry?.[id]?.name || SKILL_ZH[id] || id
         ).join(" → ");
-        const gearLines = Object.entries(m.gear ?? {}).filter(([slot,ids])=>ids?.length&&!(m.twoHand&&slot==="shield"))
+        const fixed = priestWeapon(job,mode);
+        const gearLines = Object.entries(fixed ? {...m.gear, weapon:[fixed.id]} : m.gear ?? {}).filter(([slot,ids])=>ids?.length&&!(m.twoHand&&slot==="shield"))
           .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.gearName?.(id)||`#${id}`).join("／")}`);
         const cardLines = Object.entries(m.cards ?? {}).filter(([,ids])=>ids?.length)
           .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.cardName?.(id)||`#${id}`).join("、")}`);
@@ -1193,6 +1219,7 @@ export function openLoadoutManager(ctx) {
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             <h4><span>${esc(m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>
+            ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).map((label,i) => { const name = ctx.skillRegistry?.[m.skillIds[i]]?.name; return name && !label.startsWith(name) ? name + "〔攻略：" + label + "〕" : label; }).join("、"))}</div>
