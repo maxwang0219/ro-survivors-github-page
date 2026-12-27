@@ -427,7 +427,8 @@ export function validateRecommendation(ctx, entry, mode, target) {
   return [...new Set(issues)];
 }
 
-function priestWeapon(job, mode) {
+function fixedLoadoutWeapon(job, mode) {
+  if (job.id === "stalker" && ["hybrid","boss","raid"].includes(mode)) return {id:1219, name:"長柄短劍"};
   if (job.id !== "high_priest") return null;
   if (mode === "hybrid" || mode === "boss") return {id:1528, name:"聖錘 十字星"};
   if (mode === "clear" || mode === "raid") return {id:1557, name:"預言錄"};
@@ -459,7 +460,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
     const expectedItemSlot = ITEM_SLOT[slot] ?? slot;
-    const fixed = slot === "weapon" && priestWeapon(jobEntry, mode);
+    const fixed = slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
       if (fixed && item.itemId !== fixed.id) return false;
@@ -492,7 +493,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     if (fixed && !compatibleCandidates.length) {
       const reason = !target.inventory.some(item=>item.itemId===fixed.id) ? "背包中沒有這把武器"
         : !candidates.length ? "武器已由其他角色使用或無法選取"
-        : !skillCandidates.length ? "需 T4 聖物與符合流派的詞條（"+allowed.map(id=>id==="basic"?"普攻 +20%":"十字驅魔攻擊").join("／")+"）"
+        : !skillCandidates.length ? "需 T4 聖物與符合流派的詞條（"+allowed.map(id=>id==="basic"?"普攻 +20%":(SKILL_ZH[id] || ctx.skillName?.(id) || id)).join("／")+"）"
         : "缺少 +4% 冷卻縮減詞條";
       const error = new Error(spec.label+" 指定 "+fixed.name+"（#"+fixed.id+"）。"+reason+"。已保留原裝備與設定。");
       error.code = "loadout-missing-required-gear";
@@ -1199,7 +1200,7 @@ export function openLoadoutManager(ctx) {
         const affixNames = slot => slotSkills(m,slot).map(id =>
           id === "basic" ? "普通攻擊" : ctx.skillRegistry?.[id]?.name || SKILL_ZH[id] || id
         ).join(" → ");
-        const fixed = priestWeapon(job,mode);
+        const fixed = fixedLoadoutWeapon(job,mode);
         const gearLines = Object.entries(fixed ? {...m.gear, weapon:[fixed.id]} : m.gear ?? {}).filter(([slot,ids])=>ids?.length&&!(m.twoHand&&slot==="shield"))
           .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.gearName?.(id)||`#${id}`).join("／")}`);
         const cardLines = Object.entries(m.cards ?? {}).filter(([,ids])=>ids?.length)
