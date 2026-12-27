@@ -16,6 +16,7 @@ import { createTownRooms } from "./standalone-town-rooms.js";
 import {watchLocalProfile} from "./cloud-save.js";
 import {townFriendService} from "./standalone-friends.js";
 import {guildService, paintGuildBadge} from "./standalone-guilds.js";
+import {activeStandaloneArtifact} from "./standalone-artifact-exchange.js";
 import {connectTownFriends} from "./standalone-town-friends.js";
 import { mountTownPartyInvites } from "./standalone-town-party.js";
 import { mountStandaloneParty } from "./standalone-party-ui.js";
@@ -181,7 +182,7 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
   let captainUI = null;
   let servicesUI = null;
   let quickParty = null;
-  const townLook = base => ({ ...base, artifact: guildService?.currentArtifact() });
+  const townLook = base => ({ ...base, artifact: guildService?.currentArtifact() ?? activeStandaloneArtifact(localStorage) });
   let currentLook = townLook(look), lookSeq = 0;
   function publishLook(base) {
     const next = townLook(base);

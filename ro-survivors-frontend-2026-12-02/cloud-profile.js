@@ -2,7 +2,7 @@
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
 const names={today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
-const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",learning:tools+"learning",loadoutCustom:"ro-survivors.loadout-custom.v1"};
+const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",learning:tools+"learning",loadoutCustom:"ro-survivors.loadout-custom.v1",artifactExchange:"ro-survivors.artifact-exchange.v1"};
 const deviceFields=["catchUp","catchKey","oled","viewMode","guard","quiet","lite","awake"];
 const fields=["slots5","hunts","rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","distance","skipGreedyLoot","profiles","minutes","losses","quantity","until"];
 const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -35,6 +35,7 @@ function valid(type,v){
   if(type==="sale")return count(v)&&v>=15&&v<=20;
   if(type==="targets")return Array.isArray(v)&&v.every(scalar);
   if(type==="loadoutCustom")return record(v)&&Object.values(v).every(arr=>Array.isArray(arr)&&arr.length<=4&&arr.every(p=>p===null||record(p)));
+  if(type==="artifactExchange")return record(v)&&count(v.merit)&&count(v.totalMerit)&&count(v.opened)&&count(v.misses)&&record(v.stock)&&record(v.forged)&&(v.equipped===null||count(v.equipped));
   if(type==="last")return typeof v==="string";
   if(!record(v))return false;
   if(type==="plan"){
