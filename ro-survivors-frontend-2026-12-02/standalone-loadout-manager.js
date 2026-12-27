@@ -378,7 +378,6 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   let weaponNotice = "";
   let equippedCount = 0;
   const missingSlots = [];
-  const attributeRejectedSlots = [];
   const cooldownRejectedSlots = [];
 
   for (const slot of SLOTS) {
@@ -408,16 +407,13 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     ));
     const primaryStats = (spec.primaryStats ?? jobEntry.primaryStats ?? []).map(stat => String(stat).toLowerCase());
     const secondaryStats = (spec.secondaryStats ?? jobEntry.secondaryStats ?? []).map(stat => String(stat).toLowerCase());
-    const allowedStats = new Set([...primaryStats, ...secondaryStats]);
-    const compatibleCandidates = affixCandidates.filter(item =>
-      (item.affixes ?? []).every(af => !STAT_AFFIXES.has(String(af.stat).toLowerCase()) ||
-        allowedStats.has(String(af.stat).toLowerCase()))
-    );
+    // Skill and +4% cooldown are required. Main/secondary stat affixes only
+    // improve priority so a usable T4 item is not rejected for an off-stat.
+    const compatibleCandidates = affixCandidates;
 
     if (!compatibleCandidates.length) {
       missingSlots.push(slot);
-      if (affixCandidates.length) attributeRejectedSlots.push(slot);
-      else if (skillCandidates.length) cooldownRejectedSlots.push(slot);
+      if (skillCandidates.length) cooldownRejectedSlots.push(slot);
       continue;
     }
 
@@ -433,6 +429,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
           const stat = String(af.stat).toLowerCase();
           if (primaryStats.includes(stat)) s += 160 + (af.value ?? 0) * 10;
           else if (secondaryStats.includes(stat)) s += 60 + (af.value ?? 0) * 5;
+          else if (STAT_AFFIXES.has(stat)) s -= 40;
         }
         return s;
       };
@@ -457,13 +454,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const gearSkillName = [...new Set(missingSlots.map(slot =>
       slotSkills(spec,slot).map(skill => skill === "basic" ? "普通攻擊" :
         SKILL_ZH[canonicalSkill(skill)] || ctx.skillName?.(skill) || skill).join("／")))].join("、");
-    const attributeNote = attributeRejectedSlots.length
-      ? `另因能力值詞條不符合主／次要屬性而排除：${attributeRejectedSlots.map(slot => SLOT_LABELS[slot] || slot).join("、")}。`
-      : "";
     const cooldownNote = cooldownRejectedSlots.length
       ? `另因缺少 +4% 冷卻縮減詞條而排除：${cooldownRejectedSlots.map(slot => SLOT_LABELS[slot] || slot).join("、")}。`
       : "";
-    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}＋主／次要屬性＋+4% 冷卻縮減」的裝備：${labels}。${attributeNote}${cooldownNote}已取消整套套用並取消換裝，原裝備與設定保留。`);
+    throw Error(`背包缺少符合「T4 聖物＋${gearSkillName}＋+4% 冷卻縮減」的裝備：${labels}。主／次要屬性詞條僅作優先排序，不是必備條件。${cooldownNote}已取消整套套用並取消換裝，原裝備與設定保留。`);
   }
   if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
 
