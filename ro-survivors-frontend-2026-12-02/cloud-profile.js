@@ -35,7 +35,7 @@ function valid(type,v){
   if(type==="sale")return count(v)&&v>=15&&v<=20;
   if(type==="targets")return Array.isArray(v)&&v.every(scalar);
   if(type==="loadoutCustom")return record(v)&&Object.values(v).every(arr=>Array.isArray(arr)&&arr.length<=4&&arr.every(p=>p===null||record(p)));
-  if(type==="artifactExchange")return record(v)&&count(v.merit)&&count(v.totalMerit)&&(v.dailyDay===undefined||v.dailyDay===""||/^\d{4}-\d{1,2}-\d{1,2}$/.test(v.dailyDay))&&(v.dailyMerit===undefined||count(v.dailyMerit))&&count(v.opened)&&count(v.misses)&&record(v.stock)&&record(v.forged)&&(v.equipped===null||count(v.equipped));
+  if(type==="artifactExchange")return record(v)&&count(v.merit)&&count(v.totalMerit)&&count(v.opened)&&count(v.misses)&&record(v.stock)&&record(v.forged)&&(v.equipped===null||count(v.equipped));
   if(type==="last")return typeof v==="string";
   if(!record(v))return false;
   if(type==="plan"){

@@ -4,7 +4,6 @@ import {
   ARTIFACT_EXCHANGE_KEY,
   CHEST_COST,
   PITY_LIMIT,
-  DAILY_MERIT_CAP,
   MATERIALS,
   ARTIFACT_RECIPES,
   readArtifactState,
@@ -41,42 +40,21 @@ function makeCtx() {
   };
 }
 
-test("War Merit rules award Expeditions, Events, and Large Raids cleanly with 300 daily cap", () => {
-  assert.equal(DAILY_MERIT_CAP, 300);
-  assert.equal(computeRunMerit({ kind: "expedition", win: true, difficultyMult: 1.5 }).merit, 15);
-  assert.equal(computeRunMerit({ kind: "event", win: true, difficultyMult: 2.0 }).merit, 10);
-  assert.equal(computeRunMerit({ kind: "raid", win: true, difficultyMult: 2.0 }).merit, 30);
-  assert.equal(computeRunMerit({ kind: "expedition", win: false, time: 180 }).merit, 3);
-  assert.equal(computeRunMerit({ kind: "event", win: false, time: 200 }).merit, 1);
-  assert.equal(computeRunMerit({ kind: "raid", win: false, time: 240 }).merit, 5);
+test("War Merit rules award Expeditions, Events, and Large Raids cleanly", () => {
+  assert.equal(computeRunMerit({ kind: "expedition", win: true, difficultyMult: 1.5 }).merit, 30);
+  assert.equal(computeRunMerit({ kind: "event", win: true, difficultyMult: 2.0 }).merit, 70);
+  assert.equal(computeRunMerit({ kind: "raid", win: true, difficultyMult: 1.5 }).merit, 90);
+  assert.equal(computeRunMerit({ kind: "expedition", win: false, time: 180 }).merit, 5);
+  assert.equal(computeRunMerit({ kind: "event", win: false, time: 200 }).merit, 10);
+  assert.equal(computeRunMerit({ kind: "raid", win: false, time: 240 }).merit, 15);
   assert.equal(computeRunMerit({ kind: "raid", win: false, time: 120 }).merit, 0);
 
   const ctx = makeCtx();
-  const r1 = awardRunMerit(ctx, { kind: "raid", win: true, difficultyMult: 2, day: "2026-12-27" });
-  assert.equal(r1.awarded, 30);
-  assert.equal(r1.dailyMerit, 30);
-  assert.equal(r1.state.merit, 30);
+  const r1 = awardRunMerit(ctx, { kind: "raid", win: true, difficultyMult: 2 });
+  assert.equal(r1.awarded, 120);
+  assert.equal(r1.state.merit, 120);
+  assert.equal(r1.state.totalMerit, 120);
   assert.equal(ctx.getCheckpoints(), 1);
-
-  // Fill up to 290 and verify daily cap clamps at 300
-  const st = readArtifactState(ctx.storage, ctx.keyFor);
-  st.dailyMerit = 290;
-  writeArtifactState(ctx.storage, ctx.keyFor, st);
-  const r2 = awardRunMerit(ctx, { kind: "raid", win: true, difficultyMult: 2, day: "2026-12-27" });
-  assert.equal(r2.awarded, 10);
-  assert.equal(r2.capped, true);
-  assert.equal(r2.dailyMerit, 300);
-
-  // Further runs on same day award 0
-  const r3 = awardRunMerit(ctx, { kind: "expedition", win: true, difficultyMult: 2, day: "2026-12-27" });
-  assert.equal(r3.awarded, 0);
-  assert.equal(r3.capped, true);
-
-  // Next day resets daily cap
-  const r4 = awardRunMerit(ctx, { kind: "expedition", win: true, difficultyMult: 2, day: "2026-12-28" });
-  assert.equal(r4.awarded, 20);
-  assert.equal(r4.dailyMerit, 20);
-  assert.equal(r4.capped, false);
 });
 
 test("Artifact material chest uses only War Merit (25/250) and enforces v2.13.0 10-box magic_chain pity", () => {
@@ -88,7 +66,7 @@ test("Artifact material chest uses only War Merit (25/250) and enforces v2.13.0 
   assert.throws(() => openArtifactChest(ctx, 1), /戰功不足/);
   assert.throws(() => openArtifactChest(ctx, 5), /1 箱或 10 箱/);
 
-  awardRunMerit(ctx, { kind: "raid", win: true, difficultyMult: 20, day: "2026-12-27" }); // +300 merit (daily cap)
+  awardRunMerit(ctx, { kind: "raid", win: true, difficultyMult: 5 }); // +300 merit
   // Force non-magic_chain rolls (0.0 -> sacred_rock) for 10-pull; 10th box MUST guarantee magic_chain!
   const res = openArtifactChest(ctx, 10, () => 0.0);
   assert.equal(res.spent, 250);
@@ -153,7 +131,7 @@ test("cloud-profile backs up and validates ro-survivors.artifact-exchange.v1", (
   const save = {
     data: { "ro-survivors.characters.v1": [] },
     customV1: [["artifactExchange", "", {
-      merit: 75, totalMerit: 325, dailyDay: "2026-12-27", dailyMerit: 120, opened: 10, misses: 3,
+      merit: 75, totalMerit: 325, opened: 10, misses: 3,
       stock: { sacred_rock: 5, hugin_soul: 2, munin_soul: 2, magic_chain: 1, sun_symbol: 0 },
       forged: { 1530: 1 }, equipped: 1530, history: [],
     }]],
