@@ -211,9 +211,16 @@ function ensureStyle() {
     .ae-stat { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:10px 12px; }
     .ae-stat small { display:block; color:#94a3b8; font-size:11px; }
     .ae-stat strong { font-size:18px; color:#fde047; }
-    .ae-tabs { display:flex; gap:8px; margin-bottom:14px; }
-    .ae-tab { flex:1; padding:10px 12px; border-radius:10px; border:1px solid #475569; background:#1e293b; color:#cbd5e1; font-weight:800; cursor:pointer; font-size:14px; }
-    .ae-tab.active { background:#ca8a04; color:#0f172a; border-color:#facc15; }
+    .ae-tabs { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+    .ae-tab { flex:1; min-width:140px; padding:9px 12px; border-radius:10px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-weight:800; cursor:pointer; font-size:13px; }
+    .ae-tab:hover { background:#334155; border-color:#facc15; color:#fde047; }
+    .ae-sec { margin-bottom:18px; padding-top:6px; border-top:1px solid #293548; }
+    .ae-sec:first-of-type { border-top:none; padding-top:0; }
+    .ae-sec-title { margin:0 0 10px; font-size:16px; color:#facc15; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .ae-rules { font-size:12.5px; color:#cbd5e1; background:#172033; border:1px solid rgba(234,179,8,.35); border-radius:10px; padding:11px 14px; margin-bottom:14px; line-height:1.7; }
+    .ae-rules ol { margin:6px 0 0; padding-left:18px; }
+    .ae-rules li { margin-bottom:4px; }
+    .ae-cond-lbl { font-size:12px; font-weight:700; color:#fde047; margin-bottom:6px; }
     .ae-msg { padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:13px; background:rgba(34,197,94,.16); border:1px solid rgba(74,222,128,.45); color:#bbf7d0; }
     .ae-msg.err { background:rgba(239,68,68,.16); border-color:rgba(248,113,113,.45); color:#fecaca; }
     .ae-note { font-size:12px; color:#94a3b8; background:#172033; border:1px solid #293548; border-radius:8px; padding:9px 12px; margin-bottom:12px; line-height:1.6; }
@@ -254,20 +261,20 @@ export function openArtifactExchangeDialog(ctx) {
   dialog.id = "ro-artifact-dialog";
   document.body.appendChild(dialog);
 
-  let tab = "chest";
   let notice = null;
 
   function render() {
     const state = readArtifactState(ctx.storage, ctx.keyFor);
     const equippedInfo = guildArtifacts.find(([id]) => id === state.equipped);
+    const ownedTypes = guildArtifacts.filter(([id]) => (state.forged[id] ?? 0) > 0).length;
     const pityLeft = PITY_LIMIT - state.misses;
     const pityPct = Math.round((state.misses / PITY_LIMIT) * 100);
 
     dialog.innerHTML = `
       <div class="ae-head">
         <div>
-          <h2>⚔️ 神器 · 公會神器兌換（v2.13.0）</h2>
-          <div class="ae-sub">純消耗戰功開啟神器材料寶箱（不使用卡普拉點數），鍛造並配戴全 5 件 v2.13.0 公會神器</div>
+          <h2>⚔️ 神器 · 公會神器寶箱與兌換（v2.13.0）</h2>
+          <div class="ae-sub">純消耗戰功開箱取得材料（不使用卡普拉點數），集齊材料即可於下方直接兌換並配戴全 5 件 v2.13.0 公會神器</div>
         </div>
         <button type="button" class="ae-close" data-act="close">關閉</button>
       </div>
@@ -275,92 +282,104 @@ export function openArtifactExchangeDialog(ctx) {
         <div class="ae-bar">
           <div class="ae-stat"><small>可用戰功</small><strong>${state.merit.toLocaleString("zh-TW")}</strong></div>
           <div class="ae-stat"><small>累積總戰功</small><strong>${state.totalMerit.toLocaleString("zh-TW")}</strong></div>
+          <div class="ae-stat"><small>已兌換神器</small><strong>${ownedTypes} / ${guildArtifacts.length} 種</strong></div>
           <div class="ae-stat"><small>目前配戴神器</small><strong style="color:${equippedInfo ? "#4ade80" : "#94a3b8"}">${equippedInfo ? equippedInfo[1] : "未配戴"}</strong></div>
         </div>
-        <div class="ae-note">
-          <b>戰功取得方式（手動與雷基自動練功皆可累積）：</b>
-          一般遠征通關 <b>20 × 難度倍率</b>（未通關撐滿 3 分鐘得 5）｜
-          活動關卡通關 <b>35 × 難度倍率</b>（撐滿 3 分鐘得 10）｜
-          大型遠征通關 <b>60 × 難度倍率</b>（撐滿 3 分鐘得 15）
-        </div>
+
         <div class="ae-tabs">
-          <button type="button" class="ae-tab ${tab === "chest" ? "active" : ""}" data-tab="chest">🎁 神器材料寶箱（已開 ${state.opened} 箱）</button>
-          <button type="button" class="ae-tab ${tab === "forge" ? "active" : ""}" data-tab="forge">🔨 神器鍛造與配戴（5 件）</button>
+          <button type="button" class="ae-tab" data-jump="ae-sec-rules">📜 完整兌換條件</button>
+          <button type="button" class="ae-tab" data-jump="ae-sec-chest">🎁 戰功開寶箱（已開 ${state.opened} 箱）</button>
+          <button type="button" class="ae-tab" data-jump="ae-sec-exchange">⚔️ 神器兌換與配戴（5 件）</button>
         </div>
+
         ${notice ? `<div class="ae-msg ${notice.err ? "err" : ""}">${notice.text}</div>` : ""}
-        <div id="ae-pane"></div>
+
+        <section class="ae-sec" id="ae-sec-rules">
+          <div class="ae-rules">
+            <b style="color:#fde047;font-size:13.5px;">📜 v2.13.0 公會神器兌換條件說明（不使用卡普拉點數）</b>
+            <ol>
+              <li><b>累積戰功</b>（手動通關與雷基自動練功皆可累積）：一般遠征通關 <b>20 × 難度倍率</b>（未通關撐滿 3 分鐘得 5）；活動關卡通關 <b>35 × 難度倍率</b>（撐滿 3 分鐘得 10）；大型遠征通關 <b>60 × 難度倍率</b>（撐滿 3 分鐘得 15）。</li>
+              <li><b>開啟神器材料寶箱</b>：<b>25 戰功開 1 箱</b>／<b>250 戰功開 10 箱</b>。一般箱機率：神聖岩石碎片 53%、福金之魂 20%、霧尼之魂 20%、魔法鐵鏈 5%、太陽神的象徵 2%。<b>保底規則</b>：連續 9 箱未中魔法鐵鏈，第 10 箱 <b>100% 必得魔法鐵鏈</b>（提早抽中歸零；太陽神的象徵僅於一般箱隨機出現）。</li>
+              <li><b>材料兌換神器</b>：
+                <br>• <b>雷神之錘、雷神腰帶、史雷普尼爾之靴、女神頸鍊</b>：每件需 <b>神聖岩石碎片 ×20 ＋ 福金之魂 ×7 ＋ 霧尼之魂 ×7 ＋ 魔法鐵鏈 ×5</b>。
+                <br>• <b>太陽神頭盔（#5022）</b>：需 <b>神聖岩石碎片 ×20 ＋ 福金之魂 ×7 ＋ 霧尼之魂 ×7 ＋ 魔法鐵鏈 ×5 ＋ 太陽神的象徵 ×1</b>。
+                <br>• 兌換後永久持有，可重複兌換並隨時一鍵切換配戴（同時間啟用 1 件，戰鬥數值與城鎮外觀即時生效）。
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <section class="ae-sec" id="ae-sec-chest">
+          <h3 class="ae-sec-title"><span>🎁 神器材料寶箱（戰功開箱）</span><span style="font-size:12px;color:#94a3b8;font-weight:600;">累計已開 ${state.opened} 箱</span></h3>
+          <div class="ae-actions">
+            <button type="button" class="ae-btn" data-draw="1" ${state.merit < CHEST_COST ? "disabled" : ""}>開啟 1 箱（${CHEST_COST} 戰功）</button>
+            <button type="button" class="ae-btn" data-draw="10" ${state.merit < CHEST_COST * 10 ? "disabled" : ""}>開啟 10 箱（${CHEST_COST * 10} 戰功）</button>
+          </div>
+          <div class="ae-pity">
+            <div style="display:flex;justify-content:space-between;font-size:13px;">
+              <span>⛓️ 魔法鐵鏈保底進度（連 9 箱未中，第 10 箱必得）</span>
+              <b>還差 ${pityLeft} 箱（${state.misses}/${PITY_LIMIT}）</b>
+            </div>
+            <div class="ae-pity-bar"><div class="ae-pity-fill" style="width:${pityPct}%"></div></div>
+          </div>
+          <table class="ae-table">
+            <thead><tr><th>神器材料</th><th>基本機率</th><th>保底箱</th><th>目前庫存</th></tr></thead>
+            <tbody>
+              ${MATERIALS.map(m => `<tr><td>${m.name}</td><td>${Math.round(m.rate * 100)}%</td><td>${Math.round(m.pityRate * 100)}%</td><td><b>${state.stock[m.id] ?? 0}</b></td></tr>`).join("")}
+            </tbody>
+          </table>
+          <div style="font-size:13px;font-weight:700;margin-bottom:6px;color:#cbd5e1;">最近開箱紀錄</div>
+          <div class="ae-hist">
+            ${state.history.length ? state.history.map(h => `<div>第 ${h.opened} 箱（×${h.count}）：${summarizeDrops(h.drops)}</div>`).join("") : "<div>尚無開箱紀錄</div>"}
+          </div>
+        </section>
+
+        <section class="ae-sec" id="ae-sec-exchange">
+          <h3 class="ae-sec-title"><span>⚔️ 公會神器兌換與配戴（v2.13.0 全 5 件）</span><span style="font-size:12px;color:#94a3b8;font-weight:600;">綠字＝材料達標｜紅字＝尚缺材料</span></h3>
+          <div class="ae-cards">
+            ${guildArtifacts.map(([id, name, effect]) => {
+              const recipe = ARTIFACT_RECIPES[id];
+              const owned = state.forged[id] ?? 0;
+              const isEq = state.equipped === id;
+              const forgeable = canForgeArtifact(state, id);
+              return `
+                <div class="ae-card ${isEq ? "active" : ""}">
+                  <div class="ae-card-top">
+                    <div>
+                      <h3>${name} <span style="font-size:12px;color:#94a3b8;">(#${id}${owned ? ` · 已兌換 ${owned} 件` : " · 尚未兌換"})</span></h3>
+                      <p>${effect}</p>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="ae-btn" data-forge="${id}" ${forgeable ? "" : "disabled"}>${owned ? "再次兌換" : "立即兌換"}</button>
+                      ${owned > 0 ? (isEq
+                        ? `<button type="button" class="ae-btn sec" data-unequip="1">卸下</button>`
+                        : `<button type="button" class="ae-btn eq" data-equip="${id}">配戴啟用</button>`) : ""}
+                    </div>
+                  </div>
+                  <div class="ae-cond-lbl">兌換條件：</div>
+                  <div class="ae-chips">
+                    ${Object.entries(recipe).map(([mat, need]) => {
+                      const have = state.stock[mat] ?? 0;
+                      const lack = Math.max(0, need - have);
+                      return `<span class="ae-chip ${lack === 0 ? "ok" : "low"}">${MATERIAL_BY_ID[mat].name} ${have}/${need}${lack > 0 ? `（缺 ${lack}）` : " ✓"}</span>`;
+                    }).join("")}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </section>
       </div>
     `;
-
-    const pane = dialog.querySelector("#ae-pane");
-    if (tab === "chest") {
-      pane.innerHTML = `
-        <div class="ae-actions">
-          <button type="button" class="ae-btn" data-draw="1" ${state.merit < CHEST_COST ? "disabled" : ""}>開啟 1 箱（${CHEST_COST} 戰功）</button>
-          <button type="button" class="ae-btn" data-draw="10" ${state.merit < CHEST_COST * 10 ? "disabled" : ""}>開啟 10 箱（${CHEST_COST * 10} 戰功）</button>
-        </div>
-        <div class="ae-pity">
-          <div style="display:flex;justify-content:space-between;font-size:13px;">
-            <span>⛓️ 魔法鐵鏈保底進度（連 9 箱未中，第 10 箱必得）</span>
-            <b>還差 ${pityLeft} 箱（${state.misses}/${PITY_LIMIT}）</b>
-          </div>
-          <div class="ae-pity-bar"><div class="ae-pity-fill" style="width:${pityPct}%"></div></div>
-        </div>
-        <table class="ae-table">
-          <thead><tr><th>神器材料</th><th>基本機率</th><th>保底箱</th><th>目前庫存</th></tr></thead>
-          <tbody>
-            ${MATERIALS.map(m => `<tr><td>${m.name}</td><td>${Math.round(m.rate * 100)}%</td><td>${Math.round(m.pityRate * 100)}%</td><td><b>${state.stock[m.id] ?? 0}</b></td></tr>`).join("")}
-          </tbody>
-        </table>
-        <div style="font-size:13px;font-weight:700;margin-bottom:6px;color:#cbd5e1;">最近開箱紀錄</div>
-        <div class="ae-hist">
-          ${state.history.length ? state.history.map(h => `<div>第 ${h.opened} 箱（×${h.count}）：${summarizeDrops(h.drops)}</div>`).join("") : "<div>尚無開箱紀錄</div>"}
-        </div>
-      `;
-    } else {
-      pane.innerHTML = `
-        <div class="ae-cards">
-          ${guildArtifacts.map(([id, name, effect]) => {
-            const recipe = ARTIFACT_RECIPES[id];
-            const owned = state.forged[id] ?? 0;
-            const isEq = state.equipped === id;
-            const forgeable = canForgeArtifact(state, id);
-            return `
-              <div class="ae-card ${isEq ? "active" : ""}">
-                <div class="ae-card-top">
-                  <div>
-                    <h3>${name} <span style="font-size:12px;color:#94a3b8;">(#${id}${owned ? ` · 已鍛造 ${owned} 件` : ""})</span></h3>
-                    <p>${effect}</p>
-                  </div>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="button" class="ae-btn" data-forge="${id}" ${forgeable ? "" : "disabled"}>${owned ? "再鍛造" : "鍛造"}</button>
-                    ${owned > 0 ? (isEq
-                      ? `<button type="button" class="ae-btn sec" data-unequip="1">卸下</button>`
-                      : `<button type="button" class="ae-btn eq" data-equip="${id}">配戴啟用</button>`) : ""}
-                  </div>
-                </div>
-                <div class="ae-chips">
-                  ${Object.entries(recipe).map(([mat, need]) => {
-                    const have = state.stock[mat] ?? 0;
-                    return `<span class="ae-chip ${have >= need ? "ok" : "low"}">${MATERIAL_BY_ID[mat].name} ${have}/${need}</span>`;
-                  }).join("")}
-                </div>
-              </div>
-            `;
-          }).join("")}
-        </div>
-      `;
-    }
   }
 
   dialog.addEventListener("click", ev => {
     const btn = ev.target.closest("button");
     if (!btn) return;
     if (btn.dataset.act === "close") return dialog.close();
-    if (btn.dataset.tab) {
-      tab = btn.dataset.tab;
-      notice = null;
-      return render();
+    if (btn.dataset.jump) {
+      dialog.querySelector(`#${btn.dataset.jump}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     }
     if (btn.dataset.draw) {
       try {
@@ -376,7 +395,7 @@ export function openArtifactExchangeDialog(ctx) {
         const id = Number(btn.dataset.forge);
         forgeArtifact(ctx, id);
         const info = guildArtifacts.find(([x]) => x === id);
-        notice = { err: false, text: `已成功鍛造「${info?.[1] ?? id}」！` };
+        notice = { err: false, text: `已成功兌換「${info?.[1] ?? id}」！` };
       } catch (e) {
         notice = { err: true, text: e.message };
       }
