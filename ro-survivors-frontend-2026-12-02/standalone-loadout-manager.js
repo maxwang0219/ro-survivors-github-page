@@ -428,6 +428,7 @@ export function validateRecommendation(ctx, entry, mode, target) {
 }
 
 function fixedLoadoutWeapon(job, mode) {
+  if (["champion","star_gladiator"].includes(job.id) && ["boss","raid"].includes(mode)) return {id:1812, name:"鷹爪拳套"};
   if (job.id === "stalker" && ["hybrid","boss","raid"].includes(mode)) return {id:1219, name:"長柄短劍"};
   if (job.id !== "high_priest") return null;
   if (mode === "hybrid" || mode === "boss") return {id:1528, name:"聖錘 十字星"};
