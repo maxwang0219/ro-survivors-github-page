@@ -465,6 +465,19 @@ function sidestep(game,boss,angle){
   if(!warnings)return;
   const p=game.player;
   const unsafe=(x,y)=>warnings.some(w=>w.end>=game.time&&w.boss===boss&&w.phase===boss.tierFury&&w.hit(x,y));
+  if(game._m7Q.plan?.focus==="tracking"&&game._m7Q.plan.strategy==="boss"){
+    const danger=unsafe(p.x,p.y);
+    if(!danger&&!unsafe(p.x+Math.cos(angle)*40,p.y+Math.sin(angle)*40))return;
+    // A short, clear exit beats a long diagonal that crosses the telegraph.
+    // Sample from the boss normal so a changing orbit cannot reverse the dodge.
+    const normal=Math.atan2(p.y-boss.y,p.x-boss.x);
+    for(const step of [32,60,90,115,150,195,260,340,440]){
+      for(const turn of [0,1.57,-1.57,.785,-.785,2.356,-2.356,Math.PI]){
+        const x=Math.cos(normal+turn),y=Math.sin(normal+turn);
+        if(!unsafe(p.x+x*step,p.y+y*step)&&Z(game,p.x+x*step,p.y+y*step))return [x,y];
+      }
+    }
+  }
   if(!unsafe(p.x,p.y)&&!unsafe(p.x+Math.cos(angle)*65,p.y+Math.sin(angle)*65))return;
   for(const step of [65,125,200,290,380,480]){
     for(const turn of ht){
@@ -478,12 +491,14 @@ function abyssHeading(game){
   const raid=game.raid,plan=game._m7Q?.plan;
   if(!plan||game.coop||!Number.isInteger(raid?.state?.floor)||!game.soloSquad)return;
   const b=raid.boss,p=game.player,s=raid.state;
-  if(!b||b.dead||b.removed||b.hp<=0||!Z(game,b.x,b.y))return;
+  if(!b||b.dead||b.removed||b.hp<=0)return;
   const frozen=s.shield>0||s.time<s.stun;
   if(!frozen&&plan.strategy!=="boss")return;
   if(plan.distance&&plan.distance!=="auto")return;
   const gun=game.weaponBasic==="atk_gun"||plan.focus==="tracking";
   if(!gun&&combatStyle("auto",game.weaponBasic??game.basicAttack)!=="ranged"&&plan.focus!=="kunai")return;
+  const gunRaid=gun&&b.def?.id==="detale"&&plan.focus==="tracking"&&plan.strategy==="boss";
+  if(!gunRaid&&!Z(game,b.x,b.y))return;
   const danger=!frozen&&(s.target===raid.me||game.hp<game.stats.maxHp*.4);
   // Spread Attack and Desperado are centered on the gunner.
   const withdraw=s.shield>raid.shieldHp*.25&&s.expires-s.time<1.35;
@@ -496,6 +511,7 @@ function abyssHeading(game){
     const evade=sidestep(game,b,angle);
     if(evade)return evade;
   }
+  if(!Z(game,b.x,b.y))return;
   for(const turn of [0,.65,-.65,1.35,-1.35,Math.PI/2,-Math.PI/2]){
     const x=Math.cos(angle+turn),y=Math.sin(angle+turn);
     if(Z(game,p.x+x*45,p.y+y*45)){

@@ -460,3 +460,46 @@ test("Abyss gunner closes on shield and retreats on expiry or aggro without chan
   state.shield=0;assert.ok(leijiMove(game)[0]<0);
   assert.equal(game._m7Q.plan,plan);
 });
+
+test("Tracking party archers use their own range outside the leader's scan radius",()=>{
+  const {game,squad,hits}=setup([{job:"hunter",role:"strike"}],{hp:100,_m7Q:{plan:{strategy:"boss",focus:"tracking"}}});
+  const boss=game.enemies[1];
+  Object.assign(boss,{x:610,y:0,hp:500,def:{id:"detale",boss:"mvp"}});
+  game.raid={boss,state:{floor:2,time:1}};
+  squad.step(.1);
+  assert.equal(hits.length,0);
+  squad.members[0].actor.p.x=310;
+  squad.step(.1);
+  assert.equal(hits.at(-1).e,boss);
+  game._m7Q.plan.focus="kunai";
+  squad.members[0].cd=0;
+  squad.step(.1);
+  assert.equal(hits.at(-1).e,game.enemies[0]);
+});
+
+test("Tracking guard saves Provoke through stun and healer covers a wounded leader",()=>{
+  const {game,squad}=setup([{...tank,stance:true},heal],{hp:75,_m7Q:{plan:{strategy:"boss",focus:"tracking"}}});
+  const boss=game.enemies[1],calls=[];
+  Object.assign(boss,{hp:500,def:{id:"detale",boss:"mvp"}});
+  const state={floor:2,time:1,until:0,target:0,shield:100,stun:0};
+  game.raid={boss,state,provoke:id=>calls.push(id)};
+  squad.members[0].hp=20;
+  squad.step(.1);
+  assert.ok(game.hp>75);
+  state.shield=0;state.stun=6;
+  squad.step(.1);assert.deepEqual(calls,[]);
+  state.time=6;game.time=6;
+  squad.step(.1);assert.deepEqual(calls,[1]);
+});
+
+test("Tracking escapes visible breath even when the direct path to the dragon is blocked",async()=>{
+  const {trackAbyssWarning}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const {game,squad}=setup([strike],{hp:100,_m7Q:{plan:{strategy:"boss",focus:"tracking",distance:"auto"}}});
+  const boss=game.enemies[1];
+  Object.assign(boss,{x:610,y:0,hp:500,def:{id:"detale",boss:"mvp"}});
+  game.raid={boss,state:{floor:2,time:1}};
+  game.soloSquad=squad;
+  game.walk={lineClear:(x,y,tx)=>tx<500};
+  trackAbyssWarning(game,boss,{width:100},1,(shape,x,y)=>Math.abs(y)<shape.width);
+  assert.ok(Math.abs(leijiMove(game)[1])>.9);
+});

@@ -150,7 +150,7 @@ export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkil
     if (gunRaid) return ["o.cd.4", "o.critDmg.4"];
     return mode === "clear" ? ["o.cd.4", "o.area.4"] : mode === "boss" ? ["o.cd.4", "o.critDmg.4"] : ["o.cd.4", "o.crit.4"];
   }
-  if (["armor", "garment", "shoes"].includes(slot)) return gunRaid ? ["b.dr.4", "b.dr.4"] : ["b.dr.4", "b.hp.4"];
+  if (["armor", "garment", "shoes"].includes(slot)) return ["b.dr.4", "b.hp.4"];
   return [];
 }
 

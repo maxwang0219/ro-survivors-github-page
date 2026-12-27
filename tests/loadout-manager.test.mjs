@@ -879,8 +879,11 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
     assert.equal(catalog.canCraft(hero,{color:"y",what,util:"area"}),what==="desperado");
   }
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
-  for(const [slot,key] of [["weapon","r.tracking.4"],["acc1","y.tracking.haste.4"],["acc2","y.tracking.haste.4"],["armor","b.dr.4"]])
+  for(const [slot,key] of [["weapon","r.tracking.4"],["acc1","y.tracking.haste.4"],["acc2","y.tracking.haste.4"]])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),[key,key]);
+  assert.deepEqual(spec.cards.weapon,[4140,4140,4140,4126]);
+  for (const slot of ["armor","garment","shoes"])
+    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.cd.4","o.critDmg.4"]);
 });
 test("Gunslinger raid resolves equally refined duplicate gear to Tracking without requiring it",()=>{

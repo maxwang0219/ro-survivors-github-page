@@ -1840,7 +1840,12 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const fighting=dragon&&!dragon.dead&&!dragon.removed&&dragon.hp>0&&!shelter;
     const guard=fighting&&m.stance&&front&&
       ["knight","crusader","swordsman","paladin","lord_knight"].includes(m.build?.c?.job??m.job);
-    const protect=fighting&&healer&&game.hp>0&&health(player)<.6;
+    const gunRaid=fighting&&dragon.def?.id==="detale"&&game._m7Q?.plan?.focus==="tracking"&&strategy==="boss";
+    // The leader kites outside the normal 540 search circle. Keep both marksmen
+    // attacking from their own legal range, without overriding rescue or retreat.
+    const marksman=gunRaid&&m.style==="ranged"&&attack&&!m.rescue;
+    const protect=fighting&&healer&&game.hp>0&&health(player)<(gunRaid?.86:.6);
+    if(marksman)target=dragon;
     if(guard)target=dragon;
     if(shield)target=boss;
     if(target&&!m.rescue&&!shield&&game._m7Q&&members.length>1)
@@ -1864,12 +1869,12 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       // Face breath attacks away from the back line.
       const [ux,uy]=unit(player,dragon);
       x=dragon.x+ux*60;y=dragon.y+uy*60;m.action="接敵";
-    }else if(shield&&fighting&&!retreat&&!protect&&range>160){
+    }else if((shield||marksman)&&fighting&&!retreat&&!protect&&range>160){
       // Stay within the equipped skill's reach; fan out to avoid stacking.
       const [ux,uy]=unit(dragon,player);
       x=dragon.x+ux*range*.76-uy*side*45;
       y=dragon.y+uy*range*.76+ux*side*45;
-      m.action="破盾";
+      m.action=shield?"破盾":"進攻";
     }else if(protect&&dist(m,player)>190){
       x=player.x;y=player.y;m.action="護援";
     }else if(target&&!retreat){
@@ -1888,8 +1893,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     // Keep the healer inside cast range even when the leader is kiting.
     if(fighting&&healer&&!m.rescue&&!retreat){
       const reach=Math.hypot(x-player.x,y-player.y);
-      if(reach>225&&(!shield||protect)){
-        x=player.x+(x-player.x)*225/reach;y=player.y+(y-player.y)*225/reach;
+      const leash=gunRaid?145:225;
+      if(reach>leash&&(gunRaid||!shield||protect)){
+        x=player.x+(x-player.x)*leash/reach;y=player.y+(y-player.y)*leash/reach;
       }
     }
     const radius=Math.hypot(x-player.x,y-player.y);
@@ -1973,6 +1979,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     // Sword line Provoke has 170 reach and a six second base cooldown.
     // Let the raid own threat, forced duration and expiry.
     if(guard&&!m.rescue&&raid.provoke&&raid.state.target!==m.mid&&raid.state.until<=raid.state.time&&
+       (!gunRaid||(!shield&&!(raid.state.stun>raid.state.time)))&&
        game.time>=(m.provokeAt??0)&&dist(m,dragon)<=170&&
        (!game.walk||game.walk.lineClear(p.x,p.y,dragon.x,dragon.y))){
       raid.provoke(m.mid);
