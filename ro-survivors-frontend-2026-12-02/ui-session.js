@@ -906,19 +906,13 @@ function Rt(t,e,speed){if(!document.body?.append||!e.button?.addEventListener)re
 pause.type="button";
 const live=h(o,"details",null,"ro-live"),toggle=h(live,"summary","掛機戰報"),ledger=h(live,"div");
 const hold=h(live,"button","暫停／繼續");
-hold.type="button";hold.onclick=()=>{
-  if(n.viewMode===4){live.open=false;return;}
-  if(S||C||n.guard||e.timer||t._m7Q!==e)return;
-  if([2,4].includes(n.viewMode))pause.click();
-  else if(t.state==="playing"){live.open=false;speed?.togglePause?.()}
-  else if(t.state==="paused")document.getElementById("btn-resume")?.click();
-};
+hold.type="button";hold.onclick=()=>{live.open=false};
 function refreshLive(){
   live.hidden=!!(n.guard||C||S);
   if(!live.open||live.hidden)return;
   const msg=trainingSummary(e);
   if(ledger.textContent!==msg)ledger.textContent=msg;
-  hold.textContent=n.viewMode===4?"關閉":t.state==="paused"?"繼續掛機":"暫停掛機";
+  hold.textContent="關閉";
 }
 live.ontoggle=refreshLive;
 const exitRaid=speed?.quitRaid?h(c,"button","結束本局","term-exit"):null;
