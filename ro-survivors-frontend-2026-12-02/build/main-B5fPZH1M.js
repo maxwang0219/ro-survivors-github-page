@@ -6527,7 +6527,7 @@ let cardRanks;
 function inventoryCardRank(id){
   cardRanks??=cardCategories(dg,Xe);
   const sources=sK().get(id)||[];
-  if(id===MAYA_CARD)return 2;
+  if(id===MAYA_CARD||id===4121)return 2;
   return cardRanks.get(id)??(sources.some(x=>x.mob&&We[x.stage]?.mvp?.id===x.mob)?2:sources.some(x=>x.boss)?1:0);
 }
 function playerTools(){

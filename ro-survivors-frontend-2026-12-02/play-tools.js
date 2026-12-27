@@ -1038,6 +1038,8 @@ export function cardCategories(drops,monsters) {
     const rank=boss==="mvp"?2:boss==="mini"?1:0;
     if(rank)ranks.set(+card,Math.max(rank,ranks.get(+card)||0));
   }
+  // Phreeoni is an MVP card even when source drop metadata is incomplete.
+  ranks.set(4121, 2);
   // Arena prize variants of Baphomet.
   ranks.set(94147,2);
   ranks.set(94148,2);
