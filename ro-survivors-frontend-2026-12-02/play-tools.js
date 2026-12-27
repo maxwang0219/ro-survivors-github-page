@@ -1840,11 +1840,13 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const fighting=dragon&&!dragon.dead&&!dragon.removed&&dragon.hp>0&&!shelter;
     const guard=fighting&&m.stance&&front&&
       ["knight","crusader","swordsman","paladin","lord_knight"].includes(m.build?.c?.job??m.job);
-    const gunRaid=fighting&&dragon.def?.id==="detale"&&game._m7Q?.plan?.focus==="tracking"&&strategy==="boss";
+    const trip=Number.isInteger(raid?.state?.floor)&&!game.coop&&game._m7Q?.plan?.focus==="tracking"&&strategy==="boss";
+    const gunRaid=fighting&&trip;
+    const regroup=trip&&!fighting&&(health(player)<.75||members.some(v=>!v.hp));
     // The leader kites outside the normal 540 search circle. Keep both marksmen
     // attacking from their own legal range, without overriding rescue or retreat.
     const marksman=gunRaid&&m.style==="ranged"&&attack&&!m.rescue;
-    const protect=fighting&&healer&&game.hp>0&&health(player)<(gunRaid?.86:.6);
+    const protect=(fighting||regroup)&&healer&&game.hp>0&&health(player)<(trip?.86:.6);
     if(marksman)target=dragon;
     if(guard)target=dragon;
     if(shield)target=boss;
@@ -1891,9 +1893,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       }
     }
     // Keep the healer inside cast range even when the leader is kiting.
-    if(fighting&&healer&&!m.rescue&&!retreat){
+    if((fighting||regroup)&&healer&&!m.rescue&&(!retreat||protect)){
       const reach=Math.hypot(x-player.x,y-player.y);
-      const leash=gunRaid?145:225;
+      const leash=trip?145:225;
       if(reach>leash&&(gunRaid||!shield||protect)){
         x=player.x+(x-player.x)*leash/reach;y=player.y+(y-player.y)*leash/reach;
       }
@@ -1987,7 +1989,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     }
     if(m.aid<=0&&healer){
       const leader={hp:game.hp,max:game.stats.maxHp};
-      const low=protect?leader:[leader,...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0];
+      const tank=gunRaid&&leader.hp>leader.max*.85&&members.find(v=>v.stance&&v.hp>0&&health(v)<.35&&dist(m,v)<300);
+      const low=tank|| (protect?leader:[leader,...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0]);
       if(low.hp<low.max*(backup?.42:.94)&&dist(m,low.actor?low:player)<300){
         const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2+(m.build?.stats.int||0)*.5);
         const effective=Math.min(amount,low.max-low.hp);if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else if(game.healFromSquad)game.healFromSquad(amount,m.mid);else game.healPlayer(amount);
@@ -2048,6 +2051,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
           let best=null,score=Infinity;
           for(const v of members){
             if(!v.hp||v.rescue)continue;
+            if(!game.coop&&Number.isInteger(game.raid?.state?.floor)&&game._m7Q?.plan?.focus==="tracking"&&game._m7Q.plan.strategy==="boss"&&dist(v,fallen)>=80&&
+              ((v.role==="heal"&&health(player)<.75)||(v.stance&&game.raid.boss&&!game.raid.boss.dead)))continue;
             // Hold the boss away from casualties. Nearby allies still rescue passively.
             if(game.raid?.boss&&game.raid.state?.target===v.mid&&dist(v,fallen)>=80)continue;
             const distance=dist(v,fallen);

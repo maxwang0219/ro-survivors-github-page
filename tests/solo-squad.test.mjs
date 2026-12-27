@@ -503,3 +503,32 @@ test("Tracking escapes visible breath even when the direct path to the dragon is
   trackAbyssWarning(game,boss,{width:100},1,(shape,x,y)=>Math.abs(y)<shape.width);
   assert.ok(Math.abs(leijiMove(game)[1])>.9);
 });
+
+test("Tracking exits Hydrolancer lanes and avoids approaching while the party regroups",async()=>{
+  const {trackAbyssWarning}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const {game,squad}=setup([strike],{hp:100,_m7Q:{plan:{strategy:"boss",focus:"tracking",distance:"auto"}}});
+  const boss=game.enemies[1];
+  game.enemies=[boss];
+  Object.assign(boss,{x:340,y:0,hp:500,def:{id:"hydrolancer",boss:"mvp"}});
+  game.raid={boss,state:{floor:1,time:1,shield:100,expires:11},shieldHp:100};
+  game.soloSquad=squad;
+  assert.ok(leijiMove(game)[0]>0);
+  squad.members[0].hp=0;
+  assert.ok(leijiMove(game)[0]<0);
+  trackAbyssWarning(game,boss,60,1.5,(width,x,y)=>Math.abs(y)<width);
+  assert.ok(Math.abs(leijiMove(game)[1])>.9);
+  game.time+=2;
+  assert.ok(leijiMove(game)[0]<0);
+});
+test("Tracking healer covers leader between bosses and critical tank during combat",()=>{
+  const {game,squad}=setup([{...tank,stance:true},heal],{hp:65,_m7Q:{plan:{strategy:"boss",focus:"tracking"}}});
+  game.raid={state:{floor:1,time:1}};
+  const [guard,priest]=squad.members;
+  guard.hp=10;
+  squad.step(.1);
+  assert.ok(game.hp>65);
+  game.hp=90;priest.aid=0;
+  game.raid.boss=Object.assign(game.enemies[1],{hp:100});
+  squad.step(.1);
+  assert.ok(guard.hp>10);
+});

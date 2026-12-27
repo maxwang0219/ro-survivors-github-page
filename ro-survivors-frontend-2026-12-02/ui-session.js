@@ -125,7 +125,17 @@ S.addEventListener("change",showRaidChoice);showRaidChoice();const G=new Set(a);
     stage:S.selectedOptions[0]?.textContent||S.value,
     autoRevive:C.checked&&u>0,reviveBalance:k,reviveCost:l
   }));
-  b("footer button").onclick=()=>{if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),F[q]=r(),g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,x.close(),v(g)}},document.body.append(x),x.showModal()}function Lt(t,e){const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,o=t.slots.length>=t.maxSkills,a=o?focus&&(t.slots.includes(focus)||focus===t.basicAttack&&!t.banished?.has(focus))?[focus]:[]:t.freshChoices().map(l=>l.id).filter(l=>n.skills.includes(l)||l===n.deity&&t.level<=20&&n.skills.length<t.maxSkills);for(;a.length&&t.perksLeft.reroll>0&&!e.some(l=>a.includes(l.id));){const l=t.rerollDeck(e);if(!l?.length)break;e=l}if(o&&focus){const l=e.find(u=>u.id===focus);if(l)return t.perksLeft.focus>0&&!t.focused.has(l.id)&&t.focusCard(l),l}const i=n.skills.slice();
+  b("footer button").onclick=()=>{if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),F[q]=r(),g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,x.close(),v(g)}},document.body.append(x),x.showModal()}function trackingTrip(game){
+  const plan=game._m7Q?.plan;
+  return !game.coop&&Number.isInteger(game.raid?.state?.floor)&&plan?.focus==="tracking"&&plan.strategy==="boss";
+}
+function Lt(t,e){const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,o=t.slots.length>=t.maxSkills,a=o?focus&&(t.slots.includes(focus)||focus===t.basicAttack&&!t.banished?.has(focus))?[focus]:[]:t.freshChoices().map(l=>l.id).filter(l=>n.skills.includes(l)||l===n.deity&&t.level<=20&&n.skills.length<t.maxSkills);// Acquire the primary shot early and focus it as soon as an upgrade is offered.
+const early=trackingTrip(t)&&t.raid.state.floor===0&&!o&&n.skills.includes(focus);
+if(early&&!t.slots.includes(focus)&&a.includes(focus)&&t.perksLeft.reroll>1&&!e.some(v=>v.id===focus)){
+  const next=t.rerollDeck(e);
+  if(next?.length)e=next;
+}
+for(;a.length&&t.perksLeft.reroll>0&&!e.some(l=>a.includes(l.id));){const l=t.rerollDeck(e);if(!l?.length)break;e=l}if((o||early&&t.slots.includes(focus))&&focus){const l=e.find(u=>u.id===focus);if(l)return t.perksLeft.focus>0&&!t.focused.has(l.id)&&t.focusCard(l),l}const i=n.skills.slice();
   // Keep the designated focus first. Between Tracking upgrades, invest in
   // Triple Action so ranged shots still connect outside the breath radius.
   if(o&&!t.coop&&t.raid?.state?.floor!=null&&focus==="tracking"&&n.strategy==="boss"&&i.includes("triple_action")){
@@ -174,13 +184,24 @@ export function mountLeijiSetupTools(section,plan,items,redraw,context){if(!sect
   refresh();
   return box}
 const itemLimit=15;
+// Rank offered items only. Explicit player targets retain the original reroll rules.
+function trackingLoot(game,item){
+  const hurt=game.hp<game.stats.maxHp*.65;
+  switch(item){
+    case "b_lifesteal":case "p_regen":case "g_life":return 13;
+    case "e_hp":case "p_hp":case "d_vit":case "b_regen":case "p_armor":case "e_armor":case "g_bulwark":return hurt?14:8;
+    case "d_dex":case "b_cd":case "e_dmg":case "p_dmg":case "b_dmg":case "g_war":return 12;
+    case "d_agi":case "d_luk":case "e_crit":case "e_critdmg":case "e_dodge":case "p_speed":case "g_wind":return 6;
+    default:return 0;
+  }
+}
 function jt(t,e){
   const held=slot=>t.runItems.slots.get(slot);
   const count=slot=>held(slot)?.vals?.length??0;
   const eligible=x=>(!held(x.slot)||held(x.slot).item===x.item)&&count(x.slot)<itemLimit;
   const n=t._m7Q.plan.targets;
 if(n?.length){const i=t.chestOpts(),s=t.deityLearned(),f=n.filter(d=>count(d.slot)<itemLimit&&t.runItems.slotItems(d.slot,s,i).includes(d.id))
-    .sort((a,b)=>slotOrder(a.slot)-slotOrder(b.slot)||count(a.slot)-count(b.slot)),l=eligible;let u=e.slice();const k=t.perksLeft;for(;u.length;){for(const w of f){const m=u.find(x=>x.item===w.id&&l(x));if(m)return m}if(!f.length)break;let d=!1;if(k.reroll_card>0)for(const w of f){const m=u.findIndex(b=>b.slot===w.slot&&t.canRerollChestCard(b));if(m<0)continue;const x=t.rerollChestCard(u[m]);if(x){u[m]=x,d=!0;break}}if(d)continue;if(!(k.reroll>0))break;const v=t.rerollChest(u);if(!v?.length)break;u=v}const c=u.filter(l);return c[Math.floor(Math.random()*c.length)]||null}const o=t._m7Q.plan.chest,a=i=>(o==="refine"&&i.refine>0||o==="slot"&&!t.runItems.slots.has(i.slot)?1e4:0)+(i.quality||0)*100+(i.refine||0);return e.filter(eligible).sort((i,s)=>a(s)-a(i))[0]||null}const st=new WeakMap,J=(t,e)=>Math.hypot(t.x-e.x,t.y-e.y);function Z(t,e,n){const o=t.bounds,a=t.player;return(!o||e>=o.x0&&e<=o.x1&&n>=o.y0&&n<=o.y1)&&(!t.walk||t.walk.lineClear(a.x,a.y,e,n))}
+    .sort((a,b)=>slotOrder(a.slot)-slotOrder(b.slot)||count(a.slot)-count(b.slot)),l=eligible;let u=e.slice();const k=t.perksLeft;for(;u.length;){for(const w of f){const m=u.find(x=>x.item===w.id&&l(x));if(m)return m}if(!f.length)break;let d=!1;if(k.reroll_card>0)for(const w of f){const m=u.findIndex(b=>b.slot===w.slot&&t.canRerollChestCard(b));if(m<0)continue;const x=t.rerollChestCard(u[m]);if(x){u[m]=x,d=!0;break}}if(d)continue;if(!(k.reroll>0))break;const v=t.rerollChest(u);if(!v?.length)break;u=v}const c=u.filter(l);return c[Math.floor(Math.random()*c.length)]||null}const o=t._m7Q.plan.chest,smart=trackingTrip(t),a=i=>(smart?trackingLoot(t,i.item)*150:0)+(o==="refine"&&i.refine>0||o==="slot"&&!t.runItems.slots.has(i.slot)?1e4:0)+(i.quality||0)*100+(i.refine||0);return e.filter(eligible).sort((i,s)=>a(s)-a(i))[0]||null}const st=new WeakMap,J=(t,e)=>Math.hypot(t.x-e.x,t.y-e.y);function Z(t,e,n){const o=t.bounds,a=t.player;return(!o||e>=o.x0&&e<=o.x1&&n>=o.y0&&n<=o.y1)&&(!t.walk||t.walk.lineClear(a.x,a.y,e,n))}
 // Use the unmodified weapon attack so an elemental infusion cannot change stance.
 const projectileBasics=new Set(["atk_bow","atk_rod","atk_instrument","atk_gun","atk_shuriken","atk_whip"]);
 function stance(value){return value==="melee"||value==="ranged"?value:"auto"}
@@ -455,7 +476,7 @@ function moonHeading(game,bell){
 // Only follow visible Detardeurus warnings; do not persist them in a plan.
 const abyssWarnings = new WeakMap();
 export function trackAbyssWarning(game,boss,shape,seconds,contains){
-  if(!game._m7Q||game.coop||!game.soloSquad||boss.def?.id!=="detale"||game.raid?.boss!==boss)return;
+  if(!game._m7Q||game.coop||!game.soloSquad||(boss.def?.id!=="detale"&&!trackingTrip(game))||game.raid?.boss!==boss)return;
   const active=(abyssWarnings.get(game)||[]).filter(w=>w.end>game.time&&w.boss===boss);
   active.push({boss,phase:boss.tierFury,end:game.time+seconds,hit:(x,y)=>contains(shape,x,y)});
   abyssWarnings.set(game,active);
@@ -497,16 +518,26 @@ function abyssHeading(game){
   if(plan.distance&&plan.distance!=="auto")return;
   const gun=game.weaponBasic==="atk_gun"||plan.focus==="tracking";
   if(!gun&&combatStyle("auto",game.weaponBasic??game.basicAttack)!=="ranged"&&plan.focus!=="kunai")return;
-  const gunRaid=gun&&b.def?.id==="detale"&&plan.focus==="tracking"&&plan.strategy==="boss";
+  const gunRaid=trackingTrip(game);
+  const regroup=gunRaid&&(game.hp<game.stats.maxHp*.65||game.soloSquad.members?.some(m=>m.hp<=0));
   if(!gunRaid&&!Z(game,b.x,b.y))return;
   const danger=!frozen&&(s.target===raid.me||game.hp<game.stats.maxHp*.4);
   // Spread Attack and Desperado are centered on the gunner.
   const withdraw=s.shield>raid.shieldHp*.25&&s.expires-s.time<1.35;
   const burst=gun&&!withdraw&&(s.shield>0||s.stun-s.time>1.5);
   // Clear the 560-unit fire cone between shields and avoid contact while firing.
-  const gap=gun&&b.def?.id==="detale" ? (burst?185:610) : burst?122:danger?435:400;
+  const gap=gun&&b.def?.id==="detale" ? (burst?185:610) : gunRaid ? (burst&&!regroup?145:regroup?565:485) : burst?122:danger?435:400;
   const d=J(p,b),toward=Math.atan2(b.y-p.y,b.x-p.x);
-  const angle=toward+(d>gap+16?0:d<gap-16?Math.PI:Math.PI/2);
+  let angle=toward+(d>gap+16?0:d<gap-16?Math.PI:Math.PI/2);
+  // Keep a lane through the adds on the first two floors.
+  if(gunRaid&&s.floor<2){
+    let nearest=185;
+    for(const enemy of game.enemies||[]){
+      if(enemy===b||enemy.dead||enemy.removed||enemy.hiddenUntil>game.time)continue;
+      const distance=J(enemy,p);
+      if(distance<nearest){nearest=distance;angle=Math.atan2(p.y-enemy.y,p.x-enemy.x)}
+    }
+  }
   if(gun){
     const evade=sidestep(game,b,angle);
     if(evade)return evade;

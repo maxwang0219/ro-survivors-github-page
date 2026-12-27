@@ -679,3 +679,30 @@ test("Pause quit shows saved training totals before town and never on save failu
     }else assert.deepEqual(calls,[{failed:"error",solo:"town",raid:"raid"}[mode]]);
   }
 });
+
+test("Tracking first-floor focus works before filling all slots",()=>{
+  const shot={id:"tracking"};
+  const g=battle();
+  g.raid={state:{floor:0}};
+  Object.assign(g._m7Q.plan,{strategy:"boss",skills:["tracking","a"],focus:"tracking"});
+  g.slots=["tracking"];
+  assert.equal(pick(g,[a,shot]),shot);
+  assert.equal(g.perksLeft.focus,0);
+  g.raid.state.floor=1;
+  assert.equal(pick(g,[a,shot]),a);
+});
+test("Tracking weighs DEX and recovery while keeping explicit targets and co-op unchanged",()=>{
+  const g=battle();
+  Object.assign(g,{raid:{state:{floor:1}},hp:100,stats:{maxHp:100},runItems:{slots:new Map(),slotItems:()=>["d_str","d_dex"]},
+    deityLearned:()=>false,chestOpts:()=>({})});
+  Object.assign(g._m7Q.plan,{strategy:"boss",focus:"tracking"});
+  const str={slot:"dish",item:"d_str",quality:4},dex={slot:"dish",item:"d_dex",quality:2},hp={slot:"potion",item:"p_hp",quality:2};
+  assert.equal(chest(g,[str,dex,hp]),dex);
+  g.hp=50;
+  assert.equal(chest(g,[str,dex,hp]),hp);
+  g.coop={};
+  assert.equal(chest(g,[str,dex,hp]),str);
+  delete g.coop;
+  g._m7Q.plan.targets=[{slot:"dish",id:"d_str"}];
+  assert.equal(chest(g,[str,dex,hp]),str);
+});
