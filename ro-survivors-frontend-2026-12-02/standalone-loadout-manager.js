@@ -131,10 +131,23 @@ function affixId(af) {
   if (af.stat === "skill" && af.skill !== "basic") return canonicalSkill(af.skill);
 }
 
+// Extended recipes available only in the custom catalog as of upstream 342496a5.
+// This filter is limited to built-in suggestions, including alternate affixes.
+const customOnlyRecipes = new Set([
+  "huuma", "kunai", "shuriken", "lightning_strike", "tracking", "desperado",
+  "spread_attack", "triple_action", "tornado_kick", "heel_drop"
+]);
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
   const affix = gearSkillOverride || spec?.gearSkill || spec?.skill;
+  // The generator only emits slot-validated universal, head and armor pairs.
+  const pair = spec?.testedJewels?.[slot];
+  if (pair?.length === 2) return [...pair];
   // Basic attacks have no cooldown. Enhance the build's active attack instead.
   const skill = affix === "basic" ? (spec.gearSkill === "basic" ? spec.skill : spec.gearSkill) : affix;
+  if (spec?.skillIds && customOnlyRecipes.has(skill) && ["weapon","shield","acc1","acc2"].includes(slot)) {
+    const stat = spec.primaryStats?.find(key => ["str","agi","vit","int","dex","luk"].includes(key)) || "vit";
+    return Array(2).fill(`g.${stat}.4`);
+  }
   if ((slot === "weapon" || slot === "shield") && skill) {
     const recipe = skillJewels?.lookup?.(skill);
     return recipe?.dmg ? [`r.${skill}.4`, `r.${skill}.4`] : [];

@@ -78,8 +78,8 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.ok(replacedCards >= 51, "expected Swordfish replacements to include Stone Shooter on damage-focused flows");
-  assert.ok(fireTurtleCards > 0, "expected crit-focused flows to use Fire Turtle");
+  assert.equal(replacedCards, 50, "Stone Shooter count after five measured Fire Turtle swaps");
+  assert.equal(fireTurtleCards, 84, "Fire Turtle count after seven measured swaps");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -642,7 +642,8 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
         jewelHoles:()=>1,skillJewels:{lookup:k=>k==="beast_strafing"?{dmg:true}:null},cardName:String};
       const result=applyBuiltInLoadout(ctx,job,mode,hero);
       assert.equal(result.syncFailed,false);
-      assert.equal(item.jewels[0],spec.gearSkill==="beast_strafing"?"r.beast_strafing.4":"original");
+      const expected = spec.testedJewels?.weapon?.[0] ?? (spec.gearSkill==="beast_strafing"?"r.beast_strafing.4":"original");
+      assert.equal(item.jewels[0],expected,job.id+"/"+mode);
       const rec=JSON.parse(storage.getItem("leiji.loadout.v1.hero"));
       assert.deepEqual(resume(id,saved).plan.skills,["old"]);
       syncTraining(storage,id,{...rec,focus:rec.skill,strategy:mode==="clear"?"crowd":"boss"},spec.squad);
@@ -883,8 +884,8 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
     assert.equal(catalog.canCraft(hero,{color:"y",what,util:"area"}),what==="desperado");
   }
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
-  for(const [slot,key] of [["weapon","r.tracking.4"],["acc1","y.tracking.haste.4"],["acc2","y.tracking.haste.4"]])
-    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),[key,key]);
+  for(const slot of ["weapon","acc1","acc2"])
+    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["g.agi.4","g.agi.4"]);
   assert.deepEqual(spec.cards.weapon,[4140,4140,4140,4126]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
@@ -971,4 +972,24 @@ test("T4 recommendations keep weapon alternatives separate from armor and active
   assert.ok(smith.skillIds.includes("axe_tornado"));
   assert.deepEqual(recommendedJewelsForSlot(smith,"clear","weapon",{lookup:id=>({dmg:id==="advanced_cart_termination"})}),
     ["r.advanced_cart_termination.4","r.advanced_cart_termination.4"]);
+});
+
+test("All built-in jobs exclude custom-only skill recipes including alternative affixes", () => {
+  const custom = new Set(["huuma","kunai","shuriken","lightning_strike","tracking",
+    "desperado","spread_attack","triple_action","tornado_kick","heel_drop"]);
+  const catalog = {lookup: () => ({dmg:true,utils:["haste","area"]})};
+  let count = 0;
+  for (const job of LOADOUT_JOBS) for (const [mode,spec] of Object.entries(job.modes)) {
+    count++;
+    for (const [slot,cards] of Object.entries(spec.cards)) {
+      if (!cards.length) continue;
+      const choices = slot==="weapon" ? spec.weaponSkills : spec.gearSkills;
+      for (const affix of [undefined, ...choices]) {
+        const pair = recommendedJewelsForSlot(spec,mode,slot,catalog,affix);
+        assert.equal(pair.length,2,job.id+"/"+mode+"/"+slot);
+        for (const key of pair) assert.ok(!custom.has(key.split(".")[1]),key);
+      }
+    }
+  }
+  assert.equal(count,68);
 });

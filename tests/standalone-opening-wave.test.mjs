@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const build = new URL("../ro-survivors-frontend-2026-12-02/build/", import.meta.url);
-const main = readFileSync(new URL("main-B5fPZH1M.js", build), "utf8");
+const main = readFileSync(new URL("main-B5fPZH1M.js", build), "utf8").replace(/\r\n/g, "\n");
 const soul = readFileSync(new URL("soul_linker-JI7_ZzFw.js", build), "utf8");
 
 function extract(source, start, end) {

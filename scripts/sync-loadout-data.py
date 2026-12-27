@@ -593,6 +593,28 @@ def main():
                 if any(skill != "basic" and skill not in ids for skill in spec[key]):
                     raise ValueError(f"Inactive recommendation for {jid}/{mode}: {spec[key]}")
             spec["skillIds"] = ids
+
+            # A trial applies to the exact catalog loadout that produced it.
+            # If upstream changes cards or skills, retain the normal dynamic recipe.
+            source_build = raid_abyss.get(jid, {}) if mode == "raid" else j[mode]
+            trial = source_build.get("testedJewels")
+            if (trial and trial.get("gear") == spec["gear"] and trial.get("skills") == ids and trial.get("cards") == spec["cards"]
+                    and trial.get("gearSkills") == spec["gearSkills"]):
+                patterns = {
+                    **dict.fromkeys(("weapon", "shield", "acc1", "acc2"), r"g\.(?:str|agi|vit|int|dex|luk)\.4"),
+                    **dict.fromkeys(("head_top", "head_mid", "head_low"), r"o\.(?:cd|area|critDmg|crit)\.4"),
+                    **dict.fromkeys(("armor", "garment", "shoes"), r"b\.(?:dr|hp|regen)\.4"),
+                }
+                for slot, pair in trial["slots"].items():
+                    if slot not in patterns or not spec["cards"][slot] or len(pair) != 2:
+                        raise ValueError(f"Invalid jewel slot for {jid}/{mode}/{slot}")
+                    for key in pair:
+                        if re.fullmatch(r"g\.(?:str|agi|vit|int|dex|luk)\.4", key):
+                            continue
+                        matched = re.fullmatch(patterns[slot], key)
+                        if not matched:
+                            raise ValueError(f"Invalid jewel for {jid}/{mode}/{slot}: {key}")
+                spec["testedJewels"] = trial["slots"]
         out_jobs.append(entry)
 
     source = {
