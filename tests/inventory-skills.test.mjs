@@ -177,6 +177,27 @@ test("guide follows added classes, inherited skills, talents and alternate advan
   assert.equal(jobs.find(j=>j.name==="Variant").gender,"f");
 });
 
+test("guideJobs includes awakened extended classes under rank 3 for skill and equipment guides",()=>{
+  const data={
+    classes:[
+      {id:"star_gladiator",name:"拳聖",base:"taekwon"},
+      {id:"soul_linker",name:"悟靈士",base:"taekwon"},
+      {id:"ninja",name:"忍者"},
+      {id:"gunslinger",name:"神槍手"},
+    ],
+    lineage:id=>id==="star_gladiator"||id==="soul_linker"?["taekwon",id]:[id],
+    skillsFor:id=>[id+"-skill"],
+    talents:{},
+    advancement:()=>null,
+    advancedSkills:()=>[],
+  };
+  const jobs=guideJobs(data);
+  const rank3=jobs.filter(j=>j.rank===3);
+  assert.deepEqual(rank3.map(j=>j.id),["star_gladiator:awakened","soul_linker:awakened","ninja:awakened","gunslinger:awakened"]);
+  assert.deepEqual(rank3.map(j=>j.name),["覺醒拳聖","覺醒悟靈士","覺醒忍者","覺醒神槍手"]);
+  assert.ok(rank3.every(j=>j.awakened===true&&j.awakenedNote));
+});
+
 test("guide includes new weapons and armor and reads refreshed sources without stale entries",()=>{
   const data={gear:{},slots:[{gear:"weapon"},{gear:"armor"}],name:String,icon:String,
     weaponName:String,special:()=>false,fits:(c,d)=>c.job===d.job,sources:new Map()};

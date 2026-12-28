@@ -229,6 +229,7 @@ export function openSkillGuide(api){
     const head=el(panel,"div");icon(head,row);
     const title=el(head,"div");el(title,"strong",row.name);
     el(title,"small",row.mode+" · "+row.group+" · Lv."+row.max);
+    if(job.awakenedNote)el(panel,"small",job.awakenedNote);
     const talent=row.group==="天賦";
     el(panel,"h3",talent?"滿級天賦效果":"技能效果");
     el(panel,"p",plain(row.summary));
@@ -325,7 +326,7 @@ export function openSkillGuide(api){
     for(const j of api.jobs.filter(j=>j.rank===rank))jobs.add(new Option(j.name,j.id,false,j.id===job.id));
     change();
   }
-  ["一轉","二轉","進階二轉"].forEach((name,i)=>{
+  ["一轉","二轉","進階二轉／覺醒"].forEach((name,i)=>{
     const b=el(find("nav"),"button",name);b.value=i+1;b.onclick=()=>switchRank(i+1);
   });
   jobs.onchange=change;mode.onchange=types;kind.onchange=render;spec.onchange=render;

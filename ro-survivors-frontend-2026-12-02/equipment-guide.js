@@ -1,5 +1,11 @@
 import { registerGearPreviewCatalog } from "./stage-guide.js";
 // Rebuild from the loaded game on every visit. No saved or generated item list.
+const AWAKENED_EXTENDED={
+  star_gladiator:{name:"覺醒拳聖",note:"覺醒擴充職業：無古城進階二轉，滿級 100 點天賦可雙專精。"},
+  soul_linker:{name:"覺醒悟靈士",note:"覺醒擴充職業：無古城進階二轉，滿級 100 點天賦可雙專精。"},
+  ninja:{name:"覺醒忍者",note:"覺醒擴充職業：通關普隆德拉王城覺醒，基礎 HP ×2.5、傷害成長 ×1.25、技能格 +1、Job 上限 Lv.100（100 點天賦）。"},
+  gunslinger:{name:"覺醒神槍手",note:"覺醒擴充職業：通關普隆德拉王城覺醒，基礎 HP ×2.5、傷害成長 ×1.25、技能格 +1、Job 上限 Lv.100（100 點天賦）。"},
+};
 export function guideJobs({classes,lineage,skillsFor,talents,advancement,advancedSkills}){
   const jobs=[];
   for(const job of classes){
@@ -23,6 +29,11 @@ export function guideJobs({classes,lineage,skillsFor,talents,advancement,advance
         name:female?(job.nameF||job.name+"（女）"):job.name,
         rank:job.rank>=3||ids.size>=3?3:job.base||job.rank===2?2:1,skills:[...skills]};
       jobs.push(base);
+      const awakened=AWAKENED_EXTENDED[job.id];
+      if(awakened&&!seen.has(job.id+":awakened")){
+        seen.add(job.id+":awakened");
+        jobs.push({...base,id:job.id+":awakened",name:awakened.name,gender:null,rank:3,awakened:true,awakenedNote:awakened.note});
+      }
       if(!next||seen.has(next.id)||classes.some(c=>c.id===next.id))continue;
       seen.add(next.id);
       const extra=advancedSkills({...character,advancedJob:next.id}).map(s=>s.id);
