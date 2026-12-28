@@ -64,4 +64,9 @@ test("main bundle wires renderCardGroups and 4-column card grid CSS", () => {
   assert.match(css, /#go-stats \.go-cards\.go-card-groups\s*\{/);
   assert.match(css, /\.go-card-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /\.go-card-qty\s*\{/);
+  assert.match(mainJs, /class="go-box go-box-run"/);
+  assert.match(mainJs, /class="go-exp go-exp-grid"/);
+  assert.match(mainJs, /class="go-box go-box-inline"/);
+  assert.match(css, /#go-stats \.go-exp\.go-exp-grid\s*\{/);
+  assert.match(css, /#go-stats \.go-box-inline\s*\{/);
 });
