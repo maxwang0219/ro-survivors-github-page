@@ -1596,8 +1596,7 @@ document.querySelectorAll("[data-stat-mode]").forEach(b => {
 });
 document.querySelectorAll("[data-stat-lv]").forEach(b => {
   b.onclick = () => {
-    statSimLevel = Number(b.dataset.statLv);
-    document.getElementById("stat-lv-input").value = String(statSimLevel);
+    loadStatPreset(currentId, statSimMode, Number(b.dataset.statLv));
     updateStatSimUI();
   };
 });
