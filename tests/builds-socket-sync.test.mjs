@@ -83,3 +83,62 @@ test("syncSocketRows syncs all 68 profiles' 10-slot cards with upper JOBS/RAID_B
   );
   assert.equal(sniperClear["飾品 2"], "玩具士兵 ＋ 蓋俄斯提");
 });
+
+test("builds.html 6-stat simulator follows exact upstream main budget and derived stat formulas", () => {
+  const simStart = html.indexOf("const STAT_KEYS = [");
+  const simEnd = html.indexOf("let statSimMode = ");
+  assert.ok(simStart > 0 && simEnd > simStart, "Missing 6-stat simulator math block");
+
+  const simCtx = { JOBS: ctx.JOBS, RAID_BUILDS: ctx.RAID_BUILDS, currentRaid: "abyss_03" };
+  vm.runInNewContext(
+    html.slice(simStart, simEnd) + `
+    this.statCost = statCost;
+    this.statSpent = statSpent;
+    this.statBudget = statBudget;
+    this.statTotalSpent = statTotalSpent;
+    this.minBaseLvForSpent = minBaseLvForSpent;
+    this.effectiveMainStat = effectiveMainStat;
+    this.calcDerivedStats = calcDerivedStats;
+    this.getPresetStatsFor = getPresetStatsFor;
+    `,
+    simCtx,
+  );
+
+  // Upstream main point budget & cost curve
+  assert.equal(simCtx.statBudget(1), 48);
+  assert.equal(simCtx.statBudget(70), 710);
+  assert.equal(simCtx.statBudget(99), 1273);
+  assert.equal(simCtx.statCost(1), 2);
+  assert.equal(simCtx.statCost(11), 3);
+  assert.equal(simCtx.statCost(91), 11);
+  assert.equal(simCtx.statSpent(99), 628);
+
+  // Diminishing returns past 50
+  assert.equal(simCtx.effectiveMainStat(50), 50);
+  assert.ok(Math.abs(simCtx.effectiveMainStat(80) - 70) < 1e-9);
+  assert.ok(Math.abs(simCtx.effectiveMainStat(99) - (50 + 20 * (Math.sqrt(5.9) - 1))) < 1e-9);
+
+  // Derived real benefits
+  const d = simCtx.calcDerivedStats({ str: 50, agi: 99, vit: 99, int: 50, dex: 99, luk: 99 }, 0, 0, 2);
+  assert.ok(Math.abs(d.cdReduction - 0.4) < 1e-9, "99 AGI must give -40% cooldown");
+  assert.ok(Math.abs(d.maxHpBonus - 1.98) < 1e-9);
+  assert.ok(Math.abs(d.regen - 9.9) < 1e-9);
+  assert.ok(Math.abs(d.potionMult - 2.98) < 1e-9);
+  assert.ok(Math.abs(d.critChance - 0.327) < 1e-9);
+  assert.ok(Math.abs(d.flee - 0.297) < 1e-9);
+  assert.ok(Math.abs(d.castSingle - 0.02) < 1e-9);
+
+  // All 17 jobs x 4 modes load valid presets
+  for (const job of ctx.JOBS) {
+    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+      const p70 = simCtx.getPresetStatsFor(job.id, mode, 70);
+      const p99 = simCtx.getPresetStatsFor(job.id, mode, 99);
+      assert.ok(simCtx.statTotalSpent(p70) <= 710, `${job.id}/${mode} Lv70 exceeds 710 pts`);
+      assert.ok(simCtx.statTotalSpent(p99) <= 1273, `${job.id}/${mode} Lv99 exceeds 1273 pts`);
+    }
+  }
+
+  // UI tab and press-and-hold rapid repeat handler are wired
+  assert.match(html, /data-view="stats"/);
+  assert.match(html, /function bindHoldRepeat\(/);
+});

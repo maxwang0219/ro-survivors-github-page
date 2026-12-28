@@ -155,6 +155,45 @@ li{margin:3px 0}
   [data-theme="dark"] .pt-wiz{color:#c4b5fd}
   [data-theme="dark"] .pt-aid{color:#f9a8d4}
   [data-theme="dark"] .pt-sin{color:#fca5a5}
+  /* Six-Stat Allocator Simulator */
+  .stat-sim-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:14px;align-items:start}
+  @media(max-width:860px){.stat-sim-layout{grid-template-columns:minmax(0,1fr)}}
+  .stat-budget-box{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--box);border:1px solid var(--line)}
+  .stat-budget-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  .stat-budget-nums{display:flex;flex-wrap:wrap;gap:10px;font-size:13.5px;font-variant-numeric:tabular-nums}
+  .stat-budget-nums b{font-size:15px}
+  .stat-budget-over{color:#ef4444!important}
+  .stat-prog{height:8px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden}
+  .stat-prog>div{height:100%;border-radius:999px;background:linear-gradient(90deg,#38bdf8,#6366f1);transition:width .12s ease}
+  .stat-prog.over>div{background:linear-gradient(90deg,#f97316,#ef4444)}
+  .stat-rows{display:flex;flex-direction:column;gap:8px}
+  .stat-row{display:grid;grid-template-columns:minmax(78px,96px) auto minmax(0,1fr);gap:10px;align-items:center;padding:10px 12px;border-radius:11px;background:var(--box);border:1px solid var(--line)}
+  @media(max-width:560px){.stat-row{grid-template-columns:1fr;gap:6px}}
+  .stat-label{display:flex;flex-direction:column;gap:2px}
+  .stat-label strong{font-size:15px;letter-spacing:.4px}
+  .stat-label small{font-size:11.5px;color:var(--muted)}
+  .stat-ctrl{display:flex;align-items:center;gap:6px;user-select:none;-webkit-user-select:none}
+  .stat-step-btn{min-width:38px;height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:18px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .06s ease,background .12s ease}
+  .stat-step-btn:hover:not(:disabled){border-color:var(--pri);color:var(--pri)}
+  .stat-step-btn:active:not(:disabled),.stat-step-btn.holding{transform:scale(.95);background:rgba(56,189,248,.18);border-color:var(--pri)}
+  .stat-step-btn:disabled{opacity:.35;cursor:not-allowed}
+  .stat-step-btn.jump{min-width:34px;height:32px;font-size:12px;font-weight:800;padding:0 6px;color:var(--muted)}
+  .stat-val{min-width:40px;text-align:center;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}
+  .stat-meta{display:flex;flex-direction:column;gap:2px;font-size:12px;line-height:1.45;color:var(--muted)}
+  .stat-meta b{color:var(--txt)}
+  .stat-out-group{padding:11px 12px;border-radius:11px;background:var(--box);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+  .stat-out-h{font-size:13.5px;font-weight:800;color:var(--gold);margin-bottom:2px}
+  .stat-out-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;border-bottom:1px dashed rgba(148,163,184,.18);padding-bottom:4px}
+  .stat-out-row:last-child{border-bottom:none;padding-bottom:0}
+  .stat-out-row small{display:block;font-size:11.5px;color:var(--muted)}
+  .stat-out-row b{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+  .stat-gates{display:flex;flex-wrap:wrap;gap:6px}
+  .stat-gate{padding:4px 9px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+  .stat-gate.ok{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.14);color:#047857}
+  [data-theme="dark"] .stat-gate.ok{color:#6ee7b7}
+  .stat-gear-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12.5px}
+  .stat-gear-inputs label{display:flex;flex-direction:column;gap:4px;color:var(--muted)}
+  .stat-gear-inputs input[type="range"]{width:100%;accent-color:var(--pri)}
 </style>
 </head>
 <body>
@@ -181,6 +220,7 @@ li{margin:3px 0}
     <button type="button" class="btn active" data-view="overview">📋 總覽</button>
     <button type="button" class="btn" data-view="detail">🔍 配裝</button>
     <button type="button" class="btn" data-view="talents">🌳 模擬天賦</button>
+    <button type="button" class="btn" data-view="stats">📊 六大屬性模擬</button>
   </nav>
 
   <!-- OVERVIEW -->
@@ -470,6 +510,65 @@ li{margin:3px 0}
       </div>
       <div id="t-info" class="t-info">👆 點選下方任一天賦格子，即可查看該格的「排 / 欄」座標、建議點數與效果說明。</div>
       <div id="tree-grid-wrap" class="tree-grid-wrap"></div>
+    </div>
+  </section>
+
+  <!-- SIX-STAT SIMULATOR -->
+  <section id="view-stats" class="wrap hidden" style="padding:0">
+    <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px">
+      <div class="topbar" style="gap:8px">
+        <div>
+          <h2 style="margin:0;font-size:17px" id="stat-sim-title">📊 六大屬性點法模擬器</h2>
+          <div class="muted" id="stat-sim-hint">完全遵守上游 main 機制（Lv 70＝710 點 · Lv 99＝1,273 點 · 50 點以上 ATK/MATK 遞減）。<b>長按 ＋ / － 可連續快速加減</b>。</div>
+        </div>
+        <div class="mode-bar" style="margin:0">
+          <button type="button" class="btn" id="stat-load-70">📌 載入 Lv70 推薦</button>
+          <button type="button" class="btn" id="stat-load-99">👑 載入 Lv99 推薦</button>
+          <button type="button" class="btn" id="stat-reset-btn">🔄 全部重置</button>
+        </div>
+      </div>
+      <div id="stat-pills" class="pill-strip"></div>
+      <div id="stat-mode-bar" class="mode-bar" style="margin:0">
+        <button type="button" class="btn active" data-stat-mode="clear">🌊 通關推圖流</button>
+        <button type="button" class="btn" data-stat-mode="hybrid">⚡ 推圖打王兼顧流</button>
+        <button type="button" class="btn" data-stat-mode="boss">👑 極限打王 MVP 流</button>
+        <button type="button" class="btn" data-stat-mode="raid">🐉 大型副本推圖流</button>
+      </div>
+      <div id="stat-job-reco" class="card" style="padding:10px 12px;border-left:4px solid var(--gold);background:rgba(245,197,99,.07);font-size:13px;line-height:1.6"></div>
+
+      <div class="stat-budget-box">
+        <div class="stat-budget-top">
+          <div class="mode-bar" style="margin:0;align-items:center">
+            <span style="font-size:13px;font-weight:800">角色等級：</span>
+            <button type="button" class="btn" data-stat-lv="70">Lv 70 (710點)</button>
+            <button type="button" class="btn active" data-stat-lv="99">Lv 99 (1,273點)</button>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">
+              自訂 Lv
+              <input type="number" id="stat-lv-input" min="1" max="99" value="99" style="width:62px;padding:4px 6px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-weight:800;text-align:center" />
+            </label>
+          </div>
+          <div class="mode-bar" style="margin:0;align-items:center">
+            <button type="button" class="btn" data-stat-rank="1">一轉</button>
+            <button type="button" class="btn active" data-stat-rank="2">二轉 / 進階二轉 (×1.25)</button>
+          </div>
+        </div>
+        <div class="stat-budget-nums" id="stat-budget-nums"></div>
+        <div class="stat-prog" id="stat-prog"><div style="width:0%"></div></div>
+      </div>
+
+      <div class="stat-sim-layout">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="stat-rows" id="stat-rows"></div>
+          <div class="stat-out-group">
+            <div class="stat-out-h">⚙️ 選填：代入裝備面板 ATK / MATK（即時重算技能威力倍率）</div>
+            <div class="stat-gear-inputs">
+              <label>裝備 ATK：<b id="stat-eq-atk-val">0</b><input type="range" id="stat-eq-atk" min="0" max="400" step="5" value="0" /></label>
+              <label>裝備 MATK：<b id="stat-eq-matk-val">0</b><input type="range" id="stat-eq-matk" min="0" max="400" step="5" value="0" /></label>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px" id="stat-derived-panel"></div>
+      </div>
     </div>
   </section>
 </div>
@@ -1032,6 +1131,10 @@ function renderDetail(){
         </table>
       </div>
       <div class="muted">💡 ${j.stats6.note}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:2px">
+        <button type="button" class="btn" id="jump-stat-sim-70">📊 載入 Lv 70 配點到六大屬性模擬器 →</button>
+        <button type="button" class="btn" id="jump-stat-sim-99">📊 載入 Lv 99 配點到六大屬性模擬器 →</button>
+      </div>
     </div>` : ""}
 
     
@@ -1141,6 +1244,10 @@ function renderDetail(){
   if(jumpSim) jumpSim.onclick = () => { currentSimTier = currentMode === "raid" ? "raid" : (currentMode === "boss" ? "boss" : (currentMode === "hybrid" ? "hybrid" : "clear")); setView("talents"); };
   const jumpFirst = document.getElementById("jump-first-btn");
   if(jumpFirst) jumpFirst.onclick = () => { currentSimTier = currentMode === "raid" ? "raid_first" : currentMode === "boss" && BOSS_FIRST_TREES[j.id] ? "boss_first" : "first"; setView("talents"); };
+  const jumpStat70 = document.getElementById("jump-stat-sim-70");
+  if(jumpStat70) jumpStat70.onclick = () => { statSimMode = currentMode; loadStatPreset(j.id, currentMode, 70); setView("stats"); };
+  const jumpStat99 = document.getElementById("jump-stat-sim-99");
+  if(jumpStat99) jumpStat99.onclick = () => { statSimMode = currentMode; loadStatPreset(j.id, currentMode, 99); setView("stats"); };
   const copyBtn = document.getElementById("copy-build-btn");
   if(copyBtn) copyBtn.onclick = async () => {
     const modeName = currentMode === "raid" ? `🐉 大型副本推圖流（${raidMeta.label}）` : (currentMode === "boss" ? "👑 極限打王 MVP 流" : (currentMode === "hybrid" ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流"));
@@ -1199,6 +1306,322 @@ const TALENT_URLS = {
   gunslinger: "./talents.html?job=gunslinger"
 };
 const viewTalents = document.getElementById("view-talents");
+const viewStats = document.getElementById("view-stats");
+const statPills = document.getElementById("stat-pills");
+const STAT_KEYS = [
+  { id: "str", name: "STR", zh: "力量", hint: "近戰 +3 ATK / 遠程 +1 ATK" },
+  { id: "agi", name: "AGI", zh: "敏捷", hint: "冷卻縮減 (99點-40%) / 迴避 +0.2%" },
+  { id: "vit", name: "VIT", zh: "體質", hint: "+2% HP / +0.1 HP/s / +2% 補血" },
+  { id: "int", name: "INT", zh: "智力", hint: "魔法 +3 MATK / 毒傷 +2%" },
+  { id: "dex", name: "DEX", zh: "靈巧", hint: "遠程 +3 ATK / 縮詠唱 / 雙重詠唱 +0.1%" },
+  { id: "luk", name: "LUK", zh: "幸運", hint: "暴擊 +0.3% / 迴避 +0.1% / 雙重 +0.05%" },
+];
+const STAT_MIN = 1, STAT_MAX = 99, STAT_INIT_POINTS = 48;
+const STAT_HASTE_PER_AGI = (1 / 0.6 - 1) / 99;
+const STAT_POWER_DIV = 15.46, STAT_POWER_COEF = 0.045, STAT_RANK2_MULT = 1.25;
+
+function statCost(v){ return Math.floor((v - 1) / 10) + 2; }
+function statSpent(v){ let s = 0; for(let a = STAT_MIN; a < v; a++) s += statCost(a); return s; }
+function statBudget(lv){ let e = STAT_INIT_POINTS; for(let a = 1; a < lv; a++) e += Math.floor(a / 5) + 3; return e; }
+function statTotalSpent(st){ return STAT_KEYS.reduce((sum, k) => sum + statSpent(st[k.id] || 1), 0); }
+function minBaseLvForSpent(spent){ let lv = 1; while(lv < 99 && statBudget(lv) < spent) lv++; return { lv, fits99: statBudget(lv) >= spent }; }
+function effectiveMainStat(v){ const e = v - 50; return e <= 0 ? v : 50 + 20 * (Math.sqrt(1 + e / 10) - 1); }
+function statPowerMult(atk, rank){
+  const p1 = 1 + Math.pow(Math.max(0, atk) / STAT_POWER_DIV, 2) * STAT_POWER_COEF;
+  return rank > 1 ? Math.max(p1, STAT_RANK2_MULT * p1) : p1;
+}
+function calcDerivedStats(st, eqAtk = 0, eqMatk = 0, rank = 2){
+  const effStr = effectiveMainStat(st.str), effDex = effectiveMainStat(st.dex), effInt = effectiveMainStat(st.int);
+  const meleeAtk = eqAtk + 3 * effStr;
+  const rangedAtk = eqAtk + effStr + 3 * effDex;
+  const matk = eqMatk + 3 * effInt;
+  const hybridAtk = rangedAtk + matk;
+  const haste = STAT_HASTE_PER_AGI * st.agi;
+  const cdReduction = 1 - 1 / (1 + haste);
+  const castSingle = 2 * Math.max(0, 1 - st.dex / 100);
+  const castArea = 5 * Math.max(0, 1 - st.dex / 150);
+  const doubleChance = 0.001 * st.dex + 0.0005 * st.luk;
+  const maxHpBonus = 0.02 * st.vit;
+  const regen = 0.1 * st.vit;
+  const potionMult = 1 + 0.02 * st.vit;
+  const critChance = 0.03 + 0.003 * st.luk;
+  const flee = Math.min(0.5, 0.002 * st.agi + 0.001 * st.luk);
+  const poisonBonus = 0.02 * Math.max(0, st.int - 1);
+  return {
+    effStr, effDex, effInt,
+    meleeAtk, rangedAtk, matk, hybridAtk,
+    powerMelee: statPowerMult(meleeAtk, rank),
+    powerRanged: statPowerMult(rangedAtk, rank),
+    powerMagic: statPowerMult(matk, rank),
+    powerHybrid: statPowerMult(hybridAtk, rank),
+    haste, cdReduction, castSingle, castArea, doubleChance,
+    maxHpBonus, regen, potionMult, critChance, flee, poisonBonus,
+  };
+}
+function parseStatString(text){
+  const res = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 };
+  if(!text) return res;
+  for(const k of STAT_KEYS){
+    const m = String(text).match(new RegExp(k.name + "\\s*(\\d+)", "i"));
+    if(m) res[k.id] = Math.max(STAT_MIN, Math.min(STAT_MAX, Number(m[1])));
+  }
+  return res;
+}
+function getPresetStatsFor(jobId, mode, lv){
+  const j = JOBS.find(x => x.id === jobId) || JOBS[0];
+  const cfg = mode === "raid" ? (RAID_BUILDS[currentRaid]?.jobs?.[j.id] || j.hybrid) : j[mode];
+  const key = lv <= 70 ? "lv70" : "lv99";
+  if(cfg?.stats?.[key]) return parseStatString(cfg.stats[key]);
+  if(j.stats6?.[key]) return { ...j.stats6[key] };
+  return { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 };
+}
+
+let statSimMode = "clear";
+let statSimLevel = 99;
+let statSimRank = 2;
+let statSimEqAtk = 0;
+let statSimEqMatk = 0;
+let statSimValues = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 };
+let statSimInitedJob = null;
+
+statPills.innerHTML = JOBS.map(j => `<button type="button" class="pill" data-stat-job="${j.id}">${j.name}</button>`).join("");
+
+function loadStatPreset(jobId, mode, lv){
+  currentId = jobId;
+  statSimMode = mode || statSimMode;
+  statSimLevel = lv;
+  statSimValues = getPresetStatsFor(jobId, statSimMode, lv);
+  statSimInitedJob = jobId + "/" + statSimMode;
+  const lvInput = document.getElementById("stat-lv-input");
+  if(lvInput) lvInput.value = String(lv);
+}
+
+function stepStat(statId, delta){
+  const cur = statSimValues[statId];
+  if(delta > 0){
+    let changed = false;
+    for(let n = 0; n < delta; n++){
+      const v = statSimValues[statId];
+      if(v >= STAT_MAX) break;
+      const left = statBudget(statSimLevel) - statTotalSpent(statSimValues);
+      if(left < statCost(v)) break;
+      statSimValues[statId] = v + 1;
+      changed = true;
+    }
+    return changed;
+  }
+  if(delta < 0){
+    const next = Math.max(STAT_MIN, cur + delta);
+    if(next === cur) return false;
+    statSimValues[statId] = next;
+    return true;
+  }
+  return false;
+}
+
+function bindHoldRepeat(btn, onStep){
+  let holdTimer = null, repeatTimer = null, steps = 0, active = false;
+  const stop = () => {
+    active = false;
+    btn.classList.remove("holding");
+    if(holdTimer){ clearTimeout(holdTimer); holdTimer = null; }
+    if(repeatTimer){ clearTimeout(repeatTimer); repeatTimer = null; }
+  };
+  const tick = () => {
+    if(!active) return;
+    if(!onStep()){ stop(); return; }
+    steps++;
+    const delay = steps < 6 ? 85 : steps < 18 ? 48 : 26;
+    repeatTimer = setTimeout(tick, delay);
+  };
+  btn.addEventListener("pointerdown", e => {
+    if(btn.disabled || (e.pointerType === "mouse" && e.button !== 0)) return;
+    e.preventDefault();
+    stop();
+    active = true;
+    steps = 0;
+    btn.classList.add("holding");
+    try { btn.setPointerCapture(e.pointerId); } catch {}
+    if(!onStep()){ stop(); return; }
+    holdTimer = setTimeout(tick, 220);
+  });
+  btn.addEventListener("pointerup", stop);
+  btn.addEventListener("pointercancel", stop);
+  btn.addEventListener("lostpointercapture", stop);
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+}
+
+function renderStatRowsOnce(){
+  const host = document.getElementById("stat-rows");
+  if(!host || host.dataset.built === "1") return;
+  host.dataset.built = "1";
+  host.innerHTML = STAT_KEYS.map(k => `
+    <div class="stat-row" data-stat-row="${k.id}">
+      <div class="stat-label">
+        <strong>${k.name} <span style="font-weight:600;font-size:12px;color:var(--muted)">${k.zh}</span></strong>
+        <small>${k.hint}</small>
+      </div>
+      <div class="stat-ctrl">
+        <button type="button" class="stat-step-btn jump" data-stat-act="${k.id}" data-delta="-10" title="快速 -10">-10</button>
+        <button type="button" class="stat-step-btn" data-stat-act="${k.id}" data-delta="-1" title="短按 -1 · 長按快速減少">−</button>
+        <span class="stat-val" id="stat-val-${k.id}">1</span>
+        <button type="button" class="stat-step-btn" data-stat-act="${k.id}" data-delta="1" title="短按 +1 · 長按快速增加">＋</button>
+        <button type="button" class="stat-step-btn jump" data-stat-act="${k.id}" data-delta="10" title="快速 +10">+10</button>
+      </div>
+      <div class="stat-meta" id="stat-meta-${k.id}"></div>
+    </div>
+  `).join("");
+  host.querySelectorAll("[data-stat-act]").forEach(btn => {
+    const id = btn.dataset.statAct;
+    const delta = Number(btn.dataset.delta);
+    bindHoldRepeat(btn, () => {
+      const ok = stepStat(id, delta);
+      if(ok) updateStatSimUI();
+      return ok;
+    });
+  });
+}
+
+function updateStatSimUI(){
+  const j = JOBS.find(x => x.id === currentId) || JOBS[0];
+  const cfg = statSimMode === "raid" ? (RAID_BUILDS[currentRaid]?.jobs?.[j.id] || j.hybrid) : j[statSimMode];
+  const budget = statBudget(statSimLevel);
+  const spent = statTotalSpent(statSimValues);
+  const left = budget - spent;
+  const need = minBaseLvForSpent(spent);
+  const d = calcDerivedStats(statSimValues, statSimEqAtk, statSimEqMatk, statSimRank);
+
+  document.getElementById("stat-sim-title").textContent = `📊 ${j.name} · 六大屬性點法模擬器`;
+  statPills.querySelectorAll("[data-stat-job]").forEach(p => p.classList.toggle("active", p.dataset.statJob === j.id));
+  document.querySelectorAll("[data-stat-mode]").forEach(b => b.classList.toggle("active", b.dataset.statMode === statSimMode));
+  document.querySelectorAll("[data-stat-lv]").forEach(b => b.classList.toggle("active", Number(b.dataset.statLv) === statSimLevel));
+  document.querySelectorAll("[data-stat-rank]").forEach(b => b.classList.toggle("active", Number(b.dataset.statRank) === statSimRank));
+
+  const primaryTxt = cfg?.stats?.primary || j.stats6?.primary || "—";
+  const secondaryTxt = cfg?.stats?.secondary || j.stats6?.secondary || "—";
+  const reco70 = cfg?.stats?.lv70 || (j.stats6?.lv70 ? STAT_KEYS.map(k => `${k.name} ${j.stats6.lv70[k.id]}`).join(" / ") : "");
+  const reco99 = cfg?.stats?.lv99 || (j.stats6?.lv99 ? STAT_KEYS.map(k => `${k.name} ${j.stats6.lv99[k.id]}`).join(" / ") : "");
+  document.getElementById("stat-job-reco").innerHTML = `
+    <div><b>${j.name}（${j.scaling}）</b> · 🎯 主屬性：${primaryTxt} ｜ 📌 次要屬性：${secondaryTxt}</div>
+    <div class="muted" style="margin-top:3px">推薦參考：<b>Lv 70</b>（${reco70}）｜ <b>Lv 99</b>（${reco99}）</div>
+  `;
+
+  document.getElementById("stat-budget-nums").innerHTML = `
+    <span>Base Lv <b>${statSimLevel}</b> 預算：<b>${budget.toLocaleString()}</b> 點</span>
+    <span>已花費：<b>${spent.toLocaleString()}</b> 點</span>
+    <span class="${left < 0 ? "stat-budget-over" : ""}">剩餘：<b>${left.toLocaleString()}</b> 點</span>
+    <span class="${!need.fits99 ? "stat-budget-over" : "muted"}">最低需求：<b>${need.fits99 ? `Base Lv ${need.lv}` : "超過 Lv 99 上限"}</b></span>
+  `;
+  const prog = document.getElementById("stat-prog");
+  prog.classList.toggle("over", left < 0);
+  prog.firstElementChild.style.width = `${Math.min(100, budget > 0 ? (spent / budget) * 100 : 0)}%`;
+
+  for(const k of STAT_KEYS){
+    const v = statSimValues[k.id];
+    const cost = v < STAT_MAX ? statCost(v) : 0;
+    const used = statSpent(v);
+    document.getElementById("stat-val-" + k.id).textContent = String(v);
+    const minus1 = document.querySelector(`[data-stat-act="${k.id}"][data-delta="-1"]`);
+    const minus10 = document.querySelector(`[data-stat-act="${k.id}"][data-delta="-10"]`);
+    const plus1 = document.querySelector(`[data-stat-act="${k.id}"][data-delta="1"]`);
+    const plus10 = document.querySelector(`[data-stat-act="${k.id}"][data-delta="10"]`);
+    if(minus1) minus1.disabled = v <= STAT_MIN;
+    if(minus10) minus10.disabled = v <= STAT_MIN;
+    if(plus1) plus1.disabled = v >= STAT_MAX || left < cost;
+    if(plus10) plus10.disabled = v >= STAT_MAX || left < cost;
+
+    let effNote = "";
+    if(k.id === "str") effNote = `有效 ${d.effStr.toFixed(1)} → 近戰 +${(3 * d.effStr).toFixed(1)} ATK`;
+    else if(k.id === "agi") effNote = `冷卻 −${(d.cdReduction * 100).toFixed(1)}% · 迴避 +${(0.2 * v).toFixed(1)}%`;
+    else if(k.id === "vit") effNote = `最大 HP +${(2 * v)}% · 回血 +${(0.1 * v).toFixed(1)}/s`;
+    else if(k.id === "int") effNote = `有效 ${d.effInt.toFixed(1)} → 魔法 +${(3 * d.effInt).toFixed(1)} MATK`;
+    else if(k.id === "dex") effNote = `有效 ${d.effDex.toFixed(1)} → 遠程 +${(3 * d.effDex).toFixed(1)} ATK · 單體詠唱 ${d.castSingle.toFixed(2)}s`;
+    else if(k.id === "luk") effNote = `暴擊 +${(0.3 * v).toFixed(1)}% · 迴避 +${(0.1 * v).toFixed(1)}%`;
+    document.getElementById("stat-meta-" + k.id).innerHTML = `
+      <div>${v >= STAT_MAX ? "<b>已達上限 99</b>" : `下點花費 <b>${cost}</b> 點`} · 已投 <b>${used}</b> 點</div>
+      <div>${effNote}</div>
+    `;
+  }
+
+  const gates = [
+    { label: "巨大白幽靈 STR ≥ 80 (+20 ATK)", ok: statSimValues.str >= 80, need: 80 - statSimValues.str },
+    { label: "巨大白幽靈 VIT ≥ 80 (+3% HP)", ok: statSimValues.vit >= 80, need: 80 - statSimValues.vit },
+    { label: "巨大白幽靈 LUK ≥ 80 (+3% 暴擊)", ok: statSimValues.luk >= 80, need: 80 - statSimValues.luk },
+    { label: "瑞比歐 DEX ≥ 77 (暈眩 3%→9%)", ok: statSimValues.dex >= 77, need: 77 - statSimValues.dex },
+  ];
+
+  document.getElementById("stat-derived-panel").innerHTML = `
+    <div class="stat-out-group">
+      <div class="stat-out-h">⚔️ 攻擊與技能威力（含上游 50 以上遞減公式）</div>
+      <div class="stat-out-row"><span>近戰 ATK<small>裝備 ${statSimEqAtk} ＋ 3 × 有效STR (${d.effStr.toFixed(1)})</small></span><b>${d.meleeAtk.toFixed(1)}（×${d.powerMelee.toFixed(2)}）</b></div>
+      <div class="stat-out-row"><span>遠程 ATK<small>裝備 ${statSimEqAtk} ＋ 有效STR ＋ 3 × 有效DEX (${d.effDex.toFixed(1)})</small></span><b>${d.rangedAtk.toFixed(1)}（×${d.powerRanged.toFixed(2)}）</b></div>
+      <div class="stat-out-row"><span>魔法 MATK<small>裝備 ${statSimEqMatk} ＋ 3 × 有效INT (${d.effInt.toFixed(1)})</small></span><b>${d.matk.toFixed(1)}（×${d.powerMagic.toFixed(2)}）</b></div>
+      <div class="stat-out-row"><span>混合技威力（強酸火煙瓶等）<small>遠程 ATK ＋ MATK ＝ ${d.hybridAtk.toFixed(1)}</small></span><b>×${d.powerHybrid.toFixed(2)}</b></div>
+    </div>
+    <div class="stat-out-group">
+      <div class="stat-out-h">⏱️ 節奏與施法（AGI / DEX / LUK）</div>
+      <div class="stat-out-row"><span>技能冷卻縮減<small>AGI 冷卻加速 +${(d.haste * 100).toFixed(1)}%（99 AGI ＝ −40.0%）</small></span><b>−${(d.cdReduction * 100).toFixed(1)}%</b></div>
+      <div class="stat-out-row"><span>單體詠唱時間<small>基礎 2.00 秒（100 DEX 無詠唱）</small></span><b>${d.castSingle.toFixed(2)} 秒</b></div>
+      <div class="stat-out-row"><span>範圍詠唱時間<small>基礎 5.00 秒（150 DEX 無詠唱）</small></span><b>${d.castArea.toFixed(2)} 秒</b></div>
+      <div class="stat-out-row"><span>雙重詠唱機率<small>DEX × 0.1% ＋ LUK × 0.05%</small></span><b>${(d.doubleChance * 100).toFixed(2)}%</b></div>
+    </div>
+    <div class="stat-out-group">
+      <div class="stat-out-h">🛡️ 生存、暴擊與特殊加成</div>
+      <div class="stat-out-row"><span>最大 HP 加成<small>每點 VIT +2%</small></span><b>+${(d.maxHpBonus * 100).toFixed(0)}%</b></div>
+      <div class="stat-out-row"><span>自然回復 / 肉補血量<small>每點 VIT +0.1 HP/s · +2% 補血</small></span><b>+${d.regen.toFixed(1)}/s · ×${d.potionMult.toFixed(2)}</b></div>
+      <div class="stat-out-row"><span>暴擊率<small>基礎 3% ＋ 每點 LUK +0.3%</small></span><b>${(d.critChance * 100).toFixed(1)}%</b></div>
+      <div class="stat-out-row"><span>迴避率 Flee<small>AGI × 0.2% ＋ LUK × 0.1%（上限 50%）</small></span><b>${(d.flee * 100).toFixed(1)}%</b></div>
+      <div class="stat-out-row"><span>物理毒傷加成<small>每點投資 INT +2%（刺客毒技）</small></span><b>+${(d.poisonBonus * 100).toFixed(0)}%</b></div>
+    </div>
+    <div class="stat-out-group">
+      <div class="stat-out-h">🎯 基本素質卡片門檻即時檢核</div>
+      <div class="stat-gates">
+        ${gates.map(g => `<span class="stat-gate ${g.ok ? "ok" : ""}">${g.ok ? "✅ " : "⬜ "}${g.label}${g.ok ? "" : `（差 ${g.need}）`}</span>`).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderStatSimulator(){
+  renderStatRowsOnce();
+  if(!statSimInitedJob) loadStatPreset(currentId, statSimMode, statSimLevel);
+  updateStatSimUI();
+}
+
+statPills.querySelectorAll("[data-stat-job]").forEach(p => {
+  p.onclick = () => { loadStatPreset(p.dataset.statJob, statSimMode, statSimLevel); updateStatSimUI(); syncHash("stats"); };
+});
+document.querySelectorAll("[data-stat-mode]").forEach(b => {
+  b.onclick = () => { loadStatPreset(currentId, b.dataset.statMode, statSimLevel); updateStatSimUI(); syncHash("stats"); };
+});
+document.querySelectorAll("[data-stat-lv]").forEach(b => {
+  b.onclick = () => {
+    statSimLevel = Number(b.dataset.statLv);
+    document.getElementById("stat-lv-input").value = String(statSimLevel);
+    updateStatSimUI();
+  };
+});
+document.getElementById("stat-lv-input").addEventListener("input", e => {
+  const v = Math.max(1, Math.min(99, Math.floor(Number(e.target.value) || 1)));
+  statSimLevel = v;
+  updateStatSimUI();
+});
+document.querySelectorAll("[data-stat-rank]").forEach(b => {
+  b.onclick = () => { statSimRank = Number(b.dataset.statRank); updateStatSimUI(); };
+});
+document.getElementById("stat-load-70").onclick = () => { loadStatPreset(currentId, statSimMode, 70); updateStatSimUI(); };
+document.getElementById("stat-load-99").onclick = () => { loadStatPreset(currentId, statSimMode, 99); updateStatSimUI(); };
+document.getElementById("stat-reset-btn").onclick = () => { statSimValues = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 }; updateStatSimUI(); };
+document.getElementById("stat-eq-atk").addEventListener("input", e => {
+  statSimEqAtk = Number(e.target.value) || 0;
+  document.getElementById("stat-eq-atk-val").textContent = String(statSimEqAtk);
+  updateStatSimUI();
+});
+document.getElementById("stat-eq-matk").addEventListener("input", e => {
+  statSimEqMatk = Number(e.target.value) || 0;
+  document.getElementById("stat-eq-matk-val").textContent = String(statSimEqMatk);
+  updateStatSimUI();
+});
 const simPills = document.getElementById("sim-pills");
 const simTitle = document.getElementById("sim-title");
 const simHint = document.getElementById("sim-hint");
@@ -1358,6 +1781,7 @@ function syncHash(view){
   try {
     if(view === "detail") history.replaceState(null, "", `#${currentId}/${currentMode}${currentMode==="raid"?"/"+currentRaid:""}`);
     else if(view === "talents") history.replaceState(null, "", `#talents/${currentId}/${currentSimTier}${(currentSimTier==="raid"||currentSimTier==="raid_first")?"/"+currentRaid:""}`);
+    else if(view === "stats") history.replaceState(null, "", `#stats/${currentId}/${statSimMode}`);
     else history.replaceState(null, "", location.pathname + location.search);
   } catch {}
 }
@@ -1367,8 +1791,10 @@ function setView(v, skipHash){
   viewOverview.classList.toggle("hidden", v !== "overview");
   viewDetail.classList.toggle("hidden", v !== "detail");
   viewTalents.classList.toggle("hidden", v !== "talents");
+  viewStats.classList.toggle("hidden", v !== "stats");
   if(v === "detail"){ renderDetail(); window.scrollTo({top:0,behavior:"smooth"}); }
   if(v === "talents"){ renderSimulator(); window.scrollTo({top:0,behavior:"smooth"}); }
+  if(v === "stats"){ renderStatSimulator(); window.scrollTo({top:0,behavior:"smooth"}); }
   if(!skipHash) syncHash(v);
 }
 
@@ -1406,6 +1832,11 @@ function applyHash(){
     if(["clear","hybrid","boss","first","boss_first","raid","raid_first"].includes(parts[2])) currentSimTier = parts[2];
     if((parts[2] === "raid" || parts[2] === "raid_first") && parts[3] && RAID_BUILDS[parts[3]]) currentRaid = parts[3];
     setView("talents", true);
+  } else if(parts[0] === "stats"){
+    if(JOBS.some(x => x.id === parts[1])) currentId = parts[1];
+    if(["clear","hybrid","boss","raid"].includes(parts[2])) statSimMode = parts[2];
+    loadStatPreset(currentId, statSimMode, statSimLevel);
+    setView("stats", true);
   } else if(JOBS.some(x => x.id === parts[0])){
     currentId = parts[0];
     if(["clear","hybrid","boss","raid"].includes(parts[1])) currentMode = parts[1];
