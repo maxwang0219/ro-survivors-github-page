@@ -57,6 +57,8 @@
   "毒液製作": "advanced_create_poison",
   "音速投擲": "sonic_blow",
   "自由保護": "advanced_preserve",
+  "卸除鎧甲": "advanced_strip_armor",
+  "暗影追蹤": "advanced_chase_walk",
   "所有卸除": "advanced_full_strip",
   "潛擊": "raid",
   "緊密的約束": "advanced_close_confine",

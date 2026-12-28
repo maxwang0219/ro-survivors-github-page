@@ -1225,10 +1225,10 @@ test("Leiji five-slot skills, focus and Lv20 deity match the selected flow", () 
     "stalker",
     "boss",
     [
-      "advanced_preserve",
-      "advanced_full_strip",
       "back_stab",
+      "advanced_strip_armor",
       "advanced_reject_sword",
+      "advanced_chase_walk",
       "advanced_close_confine"
     ],
     "back_stab"
