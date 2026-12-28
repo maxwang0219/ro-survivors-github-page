@@ -1,6 +1,6 @@
 // Only these records can cross devices. Never accept storage keys from the network.
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
-const names={flow:tools+"flow.",today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
+const names={analysis:tools+"analysis.",flow:tools+"flow.",today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
 const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",learning:tools+"learning",loadoutCustom:"ro-survivors.loadout-custom.v1",artifactExchange:"ro-survivors.artifact-exchange.v1"};
 const deviceFields=["catchUp","catchKey","oled","viewMode","guard","quiet","lite","awake"];
@@ -19,6 +19,9 @@ export function isProfileKey(k){
   return Object.values(globals).includes(k)||Object.values(names).some(p=>k.startsWith(p)&&validId(k.slice(p.length)));
 }
 function valid(type,v){
+  if(type==="analysis")return Array.isArray(v)&&v.length<=200&&v.every(r=>Array.isArray(r)&&r.length===6&&
+    count(r[0])&&count(r[1])&&count(r[2])&&r[1]<=r[2]&&r.slice(3).every(x=>typeof x==="string"))&&
+    new TextEncoder().encode(JSON.stringify(v)).length<=12288;
   if(type==="flow")return record(v)&&Object.keys(v).length===2&&validId(v.jobId)&&["clear","hybrid","boss","raid"].includes(v.mode);
   if(type==="today")return record(v)&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(v.day)&&["rounds","wins","seconds","idleMs","sales","relics","perfect","cards","mini","mvp"].every(k=>count(v[k]));
   if(type==="compare")return typeof v==="boolean";

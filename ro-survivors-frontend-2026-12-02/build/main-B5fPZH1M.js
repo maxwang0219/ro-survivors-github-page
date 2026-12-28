@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { openLoadoutManager, adjustTrainingSockets } from "../standalone-loadout-manager.js";
+import { openLoadoutManager, adjustTrainingSockets, analysisPanel, trainingTrace } from "../standalone-loadout-manager.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -14960,7 +14960,7 @@ let $uP0Q=!1,syncOwnerNpcs=null;import("../google-cloud-save.js").then(({watchCl
   Pc(false,true);
   if(!game._m7Q)$pX.showStoppedTraining(session,"retreat");
 }
-function $uP5Q(e,t){if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(e.stageId===ABYSS_RAID){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{stage:Th(e.stageId),
+function $uP5Q(e,t){if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(e.stageId===ABYSS_RAID){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel,stage:Th(e.stageId),
   difficultyLabel:e.stageId===ABYSS_RAID?uiText((ABYSS_LEVELS[e.difficulty.raid]??ABYSS_LEVELS[1]).name)
     :e.raid?"固定":e.difficulty?.easy===1?"簡單":"普通",
   togglePause:()=>{if(W===e)_c()},
@@ -15023,14 +15023,16 @@ function makeOwnerItem(hero,itemId){
   return Lh(itemId,ig(itemId,5));
 }
 async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
+const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:jt,jewelName:k=>na(k)?Yn(na(k)):k},t,e,Th(n),between);
+let traceError=false;
 if(between && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(adjustTrainingSockets({flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
+    if(adjustTrainingSockets({trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
        isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
-  }catch(error){console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
+  }catch(error){traceError=true;console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
 }
-await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&($uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
+await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(t,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}
 function xmasTrip(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,XMAS_STAGE);K1(e,XMAS_STAGE)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}

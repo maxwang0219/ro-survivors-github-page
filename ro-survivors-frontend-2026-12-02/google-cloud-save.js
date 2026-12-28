@@ -295,10 +295,12 @@ export async function installCloud(config, game, makeClient = createClient) {
     const before = localStorage.getItem(key);
     const cached = stamp && verified?.base === before && verified.stamp.length === stamp.length &&
       stamp.every(([k,v],i) => verified.stamp[i][0] === k && verified.stamp[i][1] === v);
+    // Coalesce duplicate foreground/selection events only for verified, byte-identical saves.
+    if(cached&&Date.now()>=verified.at&&Date.now()-verified.at<60000)return status("已同步");
     status("同步中");
     const remote = await rpc(user,{known:base.revision});
     if (!idle() || before !== localStorage.getItem(key) || (stamp && !unchanged())) return status("請比對");
-    if (cached && remote.revision === base.revision) {return status("已同步")}
+    if (cached && remote.revision === base.revision) {verified.at=Date.now();return status("已同步")}
     const excluded=[];
     let local;try{local=game.read(excluded)}catch{throw invalid("本機進度不完整，已停止同步。")}
     const safe = guard(local,false);
@@ -308,7 +310,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     const choice = direction(base,hash,remote.revision,characters(local).length > 0);
     if (choice === "same") {
       if(!base.progress)remember(user,remote.revision,hash,local,remote.history?.[0]?.at);
-      if (stamp) verified = {base:before, stamp};
+      if (stamp) verified = {base:before, stamp, at:Date.now()};
       return status("已同步");
     }
     if (choice === "upload") {

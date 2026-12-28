@@ -975,19 +975,150 @@ function supplyHistory(ctx,hero){
     return rows.length?'<details class="lm-meta"><summary>背包補發紀錄（本機）</summary>'+rows.map(r=>'<p>'+esc(new Date(r.at).toLocaleString()+" · "+r.lines.join("、"))+'</p>').join("")+'</details>':"";
   }catch{return ""}
 }
+// Snapshot only equipped slots. Keep immutable values; socket operations mutate the originals.
+function analysisState(ctx,hero,plan){
+  const slots={},worn=new Map(Object.entries(hero.equipped||{}).map(([s,id])=>[id,s]));
+  for(const item of hero.inventory||[]){
+    const slot=worn.get(item.uid);
+    if(!slot)continue;
+    const affix=item.affixes?.find(a=>affixId(a));
+    slots[slot]={uid:item.uid,id:item.itemId,level:item.refine||0,skill:affix&&affixId(affix),
+      pct:Math.round((affix?.value||0)*100),cards:[...(item.cards||[])],gems:[...(item.jewels||[])]};
+  }
+  return {slots,skills:[...(plan?.skills||[])],focus:plan?.focus,deity:plan?.deity};
+}
+function planForAudit(ctx,hero){
+  try{return JSON.parse(ctx.storage.getItem("leiji.plan.v1."+hero.id)||"null")}catch{return null}
+}
+const traceKey=id=>"ro.custom.tools.v1.analysis."+id;
+function readTrace(id){
+  try{const rows=JSON.parse(localStorage.getItem(traceKey(id))||"[]");return Array.isArray(rows)?rows:[]}catch{return []}
+}
+function rememberTrace(id,round,title,reason,text){
+  if(!id)return;
+  const rows=readTrace(id),last=rows[0],now=Date.now();
+  if(round>1&&!text&&last?.[2]===round-1&&last[3]===title&&last[4]===reason&&!last[5]){
+    last[0]=now;last[2]=round;
+  }else rows.unshift([now,round,round,title.slice(0,120),reason.slice(0,320),text.length>3200?text.slice(0,2700)+"…\n"+text.slice(-480):text]);
+  const encoder=new TextEncoder();
+  let used=2,limit=0;
+  for(const row of rows){
+    used+=encoder.encode(JSON.stringify(row)).length+1;
+    if(used>12288||limit===200)break;
+    limit++;
+  }
+  localStorage.setItem(traceKey(id),JSON.stringify(rows.slice(0,limit)));
+}
+function auditChanges(ctx,id,before,after,meta){
+  const {round=0,history,spec}=meta;
+  const skill=k=>!k?"無":k==="basic"||k==="@basic"?"普通攻擊":ctx.skillRegistry?.[k]?.name||SKILL_ZH[k]||k;
+  const gear=a=>a?("+"+a.level+" "+(ctx.gearName?.(a.id)||"#"+a.id)+(a.skill?" · "+skill(a.skill)+" +"+a.pct+"%":"")):"空";
+  const card=k=>k?(ctx.cardName?.(k)||"#"+k):"空";
+  const gem=k=>k?(ctx.jewelName?.(k)||k):"空";
+  const lines=[],why=new Set();
+  const stats=history?history.n+" 場、死亡 "+history.deaths+" 次 · "+history.style:"尚無相同條件樣本";
+  const cal=spec?.calibration;
+  const summary=history||spec?[stats]:[];
+  if(cal?.top)summary.push(skill(cal.top)+" 平均傷害占比 "+Math.round(cal.share*100)+"%");
+  if(meta.note)summary.push(meta.note);
+  else if(!cal)summary.push("技能與詞條沿用流派預設，需同條件 5 場");
+  for(const slot of SLOTS){
+    const a=before.slots[slot],b=after.slots[slot],label=SLOT_LABELS[slot]||slot;
+    if(a?.uid!==b?.uid){
+      lines.push("裝備 · "+label+"　"+gear(a)+" → "+gear(b));
+      why.add(round?"裝備依實戰詞條順位調整，同款且精煉不降低":"裝備依流派、技能順位、冷卻與主次屬性選擇");
+    }
+    for(const [key,format] of [["cards",card],["gems",gem]]){
+      const x=a?.[key]||[],y=b?.[key]||[],counts=new Map();
+      for(let i=0;i<Math.max(x.length,y.length);i++){
+        if((x[i]||null)===(y[i]||null))continue;
+        const change=format(x[i])+" → "+format(y[i]);
+        counts.set(change,(counts.get(change)||0)+1);
+        if(key==="cards")why.add("卡片依"+(history?.style||"均衡")+"策略及可用卡片配對");
+        else{
+          const color=(y[i]||x[i]||"")[0];
+          why.add(({g:"綠石比較主次屬性、攻擊與生存",o:"橘石依流派及爆擊、爆傷收益配置",b:"藍石依死亡次數與減傷 60% 上限配置"})[color]||
+            (cal?.tuned?.[slot]?"紅黃石強化高傷害占比技能":"依流派配方及可用寶石補齊"));
+        }
+      }
+      for(const [change,n] of counts)lines.push((key==="cards"?"卡片":"寶石")+" · "+label+"　"+change+(n>1?" ×"+n:""));
+    }
+  }
+  if(before.skills.join()!==after.skills.join())lines.push("五技能順序　"+(before.skills.map(skill).join("、")||"無")+" → "+after.skills.map(skill).join("、"));
+  for(const [key,label] of [["focus","專注"],["deity","Lv.20 神祈"]])if(before[key]!==after[key])lines.push(label+"　"+skill(before[key])+" → "+skill(after[key]));
+  if(lines.some(x=>/^(五技能|專注|Lv)/.test(x)))why.add(cal?"按已解鎖技能與傷害占比校準":"同步所選流派技能");
+  if(meta.manual)summary.push("保留手動技能設定");
+  if(meta.short)summary.push("材料不足或配方不可用，部分寶石未替換");
+  if(meta.added?.length)lines.push("補發裝備　"+meta.added.join("、"));
+  if(meta.cards?.length)lines.push("補發卡片　"+meta.cards.join("、"));
+  if(meta.added?.length||meta.cards?.length)why.add("補發缺少的推薦裝備或卡片");
+  if(!lines.length&&!meta.note)summary.push(cal?"沒有需要套用的差異，或無符合條件的替代品":"維持目前配置");
+  if(why.size)lines.push("原因 · "+[...why].join("。"));
+  const title=[meta.stage,meta.difficulty,meta.job,spec?.label].filter(Boolean).join(" · ");
+  rememberTrace(id,round,title,summary.join("。"),lines.join("\n"));
+}
+export function trainingTrace(ctx,hero,session,stage,between){
+  const before=analysisState(ctx,hero,session.plan);
+  const meta={round:session.round||1,stage,note:between?"尚未套用調整":"首場使用目前配置"};
+  return {meta,finish(after,error){
+    try{
+      if(error)meta.note="調整未完成，保留已儲存的配置";
+      auditChanges(ctx,hero.id,before,analysisState(ctx,after,session.plan),meta);
+    }catch(err){console.warn("無法寫入連戰紀錄",err)}
+  }};
+}
+export function analysisPanel(host,id){
+  if(!host||!id)return;
+  host.replaceChildren();
+  const node=(parent,tag,text)=>{
+    const el=document.createElement(tag);if(text)el.textContent=text;
+    parent.append(el);return el;
+  };
+  const box=node(host,"details");
+  box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #446183;border-radius:10px;margin:6px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere;white-space:normal";
+  node(box,"summary","AI 動態分析紀錄").style.cssText="padding:10px;color:#91e8ff;cursor:pointer;font-weight:700";
+  box.ontoggle=()=>{
+    if(!box.open)return;
+    while(box.children.length>1)box.lastChild.remove();
+    const rows=readTrace(id);
+    const body=node(box,"section");
+    body.style.cssText="padding:0 10px 10px;max-height:42dvh;overflow:auto;overscroll-behavior:contain";
+    node(body,"small",rows.length?"依開場或套用時間排序，連續相同結果合併。每角色保留最近 12 KiB。":"尚無紀錄。下次套用流派或開始掛機時會記錄。");
+    let offset=0;
+    function more(){
+      for(const [at,start,end,title,why,text] of rows.slice(offset,offset+10)){
+        const item=node(body,"details");item.style.borderTop="1px solid #38506e";
+        const name=start?"第 "+start+(start===end?"":"–"+end)+" 場":"配裝 NPC";
+        const head=node(item,"summary",name+" · "+(text?"有調整":"無變更")+" · "+new Date(at).toLocaleString("zh-TW"));
+        head.style.cssText="cursor:pointer;padding:10px 0;text-align:left;color:"+(text?"#98f4bd":"#c5d3ed");
+        node(item,"strong",title);
+        node(item,"p",why).style.cssText="color:#ffdf9d;margin:5px 0";
+        if(text)node(item,"section",text).style.cssText="white-space:pre-line;line-height:1.8;padding-bottom:8px";
+      }
+      offset+=10;
+      if(offset<rows.length){const btn=node(body,"button","顯示更早紀錄");btn.type="button";btn.onclick=()=>{btn.remove();more()}}
+    }
+    more();
+  };
+}
+
+
 function trainingPlan(ctx,rec,spec,base){
   const p=ctx.session?.plan;
   if(!p||!spec.calibration||!Array.isArray(p.skills))return;
   const same=(a,b)=>a?.length===b?.length&&a.every(x=>b.includes(x));
   const managed=[rec.synced,rec,ctx.session.flowLast,{skills:base.skillIds,focus:base.skill,deity:base.deity}].some(s=>
     s&&same(p.skills,s.skills)&&p.focus===(s.focus??s.skill)&&p.deity===s.deity);
-  if(!managed)return;
+  if(!managed){if(ctx.trace)ctx.trace.manual=true;return;}
   const patch={skills:spec.skillIds.slice(),focus:spec.skill,deity:spec.deity};
   Object.assign(p,patch);ctx.session.flowLast=patch;
 }
 
 
 export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
+  const meta=ctx.trace;
+  if(meta)meta.note="未套用相符的內建流派";
+  if(meta&&(!trainingLearningEnabled()||!readPref("autoSockets",true)))meta.note="連戰自動調整或實戰校準已關閉";
   if(!hero?.id || !trainingLearningEnabled() || !readPref("autoSockets",true))return false;
   let rec=JSON.parse(ctx.storage.getItem("leiji.loadout.v1."+hero.id)||"null");
   const synced=readPref("flow."+hero.id,null);
@@ -1010,11 +1141,13 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const key=JSON.stringify([stage,difficulty,count]);
   const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
   const spec=learnFlow(ctx,hero,job,mode,history);
+  if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:""});
   const adapt=history?.n>=3;
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
   if(!adapt && !craft && !ctx.makeOwnerItem)return false;
   const rolls=new Map();
-  const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,new Map());
+  const missing=new Map();
+  const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,missing);
   const stock=account.jewels;
   let changed=false;
   const draft={...hero,equipped:{...hero.equipped},cards:{...hero.cards},inventory:hero.inventory.slice()};
@@ -1124,6 +1257,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const k=hole.item.jewels[hole.i];
     if(k?.startsWith("b.dr.")){allocated++;dr+=[.005,.0075,.01,.0125,.015][Number(k.at(-1))];}
   }
+  if(meta)meta.short=!!missing.size;
   trainingPlan(ctx,rec,spec,base);
   if(!changed && !rolls.size)return false;
   hero.equipped=draft.equipped;
@@ -1131,6 +1265,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   hero.inventory=draft.inventory;
   hero.cards=draft.cards;
   ctx.saveCharacterWithStash(hero,{...account,jewels:stock});
+  if(meta)Object.assign(meta,{added,cards:Array.from(delivered,([id,n])=>(ctx.cardName?.(id)||"#"+id)+" ×"+n)});
   notifySupply(ctx,hero,added,delivered);
   return true;
 }
@@ -1480,7 +1615,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   return {
     jobName: jobEntry.name,
     cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
-    equippedCount,flow:spec,added,
+    equippedCount,flow:spec,added,history,
     talentTotal,
     before,after,
     talentPointsPending,
@@ -1932,6 +2067,7 @@ export function openLoadoutManager(ctx) {
       <button class="lm-btn" type="button" id="lm-undo" hidden>恢復上次穿戴（本次開啟遊戲內）</button>
       ${ctx.isOwner ? `<p>優先使用同類傳說寶石。缺少時反覆製作至傳說或材料不足，每次消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點。非傳說成品及拔下的寶石都回背包。</p>` : ""}
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略 <b id="lm-sync-state">開啟</b></label>
+      <section id="lm-analysis"></section>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
       <div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 特殊效果待確認 ${scan.review.length} 張</div>
       <input id="lm-filter" type="search" placeholder="搜尋職業、流派或收藏名稱" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10131b;color:#eef1f7;border:1px solid #3c4663">
@@ -1996,6 +2132,7 @@ export function openLoadoutManager(ctx) {
 
   let searchTerm="";
   const render = () => {
+    analysisPanel(dialog.querySelector("#lm-analysis"),ctx.hero?.id);
     dialog.querySelector("#lm-undo").hidden=!(previousGear.has(ctx.hero?.id)||previousPets.has(ctx.hero?.id));
     const recent=readRecentLoadouts(ctx);
     dialog.querySelector("#lm-recent").innerHTML=recent.length?`最近使用：${recent.slice(0,5).map(x=>`<button type="button" class="lm-btn" data-act="apply-recent" data-kind="${x.kind}" data-job="${esc(x.job)}" data-mode="${esc(x.mode||"")}" data-slot="${Number(x.slot)||0}">${esc(x.label||x.job)}</button>`).join("")}`:"最近使用：尚無紀錄";
@@ -2188,6 +2325,7 @@ export function openLoadoutManager(ctx) {
       }
       if (act === "apply-builtin") {
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
+        const startState=analysisState(ctx,target,planForAudit(ctx,target));
         const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
         const petRes = autoSwitchRecommendedPet(ctx, job, btn.dataset.mode, target);
@@ -2200,6 +2338,13 @@ export function openLoadoutManager(ctx) {
             syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="clear"?"crowd":"boss"},spec.squad);
           } catch { res.syncFailed=true }
         }
+        try{
+          auditChanges(ctx,target.id,startState,analysisState(ctx,target,planForAudit(ctx,target)),{
+            history:res.history,spec:res.flow,job:job.name,stage:res.history?.title,added:res.added,cards:res.deliveredCards,
+            short:!!(res.materialShortage||res.missingJewels?.length),
+            note:res.syncFailed?"雷基設定未同步":!dialog.querySelector("#lm-sync-leiji")?.checked?"未勾選同步，保留雷基技能":""
+          });
+        }catch(error){console.warn("無法寫入配裝紀錄",error)}
         const extra = [
           petRes?.switched ? `<br>🐾 已自動更換推薦寵物：<b>${esc(petRes.name)}</b>` : "",
           petRes?.already ? `<br>🐾 寵物維持推薦：${esc(petRes.name)}` : "",

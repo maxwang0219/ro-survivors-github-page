@@ -1025,6 +1025,7 @@ export function trainingSummary(e){
 function Rt(t,e,speed){if(!document.body?.append||!e.button?.addEventListener)return;const n=e.plan,o=h(document.body,"div",null,"ec-panel"),a=h(o,"div",null,"ec-overview"),i=h(a,"div",null,"ec-card");n.oled&&(a.style.background="#000",i.style.background="#000",i.style.boxShadow="none");const miniStatus=h(i,"small","\u6975\u7C21\u6A21\u5F0F\u3000\xB7\u3000\u81EA\u52D5\u7DF4\u529F\u4E2D");const s=h(i,"b"),f=h(i,"div",null,"ec-times"),l=h(i,"progress");l.max=1;const lifeLine=h(i,"div",null,"ec-life"),u=h(lifeLine,"span"),miniRevives=reviveLabel(lifeLine),k=h(i,"div",null,"ec-data"),terminal=h(a,"div",null,"ec-card term-root"),updateTerminal=trainingConsole(terminal,t,e,speed),c=h(o,"div",null,"ec-toolbar"),pause=h(c,"button","暫停","term-pause"),d=h(c,"select",null,"ec-mode-select"),drawer=runDropPanel(o,c,t,e,speed?.loot,()=>n.guard||C||S||t._m7Q!==e||![2,4].includes(n.viewMode)),v=h(c,"button","\u9396\u5B9A"),w=h(o,"div",null,"ec-guard"),m=h(w,"button","\u9577\u6309 1.2 \u79D2\u89E3\u9396");for(const modeIndex of viewSelectOrder){const option=document.createElement("option");option.value=String(modeIndex);option.textContent=et[modeIndex];d.append(option)}d.style.cssText="font:700 14px system-ui;color:#fff;background:#13325bed;border:1px solid #a9c6ea;border-radius:14px;padding:8px 9px;min-height:44px;min-width:88px;max-width:120px;touch-action:manipulation";for(const r of[v,m])r.type="button";
 pause.type="button";
 const live=h(o,"details",null,"ro-live"),toggle=h(live,"summary","掛機戰報"),ledger=h(live,"div");
+const analysis=h(live,"section");
 const hold=h(live,"button","暫停／繼續");
 hold.type="button";hold.onclick=()=>{live.open=false};
 function refreshLive(){
@@ -1034,7 +1035,7 @@ function refreshLive(){
   if(ledger.textContent!==msg)ledger.textContent=msg;
   hold.textContent="關閉";
 }
-live.ontoggle=refreshLive;
+live.ontoggle=()=>{refreshLive();if(live.open)speed?.analysisPanel?.(analysis,e.id)};
 const exitRaid=speed?.quitRaid?h(c,"button","結束本局","term-exit"):null;
 if(exitRaid){
   exitRaid.type="button";
