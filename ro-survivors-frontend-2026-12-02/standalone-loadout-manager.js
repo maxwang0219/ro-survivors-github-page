@@ -388,7 +388,8 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
   return plan;
 }
 
-const critGem = key => key === "o.crit.4" || key === "o.critDmg.4";
+const venomSpec=spec=>spec?.gearSkill==="venom_knife"&&spec?.gear?.shield?.[0]===1219;
+const critGem=(key,spec)=>key==="o.crit.4"||key==="o.critDmg.4"||(key==="o.area.4"&&venomSpec(spec));
 // At most six head sockets. For a fixed split, the highest qualities dominate.
 // K5 already applies the weapon multiplier. Only scale additional chance.
 function expectedCrit(stats, chance, mult, mastery) {
@@ -401,7 +402,28 @@ function expectedCrit(stats, chance, mult, mastery) {
 function usesMastery(ctx,spec){
   return (ctx.session?.plan?.skills??spec.skillIds??[]).includes("advanced_katar_mastery");
 }
-function chooseOrange(stats, stock, size, allowCraft, mastery=false) {
+// Rank complete sets with the same coverage weight as the clear card planner.
+// Area benefits splash, not direct knife damage. No Katar doubling or mastery.
+export function venomOrange(stats,stock,size,allowCraft=false){
+  const pool=type=>{
+    const key="o."+type+".4";
+    const count=Math.min(size,Math.max(0,stock[key]||0));
+    return Array.from({length:allowCraft?size:count},(_,i)=>({key,missing:i>=count}));
+  };
+  const rate=pool("crit"),damage=pool("critDmg"),area=pool("area");
+  const total=Math.min(size,rate.length+damage.length+area.length);
+  let best;
+  for(let r=0;r<=Math.min(total,rate.length);r++)for(let d=0;d<=Math.min(total-r,damage.length);d++){
+    const a=total-r-d;if(a>area.length)continue;
+    const gems=[...rate.slice(0,r),...damage.slice(0,d),...area.slice(0,a)];
+    const cost=gems.filter(x=>x.missing).length;
+    const score=(1+Math.min(1,stats.critChance+.03*r)*(stats.critMult+.15*d-1))*Math.pow((stats.areaMult??1)+.09*a,.32);
+    if(!best||cost<best.cost||cost===best.cost&&score>best.score+1e-10)best={score,cost,gems};
+  }
+  return best.gems;
+}
+function chooseOrange(stats, stock, size, allowCraft, mastery=false, venom=false) {
+  if(venom)return venomOrange(stats,stock,size,allowCraft);
   const values = {crit:[.01,.015,.02,.025,.03],critDmg:[.05,.06,.075,.10,.15]};
   const pool = type => {
     const result = [];
@@ -671,13 +693,21 @@ function fixedLoadoutWeapon(job, mode) {
   return null;
 }
 
+const venomFlow=(job,mode)=>job==="assassin_cross"&&mode==="clear";
+function matchingRun(r,job,mode){
+  if(!venomFlow(job,mode))return true;
+  if(r.vk!=null)return r.vk===1;
+  // Existing saves have active skills but no weapon marker. Exclude ambiguous older runs.
+  return Array.isArray(r.activeSkills)&&r.activeSkills.includes("venom_knife")&&
+    !r.activeSkills.some(id=>["grimtooth","advanced_katar_mastery","advanced_soul_rend"].includes(id));
+}
 export function cardHistory(ctx, hero, job, mode) {
   if(!hero?.id || !trainingLearningEnabled())return [];
   const rows=readPref("combat."+hero.id,[]);
   if(!Array.isArray(rows))return [];
   const groups=new Map();
   for(const r of rows){
-    if(!r?.auto||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||
+    if(!r?.auto||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||!matchingRun(r,job,mode)||
        !Number.isSafeInteger(r.deaths)||r.deaths<0||r.deaths>100)continue;
     const key=JSON.stringify([r.stage,r.cardDifficulty,r.squad||1]);
     if(!groups.has(key))groups.set(key,{key,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
@@ -758,7 +788,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const worn=current[slot][i];
     if(worn && scan.changes.has(worn) && !measurable(ctx.cardsRegistry[worn]))row[i]=worn;
     if(!ctx.isOwner && !(free[row[i]]>0)){
-      if(stalkerBoss && (slot==="acc1"||slot==="acc2") && row[i]===4331 && !worn && free[4225]>0)row[i]=4225;
+      if((stalkerBoss||venomFlow(job.id,mode)) && (slot==="acc1"||slot==="acc2") && row[i]===4331 && !worn && free[4225]>0)row[i]=4225;
       else row[i]=worn||null;
     }
     free[row[i]]=(free[row[i]]||0)-1;
@@ -773,7 +803,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const holes=ctx.jewelHoles?.(item.tier,item.quality)||0;
     desired(slot).slice(0,holes).forEach((want,i)=>{
       item.jewels[i]=null;
-      if(critGem(want))orange.push({item,i});
+      if(critGem(want,spec))orange.push({item,i});
       else if(want==="b.dr.4")blue.push({item,i});
       else if(want.startsWith("g."))green.push({item,i,want});
       else item.jewels[i]=available(want);
@@ -797,8 +827,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     for(const {item,i} of [...orange,...blue])item.jewels[i]=null;
     const initial=ctx.stats(draft);
     if(!Number.isFinite(initial?.[power])||!Number.isFinite(initial.critChance)||!Number.isFinite(initial.critMult))return NaN;
-    const owned=chooseOrange(initial,stock,orange.length,false,usesMastery(ctx,spec));
-    const picks=ctx.isOwner&&owned.length<orange.length?chooseOrange(initial,stock,orange.length,true,usesMastery(ctx,spec)):owned;
+    const owned=chooseOrange(initial,stock,orange.length,false,usesMastery(ctx,spec),venomSpec(spec));
+    const picks=ctx.isOwner&&owned.length<orange.length?chooseOrange(initial,stock,orange.length,true,usesMastery(ctx,spec),venomSpec(spec)):owned;
     orange.forEach(({item,i},k)=>{
       const pick=picks[k];
       item.jewels[i]=pick?.missing?pick.key.slice(0,-1)+"0":pick?.key||null;
@@ -859,7 +889,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
-      if((katar||stalkerBoss)&&[4331,4225].includes(original))continue;
+      if((katar||stalkerBoss||venomFlow(job.id,mode))&&[4331,4225].includes(original))continue;
       if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
@@ -881,7 +911,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     }
   }
   // Re-evaluate the complete crit/damage split after other cards are settled.
-  if(stalkerBoss)optimizeAccessories(3);
+  if(stalkerBoss||venomFlow(job.id,mode))optimizeAccessories(3);
   return cards;
 }
 
@@ -910,9 +940,14 @@ export function flowFactor(id,mode){
 export function learnFlow(ctx, hero, job, mode, history, source) {
   const base=job.modes[mode];
   if (!base || !history || history.n<5) return base;
-  const rows=(source??readPref("combat."+hero.id,[])).filter(r=>r?.auto&&r.job===job.id&&r.mode===mode&&
+  const rows=(source??readPref("combat."+hero.id,[])).filter(r=>r?.auto&&r.job===job.id&&r.mode===mode&&matchingRun(r,job.id,mode)&&
     JSON.stringify([r.stage,r.cardDifficulty,r.squad||1])===history.key&&r.total>0&&Array.isArray(r.sums)).slice(0,10);
   if(rows.length<5)return base;
+  // Cloaking, Hiding and both buffs must not compete with direct damage.
+  if(venomFlow(job.id,mode)){
+    const share=rows.reduce((sum,r)=>sum+(r.sums.find(x=>canonicalSkill(x[0])===base.skill)?.[1]||0)/r.total,0)/rows.length;
+    return {...base,calibration:{samples:rows.length,top:base.skill,share,tuned:{}}};
+  }
   const candidates=new Set(Object.values(job.modes).flatMap(s=>s.skillIds));
   candidates.add("basic");
   const scores=new Map();
@@ -1209,6 +1244,13 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
   const mode=rec?.mode,base=job?.modes[mode];
   if(!base || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
+  if(venomFlow(job.id,mode)){
+    const hands=["weapon","shield"].map(slot=>hero.equipped?.[slot]);
+    if(hands[0]===hands[1]||!hands.every(uid=>uid&&hero.inventory?.some(i=>i.uid===uid&&i.itemId===1219))){
+      if(meta)meta.note="請先套用雙長柄短劍毒刃流";
+      return false;
+    }
+  }
   const squad=readPref("squad."+hero.id,null);
   const count=squad?.enabled?Math.max(1,Math.min(5,Number(squad.count)||1)):1;
   const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
@@ -1220,7 +1262,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
-  const compareCrit=katar||stalkerBoss;
+  const compareCrit=katar||stalkerBoss||venomFlow(job.id,mode);
   if(!adapt && !compareCrit && !craft && !ctx.makeOwnerItem)return false;
   const rolls=new Map();
   const missing=new Map();
@@ -1268,11 +1310,11 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       if(!adapt&&!compareCrit)continue;
       const gem=item.jewels[i];
       if(adapt&&/^b\.(dr|hp)\.4$/.test(gem))blue.push({item,i,slot,k:gem});
-      if(/^o\.(crit|critDmg)\.4$/.test(gem))orange.push({item,i,slot,k:gem});
+      if(critGem(gem,spec))orange.push({item,i,slot,k:gem});
     }
   }
   const allowCards=!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=adapt||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,stalkerBoss&&!adapt)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const plan=adapt||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomFlow(job.id,mode))&&!adapt)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
   if(compareCrit&&!adapt)for(const slot of Object.keys(plan))if(slot!=="acc1"&&slot!=="acc2")delete plan[slot];
   if(allowCards)for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
@@ -1307,7 +1349,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }
   const stats=ctx.stats(draft);
   if(![stats.damageReduction,stats.critChance,stats.critMult].every(Number.isFinite))return false;
-  const picks=chooseOrange(stats,legendaryStock(stock),orange.length,false,usesMastery(ctx,spec));
+  const picks=chooseOrange(stats,legendaryStock(stock),orange.length,false,usesMastery(ctx,spec),venomSpec(spec));
   function put(hole,k){
     if(!(stock[k]>0))throw Error("缺少寶石");
     stock[k]--;
@@ -1522,7 +1564,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const keys = desiredJewelsForSlot(slot);
     const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
     const usable = holes && keys.length && keys.every(k => !ctx.parseJewel || ctx.parseJewel(k));
-    return [planned[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && (k === "b.dr.4" || critGem(k) || flexibleGreen(slot,k)) ? null : k) : null];
+    return [planned[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && (k === "b.dr.4" || critGem(k,spec) || flexibleGreen(slot,k)) ? null : k) : null];
   });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
@@ -1570,7 +1612,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
           pendingGreen.push({item,i,want});
           continue;
         }
-        if(ctx.stats && critGem(want)){
+        if(ctx.stats && critGem(want,spec)){
           pendingOrange.push({item,i,want});
           continue;
         }
@@ -1621,8 +1663,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       const size=pendingOrange.length;
       // Only pay for missing gems in the winning split, never for hypothetical trials.
       for(let attempt=0;ctx.isOwner && attempt<size;attempt++){
-        if(chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false,usesMastery(ctx,spec)).length===size)break;
-        const plan=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,true,usesMastery(ctx,spec));
+        if(chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false,usesMastery(ctx,spec),venomSpec(spec)).length===size)break;
+        const plan=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,true,usesMastery(ctx,spec),venomSpec(spec));
         const need=plan.find(g=>g.missing);
         if(!need)break;
         // Reserve existing picks so take cannot reuse one gem for multiple holes.
@@ -1633,7 +1675,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         if(!made)break;
         stashJewels[made]=(stashJewels[made]??0)+1;
       }
-      const picks=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false,usesMastery(ctx,spec));
+      const picks=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false,usesMastery(ctx,spec),venomSpec(spec));
       for(const [index,{item,i}] of pendingOrange.entries()){
         const key=picks[index]?.key;
         if(!key)continue;
@@ -1642,7 +1684,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         jewelCount++;
       }
       const rate=picks.filter(g=>g.key.startsWith("o.crit.")).length;
-      orangeNote=(stats.critChanceScale===2?"拳刃爆擊 ×2 · ":"")+"頭飾動態配石 · 爆擊 ×"+rate+"、爆傷 ×"+(picks.length-rate);
+      orangeNote=(stats.critChanceScale===2?"拳刃爆擊 ×2 · ":"")+"頭飾動態配石 · 爆擊 ×"+rate+"、爆傷 ×"+picks.filter(g=>g.key.startsWith("o.critDmg.")).length+(venomSpec(spec)?"、範圍 ×"+picks.filter(g=>g.key==="o.area.4").length:"");
     }else{
       for(const {item,i,want} of pendingOrange){
         item.jewels[i]=take(want);
@@ -2032,7 +2074,7 @@ function trainingEvidence(hero,jobId,mode){
   if(!hero)return "";
   if(!trainingLearningEnabled())return "實戰校準紀錄已關閉。";
   const signature=buildSignature(hero);
-  const saved=readPref("combat."+hero.id,[]),all=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&row.build&&Number.isFinite(row.dps));
+  const saved=readPref("combat."+hero.id,[]),all=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&matchingRun(row,jobId,mode)&&row.build&&Number.isFinite(row.dps));
   const rows=all.filter(row=>row.build===signature),latest=rows[0];
   const contextKey=row=>JSON.stringify([row.stage??"",row.distance??"auto",row.squad??1,row.strategy??"",row.pace??""]);
   const comparable=latest?all.filter(row=>contextKey(row)===contextKey(latest)):all;

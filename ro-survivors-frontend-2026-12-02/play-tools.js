@@ -912,6 +912,11 @@ export function realRun(game,hero,win,api){
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
   }
   const history=readPref(k,[]);
+  // Only tag runs played with this build. Old unclassified rows stay in the report.
+  if(row.job==="assassin_cross"&&row.mode==="clear"){
+    const hands=["weapon","shield"].map(slot=>hero.equipped?.[slot]);
+    row.vk=hands[0]&&hands[0]!==hands[1]&&hands.every(uid=>uid&&hero.inventory?.some(i=>i.uid===uid&&i.itemId===1219))?1:0;
+  }
   writePref(k,[row,...(Array.isArray(history)?history:[])].slice(0,trainingLearningEnabled()?30:10))
 }
 function analytics(hero,api){
@@ -953,7 +958,7 @@ function analytics(hero,api){
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
-    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId"])delete copy[key];return copy}).slice(0,10);
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk"])delete copy[key];return copy}).slice(0,10);
     if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
   });
 }

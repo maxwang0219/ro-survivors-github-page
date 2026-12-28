@@ -1344,8 +1344,11 @@ test("68 flows calibrate with matching history only and deliver each missing rec
     const hero={inventory:[],job:job.baseJob},account={};
     assert.equal(supplyGear(ctx,hero,spec,account).length,0);
     assert.equal(learnFlow(ctx,hero,job,mode,history,Array(5).fill({...row,squad:2})),spec);
+    const locked=job.id==="assassin_cross"&&mode==="clear";
+    if(locked)row.vk=1;
     const learned=learnFlow(ctx,hero,job,mode,history,Array(5).fill(row));
-    assert.equal(learned.skill,next);assert.equal(learned.deity,next);
+    assert.equal(learned.skill,locked?spec.skill:next);assert.equal(learned.deity,locked?spec.deity:next);
+    if(locked)assert.deepEqual(learned.skillIds,spec.skillIds);
     assert.equal(new Set(learned.skillIds).size,5);
     ctx.isOwner=true;
     assert.ok(supplyGear(ctx,hero,learned,account).length>0);
@@ -1511,4 +1514,29 @@ test("applyBuiltInLoadout sockets weapon cards (including Baphomet #4147) into d
   };
   applyBuiltInLoadout(ctx, job, "clear", hero);
   assert.deepEqual(offDagger.cards, [4305, 4305, 4140, 4147]);
+});
+
+test("Venom Knife excludes old Katar history, preserves buffs and recommends haste in both accessories",async()=>{
+ const {learnFlow,recommendedJewelsForSlot}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const job=LOADOUT_JOBS.find(j=>j.id==="assassin_cross"),base=job.modes.clear;
+ const row={job:job.id,mode:"clear",stage:"ice",auto:true,cardDifficulty:"普通",total:100,sums:[["grimtooth",89],["venom_knife",10],["hiding",1]]};
+ const run=rows=>learnFlow({flowSkills:()=>new Map([["grimtooth",{deity:true}]])},{},job,"clear",{n:5,key:JSON.stringify(["ice","普通",1])},rows);
+ const recent={...row,vk:1};
+ for(const old of [row,{...row,vk:0},{...row,activeSkills:["grimtooth","advanced_katar_mastery"]}]){
+   assert.equal(run([...Array(4).fill(recent),...Array(5).fill(old)]),base);
+ }
+ const learned=run([...Array(5).fill(recent),...Array(5).fill(row)]);
+ assert.equal(learned.calibration.samples,5);
+ assert.deepEqual(learned.skillIds,base.skillIds);
+ assert.equal(learned.skill,"venom_knife");assert.equal(learned.deity,"venom_knife");
+ for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(learned,"clear",slot,{lookup:()=>({utils:["haste"]})}),Array(2).fill("y.venom_knife.haste.4"));
+});
+test("Venom orange choices cap crit, honor limited stocks and account for splash",async()=>{
+ const {venomOrange}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const stock={"o.area.4":3,"o.crit.4":3,"o.critDmg.4":3};
+ const pick=(critChance,critMult,items=stock)=>venomOrange({critChance,critMult,areaMult:1},items,3,false).map(g=>g.key);
+ assert.deepEqual(pick(1,2),Array(3).fill("o.critDmg.4"));
+ assert.deepEqual(pick(.05,3),Array(3).fill("o.crit.4"));
+ assert.deepEqual(pick(.01,1.1),Array(3).fill("o.area.4"));
+ assert.equal(pick(.2,1.7,{"o.area.4":1}).length,1);
 });
