@@ -720,7 +720,8 @@ export function indexCardUpdates(registry,jobs=LOADOUT_JOBS){
 }
 
 // Only built-in loadouts use this draft. No inventory writes or crafts during scoring.
-function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history) {
+function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
+  const stalkerBoss=job.id==="stalker"&&mode==="boss";
   if (!ctx.stats || !ctx.cardsRegistry || !target.stats) return spec.cards;
   const scan=indexCardUpdates(ctx.cardsRegistry);
   const extra=scan.profiles.get(job.id+"/"+mode)||{};
@@ -736,7 +737,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     for (const key of item.jewels||[]) if(key) stock[key]=(stock[key]||0)+1;
     if (!slot) continue;
     current[slot]=item.cards||[];
-    cards[slot]=(spec.cards[slot]||[]).slice(0,item.cards?.length||0);
+    cards[slot]=(accessoriesOnly?current[slot]:spec.cards[slot]||[]).slice(0,item.cards?.length||0);
     const copy={...item,cards:cards[slot],jewels:[]};
     draft.inventory.push(copy);
     gear[slot]=copy;
@@ -744,7 +745,10 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   for(const [slot,row] of Object.entries(cards))for(const [i,id] of row.entries()){
     const worn=current[slot][i];
     if(worn && scan.changes.has(worn) && !measurable(ctx.cardsRegistry[worn]))row[i]=worn;
-    if(!ctx.isOwner && !(free[row[i]]>0))row[i]=worn||null;
+    if(!ctx.isOwner && !(free[row[i]]>0)){
+      if(stalkerBoss && (slot==="acc1"||slot==="acc2") && row[i]===4331 && !worn && free[4225]>0)row[i]=4225;
+      else row[i]=worn||null;
+    }
     free[row[i]]=(free[row[i]]||0)-1;
   }
   const available=want=>{
@@ -816,13 +820,13 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   // Compare the whole accessory set with its best available orange split.
   // Keep Osiris and raid utility locked. Do not exceed the former turtle count.
   const katar=job.id==="assassin_cross"&&ctx.stats(draft).critChanceScale===2;
-  if(katar){
+  function optimizeAccessories(limit){
     const slots=[];
     for(const slot of ["acc1","acc2"])for(const [i,id] of (cards[slot]||[]).entries()){
       if(id===4225||id===4331){slots.push([slot,i]);free[id]=(free[id]||0)+1;}
     }
     let winning=slots.map(([slot,i])=>cards[slot][i]);
-    for(let count=0;count<=Math.min(slots.length,mode==="raid"?1:2);count++){
+    for(let count=0;count<=Math.min(slots.length,limit);count++){
       if(!ctx.isOwner&&(count>(free[4331]||0)||slots.length-count>(free[4225]||0)))continue;
       const trial=slots.map(([slot,i],k)=>cards[slot][i]=k<count?4331:4225);
       const value=score();
@@ -830,8 +834,9 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     }
     slots.forEach(([slot,i],k)=>{cards[slot][i]=winning[k];free[winning[k]]--});
   }
+  if(katar)optimizeAccessories(mode==="raid"?1:2);
   // Compare same-slot candidates; keep proc, revival, skill and dungeon-specific cards locked.
-  for(const slot of SLOTS){
+  for(const slot of accessoriesOnly?[]:SLOTS){
     const row=cards[slot]||[];
     for(let i=0;i<row.length;i++){
       const original=row[i];
@@ -842,7 +847,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
-      if(katar&&[4331,4225].includes(original))continue;
+      if((katar||stalkerBoss)&&[4331,4225].includes(original))continue;
       if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
@@ -863,6 +868,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(chosen!==original){free[original]++;free[chosen]=(free[chosen]||0)-1;best=high;}
     }
   }
+  // Re-evaluate the complete crit/damage split after other cards are settled.
+  if(stalkerBoss)optimizeAccessories(3);
   return cards;
 }
 
@@ -1199,7 +1206,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
-  if(!adapt && !katar && !craft && !ctx.makeOwnerItem)return false;
+  const stalkerBoss=job.id==="stalker"&&mode==="boss";
+  const compareCrit=katar||stalkerBoss;
+  if(!adapt && !compareCrit && !craft && !ctx.makeOwnerItem)return false;
   const rolls=new Map();
   const missing=new Map();
   const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,missing);
@@ -1243,15 +1252,15 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
           changed=true;
         }
       }
-      if(!adapt&&!katar)continue;
+      if(!adapt&&!compareCrit)continue;
       const gem=item.jewels[i];
       if(adapt&&/^b\.(dr|hp)\.4$/.test(gem))blue.push({item,i,slot,k:gem});
       if(/^o\.(crit|critDmg)\.4$/.test(gem))orange.push({item,i,slot,k:gem});
     }
   }
   const allowCards=!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=adapt||katar?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
-  if(katar&&!adapt)for(const slot of Object.keys(plan))if(slot!=="acc1"&&slot!=="acc2")delete plan[slot];
+  const plan=adapt||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,stalkerBoss&&!adapt)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  if(compareCrit&&!adapt)for(const slot of Object.keys(plan))if(slot!=="acc1"&&slot!=="acc2")delete plan[slot];
   if(allowCards)for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
       const prior=item.cards[i];

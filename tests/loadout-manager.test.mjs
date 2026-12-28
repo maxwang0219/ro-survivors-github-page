@@ -78,12 +78,12 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 57, "Stone Shooter count including seven capped Katar slots");
+  assert.equal(replacedCards, 56, "Stone Shooter count including seven capped Katar slots");
   for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 73, "Fire Turtle count after seven capped Katar replacements");
+  assert.equal(fireTurtleCards, 74, "Fire Turtle count after seven capped Katar replacements");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -1393,4 +1393,10 @@ test("Phase one focus, deity and Professor boss socket presets",()=>{
     if(mode==="boss")for(const slot of ["weapon","shield","acc1","acc2"])
       assert.deepEqual(spec.testedJewels[slot],Array(2).fill(slot.startsWith("acc")?"y.advanced_soul_burn.haste.4":"r.advanced_soul_burn.4"));
   }
+});
+
+test("Stalker MVP reserves Osiris and defaults to three Heater cards",()=>{
+  const {acc1,acc2}=LOADOUT_JOBS.find(j=>j.id==="stalker").modes.boss.cards;
+  assert.deepEqual(acc1,[4144,4331]);
+  assert.deepEqual(acc2,[4331,4331]);
 });
