@@ -936,7 +936,12 @@ function analytics(hero,api){
   const swap=document.createElement("input");swap.type="checkbox";swap.checked=!!readPref("autoSockets",true);
   swapRow.append(swap,document.createTextNode(" 雷基連戰自動調整卡片與寶石（本機）"));
   swap.onchange=()=>{if(!writePref("autoSockets",swap.checked))swap.checked=!swap.checked};
-  note(body,"需開啟實戰校準並套用內建流派。同關卡、難度與隊伍人數累積 3 場後，常死亡偏防禦，至少 5 場全勝且很少死亡偏攻擊。只使用現有庫存，不消耗製作材料。");
+  const craftRow=el("label",body,null,"pt-note");
+  const craft=document.createElement("input");craft.type="checkbox";craft.checked=!!readPref("autoLegendary",true);
+  craftRow.append(craft,document.createTextNode(" 雷基缺石時自動製作傳說寶石（本機）"));
+  craft.onchange=()=>{if(!writePref("autoLegendary",craft.checked))craft.checked=!craft.checked};
+  note(body,"連戰時優先用庫存，缺石時按商人單價逐次扣粉塵與卡普拉點，直到傳說或材料不足，可能用盡材料。非傳說成品及舊石回背包，無法補齊則保留原石。");
+  note(body,"需開啟實戰校準並套用內建流派。同關卡、難度與隊伍人數累積 3 場後，常死亡偏防禦，至少 5 場全勝且很少死亡偏攻擊。卡片只用現有庫存。");
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;

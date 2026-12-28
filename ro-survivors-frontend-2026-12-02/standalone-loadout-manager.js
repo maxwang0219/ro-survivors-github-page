@@ -390,6 +390,21 @@ function chooseOrange(stats, stock, size, allowCraft) {
   return best.gems;
 }
 
+function legendaryStock(stock){
+  return Object.fromEntries(Object.entries(stock).filter(([key])=>key.endsWith(".4")));
+}
+function rememberJewels(ctx,target){
+  if(!ctx.legendaryOnly)return ()=>{};
+  const equipped=new Set(Object.values(target.equipped));
+  const saved=target.inventory.filter(x=>equipped.has(x.uid)).map(item=>[item,[...(item.jewels||[])]]);
+  return stock=>{
+    for(const [item,keys] of saved)keys.forEach((k,i)=>{
+      if(k && !item.jewels[i] && stock[k]>0 && i<ctx.jewelHoles(item.tier,item.quality)){
+        stock[k]--;item.jewels[i]=k;
+      }
+    });
+  };
+}
 function jewelSupply(ctx,target,stock,crafted,missing) {
   const account = { ...stock, jewels:{ ...stock.jewels } };
   const jeweler = ctx.loadoutJeweler?.(() => account, next => {
@@ -408,11 +423,18 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
   function take(want) {
     const spec=want.slice(0,-2);
     // Keep the best available matching quality. Never reroll a filled socket.
-    let key=[want,...[4,3,2,1,0].map(q=>spec+"."+q)].find(k=>account.jewels[k]>0);
+    if(ctx.legendaryOnly)want=spec+".4";
+    let key=ctx.legendaryOnly?(account.jewels[want]>0?want:null):[want,...[4,3,2,1,0].map(q=>spec+"."+q)].find(k=>account.jewels[k]>0);
     if (!key && ctx.isOwner && jeweler) {
       try {
-        key=jeweler.craft(spec,target.id);
-        crafted.set(key,(crafted.get(key)??0)+1);
+        do {
+          const before=account.dust;
+          const rolled=jeweler.craft(spec,target.id);
+          crafted.set(rolled,(crafted.get(rolled)??0)+1);
+          if(!ctx.legendaryOnly || rolled===want){key=rolled;break;}
+          // Lower rolls stay loose. Require a real debit before retrying.
+          if(!(account.dust<before))throw Error("製作未扣款");
+        } while(true);
       } catch (error) {
         if (error.code === "missing") unfunded++;
         if (!["invalid","missing","overflow"].includes(error.code)) throw error;
@@ -748,8 +770,13 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
   const key=JSON.stringify([stage,difficulty,count]);
   const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
-  if(!history || history.n<3)return false;
-  const account=ctx.readAccount(),stock={...account.jewels};
+  const adapt=history?.n>=3;
+  const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
+  if(!adapt && !craft)return false;
+  const rolls=new Map();
+  const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,new Map());
+  const stock=account.jewels;
+  let changed=false;
   const draft={...hero,cards:{...hero.cards},inventory:hero.inventory.slice()};
   const items={},originals={},desired={},blue=[],orange=[];
   for(const [slot,uid] of Object.entries(hero.equipped)){
@@ -759,14 +786,31 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(!src || !Array.isArray(src.cards) || originals[uid])return false;
     originals[uid]=src;
     const item=items[slot]=draft.inventory[index]={...src,cards:[...src.cards],jewels:[...(src.jewels||[])]};
-    desired[slot]=recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels);
-    for(const [i,k] of item.jewels.entries()){
-      if(/^b\.(dr|hp)\.[0-4]$/.test(k))blue.push({item,i,slot,k});
-      if(/^o\.(crit|critDmg)\.[0-4]$/.test(k))orange.push({item,i,slot,k});
+    const allowed=slotSkills(spec,slot).map(canonicalSkill);
+    const skill=item.affixes?.map(affixId).find(id=>allowed.includes(id));
+    desired[slot]=recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels,skill);
+    const holes=ctx.jewelHoles(item.tier,item.quality);
+    for(let i=0;i<holes;i++){
+      const k=item.jewels[i], want=desired[slot][i];
+      if(craft && want && !k?.endsWith(".4") && (!ctx.parseJewel||ctx.parseJewel(want))){
+        const recipe=k?k.slice(0,-1)+"4":want;
+        if(adapt && /^b\.(dr|hp)\.4$/.test(recipe)){
+          blue.push({item,i,slot,k});continue;
+        }
+        const next=take(recipe);
+        if(next){
+          if(k)stock[k]=(stock[k]||0)+1;
+          item.jewels[i]=next;
+          changed=true;
+        }
+      }
+      if(!adapt)continue;
+      const gem=item.jewels[i];
+      if(/^b\.(dr|hp)\.4$/.test(gem))blue.push({item,i,slot,k:gem});
+      if(/^o\.(crit|critDmg)\.4$/.test(gem))orange.push({item,i,slot,k:gem});
     }
   }
-  const plan=planCards({...ctx,isOwner:false},draft,job,mode,spec,s=>desired[s]||[],stock,{},history);
-  let changed=false;
+  const plan=adapt?planCards({...ctx,isOwner:false},draft,job,mode,spec,s=>desired[s]||[],stock,{},history):{};
   for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
       if(!id || i>=item.cards.length || item.cards[i]===id || !(draft.cards[id]>0))continue;
@@ -774,14 +818,14 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       changed=true;
     }
   }
-  // Only recycle occupied flexible sockets. Keep skill, attribute, area and cooldown gems.
+  // Credit each removed gem once. A failed replacement can reclaim the original.
   for(const {item,i,k} of [...blue,...orange]){
-    stock[k]=(stock[k]||0)+1;
+    if(k)stock[k]=(stock[k]||0)+1;
     item.jewels[i]=null;
   }
   const stats=ctx.stats(draft);
   if(![stats.damageReduction,stats.critChance,stats.critMult].every(Number.isFinite))return false;
-  const picks=chooseOrange(stats,stock,orange.length,false);
+  const picks=chooseOrange(stats,legendaryStock(stock),orange.length,false);
   function put(hole,k){
     if(!(stock[k]>0))throw Error("缺少寶石");
     stock[k]--;
@@ -791,15 +835,25 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   orange.forEach((hole,i)=>put(hole,picks.length===orange.length?picks[i].key:hole.k));
   let dr=stats.damageReduction;
   const base=blue.filter(h=>desired[h.slot]?.[h.i]==="b.dr.4").length;
-  const goal=history.style==="防禦"?Math.min(blue.length,base+Math.ceil(history.deaths/history.n)):base;
-  const best=type=>[4,3,2,1,0].map(q=>"b."+type+"."+q).find(k=>stock[k]>0);
-  for(const [index,hole] of blue.entries()){
-    const want=index<goal && dr<.6-1e-9;
-    const k=want?best("dr")||best("hp"):best("hp")||best("dr");
-    put(hole,k);
-    if(k.startsWith("b.dr."))dr+=[.005,.0075,.01,.0125,.015][Number(k.at(-1))];
+  const goal=history?.style==="防禦"?Math.min(blue.length,base+Math.ceil(history.deaths/history.n)):base;
+  // Refill occupied legendary sockets before upgrading lower grades or filling gaps.
+  blue.sort((a,b)=>Number(!!b.k?.endsWith(".4"))-Number(!!a.k?.endsWith(".4")) || Number(!!b.k)-Number(!!a.k));
+  let allocated=0;
+  for(const hole of blue){
+    const want=allocated<goal && dr<.6-1e-9;
+    const key=take(want?"b.dr.4":"b.hp.4");
+    if(key){
+      hole.item.jewels[hole.i]=key;
+      changed ||= key!==hole.k;
+    }else if(hole.k && stock[hole.k]>0)put(hole,hole.k);
+    else {
+      const spare=want?"b.hp.4":"b.dr.4";
+      if(stock[spare]>0)put(hole,spare);
+    }
+    const k=hole.item.jewels[hole.i];
+    if(k?.startsWith("b.dr.")){allocated++;dr+=[.005,.0075,.01,.0125,.015][Number(k.at(-1))];}
   }
-  if(!changed)return false;
+  if(!changed && !rolls.size)return false;
   // Keep the original character's revision token for the shared stash writer.
   hero.inventory=draft.inventory;
   hero.cards=draft.cards;
@@ -950,6 +1004,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const openSockets = [];
   const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
+  const restoreUnfilled=rememberJewels(ctx,target);
 
   // Defer DR until every card and talent is in place. Count only actual socketed quality.
   const pendingGreen=[];
@@ -1042,7 +1097,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 
   let greenNote="";
   if(pendingGreen.length){
-    const keys=planGreen(ctx,target,pendingGreen,stashJewels,mode);
+    const keys=planGreen(ctx,target,pendingGreen,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,mode);
     const counts={};
     for(const [index,{item,i}] of pendingGreen.entries()){
       const key=take(keys[index]);
@@ -1060,9 +1115,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     let key = take(capped ? "b.hp.4" : "b.dr.4");
     if (capped && key) hpSwaps++;
     if (!key) {
-      // Reuse a spare instead of leaving an empty socket. Never craft twice.
+      // Reuse a spare instead of leaving an empty socket. No additional fallback crafts.
       const other = capped ? "b.dr." : "b.hp.";
-      const spare = [4,3,2,1,0].map(q => other+q).find(k => stashJewels[k]>0);
+      const spare = (ctx.legendaryOnly?[4]:[4,3,2,1,0]).map(q => other+q).find(k => stashJewels[k]>0);
       if (spare) { stashJewels[spare]--; key=spare; }
     }
     item.jewels[i] = key;
@@ -1075,8 +1130,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       const size=pendingOrange.length;
       // Only pay for missing gems in the winning split, never for hypothetical trials.
       for(let attempt=0;ctx.isOwner && attempt<size;attempt++){
-        if(chooseOrange(stats,stashJewels,size,false).length===size)break;
-        const plan=chooseOrange(stats,stashJewels,size,true);
+        if(chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false).length===size)break;
+        const plan=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,true);
         const need=plan.find(g=>g.missing);
         if(!need)break;
         // Reserve existing picks so take cannot reuse one gem for multiple holes.
@@ -1087,7 +1142,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         if(!made)break;
         stashJewels[made]=(stashJewels[made]??0)+1;
       }
-      const picks=chooseOrange(stats,stashJewels,size,false);
+      const picks=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false);
       for(const [index,{item,i}] of pendingOrange.entries()){
         const key=picks[index]?.key;
         if(!key)continue;
@@ -1104,6 +1159,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       }
     }
   }
+  restoreUnfilled(stashJewels);
   // Inspect the actual result, including preserved gems and failed crafts.
   for (const slot of SLOTS) {
     const item = target.inventory.find(x => x.uid === target.equipped[slot]);
@@ -1214,11 +1270,12 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   let alreadyJewels = 0;
   const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
+  const restoreUnfilled=rememberJewels(ctx,target);
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
     const key = preset.equipped?.[slot]?.uid;
     const jewels = preset.jewels?.[uid] ?? preset.jewels?.[key];
     const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
-    return [preset.cards?.[uid] ?? preset.cards?.[key], holes && Array.isArray(jewels) ? jewels.slice(0,holes) : null];
+    return [preset.cards?.[uid] ?? preset.cards?.[key], holes && Array.isArray(jewels) ? jewels.slice(0,holes).map(k=>ctx.legendaryOnly&&k?k.slice(0,-1)+"4":k) : null];
   });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
@@ -1244,7 +1301,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
     if (Array.isArray(savedJewels) && holes > 0) {
       item.jewels = Array.from({ length: holes }, (_, i) => item.jewels?.[i] ?? null);
       for (let i = 0; i < holes; i++) {
-        const want = savedJewels[i];
+        const want = ctx.legendaryOnly && savedJewels[i]?savedJewels[i].slice(0,-1)+"4":savedJewels[i];
         if (!want || item.jewels[i] === want) continue;
         item.jewels[i] = take(want);
         if (item.jewels[i]) jewelCount++;
@@ -1252,6 +1309,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
     }
   }
 
+  restoreUnfilled(stashJewels);
   ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
   if (ctx.hero && target.id === ctx.hero.id) ctx.refreshAvatar?.(target.id);
   let syncFailed=false;
@@ -1461,7 +1519,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   const count=result.craftedJewels.reduce((n,x)=>n+Number(x.split("×").pop()),0);
   lines.push("預估製作寶石 "+count+" 顆 · 消耗塵埃 "+format(dust)+" · 卡普拉點數 "+format(points));
   if(result.craftedJewels.length)lines.push("預計製作："+result.craftedJewels.join("、"));
-  if(count)lines.push("以最低品質試算，實際製作品質隨機。");
+  if(count)lines.push("按每顆一次成功估算最低費用，實際每次製作皆扣費，直到傳說或材料不足。拔下的寶石退回背包。");
   if(result.missingSlots?.length)lines.push("背包缺少裝備："+result.missingSlots.map(slot=>SLOT_LABELS[slot]||slot).join("、"));
   if(result.missingCards?.length)lines.push("缺少推薦卡片："+result.missingCards.join("、"));
   if(result.missingJewels.length)lines.push("缺少寶石／材料："+result.missingJewels.join("、"));
@@ -1592,7 +1650,7 @@ export function openLoadoutManager(ctx) {
     </div>
     <div class="lm-body">
       <button class="lm-btn" type="button" id="lm-undo" hidden>恢復上次穿戴（本次開啟遊戲內）</button>
-      ${ctx.isOwner ? `<p>優先使用同類寶石。缺少時每孔製作一次，消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點，品質隨機。</p>` : ""}
+      ${ctx.isOwner ? `<p>優先使用同類傳說寶石。缺少時反覆製作至傳說或材料不足，每次消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點。非傳說成品及拔下的寶石都回背包。</p>` : ""}
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略 <b id="lm-sync-state">開啟</b></label>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
       <input id="lm-filter" type="search" placeholder="搜尋職業、流派或收藏名稱" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10131b;color:#eef1f7;border:1px solid #3c4663">

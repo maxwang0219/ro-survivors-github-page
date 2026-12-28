@@ -14763,12 +14763,12 @@ lobby.$uP10Q=$uP10Q;
           specializationLimit,
           saveCharacterWithStash,
           refreshInventory:YI,
-          loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),
+          legendaryOnly:true,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),
           stats:K5,itemName:ea,gearName:id=>to(id,""),
           previewJeweler:(read,write,hero)=>createStandaloneJeweler({
             readStash:read,writeStash:write,parseJewel:na,jewelKey:f_,random:()=>0,
             canCraftJewel:r=>skillJewels.canCraft(hero,r),
-            rules:{craftDust:Tr,craftKafra:Ar,craftWeights:$wQ5Z(),breakDust:Ul}
+            rules:{craftDust:Tr,craftKafra:Ar,craftWeights:[0,0,0,0,1],breakDust:Ul}
           }),
           craftDust:Tr,craftKafra:Ar,
           readAccount:Pt,
@@ -15009,7 +15009,7 @@ K1(t,r.stage,(l,f,u,v)=>{!$uP0Q||f||!u||v!==r.stage||ce?.inParty()||Ah(e)||(Ws()
 async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
 if(between && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(adjustTrainingSockets({storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
+    if(adjustTrainingSockets({legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
   }catch(error){console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
 }
