@@ -1429,6 +1429,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         const skillAf = match(item);
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
+        if (item.affixes?.some(af => String(af.stat).toLowerCase() === "discovery")) s -= 80;
         for (const af of item.affixes ?? []) {
           const stat = String(af.stat).toLowerCase();
           if (primaryStats.includes(stat)) s += 160 + (af.value ?? 0) * 10;

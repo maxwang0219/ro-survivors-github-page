@@ -1382,6 +1382,43 @@ test("Assassin Cross presets: clear uses dual Long-Handle Daggers + Venom Knife,
     }
   }
 });
+
+test("applyBuiltInLoadout prefers non-discovery gear over higher-refine discovery gear", () => {
+  const job = LOADOUT_JOBS.find(j => j.id === "assassin_cross");
+  const fixture = matchingGear(job, "clear");
+  const cleanShoe = fixture.inventory.find(x => x.uid === "valid-shoes");
+  cleanShoe.refine = 0;
+  cleanShoe.affixes = [
+    { stat: "str", value: 4 }, { stat: "luk", value: 4 },
+    { stat: "cd", value: 0.04 }, { stat: "armor", value: 1.6 },
+    { stat: "skill", skill: "venom_knife", value: 0.2 },
+  ];
+  const discoveryShoe = {
+    ...cleanShoe,
+    uid: "old-discovery-shoes",
+    refine: 10,
+    cards: [null, null],
+    affixes: [
+      { stat: "str", value: 4 }, { stat: "luk", value: 4 },
+      { stat: "cd", value: 0.04 }, { stat: "discovery", value: 0.04 },
+      { stat: "skill", skill: "venom_knife", value: 0.2 },
+    ],
+  };
+  fixture.inventory.unshift(discoveryShoe);
+  const hero = { id: "sinx-disc", job: "assassin", inventory: fixture.inventory, equipped: { shoes: discoveryShoe.uid }, cards: {}, talents: {}, level: 99, jobLevel: 100 };
+  const store = new Map();
+  const ctx = {
+    storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+    hero, isOwner: true, itemsRegistry: fixture.itemsRegistry, cardsRegistry: {},
+    talentsRegistry: {}, lineage: () => ["thief", "assassin"], specializationLimit: () => 2, talentSelection: () => [],
+    activeAdvancedTalents: () => new Set(), validateTalents: () => ({}), unequipHolder: () => null,
+    equipItem: (h, k, s) => { h.equipped[s] = k; }, loadoutJeweler,
+    readAccount: () => ({ jewels: {}, dust: 100, kafra: 1000 }), saveCharacterWithStash() {},
+    jewelHoles: () => 2, skillJewels: { lookup: () => null }, cardName: String,
+  };
+  applyBuiltInLoadout(ctx, job, "clear", hero);
+  assert.equal(hero.equipped.shoes, cleanShoe.uid);
+});
 test("Scenario multipliers only order closely matched observed attacks after five samples",async()=>{
   const {flowFactor,learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
   assert.equal(flowFactor("advanced_sharpshot","boss"),1.505);
