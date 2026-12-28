@@ -220,7 +220,11 @@ const customOnlyRecipes = new Set([
   "spread_attack", "triple_action", "tornado_kick", "heel_drop"
 ]);
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
-  const affix = gearSkillOverride || spec?.gearSkill || spec?.skill;
+  // Keep the build's damage gems independent of the fallback affix.
+  const fixedSkill = spec?.gearSkill === "basic" && spec.gearSkills?.includes("axe_tornado")
+    ? spec.skill
+    : mode === "clear" && spec?.gearSkill === "estin" && spec.gearSkills?.includes("esma") ? "esma" : null;
+  const affix = fixedSkill || gearSkillOverride || spec?.gearSkill || spec?.skill;
   // The generator only emits slot-validated universal, head and armor pairs.
   const pair = spec?.testedJewels?.[slot] ?? spec?.recommendedJewels?.[slot];
   if (pair?.length === 2) return [...pair];

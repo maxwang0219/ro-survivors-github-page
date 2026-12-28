@@ -1030,11 +1030,11 @@ test("T4 recommendations keep weapon alternatives separate from armor and active
   assert.deepEqual(modes("ninja").raid.weaponSkills, ["kunai","huuma","lightning_strike"]);
   assert.deepEqual(modes("ninja").raid.gearSkills, ["kunai","huuma"]);
   assert.deepEqual(modes("creator").clear.weaponSkills, ["acid_terror"]);
-  assert.deepEqual(modes("star_gladiator").hybrid.gearSkills, ["falling_star","warmth_sun"]);
+  assert.deepEqual(modes("star_gladiator").hybrid.gearSkills, ["solar_burst","falling_star","warmth_sun"]);
   assert.deepEqual(modes("high_wizard").raid.gearSkills, ["meteor_storm","storm_gust"]);
   assert.deepEqual(modes("soul_linker").hybrid.gearSkills, ["esma","estun"]);
   const smith = modes("whitesmith").clear;
-  assert.deepEqual(smith.gearSkills, ["basic"]);
+  assert.deepEqual(smith.gearSkills, ["basic","axe_tornado"]);
   assert.ok(smith.skillIds.includes("axe_tornado"));
   assert.deepEqual(recommendedJewelsForSlot(smith,"clear","weapon",{lookup:id=>({dmg:id==="advanced_cart_termination"})}),
     ["r.advanced_cart_termination.4","r.advanced_cart_termination.4"]);
@@ -1310,4 +1310,20 @@ test("autoSwitchRecommendedPet switches to top owned mode pet, falls back to bud
   assert.equal(r3.switched, false);
   assert.equal(r3.reason, "unowned");
   assert.equal(hero3.pet, "custom_pet");
+});
+
+test("T4 priorities keep raid independent and preserve fallback order", () => {
+  for (const [id, mode, order] of [
+    ["whitesmith","clear",["basic","axe_tornado"]],
+    ["whitesmith","hybrid",["basic","axe_tornado"]],
+    ["whitesmith","raid",["basic","axe_tornado"]],
+    ["star_gladiator","hybrid",["solar_burst","falling_star","warmth_sun"]],
+    ["soul_linker","clear",["estin","esma"]],
+    ["star_gladiator","raid",["falling_star","warmth_sun"]]
+  ]) {
+    const spec = LOADOUT_JOBS.find(j => j.id === id).modes[mode];
+    assert.deepEqual(spec.weaponSkills, order);
+    assert.deepEqual(spec.gearSkills, order);
+    assert.equal(spec.gearSkill, order[0]);
+  }
 });

@@ -99,7 +99,7 @@ def read_affix_pools(txt):
 
 
 def recommended_gear_skills(labels, skill_ids):
-    names = {**skill_ids, "普通攻擊": "basic", "聖錘 十字星": "grand_cross",
+    names = {**skill_ids, "旋風斧": "axe_tornado", "普通攻擊": "basic", "聖錘 十字星": "grand_cross",
              "流星墜落": "falling_star", "艾斯提": "estin", "生命體召喚": "call_homunculus",
              "投擲風魔飛鏢": "huuma", "投擲飛刀": "kunai", "百步穿楊": "tracking"}
 
@@ -539,7 +539,7 @@ def main():
                     "acc2": [2679],
                 }
                 m_pri, m_sec = parse_stats_pair(rj.get("stats"), stats6)
-                gear_skills = recommended_gear_skills(pools[jid][base_mode], skill_ids)
+                gear_skills = recommended_gear_skills(pools[jid].get("raid", pools[jid][base_mode]), skill_ids)
                 entry["modes"][mode] = {
                     "label": label,
                     "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
