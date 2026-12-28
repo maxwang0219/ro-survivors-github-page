@@ -78,12 +78,12 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 50, "Stone Shooter count after five measured Fire Turtle swaps");
+  assert.equal(replacedCards, 57, "Stone Shooter count including seven capped Katar slots");
   for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 80, "Fire Turtle count after four Gazeti replacements");
+  assert.equal(fireTurtleCards, 73, "Fire Turtle count after seven capped Katar replacements");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -1357,4 +1357,14 @@ test("68 flows calibrate with matching history only and deliver each missing rec
     checked++;
   }
   assert.equal(checked,68);
+});
+
+test("Assassin Cross capped presets retain Osiris and raid utility and use three fixed cooldown gems",()=>{
+  for(const [mode,spec] of Object.entries(LOADOUT_JOBS.find(j=>j.id==="assassin_cross").modes)){
+    assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4225],mode);
+    assert.deepEqual(spec.cards.acc2,[4225,4225],mode);
+    for(const slot of ["head_top","head_mid","head_low"]){
+      assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),["o.cd.4",mode==="clear"?"o.area.4":"o.critDmg.4"],mode+" "+slot);
+    }
+  }
 });
