@@ -1451,3 +1451,64 @@ test("Stalker MVP reserves Osiris and defaults to three Heater cards",()=>{
   assert.deepEqual(acc1,[4144,4331]);
   assert.deepEqual(acc2,[4331,4331]);
 });
+
+test("applyBuiltInLoadout sockets weapon cards (including Baphomet #4147) into dual-wield offhand dagger", () => {
+  const job = LOADOUT_JOBS.find(j => j.id === "assassin_cross");
+  const spec = job.modes.clear;
+  assert.deepEqual(spec.cards.shield, [4305, 4305, 4140, 4147]);
+  const fixture = matchingGear(job, "clear");
+  fixture.itemsRegistry[1219] = { id: 1219, slot: "weapon", slots: 4, weaponType: "dagger", twoHanded: false };
+  const daggers = fixture.inventory.filter(i => i.itemId === 1219);
+  const [mainDagger, offDagger] = daggers;
+  mainDagger.cards = [4147, 4305, 4318, 4115];
+  offDagger.cards = [4305, 4305, 4140, null];
+  const hero = {
+    id: "h-sinx-dual",
+    job: "assassin_cross",
+    advancedJob: "assassin_cross",
+    jobLevel: 100,
+    stats: { str: 99, agi: 60, vit: 60, int: 1, dex: 1, luk: 60 },
+    inventory: fixture.inventory,
+    equipped: { weapon: mainDagger.uid, shield: offDagger.uid },
+    cards: { 4147: 5, 4305: 5, 4140: 5, 4318: 5, 4115: 5 },
+    talents: {},
+  };
+  const cardsRegistry = {
+    4147: { id: 4147, compound: "weapon", uniquePerCharacter: false },
+    4305: { id: 4305, compound: "weapon", uniquePerCharacter: false },
+    4140: { id: 4140, compound: "weapon", uniquePerCharacter: false },
+    4318: { id: 4318, compound: "weapon", uniquePerCharacter: true },
+    4115: { id: 4115, compound: "weapon", uniquePerCharacter: false },
+  };
+  const ctx = {
+    hero,
+    isOwner: false,
+    itemsRegistry: fixture.itemsRegistry,
+    cardsRegistry,
+    talentsRegistry: {},
+    lineage: () => ["thief", "assassin", "assassin_cross"],
+    specializationLimit: () => 2,
+    talentSelection: () => [],
+    activeAdvancedTalents: () => new Set(),
+    validateTalents: () => ({}),
+    unequipHolder: () => null,
+    equipItem: (h, k, s) => { h.equipped[s] = k; },
+    unsocketCard: (h, uid, idx) => {
+      const it = h.inventory.find(x => x.uid === uid);
+      if (it?.cards?.[idx]) { h.cards[it.cards[idx]] = (h.cards[it.cards[idx]] || 0) + 1; it.cards[idx] = null; }
+    },
+    socketCard: (h, uid, idx, cid) => {
+      const it = h.inventory.find(x => x.uid === uid);
+      if (!it || !(h.cards[cid] > 0)) return "no card";
+      h.cards[cid]--;
+      it.cards[idx] = cid;
+      return null;
+    },
+    readAccount: () => ({ jewels: {}, dust: 100, kafra: 1000 }),
+    saveCharacterWithStash() {},
+    jewelHoles: () => 0,
+    cardName: String,
+  };
+  applyBuiltInLoadout(ctx, job, "clear", hero);
+  assert.deepEqual(offDagger.cards, [4305, 4305, 4140, 4147]);
+});

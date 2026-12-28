@@ -150,6 +150,10 @@ const SLOT_COMPOUND = {
   acc1: "accessory",
   acc2: "accessory",
 };
+const expectedCardCompound = (ctx, slot, item) =>
+  slot === "shield" && ctx.itemsRegistry?.[item?.itemId]?.slot === "weapon"
+    ? "weapon"
+    : SLOT_COMPOUND[slot];
 const STAT_AFFIXES = new Set(["str", "agi", "vit", "int", "dex", "luk"]);
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -867,7 +871,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       for(const id of new Set(options)){
         const fresh=scan.changes.has(id);
         if(fresh&&(!measurable(ctx.cardsRegistry[id])||(!ctx.makeOwnerItem&&!(free[id]>0))||!measurable(ctx.cardsRegistry[original])))continue;
-        if(id===original||ctx.cardsRegistry[id]?.compound!==SLOT_COMPOUND[slot]||(!ctx.isOwner&&!(free[id]>0)))continue;
+        if(id===original||ctx.cardsRegistry[id]?.compound!==expectedCardCompound(ctx,slot,gear[slot])||(!ctx.isOwner&&!(free[id]>0)))continue;
         row[i]=id;
         const value=score();
         if(Number.isFinite(value)&&(value>high+1e-7 || (protect&&id===worn&&value>=high))){chosen=id;high=value;}
@@ -1273,13 +1277,13 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(allowCards)for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
       const prior=item.cards[i];
-      if(!id||i>=item.cards.length||prior===id||ctx.cardsRegistry[id]?.compound!==SLOT_COMPOUND[slot])continue;
+      if(!id||i>=item.cards.length||prior===id||ctx.cardsRegistry[id]?.compound!==expectedCardCompound(ctx,slot,item))continue;
       if(prior){draft.cards[prior]=(draft.cards[prior]||0)+1;item.cards[i]=null;}
     }
   }
   for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
-      if(allowCards&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===SLOT_COMPOUND[slot]){
+      if(allowCards&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===expectedCardCompound(ctx,slot,item)){
         draft.cards[id]=1;delivered.set(id,(delivered.get(id)||0)+1);
       }
       if(!id || i>=item.cards.length || item.cards[i]===id || !(draft.cards[id]>0))continue;
@@ -1529,7 +1533,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     // Cards
     if (Array.isArray(item.cards) && item.cards.length) {
       const targetCards = planned[slot] ?? [];
-      const expectedCompound = SLOT_COMPOUND[slot];
+      const expectedCompound = expectedCardCompound(ctx, slot, item);
 
       for (let i = 0; i < item.cards.length; i++) {
         const cid = targetCards[i];
