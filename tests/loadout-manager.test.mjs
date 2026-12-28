@@ -116,7 +116,8 @@ test("all 68 focus and Lv20 deity presets match the skill recommended by builds.
     const raid = job.modes.raid;
     const baseMode = ["hybrid", "boss", "clear"].find(mode => JSON.stringify(job.modes[mode].slots5) === JSON.stringify(raid.slots5));
     assert.ok(baseMode, `${job.name} raid must reuse a documented flow`);
-    const expected = recommendedSkill(source[baseMode]);
+    const raidGuide = JSON.parse(html.match(/const RAID_BUILDS = (.*?);/)[1]).abyss_03.jobs[job.id];
+    const expected = recommendedSkill({...source[baseMode], skills: raidGuide.skills || source[baseMode].skills});
     assert.equal(raid.skill, expected, `${job.name} raid focus`);
     assert.equal(raid.deity, expected, `${job.name} raid Lv20 deity`);
     checked++;
@@ -1143,5 +1144,123 @@ test("Star Gladiator first trees and Gunslinger hybrid match their selected skil
     const tree=LOADOUT_JOBS.find(j=>j.id===id).trees[key];
     assert.equal(tree.nodes.find(n=>n[0]===b&&n[1]===r&&n[2]===c)?.[3]??0,rank);
     assert.equal(tree.nodes.reduce((n,v)=>n+v[3],0),key==="hybrid"?100:50);
+  }
+});
+
+test("Leiji five-slot skills, focus and Lv20 deity match the selected flow", () => {
+  for (const [job, mode, ids, focus] of [
+  [
+    "star_gladiator",
+    "clear",
+    [
+      "warmth_sun",
+      "solar_burst",
+      "tornado_kick",
+      "falling_star",
+      "counter_kick"
+    ],
+    "warmth_sun"
+  ],
+  [
+    "star_gladiator",
+    "boss",
+    [
+      "falling_star",
+      "union",
+      "heel_drop",
+      "solar_burst",
+      "counter_kick"
+    ],
+    "falling_star"
+  ],
+  [
+    "soul_linker",
+    "clear",
+    [
+      "estin",
+      "esma",
+      "tornado_kick",
+      "estun",
+      "sprint"
+    ],
+    "estin"
+  ],
+  [
+    "soul_linker",
+    "boss",
+    [
+      "esma",
+      "estin",
+      "estun",
+      "tornado_kick",
+      "counter_kick"
+    ],
+    "esma"
+  ],
+  [
+    "gunslinger",
+    "clear",
+    [
+      "desperado",
+      "spread_attack",
+      "triple_action",
+      "tracking",
+      "ground_drift"
+    ],
+    "desperado"
+  ],
+  [
+    "stalker",
+    "clear",
+    [
+      "advanced_preserve",
+      "advanced_full_strip",
+      "raid",
+      "advanced_close_confine",
+      "advanced_reject_sword"
+    ],
+    "raid"
+  ],
+  [
+    "stalker",
+    "boss",
+    [
+      "advanced_preserve",
+      "advanced_full_strip",
+      "back_stab",
+      "advanced_reject_sword",
+      "advanced_close_confine"
+    ],
+    "back_stab"
+  ],
+  [
+    "champion",
+    "boss",
+    [
+      "advanced_investigate",
+      "advanced_palm_strike",
+      "asura_strike",
+      "fury",
+      "advanced_steel_body"
+    ],
+    "asura_strike"
+  ],
+  [
+    "star_gladiator",
+    "raid",
+    [
+      "warmth_sun",
+      "solar_burst",
+      "falling_star",
+      "union",
+      "tornado_kick"
+    ],
+    "falling_star"
+  ]
+]) {
+    const preset = LOADOUT_JOBS.find(j => j.id === job).modes[mode];
+    assert.deepEqual(preset.skillIds, ids);
+    assert.equal(preset.skill, focus);
+    assert.equal(preset.deity, focus);
   }
 });

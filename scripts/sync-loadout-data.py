@@ -520,6 +520,8 @@ def main():
                 rj = raid_abyss.get(jid, {"base": "hybrid", "role": "大型遠征"})
                 base_mode = rj["base"]
                 b = j.get(base_mode) or j["hybrid"]
+                if rj.get("skills"):
+                    b = {**b, "skills": rj["skills"]}
                 is_boss = base_mode == "boss"
                 two_hand = "雙手武器不可持盾" in rj.get("shield", "") or "雙手武器不可持盾" in b.get("shield", "")
                 w_ids = meta.get("wBoss", meta["w"]) if is_boss else meta["w"]
@@ -603,7 +605,7 @@ def main():
             source_build = raid_abyss.get(jid, {}) if mode == "raid" else j[mode]
             trial = source_build.get("testedJewels")
             previous_book = (jid == "high_priest" and mode == "boss" and spec["gear"]["weapon"] == [1528] and trial and trial.get("gear") == {**spec["gear"], "weapon": [1558]})
-            if (trial and (trial.get("gear") == spec["gear"] or previous_book) and trial.get("skills") == ids and trial.get("cards") == spec["cards"]
+            if (trial and (trial.get("gear") == spec["gear"] or previous_book) and (trial.get("skills") == ids or source_build.get("reuseJewelSkills") == {"from": trial.get("skills"), "to": ids}) and trial.get("cards") == spec["cards"]
                     and trial.get("gearSkills") == spec["gearSkills"]):
                 patterns = {
                     **dict.fromkeys(("weapon", "shield", "acc1", "acc2"), r"g\.(?:str|agi|vit|int|dex|luk)\.4"),
