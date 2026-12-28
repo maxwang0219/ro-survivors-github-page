@@ -758,3 +758,25 @@ test("third-floor evasion turns before a dead end and rechecks blocked lanes",()
   game.walk.lineClear=(a,b,X,Y)=>X>=-85&&Y*y<=0;
   assert.ok(move(game)[1]*y<=0);
 });
+
+test("retro training console preserves lastExp across rounds and displays distinct Base/Job EXP rows", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { z3: serialize } = await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const snap = serialize({
+    id: "hero1",
+    round: 2,
+    plan: { stage: "ice_dungeon", rounds: 10, skills: [], targets: [] },
+    difficulty: { pace: 5 },
+    lastExp: { base: 1557325, job: 1775965 },
+  });
+  assert.deepEqual(snap.lastExp, { base: 1557325, job: 1775965 });
+
+  const uiJs = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/ui-session.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/play-tools.css", import.meta.url), "utf8");
+  assert.match(uiJs, /term-last-exp-head/);
+  assert.match(uiJs, /單場EXP/);
+  assert.match(uiJs, /term-last-base/);
+  assert.match(uiJs, /term-last-job/);
+  assert.match(css, /\.ec-bot \.term-last-base\{color:#5eead4\}/);
+  assert.match(css, /\.ec-bot \.term-last-job\{color:#fb923c\}/);
+});
