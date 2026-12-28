@@ -8050,6 +8050,7 @@ async function chronicleSkillSeals(characterId,updatePoints) {
   const loadout = yg(hero);
   const talentStarts = new Set(loadout.starts.map(start => start.skill).filter(id => we[id]?.create && !bn(id)));
   const available = [...new Set([...eligibleSkillCards(Oc(hero).id,loadout), ...talentStarts])];
+  ensureHeroSeals(hero);
   const sealInfo={};
   const npcSkills=sealBuildSkills(hero,sealInfo);
   let plan={};
@@ -8058,9 +8059,9 @@ async function chronicleSkillSeals(characterId,updatePoints) {
   const keep=[...new Set([...npcSkills,...chosen,plan.focus,plan.deity].filter(id=>id&&we[id]))];
   openSkillSeals(panel, {
     suggest(state){
-      if(!npcSkills.length&&!chosen.length)return null;
+      if(!state.capacity)return null;
       const next=$pX.autoPickSkillSeals(available,keep,state.capacity,{preferred:[...state.selected,...talentStarts]});
-      return {label:sealInfo.label||"雷基手選技能",skills:(npcSkills.length?npcSkills:chosen).map(id=>Wm(id)).join("、"),next};
+      return {label:sealInfo.label||(chosen.length?"雷基手選技能":"依目前職業補滿"),skills:(npcSkills.length?npcSkills:chosen).map(id=>Wm(id)).join("、"),next};
     },
     tr:S, escape:Pa, costs:skillSealPerk.cost, help:skillSealHelp(S),
     skill(id) {
@@ -8074,6 +8075,7 @@ async function chronicleSkillSeals(characterId,updatePoints) {
     },
     unlock(rank) {
       if (!PI(skillSealPerk.id,rank)) return false;
+      ensureHeroSeals(hero);
       notifyCloudCheckpoint();
       H.ui("ef_blessing",.5);
       updatePoints();
@@ -14943,7 +14945,7 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
     ce.movePath = null;
   }
   LG(a,{onBack:()=>void tc(a),backLabel:inSouthGate ? uiText("返回南門組隊聊天") : d("Volver a Prontera")});
-}async function os(a){if(Db())return T3();W&&cl();const e=st(a);if(!e)return jc();const t=document.querySelector("#loading .loading-text");if(t.textContent=d("Entrando en Prontera…"),gt("loading"),!ce&&await PR(a))return;!ce&&!W&&re.releaseScene([Hf]);const s=Zn(e);
+}async function os(a){if(Db())return T3();W&&cl();const e=st(a);if(!e)return jc();ensureHeroSeals(e);const t=document.querySelector("#loading .loading-text");if(t.textContent=d("Entrando en Prontera…"),gt("loading"),!ce&&await PR(a))return;!ce&&!W&&re.releaseScene([Hf]);const s=Zn(e);
   let n,o;
   for (;;) {
     try {
@@ -15267,7 +15269,17 @@ function $uP5Q(e,t){if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))r
     gear:item=>({name:to(item.id,vh(item.affixes)),quality:Ue[item.quality]?.name??"",
       skills:(item.affixes||[]).filter(x=>x.stat==="skill"&&x.skill).map(x=>Wm(x.skill)+" +"+Math.round(x.value*100)+"%").join(" · ")}),
     card:id=>({name:jt(id),rank:inventoryCardRank(id)})
-  },name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q)}function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},{id:ABYSS_RAID,name:uiText(ABYSS_RAID_NAME),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealBuildSkills(hero,details=null){
+  },name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q)}function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},{id:ABYSS_RAID,name:uiText(ABYSS_RAID_NAME),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealPlanFor(hero){
+  try{return JSON.parse(localStorage.getItem("leiji.plan.v1."+hero.id))||{}}catch{return {}}
+}
+function ensureHeroSeals(hero){
+  if(!hero||!isStandaloneGame())return;
+  try{
+    const plan=sealPlanFor(hero);
+    return syncCharacterSkillSeals(hero,plan.skills||[],[plan.focus,plan.deity]);
+  }catch(error){console.warn("無法補足角色技能封印",error)}
+}
+function sealBuildSkills(hero,details=null){
   const job=LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(hero));
   if(!job)return [];
   for(const key of ["ro.custom.tools.v1.flow.","leiji.loadout.v1."]){
@@ -15279,6 +15291,10 @@ function $uP5Q(e,t){if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))r
         return spec.skillIds;
       }
     }catch{}
+  }
+  if(!sealPlanFor(hero).skills?.length&&job.modes.clear){
+    if(details)details.label=job.name+" · 預設推圖";
+    return job.modes.clear.skillIds;
   }
   return [];
 }

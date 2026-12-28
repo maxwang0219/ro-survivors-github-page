@@ -61,6 +61,8 @@ export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unl
       btn.className="ro-btn small primary";btn.type="button";btn.textContent="依配裝自動封印";
       desc.style.cssText="flex:1 1 160px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;color:#394e80";
       desc.textContent=rec.label+" · 保留 "+rec.skills;
+      if(capacity<3)desc.textContent+=" · 尚未解鎖 "+(3-capacity)+" 格";
+      else if(rec.next.length<3)desc.textContent+=" · 可封印技能不足，還缺 "+(3-rec.next.length)+" 招";
       row.append(desc,btn);note.prepend(row);
       btn.onclick=()=>{
         const ok=save(rec.next);
