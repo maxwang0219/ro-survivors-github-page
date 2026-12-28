@@ -2332,14 +2332,10 @@ export function openLoadoutManager(ctx) {
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
         rememberRecentLoadout(ctx,{kind:"apply-builtin",job:job.id,mode:btn.dataset.mode,label:`${job.name} · ${job.modes[btn.dataset.mode].label}`,at:Date.now()});
         setActiveLoadoutKey(target, btn.dataset.mode);
-        let sealRes = null;
         if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target) {
           try {
             const spec=res.flow;
             syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="clear"?"crowd":"boss"},spec.squad);
-            if (typeof ctx.syncSkillSeals === "function") {
-              sealRes = ctx.syncSkillSeals(target, { skills: spec.skillIds, focus: spec.skill, deity: spec.deity });
-            }
           } catch { res.syncFailed=true }
         }
         try{
@@ -2353,7 +2349,6 @@ export function openLoadoutManager(ctx) {
           petRes?.switched ? `<br>🐾 已自動更換推薦寵物：<b>${esc(petRes.name)}</b>` : "",
           petRes?.already ? `<br>🐾 寵物維持推薦：${esc(petRes.name)}` : "",
           petRes?.reason === "unowned" && petRes.suggested ? `<br>🐾 尚未持有推薦寵物（${esc(petRes.suggested)}），保留目前寵物。` : "",
-          sealRes?.sealed?.length ? `<br>🔒 已同步事蹟記錄者技能封印（${sealRes.sealed.length}/${sealRes.capacity}）：<b>${esc(sealRes.names.join("、"))}</b>` : "",
           res.added.length ? "<br>📦 已補發裝備："+esc(res.added.join("、")) : "",
           res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
