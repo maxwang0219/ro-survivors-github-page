@@ -202,3 +202,44 @@ test("directory modules bypass a cached game shell without sharing storage",()=>
     assert.match(page,/directory-directory-extra\.css\?v=/);
   }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test("skill-guide surfaces v2.14.0 skill damage multipliers for website and in-game NPC", async () => {
+  const { v214DamageInfo } = await import("../ro-survivors-frontend-2026-12-02/skill-guide.js");
+  const magnus = v214DamageInfo("magnus_exorcismus");
+  assert.equal(magnus.kind, "crowd");
+  assert.equal(magnus.solo, 11.983);
+  assert.equal(magnus.crowd, 8.582);
+  assert.match(magnus.badge, /11\.98/);
+
+  const brandish = v214DamageInfo("brandish_spear");
+  assert.equal(brandish.kind, "flat");
+  assert.equal(brandish.solo, 3.6456);
+
+  const sharpshot = v214DamageInfo("advanced_sharpshot");
+  assert.equal(sharpshot.kind, "pierce");
+  assert.equal(sharpshot.solo, 1.505);
+  assert.equal(sharpshot.crowd, 5.6474);
+
+  const spiral = v214DamageInfo("advanced_spiral");
+  assert.equal(spiral.kind, "spiral");
+  assert.equal(spiral.solo, 2.14511);
+  assert.equal(spiral.crowd, 1.9501);
+
+  const bowling = v214DamageInfo("bowling_bash");
+  assert.equal(bowling.kind, "bowling");
+  assert.ok(bowling.soloCol > bowling.solo);
+
+  const chainCrush = v214DamageInfo("advanced_chain_crush");
+  assert.equal(chainCrush.kind, "finisher");
+  assert.equal(chainCrush.solo, 5.9208);
+
+  const venom = v214DamageInfo("venom_dust");
+  assert.equal(venom.kind, "poison");
+  assert.equal(venom.solo, 1.6695);
+  assert.equal(venom.crowd, 2.4061);
+
+  const bash = v214DamageInfo("bash");
+  assert.equal(bash.kind, "none");
+  assert.equal(bash.solo, 1);
+  assert.equal(bash.badge, "");
+});

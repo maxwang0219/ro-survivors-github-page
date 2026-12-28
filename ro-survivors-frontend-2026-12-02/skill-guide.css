@@ -15,6 +15,8 @@
 #skill-guide .sg-list button,#skill-guide article>div{display:flex;align-items:center;gap:10px;text-align:left;width:100%}
 #skill-guide .sg-list button{margin-bottom:5px;background-color:white}
 #skill-guide .sg-list button[aria-pressed=true]{background:#395fac}
+#skill-guide .sg-v214{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-style:normal;font-size:12px;font-weight:700;background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;vertical-align:middle}
+#skill-guide .sg-list button[aria-pressed=true] .sg-v214{background:#ffffff26;color:#fff;border-color:#ffffff59}
 #skill-guide img{width:36px;height:36px;flex:none;image-rendering:pixelated;object-fit:contain}
 #skill-guide article img{width:58px;height:58px}
 #skill-guide strong{font-size:1.25em}

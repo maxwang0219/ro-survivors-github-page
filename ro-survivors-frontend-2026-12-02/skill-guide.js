@@ -1,4 +1,46 @@
+import { skillDamageFactor, poisonDamageFactor } from "./standalone-skill-damage.js";
+
 // Values are read from isolated weapon definitions. Random rolls never touch the player.
+const SOLO_GAME = { enemies: [], time: 0 };
+const CROWD_TARGET = { x: 0, y: 0 };
+const CROWD_GAME = {
+  enemies: Array.from({ length: 4 }, (_, i) => ({ x: 10 + i, y: 0, hp: 100, dead: false, removed: false, hiddenUntil: 0 })),
+  time: 0,
+};
+export function v214DamageInfo(id) {
+  if (id === "venom_dust") {
+    const solo = poisonDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id });
+    const crowd = poisonDamageFactor(CROWD_GAME, CROWD_TARGET, { src: id });
+    return { kind: "poison", solo, crowd, badge: `毒 ×${fmt(solo)}/${fmt(crowd)}` };
+  }
+  if (id === "advanced_sharpshot") {
+    const first = skillDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id, pierced: false });
+    const pierced = skillDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id, pierced: true });
+    return { kind: "pierce", solo: first, crowd: pierced, badge: `×${fmt(first)}/穿${fmt(pierced)}` };
+  }
+  if (id === "advanced_chain_crush") {
+    const solo = skillDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id, finisher: true });
+    const crowd = skillDamageFactor(CROWD_GAME, CROWD_TARGET, { src: id, finisher: true });
+    return { kind: "finisher", solo, crowd, badge: `終結 ×${fmt(solo)}/${fmt(crowd)}` };
+  }
+  if (id === "bowling_bash") {
+    const solo = skillDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id });
+    const crowd = skillDamageFactor(CROWD_GAME, CROWD_TARGET, { src: id });
+    const soloCol = skillDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id, part: "Bolos" });
+    const crowdCol = skillDamageFactor(CROWD_GAME, CROWD_TARGET, { src: id, part: "Bolos" });
+    return { kind: "bowling", solo, crowd, soloCol, crowdCol, badge: `×${fmt(solo)}/${fmt(crowd)}` };
+  }
+  if (id === "advanced_spiral") {
+    const solo = skillDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id });
+    const crowd = skillDamageFactor(CROWD_GAME, CROWD_TARGET, { src: id });
+    return { kind: "spiral", solo, crowd, badge: `×${fmt(solo)}/${fmt(crowd)}` };
+  }
+  const solo = skillDamageFactor(SOLO_GAME, CROWD_TARGET, { src: id });
+  const crowd = skillDamageFactor(CROWD_GAME, CROWD_TARGET, { src: id });
+  if (solo === 1 && crowd === 1) return { kind: "none", solo: 1, crowd: 1, badge: "" };
+  if (Math.abs(solo - crowd) < 1e-6) return { kind: "flat", solo, crowd, badge: `×${fmt(solo)}` };
+  return { kind: "crowd", solo, crowd, badge: `×${fmt(solo)}/${fmt(crowd)}` };
+}
 const radii={heal:140,blitz_beat:50,volcano:140,deluge:140,claymore_trap:85,sandman:110,
   lullaby:160,lokis_veil:150,sanctuary:130,venom_dust:100,graffiti:110,demonstration:95,
   warmth_sun:95,vending:241.5};
@@ -81,11 +123,35 @@ function skillInfo(id,api){
     target?.n===1||type==="single"||type==="projectile"?"單體":"其他";
   const desc=Array.from({length:max},(_,i)=>def.desc(i+1));
   const stats=[], details=def.details?.(), dmg=value(c.dmg,max),base=value(c.dmg,1);
+  const v214=v214DamageInfo(id);
   const bonus=rank=>fmt((api.guideHitMultiplier(id,rank)-1)*100);
   if(api.guideHitMultiplier(id,1)>1&&type!=="buff"&&!s.healing){
     stats.push("直接傷害額外加成 · 初始 +"+bonus(1)+"%，強化 "+(max-1)+" 次 +"+bonus(max)+"%，強化 10 次達上限 +"+bonus(11)+"%（不重複計算最終傷害）。");
   }
-  if(base>0&&dmg>0)stats.push("基礎傷害 "+fmt(dmg)+(dmg!==base?"（較 Lv.1 "+(dmg>base?"+":"")+fmt((dmg/base-1)*100)+"%）":""));
+  if(v214.kind==="flat"){
+    stats.push("v2.14.0 平衡倍率 ×"+fmt(v214.solo)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害 "+fmt(dmg*v214.solo)+(dmg!==base?"（Lv.1 "+fmt(base*v214.solo)+"，原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+  }else if(v214.kind==="crowd"){
+    stats.push("v2.14.0 平衡倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪（4+ 鄰怪）×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 孤立 "+fmt(base*v214.solo)+" ／ 群怪 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+  }else if(v214.kind==="spiral"){
+    stats.push("v2.14.0 平衡倍率 · 孤立（無鄰怪）×"+fmt(v214.solo)+" ／ 有鄰怪 ×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 有鄰怪 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 孤立 "+fmt(base*v214.solo)+" ／ 有鄰怪 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+  }else if(v214.kind==="pierce"){
+    stats.push("v2.14.0 平衡倍率 · 首發目標 ×"+fmt(v214.solo)+" ／ 穿透目標 ×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 首發 "+fmt(dmg*v214.solo)+" ／ 穿透 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 首發 "+fmt(base*v214.solo)+" ／ 穿透 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+  }else if(v214.kind==="bowling"){
+    stats.push("v2.14.0 平衡倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（二次碰撞再 ×1.75 → 孤立 ×"+fmt(v214.soloCol)+" ／ 群怪 ×"+fmt(v214.crowdCol)+"）");
+    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+"（碰撞 "+fmt(dmg*v214.soloCol)+"／"+fmt(dmg*v214.crowdCol)+"；原始 "+fmt(dmg)+"）");
+  }else if(v214.kind==="finisher"){
+    stats.push("v2.14.0 平衡倍率 · 終結技 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（一般段數 ×1）");
+    if(base>0&&dmg>0)stats.push("v2.14.0 終結技基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+"（一般段數 "+fmt(dmg)+"）");
+  }else if(v214.kind==="poison"){
+    stats.push("v2.14.0 毒傷倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（新上毒時套用一次）");
+    if(base>0&&dmg>0)stats.push("基礎傷害 "+fmt(dmg)+(dmg!==base?"（較 Lv.1 "+(dmg>base?"+":"")+fmt((dmg/base-1)*100)+"%）":""));
+  }else{
+    if(base>0&&dmg>0)stats.push("基礎傷害 "+fmt(dmg)+(dmg!==base?"（Lv.1 "+fmt(base)+"，較 Lv.1 "+(dmg>base?"+":"")+fmt((dmg/base-1)*100)+"%）":"")+" · v2.14.0 倍率 ×1（維持原值）");
+  }
   for(const [key,label,unit] of [["volleys","輪數"," 輪"],["ticks","作用次數"," 次"],["duration","持續"," 秒"],["count","基礎數量",""],["pierce","貫穿",""]]){
     const v=value(c[key],max);
     if(v>0&&(v!==1||key==="duration"||key==="pierce"))stats.push(label+" "+fmt(v)+unit);
@@ -106,7 +172,7 @@ function skillInfo(id,api){
   const shape={angle:c.cone?.angle||c.angle,line:lane?lane[1]/lane[0]:target==="pierce"?0.14:0,
     orbit:type==="orbit",ring:c.aim==="ring",scatter:!!c.area&&c.scatter!==false&&!api.groundHitRadius(id,value(c.area,max),c.tickRadius),wall:id==="fire_wall",random:id==="abracadabra",
     origin:s.self||c.radius&&type!=="projectile"||["signum_crucis","heal","vending","volcano","deluge","abracadabra","lullaby","lokis_veil","sanctuary","summon_flora","warmth_sun"].includes(id)};
-  return {id,shape,name:def.name,icon:api.icon(def.icon),mode:def.kind==="passive"?"被動":"主動",group,
+  return {id,shape,name:def.name,icon:api.icon(def.icon),mode:def.kind==="passive"?"被動":"主動",group,v214Badge:v214.badge,
     summary:desc[0],target:api.targets(id),max,desc,stats,details,size,first:first!==size?first:"",growth,simulation};
 }
 function talentInfo(node,api){
@@ -123,8 +189,8 @@ const plain=text=>{
 export function openSkillGuide(api){
   const box=document.createElement(api.mount?"div":"dialog");
   box.id="skill-guide";
-  box.setAttribute("aria-label","技能掉查員");
-  box.innerHTML=`<header><b>◆ 技能掉查員</b><button type="button">關閉</button></header>
+  box.setAttribute("aria-label","技能查詢員");
+  box.innerHTML=`<header><b>◆ 技能查詢員 · v2.14.0</b><button type="button">關閉</button></header>
     <nav aria-label="轉職階段"></nav>
     <section><select aria-label="職業"></select><select aria-label="技能方式"><option value="">全部技能</option><option>主動</option><option>被動</option></select>
     <select aria-label="效果類型"><option value="">全部效果</option></select><select aria-label="專精"><option value="">全部專精</option></select></section>
@@ -206,7 +272,9 @@ export function openSkillGuide(api){
       if(spec.value&&!row.specs.has(spec.value))continue;
       if(mode.value&&row.mode!==mode.value||kind.value&&row.group!==kind.value)continue;
       const b=el(list,"button");b.dataset.skill=row.id;icon(b,row);
-      const text=el(b,"span",row.name);el(text,"small",row.mode+" · "+row.group);el(text,"small",[...row.specs.values()].join("、"));
+      const text=el(b,"span",row.name);
+      if(row.v214Badge){const tag=el(text,"em",row.v214Badge);tag.className="sg-v214";}
+      el(text,"small",row.mode+" · "+row.group);el(text,"small",[...row.specs.values()].join("、"));
       b.onclick=()=>select(row,b);
     }
     list.scrollTop=0;
