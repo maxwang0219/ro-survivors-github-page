@@ -736,6 +736,77 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   return cards;
 }
 
+// Only called between completed local training runs, on a freshly read character.
+export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
+  if(!hero?.id || !trainingLearningEnabled() || !readPref("autoSockets",true))return false;
+  const rec=JSON.parse(ctx.storage.getItem("leiji.loadout.v1."+hero.id)||"null");
+  const job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
+  const mode=rec?.mode,spec=job?.modes[mode];
+  if(!spec || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
+  const squad=readPref("squad."+hero.id,null);
+  const count=squad?.enabled?Math.max(1,Math.min(5,Number(squad.count)||1)):1;
+  const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
+  const key=JSON.stringify([stage,difficulty,count]);
+  const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
+  if(!history || history.n<3)return false;
+  const account=ctx.readAccount(),stock={...account.jewels};
+  const draft={...hero,cards:{...hero.cards},inventory:hero.inventory.slice()};
+  const items={},originals={},desired={},blue=[],orange=[];
+  for(const [slot,uid] of Object.entries(hero.equipped)){
+    if(!uid)continue;
+    const index=hero.inventory.findIndex(x=>x.uid===uid);
+    const src=hero.inventory[index];
+    if(!src || !Array.isArray(src.cards) || originals[uid])return false;
+    originals[uid]=src;
+    const item=items[slot]=draft.inventory[index]={...src,cards:[...src.cards],jewels:[...(src.jewels||[])]};
+    desired[slot]=recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels);
+    for(const [i,k] of item.jewels.entries()){
+      if(/^b\.(dr|hp)\.[0-4]$/.test(k))blue.push({item,i,slot,k});
+      if(/^o\.(crit|critDmg)\.[0-4]$/.test(k))orange.push({item,i,slot,k});
+    }
+  }
+  const plan=planCards({...ctx,isOwner:false},draft,job,mode,spec,s=>desired[s]||[],stock,{},history);
+  let changed=false;
+  for(const [slot,item] of Object.entries(items)){
+    for(const [i,id] of (plan[slot]||[]).entries()){
+      if(!id || i>=item.cards.length || item.cards[i]===id || !(draft.cards[id]>0))continue;
+      if(ctx.socketCard(draft,item.uid,i,id)||item.cards[i]!==id)return false;
+      changed=true;
+    }
+  }
+  // Only recycle occupied flexible sockets. Keep skill, attribute, area and cooldown gems.
+  for(const {item,i,k} of [...blue,...orange]){
+    stock[k]=(stock[k]||0)+1;
+    item.jewels[i]=null;
+  }
+  const stats=ctx.stats(draft);
+  if(![stats.damageReduction,stats.critChance,stats.critMult].every(Number.isFinite))return false;
+  const picks=chooseOrange(stats,stock,orange.length,false);
+  function put(hole,k){
+    if(!(stock[k]>0))throw Error("缺少寶石");
+    stock[k]--;
+    hole.item.jewels[hole.i]=k;
+    changed ||= k!==hole.k;
+  }
+  orange.forEach((hole,i)=>put(hole,picks.length===orange.length?picks[i].key:hole.k));
+  let dr=stats.damageReduction;
+  const base=blue.filter(h=>desired[h.slot]?.[h.i]==="b.dr.4").length;
+  const goal=history.style==="防禦"?Math.min(blue.length,base+Math.ceil(history.deaths/history.n)):base;
+  const best=type=>[4,3,2,1,0].map(q=>"b."+type+"."+q).find(k=>stock[k]>0);
+  for(const [index,hole] of blue.entries()){
+    const want=index<goal && dr<.6-1e-9;
+    const k=want?best("dr")||best("hp"):best("hp")||best("dr");
+    put(hole,k);
+    if(k.startsWith("b.dr."))dr+=[.005,.0075,.01,.0125,.015][Number(k.at(-1))];
+  }
+  if(!changed)return false;
+  // Keep the original character's revision token for the shared stash writer.
+  hero.inventory=draft.inventory;
+  hero.cards=draft.cards;
+  ctx.saveCharacterWithStash(hero,{...account,jewels:stock});
+  return true;
+}
+
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");

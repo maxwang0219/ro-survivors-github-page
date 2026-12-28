@@ -932,7 +932,12 @@ function analytics(hero,api){
   const learningToggle=document.createElement("input");learningToggle.type="checkbox";learningToggle.checked=trainingLearningEnabled();learningToggle.style.marginRight="8px";
   learningRow.append(learningToggle,document.createTextNode("允許配裝與雷基累積本機實戰校準資料（隨現有雲端存檔同步）"));
   learningToggle.onchange=()=>{if(writePref("learning",learningToggle.checked))note(body,learningToggle.checked?"已開啟；之後完成的關卡會記錄職業、流派、裝備指紋、速度與隊伍設定。":"已關閉；往後只保留原有實戰分析，不再新增校準欄位。");else learningToggle.checked=!learningToggle.checked};
-  note(body,"校準只用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
+  const swapRow=el("label",body,null,"pt-note");
+  const swap=document.createElement("input");swap.type="checkbox";swap.checked=!!readPref("autoSockets",true);
+  swapRow.append(swap,document.createTextNode(" 雷基連戰自動調整卡片與寶石（本機）"));
+  swap.onchange=()=>{if(!writePref("autoSockets",swap.checked))swap.checked=!swap.checked};
+  note(body,"需開啟實戰校準並套用內建流派。同關卡、難度與隊伍人數累積 3 場後，常死亡偏防禦，至少 5 場全勝且很少死亡偏攻擊。只使用現有庫存，不消耗製作材料。");
+  note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
     const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty"])delete copy[key];return copy}).slice(0,10);

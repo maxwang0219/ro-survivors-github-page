@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { openLoadoutManager } from "../standalone-loadout-manager.js";
+import { openLoadoutManager, adjustTrainingSockets } from "../standalone-loadout-manager.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -14989,12 +14989,18 @@ K1(t,r.stage,(l,f,u,v)=>{!$uP0Q||f||!u||v!==r.stage||ce?.inParty()||Ah(e)||(Ws()
     cl();
     // Let the browser process disposal of the old scene before creating the next canvas.
     if(document.documentElement.classList.contains("touch"))await new Promise(done=>setTimeout(done,350));
-    if(!W&&!ce&&!X0)await $uP9Q(session);
+    if(!W&&!ce&&!X0)await $uP9Q(session,true);
   }finally{
     trainingTransition=battlePace.transitioning=false;
   }
 }
-async function $uP9Q(e){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);const t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
+async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
+if(between && isStandaloneGame() && !ce && $wQ0Z()){
+  try{
+    if(adjustTrainingSockets({storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
+       cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
+  }catch(error){console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
+}
 await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&($uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}
