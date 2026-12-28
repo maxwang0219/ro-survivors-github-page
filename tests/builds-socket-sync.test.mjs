@@ -107,6 +107,8 @@ test("builds.html 6-stat simulator follows exact upstream main budget and derive
   // Upstream main point budget & cost curve
   assert.equal(simCtx.statBudget(1), 48);
   assert.equal(simCtx.statBudget(70), 710);
+  assert.equal(simCtx.statBudget(80), 885);
+  assert.equal(simCtx.statBudget(90), 1080);
   assert.equal(simCtx.statBudget(99), 1273);
   assert.equal(simCtx.statCost(1), 2);
   assert.equal(simCtx.statCost(11), 3);
@@ -128,12 +130,16 @@ test("builds.html 6-stat simulator follows exact upstream main budget and derive
   assert.ok(Math.abs(d.flee - 0.297) < 1e-9);
   assert.ok(Math.abs(d.castSingle - 0.02) < 1e-9);
 
-  // All 17 jobs x 4 modes load valid presets
+  // All 17 jobs x 4 modes load valid presets for Lv 70, 80, 90, 99
   for (const job of ctx.JOBS) {
     for (const mode of ["clear", "hybrid", "boss", "raid"]) {
       const p70 = simCtx.getPresetStatsFor(job.id, mode, 70);
+      const p80 = simCtx.getPresetStatsFor(job.id, mode, 80);
+      const p90 = simCtx.getPresetStatsFor(job.id, mode, 90);
       const p99 = simCtx.getPresetStatsFor(job.id, mode, 99);
       assert.ok(simCtx.statTotalSpent(p70) <= 710, `${job.id}/${mode} Lv70 exceeds 710 pts`);
+      assert.ok(simCtx.statTotalSpent(p80) <= 885, `${job.id}/${mode} Lv80 exceeds 885 pts`);
+      assert.ok(simCtx.statTotalSpent(p90) <= 1080, `${job.id}/${mode} Lv90 exceeds 1080 pts`);
       assert.ok(simCtx.statTotalSpent(p99) <= 1273, `${job.id}/${mode} Lv99 exceeds 1273 pts`);
     }
   }

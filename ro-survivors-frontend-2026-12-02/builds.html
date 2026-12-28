@@ -158,8 +158,16 @@ li{margin:3px 0}
   /* Six-Stat Allocator Simulator */
   .stat-sim-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:14px;align-items:start}
   @media(max-width:860px){.stat-sim-layout{grid-template-columns:minmax(0,1fr)}}
-  .stat-budget-box{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--box);border:1px solid var(--line)}
-  .stat-budget-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  .stat-budget-box{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:var(--box);border:1px solid var(--line)}
+  .stat-budget-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+  @media(max-width:680px){.stat-budget-top{grid-template-columns:minmax(0,1fr)}}
+  .stat-lv-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .stat-lv-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  @media(max-width:520px){.stat-lv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .stat-lv-grid .btn{text-align:center;padding:7px 6px;font-size:12.5px;line-height:1.25}
+  .stat-lv-custom{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+  .stat-rank-stack{display:flex;flex-direction:column;gap:6px;min-width:176px}
+  .stat-rank-stack .btn{width:100%;text-align:center;padding:7px 12px;font-size:12.5px}
   .stat-budget-nums{display:flex;flex-wrap:wrap;gap:10px;font-size:13.5px;font-variant-numeric:tabular-nums}
   .stat-budget-nums b{font-size:15px}
   .stat-budget-over{color:#ef4444!important}
@@ -522,8 +530,6 @@ li{margin:3px 0}
           <div class="muted" id="stat-sim-hint">完全遵守上游 main 機制（Lv 70＝710 點 · Lv 99＝1,273 點 · 50 點以上 ATK/MATK 遞減）。<b>長按 ＋ / － 可連續快速加減</b>。</div>
         </div>
         <div class="mode-bar" style="margin:0">
-          <button type="button" class="btn" id="stat-load-70">📌 載入 Lv70 推薦</button>
-          <button type="button" class="btn" id="stat-load-99">👑 載入 Lv99 推薦</button>
           <button type="button" class="btn" id="stat-reset-btn">🔄 全部重置</button>
         </div>
       </div>
@@ -538,16 +544,22 @@ li{margin:3px 0}
 
       <div class="stat-budget-box">
         <div class="stat-budget-top">
-          <div class="mode-bar" style="margin:0;align-items:center">
-            <span style="font-size:13px;font-weight:800">角色等級：</span>
-            <button type="button" class="btn" data-stat-lv="70">Lv 70 (710點)</button>
-            <button type="button" class="btn active" data-stat-lv="99">Lv 99 (1,273點)</button>
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">
-              自訂 Lv
-              <input type="number" id="stat-lv-input" min="1" max="99" value="99" style="width:62px;padding:4px 6px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-weight:800;text-align:center" />
-            </label>
+          <div class="stat-lv-col">
+            <div class="stat-lv-grid">
+              <button type="button" class="btn" data-stat-lv="70">Lv 70<br><small style="opacity:.8">710 點</small></button>
+              <button type="button" class="btn" data-stat-lv="80">Lv 80<br><small style="opacity:.8">885 點</small></button>
+              <button type="button" class="btn" data-stat-lv="90">Lv 90<br><small style="opacity:.8">1,080 點</small></button>
+              <button type="button" class="btn active" data-stat-lv="99">Lv 99<br><small style="opacity:.8">1,273 點</small></button>
+            </div>
+            <div class="stat-lv-custom">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700">
+                自訂 Lv
+                <input type="number" id="stat-lv-input" min="1" max="99" value="99" style="width:64px;padding:4px 6px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-weight:800;text-align:center" />
+              </label>
+              <span class="muted" style="font-size:12px">點選上方等級將自動帶入該階段推薦點法；自訂 Lv 保留目前配點</span>
+            </div>
           </div>
-          <div class="mode-bar" style="margin:0;align-items:center">
+          <div class="stat-rank-stack">
             <button type="button" class="btn" data-stat-rank="1">一轉</button>
             <button type="button" class="btn active" data-stat-rank="2">二轉 / 進階二轉 (×1.25)</button>
           </div>
@@ -1370,10 +1382,42 @@ function parseStatString(text){
 function getPresetStatsFor(jobId, mode, lv){
   const j = JOBS.find(x => x.id === jobId) || JOBS[0];
   const cfg = mode === "raid" ? (RAID_BUILDS[currentRaid]?.jobs?.[j.id] || j.hybrid) : j[mode];
-  const key = lv <= 70 ? "lv70" : "lv99";
-  if(cfg?.stats?.[key]) return parseStatString(cfg.stats[key]);
-  if(j.stats6?.[key]) return { ...j.stats6[key] };
-  return { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 };
+  const base70 = cfg?.stats?.lv70 ? parseStatString(cfg.stats.lv70) : (j.stats6?.lv70 ? { ...j.stats6.lv70 } : { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 });
+  const base99 = cfg?.stats?.lv99 ? parseStatString(cfg.stats.lv99) : (j.stats6?.lv99 ? { ...j.stats6.lv99 } : { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 });
+  if(lv <= 70) return base70;
+  if(lv >= 99) return base99;
+  const target = statBudget(lv);
+  const t = (target - statBudget(70)) / Math.max(1, statBudget(99) - statBudget(70));
+  const cur = {};
+  for(const k of STAT_KEYS){
+    cur[k.id] = Math.max(STAT_MIN, Math.min(STAT_MAX, Math.round(base70[k.id] + (base99[k.id] - base70[k.id]) * t)));
+  }
+  while(statTotalSpent(cur) > target){
+    let pick = null, bestScore = -1;
+    for(const k of STAT_KEYS){
+      if(cur[k.id] <= STAT_MIN) continue;
+      const excess = cur[k.id] - Math.min(base70[k.id], base99[k.id]);
+      const score = excess * 100 + statCost(cur[k.id] - 1);
+      if(score > bestScore){ bestScore = score; pick = k.id; }
+    }
+    if(!pick) break;
+    cur[pick] -= 1;
+  }
+  for(let guard = 0; guard < 600; guard++){
+    const left = target - statTotalSpent(cur);
+    let pick = null, bestRatio = -1;
+    for(const k of STAT_KEYS){
+      if(cur[k.id] >= base99[k.id] || cur[k.id] >= STAT_MAX) continue;
+      if(statCost(cur[k.id]) > left) continue;
+      const gap = base99[k.id] - cur[k.id];
+      const span = Math.max(1, base99[k.id] - base70[k.id]);
+      const ratio = gap / span + base99[k.id] * 0.0001;
+      if(ratio > bestRatio){ bestRatio = ratio; pick = k.id; }
+    }
+    if(!pick) break;
+    cur[pick] += 1;
+  }
+  return cur;
 }
 
 let statSimMode = "clear";
@@ -1608,8 +1652,6 @@ document.getElementById("stat-lv-input").addEventListener("input", e => {
 document.querySelectorAll("[data-stat-rank]").forEach(b => {
   b.onclick = () => { statSimRank = Number(b.dataset.statRank); updateStatSimUI(); };
 });
-document.getElementById("stat-load-70").onclick = () => { loadStatPreset(currentId, statSimMode, 70); updateStatSimUI(); };
-document.getElementById("stat-load-99").onclick = () => { loadStatPreset(currentId, statSimMode, 99); updateStatSimUI(); };
 document.getElementById("stat-reset-btn").onclick = () => { statSimValues = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 }; updateStatSimUI(); };
 document.getElementById("stat-eq-atk").addEventListener("input", e => {
   statSimEqAtk = Number(e.target.value) || 0;
