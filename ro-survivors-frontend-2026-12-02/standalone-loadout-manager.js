@@ -300,6 +300,38 @@ function writeCustomStore(ctx, data) {
 }
 
 // Work on a private stash until character and account are saved together.
+const critGem = key => key === "o.crit.4" || key === "o.critDmg.4";
+// At most six head sockets. For a fixed split, the highest qualities dominate.
+function chooseOrange(stats, stock, size, allowCraft) {
+  const values = {crit:[.01,.015,.02,.025,.03],critDmg:[.05,.06,.075,.10,.15]};
+  const pool = type => {
+    const result = [];
+    for (let q=4;q>=0;q--) {
+      const key="o."+type+"."+q;
+      for(let i=0;i<stock[key] && result.length<size;i++)
+        result.push({key,value:values[type][q]});
+    }
+    // Estimate missing gems at minimum quality. Recompute after each actual craft.
+    if (allowCraft) while(result.length<size)
+      result.push({key:"o."+type+".4",value:values[type][0],missing:true});
+    return result;
+  };
+  const rate=pool("crit"), damage=pool("critDmg");
+  let best=null;
+  for(let n=0;n<=Math.min(size,rate.length);n++){
+    const chance=rate.slice(0,n).reduce((v,g)=>v+g.value,stats.critChance);
+    const mult=damage.slice(0,size-n).reduce((v,g)=>v+g.value,stats.critMult);
+    const score=Math.min(1,chance)*(mult-1);
+    const gems=rate.slice(0,n).concat(damage.slice(0,size-n));
+    const cost=gems.filter(g=>g.missing).length;
+    if(!best || score>best.score+1e-10 ||
+       (Math.abs(score-best.score)<1e-10 && cost<best.cost))
+      best={score,cost,gems};
+    if(chance>=1-1e-10)break;
+  }
+  return best.gems;
+}
+
 function jewelSupply(ctx,target,stock,crafted,missing) {
   const account = { ...stock, jewels:{ ...stock.jewels } };
   const jeweler = ctx.loadoutJeweler?.(() => account, next => {
@@ -659,6 +691,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const stashJewels = account.jewels;
 
   // Defer DR until every card and talent is in place. Count only actual socketed quality.
+  const pendingOrange = [];
   const pendingDR = [];
   let hpSwaps = 0;
   const desiredJewelsForSlot = slot => {
@@ -672,7 +705,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const keys = desiredJewelsForSlot(slot);
     const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
     const usable = holes && keys.length && keys.every(k => !ctx.parseJewel || ctx.parseJewel(k));
-    return [spec.cards[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && k === "b.dr.4" ? null : k) : null];
+    return [spec.cards[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && (k === "b.dr.4" || critGem(k)) ? null : k) : null];
   });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
@@ -716,6 +749,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       for (let i = 0; i < holes; i++) {
         const want = wantJewels[i];
         if (!want) continue;
+        if(ctx.stats && critGem(want)){
+          pendingOrange.push({item,i,want});
+          continue;
+        }
         if (ctx.stats && want === "b.dr.4") {
           pendingDR.push({item,i});
           continue;
@@ -740,6 +777,42 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
     item.jewels[i] = key;
     if (key) jewelCount++;
+  }
+  let orangeNote="";
+  if(pendingOrange.length){
+    const stats=ctx.stats(target);
+    if(Number.isFinite(stats?.critChance) && Number.isFinite(stats?.critMult) && stats.critMult>=1){
+      const size=pendingOrange.length;
+      // Only pay for missing gems in the winning split, never for hypothetical trials.
+      for(let attempt=0;ctx.isOwner && attempt<size;attempt++){
+        if(chooseOrange(stats,stashJewels,size,false).length===size)break;
+        const plan=chooseOrange(stats,stashJewels,size,true);
+        const need=plan.find(g=>g.missing);
+        if(!need)break;
+        // Reserve existing picks so take cannot reuse one gem for multiple holes.
+        const reserved=plan.filter(g=>!g.missing);
+        for(const g of reserved)stashJewels[g.key]--;
+        let made;
+        try { made=take(need.key); } finally { for(const g of reserved)stashJewels[g.key]++; }
+        if(!made)break;
+        stashJewels[made]=(stashJewels[made]??0)+1;
+      }
+      const picks=chooseOrange(stats,stashJewels,size,false);
+      for(const [index,{item,i}] of pendingOrange.entries()){
+        const key=picks[index]?.key;
+        if(!key)continue;
+        stashJewels[key]--;
+        item.jewels[i]=key;
+        jewelCount++;
+      }
+      const rate=picks.filter(g=>g.key.startsWith("o.crit.")).length;
+      orangeNote="頭飾動態配石 · 爆擊 ×"+rate+"、爆傷 ×"+(picks.length-rate);
+    }else{
+      for(const {item,i,want} of pendingOrange){
+        item.jewels[i]=take(want);
+        if(item.jewels[i])jewelCount++;
+      }
+    }
   }
   // Inspect the actual result, including preserved gems and failed crafts.
   for (const slot of SLOTS) {
@@ -781,7 +854,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentPointsPending = Math.max(0, target.jobLevel - after);
   return {
     jobName: jobEntry.name,
-    hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
+    orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
     equippedCount,
     talentTotal,
     before,after,
@@ -1103,6 +1176,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(result.missingCards?.length)lines.push("缺少推薦卡片："+result.missingCards.join("、"));
   if(result.missingJewels.length)lines.push("缺少寶石／材料："+result.missingJewels.join("、"));
   if(result.materialShortage)lines.push(result.materialShortage);
+  if(result.orangeNote)lines.push(result.orangeNote);
   if(result.hpSwaps)lines.push("常駐減傷已達 60%，改配最大 HP 寶石 ×"+result.hpSwaps);
   if(result.openSockets?.length)lines.push("尚有空孔："+result.openSockets.join("、"));
   if(result.noRecipe)lines.push("部分技能沒有對應寶石配方。");
@@ -1335,7 +1409,7 @@ export function openLoadoutManager(ctx) {
               <p><b>武器詞綴優先順序</b> ${esc(affixNames("weapon"))}</p>
               <p><b>防具、盾牌與飾品詞綴優先順序</b> ${esc(affixNames("armor"))}</p>
               <p><b>卡片配置：</b>${esc(cardLines.join("；")||"未列卡片")}</p>
-              <p><b>寶石預設（套用時常駐減傷達 60% 後，其餘減傷孔改配最大 HP）：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
+              <p><b>寶石預設（套用時保留冷卻與範圍，按常駐爆擊率與爆傷調整頭飾。常駐減傷達 60% 後，其餘減傷孔改配最大 HP）：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
               <p>套用時會再依背包可用裝備、技能詞條及屬性評分挑選；寶石依技能配方與流派用途配置。實際效果仍以角色可用孔位和材料為準。</p>
             </details>
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
@@ -1482,6 +1556,7 @@ export function openLoadoutManager(ctx) {
           res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
+          res.orangeNote ? "<br>"+esc(res.orangeNote) : "",
           res.hpSwaps ? "<br>常駐減傷已達 60%，改配最大 HP 寶石 ×" + res.hpSwaps : "",
           res.openSockets?.length ? "<br>⚠️ 尚有空孔：" + esc(res.openSockets.join("、")) : "",
           res.noRecipe ? "<br>⚠️ 部分欄位無對應寶石配方，保留原有寶石。" : "",

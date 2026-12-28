@@ -647,6 +647,15 @@ def main():
                 blue["armor"] = ["b.dr.4", "b.dr.4" if count == 4 else "b.hp.4"]
                 blue["garment"] = ["b.dr.4", "b.hp.4"]
                 blue["shoes"] = ["b.hp.4" if count == 2 else "b.dr.4", "b.hp.4"]
+            orange = source_build.get("orangePreset")
+            if orange is not None:
+                allowed = {"o.crit.4", "o.critDmg.4", "o.cd.4", "o.area.4"}
+                if set(orange) != {"head_top", "head_mid", "head_low"} or any(
+                    len(pair) != 2 or not set(pair) <= allowed for pair in orange.values()
+                ):
+                    raise ValueError(f"Invalid orange preset for {jid}/{mode}")
+                key = "recommendedJewels" if "recommendedJewels" in spec else "testedJewels"
+                spec.setdefault(key, {}).update(orange)
         out_jobs.append(entry)
 
     source = {
