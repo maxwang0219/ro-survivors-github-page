@@ -922,6 +922,87 @@ body.in-shared-hunt #hud.has-battle-controls #speed-btn { display: none; }
 }
 .go-skill-icons { display: flex; flex-wrap: wrap; gap: 4px; }
 
+/* End-of-run cards: group by MVP / Mini / Normal, stack identical cards, 4 per row. */
+#go-stats .go-cards.go-card-groups {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  gap: 8px;
+  max-height: min(34vh, 320px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 3px;
+  padding-bottom: 2px;
+}
+.go-card-group {
+  flex: none;
+  min-width: 0;
+}
+.go-card-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  line-height: 1.35;
+  margin-bottom: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #edf3ff;
+  color: var(--ro-blue-2);
+}
+.go-card-rank-2 .go-card-group-title {
+  background: #fff3d6;
+  color: #9a5b00;
+}
+.go-card-rank-1 .go-card-group-title {
+  background: #f3e8ff;
+  color: #6d28d9;
+}
+.go-card-rank-0 .go-card-group-title {
+  background: #edf3ff;
+  color: #35507d;
+}
+.go-card-group-count {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  opacity: 0.85;
+}
+.go-card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.go-card-stack {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+#go-stats .go-cards.go-card-groups .go-card-stack img.cardimg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+.go-card-qty {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(18, 24, 38, 0.88);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
 #cp-prim .prim-effect {
   white-space: pre-line;
   grid-column: 1 / -1;

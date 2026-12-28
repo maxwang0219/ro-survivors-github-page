@@ -66,3 +66,38 @@ export function hasHighSkillRoll(item, threshold = 19) {
     a?.stat === "skill" && a.skill && Number.isFinite(a.value)
     && a.value >= threshold / 100 - Number.EPSILON && a.value <= 0.20 + Number.EPSILON);
 }
+
+// Group post-run cards by monster rank (MVP -> Mini -> Normal) and stack identical card IDs.
+export function groupRunCards(cards, rankOf) {
+  const buckets = new Map([
+    [2, new Map()],
+    [1, new Map()],
+    [0, new Map()],
+  ]);
+  for (let index = 0; index < (cards?.length ?? 0); index++) {
+    const id = cards[index];
+    const rawRank = typeof rankOf === "function" ? rankOf(id) : 0;
+    const rank = rawRank === 2 ? 2 : rawRank === 1 ? 1 : 0;
+    const key = String(id);
+    const map = buckets.get(rank);
+    const existing = map.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      map.set(key, { id, count: 1, index });
+    }
+  }
+  const result = [];
+  for (const rank of [2, 1, 0]) {
+    const items = Array.from(buckets.get(rank).values());
+    if (!items.length) continue;
+    const total = items.reduce((sum, entry) => sum + entry.count, 0);
+    result.push({
+      rank,
+      key: rank === 2 ? "mvp" : rank === 1 ? "mini" : "normal",
+      total,
+      items,
+    });
+  }
+  return result;
+}
