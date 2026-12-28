@@ -67,6 +67,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
   return {validatedTalents,before,after:spent(validatedTalents)};
 }
 
+import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
 import { buildSignature, readPref, trainingLearningEnabled } from "./play-tools.js";
 
@@ -867,6 +868,26 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
 
 // Only called between completed local training runs, on a freshly read character.
 // Share the existing cloud combat log. Never pool different stages, parties or difficulties.
+// Scenario endpoints mirror the game, without guessing how many times a skill hit.
+const isolated = {enemies:[],time:0};
+const surrounded = {enemies:Array.from({length:4},()=>({x:1,y:1,hp:1})),time:0};
+const victim = {x:0,y:0};
+export function flowFactor(id,mode){
+  const factor=id==="venom_dust"?poisonDamageFactor:skillDamageFactor;
+  const hit={src:id};
+  // Piercing and finishing are conditional. Compare their potential only
+  // in the relevant part of the rotation, never as a blanket multiplier.
+  const solo=factor(isolated,victim,hit);
+  const crowd=factor(surrounded,victim,{...hit,pierced:true});
+  const weight=mode==="boss"?0:mode==="clear"?1:0.5;
+  let value=solo+(crowd-solo)*weight;
+  if(id==="advanced_chain_crush"){
+    const last={...hit,finisher:true};
+    const finish=(1-weight)*factor(isolated,victim,last)+weight*factor(surrounded,victim,last);
+    value=(5*value+CHAIN_CRUSH_FINISHER*finish)/(5+CHAIN_CRUSH_FINISHER);
+  }
+  return value;
+}
 export function learnFlow(ctx, hero, job, mode, history, source) {
   const base=job.modes[mode];
   if (!base || !history || history.n<5) return base;
@@ -885,7 +906,11 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
     if(shares.length>=5)scores.set(id,shares.reduce((a,b)=>a+b,0)/shares.length);
   }
   const score=id=>scores.get(id)??0;
-  const order=ids=>[...ids].sort((a,b)=>score(b)-score(a));
+  // Recorded damage already includes multipliers. Only break close rankings
+  // (at most one percentage point). All eligibility thresholds use raw shares.
+  const factors=new Map([...scores.keys()].map(id=>[id,flowFactor(id,mode)]));
+  const rank=id=>score(id)+Math.min(.01,score(id)*.05)*Math.min(1,Math.max(0,Math.log2(factors.get(id)??1)/3));
+  const order=ids=>[...ids].sort((a,b)=>rank(b)-rank(a));
   const prefer=ids=>{
     const first=order(ids)[0];
     return (ids[0]!=="basic"||scores.has("basic"))&&score(first)>=.12&&score(first)>score(ids[0])+.06?[first,...ids.filter(x=>x!==first)]:ids.slice();
@@ -925,7 +950,7 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
     if(pair.length===2&&pair.every(k=>k.startsWith(old[0][0]+"."+pick+".")&&(!ctx.parseJewel||ctx.parseJewel(k))))tuned[slot]=pair;
   }
   if(Object.keys(tuned).length)spec.testedJewels={...base.testedJewels,...tuned};
-  spec.calibration={samples:rows.length,top,share:score(top),tuned};
+  spec.calibration={samples:rows.length,top,share:score(top),factor:factors.get(top),tuned};
   return spec;
 }
 
@@ -1048,7 +1073,7 @@ function auditChanges(ctx,id,before,after,meta){
   const stats=history?history.n+" 場、死亡 "+history.deaths+" 次 · "+history.style:"尚無相同條件樣本";
   const cal=spec?.calibration;
   const summary=history||spec?[stats]:[];
-  if(cal?.top)summary.push(skill(cal.top)+" 平均傷害占比 "+Math.round(cal.share*100)+"%");
+  if(cal?.top)summary.push(skill(cal.top)+" 平均傷害占比 "+Math.round(cal.share*100)+"%"+(cal.factor>1?" · 流派情境倍率參考 ×"+cal.factor.toFixed(2):""));
   if(meta.note)summary.push(meta.note);
   else if(!cal)summary.push("技能與詞條沿用流派預設，需同條件 5 場");
   for(const slot of SLOTS){
@@ -2206,7 +2231,7 @@ export function openLoadoutManager(ctx) {
         const learned=job.id===activeJobId?trainingEvidence(target,job.id,mode):"";
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
-            ${m.calibration?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 技能、詞條與寶石</div>':""}
+            ${m.calibration?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
             ${mode==="clear"&&target?supplyHistory(ctx,target):""}
             <h4><span>${esc(m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>

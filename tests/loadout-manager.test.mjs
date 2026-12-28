@@ -1368,3 +1368,29 @@ test("Assassin Cross capped presets retain Osiris and raid utility and use three
     }
   }
 });
+test("Scenario multipliers only order closely matched observed attacks after five samples",async()=>{
+  const {flowFactor,learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  assert.equal(flowFactor("advanced_sharpshot","boss"),1.505);
+  assert.equal(flowFactor("advanced_sharpshot","clear"),5.6474);
+  assert.ok(Math.abs(flowFactor("advanced_chain_crush","boss")-(5+1.8*5.9208)/6.8)<1e-9);
+  assert.equal(flowFactor("basic","clear"),1);
+  const job=LOADOUT_JOBS.find(j=>j.id==="professor"),mode="clear",base=job.modes[mode];
+  const ctx={flowSkills:()=>new Map(base.skillIds.map(id=>[id,{deity:true}]))};
+  const row={job:job.id,auto:true,stage:"map",mode,cardDifficulty:"普通",total:1000,sums:[["advanced_soul_burn",401],["heavens_drive",400]]};
+  const history={key:JSON.stringify(["map","普通",1]),n:5};
+  const run=n=>learnFlow(ctx,{},job,mode,history,Array(n).fill(row));
+  assert.equal(run(4),base);
+  assert.equal(run(5).calibration.top,"heavens_drive");
+  assert.equal(run(5).calibration.share,.4);
+  row.sums[0][1]=510;
+  assert.equal(run(5).calibration.top,"advanced_soul_burn");
+  assert.equal(run(5).deity,"advanced_soul_burn");
+});
+test("Phase one focus, deity and Professor boss socket presets",()=>{
+  for(const [id,mode,skill] of [["paladin","clear","grand_cross"],["professor","clear","heavens_drive"],["professor","boss","advanced_soul_burn"]]){
+    const spec=LOADOUT_JOBS.find(j=>j.id===id).modes[mode];
+    assert.deepEqual([spec.skill,spec.deity],[skill,skill]);
+    if(mode==="boss")for(const slot of ["weapon","shield","acc1","acc2"])
+      assert.deepEqual(spec.testedJewels[slot],Array(2).fill(slot.startsWith("acc")?"y.advanced_soul_burn.haste.4":"r.advanced_soul_burn.4"));
+  }
+});
