@@ -4,7 +4,7 @@ export function toggleSkillSeal({ selected, available, capacity }, id) {
   return [...selected, id];
 }
 
-export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unlock, save }) {
+export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unlock, save, suggest }) {
   const points = n => tr(`${n} pts`, `${n} pts`, `${n} 點`, `${n} pts`, `${n} pt`);
   const remove = tr("Quitar sello", "Unseal", "解除封印", "Remover selo", "封印解除");
   const empty = tr("Libre", "Empty", "空欄", "Livre", "空き");
@@ -53,6 +53,20 @@ export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unl
       <div class="seal-note" role="status">${message || help}</div>
       <div class="seal-grid chr-scroll">${tiles.join("")}</div>`;
     root.querySelector(".seal-grid").scrollTop = scroll;
+    const rec=suggest?.(state);
+    if(rec&&capacity>0){
+      const note=root.querySelector(".seal-note");
+      const row=document.createElement("div"),btn=document.createElement("button"),desc=document.createElement("span");
+      row.style.cssText="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0";
+      btn.className="ro-btn small primary";btn.type="button";btn.textContent="依配裝自動封印";
+      desc.style.cssText="flex:1 1 160px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;color:#394e80";
+      desc.textContent=rec.label+" · 保留 "+rec.skills;
+      row.append(desc,btn);note.prepend(row);
+      btn.onclick=()=>{
+        const ok=save(rec.next);
+        render(!ok?failed:rec.next.length<capacity?"可封印技能不足，已保留配裝與雷基技能。":"已依目前流派封印，雷基開場前會再確認。");
+      };
+    }
 
     root.querySelector("[data-unlock-seal]")?.addEventListener("click", event => {
       event.currentTarget.disabled = true;
