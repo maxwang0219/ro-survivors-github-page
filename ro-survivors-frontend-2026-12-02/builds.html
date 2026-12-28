@@ -35,7 +35,7 @@ body{
   background:var(--sub);color:var(--text);text-decoration:none;font:inherit;font-size:14px;font-weight:700;cursor:pointer;
 }
 .btn.active{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
-.nav-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;position:sticky;top:max(6px,env(safe-area-inset-top));z-index:20;background:var(--bg);padding:6px 0}
+.nav-tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;position:sticky;top:max(6px,env(safe-area-inset-top));z-index:20;background:var(--bg);padding:6px 0}
 .talent-frame{width:100%;height:76vh;height:76dvh;min-height:540px;border:1px solid var(--line);border-radius:14px;background:#fff}
 .muted{color:var(--muted);font-size:13px}
 h2{margin:0 0 10px;font-size:17px}
@@ -219,8 +219,8 @@ li{margin:3px 0}
   <nav class="nav-tabs" role="tablist">
     <button type="button" class="btn active" data-view="overview">📋 總覽</button>
     <button type="button" class="btn" data-view="detail">🔍 配裝</button>
-    <button type="button" class="btn" data-view="talents">🌳 模擬天賦</button>
     <button type="button" class="btn" data-view="stats">📊 六大屬性模擬</button>
+    <button type="button" class="btn" data-view="talents">🌳 模擬天賦</button>
   </nav>
 
   <!-- OVERVIEW -->
