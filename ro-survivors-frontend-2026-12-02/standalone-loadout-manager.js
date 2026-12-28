@@ -190,6 +190,19 @@ export function applyRecommendedPet(ctx, target, petId) {
   return ctx.applyPet?.(target, petId) === true;
 }
 
+export function autoSwitchRecommendedPet(ctx, jobEntry, mode, target) {
+  if (!ctx || !jobEntry || !target || typeof ctx.applyPet !== "function") return null;
+  const ownedMap = ctx.readPets?.()?.pets;
+  if (!ownedMap) return null;
+  const rec = recommendedPetsForMode(jobEntry, mode, ctx.petCatalog, ownedMap, ctx.petName, ctx.petEffects, ctx.petScore);
+  const pick = rec.pets.find(p => p.owned) || rec.budgetPets.find(p => p.owned);
+  if (!pick) return { switched: false, reason: "unowned", suggested: rec.pets[0]?.name || rec.budgetPets[0]?.name || "" };
+  if (target.pet === pick.id) return { switched: false, already: true, petId: pick.id, name: pick.name };
+  const previousPet = target.pet;
+  if (!applyRecommendedPet(ctx, target, pick.id)) return { switched: false, reason: "failed", petId: pick.id, name: pick.name };
+  return { switched: true, petId: pick.id, name: pick.name, previousPet };
+}
+
 export function slotSkills(spec, slot) {
   if (slot === "weapon" && spec.weaponSkills?.length) return spec.weaponSkills;
   return spec.gearSkills?.length ? spec.gearSkills : [spec.gearSkill];
@@ -1966,6 +1979,8 @@ export function openLoadoutManager(ctx) {
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const res = applyBuiltInLoadout(ctx, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
+        const petRes = autoSwitchRecommendedPet(ctx, job, btn.dataset.mode, target);
+        if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
         rememberRecentLoadout(ctx,{kind:"apply-builtin",job:job.id,mode:btn.dataset.mode,label:`${job.name} · ${job.modes[btn.dataset.mode].label}`,at:Date.now()});
         setActiveLoadoutKey(target, btn.dataset.mode);
         if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target) {
@@ -1975,6 +1990,9 @@ export function openLoadoutManager(ctx) {
           } catch { res.syncFailed=true }
         }
         const extra = [
+          petRes?.switched ? `<br>🐾 已自動更換推薦寵物：<b>${esc(petRes.name)}</b>` : "",
+          petRes?.already ? `<br>🐾 寵物維持推薦：${esc(petRes.name)}` : "",
+          petRes?.reason === "unowned" && petRes.suggested ? `<br>🐾 尚未持有推薦寵物（${esc(petRes.suggested)}），保留目前寵物。` : "",
           res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",

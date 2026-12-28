@@ -1264,3 +1264,50 @@ test("Leiji five-slot skills, focus and Lv20 deity match the selected flow", () 
     assert.equal(preset.deity, focus);
   }
 });
+
+test("autoSwitchRecommendedPet switches to top owned mode pet, falls back to budget, and preserves current when unowned", async () => {
+  const { autoSwitchRecommendedPet } = await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const job = LOADOUT_JOBS.find(j => j.id === "champion") || LOADOUT_JOBS[0];
+  const petCatalog = [
+    { id: "garm_baby" },
+    { id: "goblin_leader" },
+    { id: "maya" },
+    { id: "poporing" },
+    { id: "drops" },
+  ];
+  const names = { garm_baby: "卡崙寶寶", goblin_leader: "哥布靈首領", maya: "瑪雅", poporing: "波波利", drops: "土波利" };
+  const effects = {
+    garm_baby: ["+4% 移速", "+3 冷卻"],
+    goblin_leader: ["+7.5% 全傷害"],
+    maya: ["+3 護甲", "+8% 最大HP"],
+    poporing: ["-4.5% 減傷"],
+    drops: ["+6% 傷害"],
+  };
+  const makeCtx = (owned) => ({
+    petCatalog,
+    readPets: () => ({ pets: owned }),
+    petName: id => names[id] || id,
+    petEffects: id => effects[id] || [],
+    petScore: () => 10,
+    applyPet: (t, id) => { t.pet = id; return true; },
+  });
+
+  // 1. Owns clear pet -> switches automatically
+  const hero1 = { id: "h1", pet: "maya" };
+  const r1 = autoSwitchRecommendedPet(makeCtx({ garm_baby: { owned: true }, maya: { owned: true } }), job, "clear", hero1);
+  assert.equal(r1.switched, true);
+  assert.equal(hero1.pet, "garm_baby");
+  assert.equal(r1.previousPet, "maya");
+
+  // 2. Already equipped -> no redundant switch
+  const r2 = autoSwitchRecommendedPet(makeCtx({ garm_baby: { owned: true } }), job, "clear", hero1);
+  assert.equal(r2.switched, false);
+  assert.equal(r2.already, true);
+
+  // 3. Owns none of the recommended pets -> keeps current pet safely
+  const hero3 = { id: "h3", pet: "custom_pet" };
+  const r3 = autoSwitchRecommendedPet(makeCtx({}), job, "boss", hero3);
+  assert.equal(r3.switched, false);
+  assert.equal(r3.reason, "unowned");
+  assert.equal(hero3.pet, "custom_pet");
+});
