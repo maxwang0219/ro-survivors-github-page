@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { openLoadoutManager, adjustTrainingSockets, analysisPanel, trainingTrace } from "../standalone-loadout-manager.js";
+import { openLoadoutManager, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId } from "../standalone-loadout-manager.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -15053,6 +15053,7 @@ lobby.$uP10Q=$uP10Q;
           parseJewel:na,
           jewelName:k=>na(k)?Yn(na(k)):k,
           refreshAvatar:tc,
+          syncSkillSeals:(target,{skills,focus,deity}={})=>syncCharacterSkillSeals(target,skills,[focus,deity]),
           storage:ds,
           keyFor:xa,
           lineage:ao,
@@ -15255,8 +15256,44 @@ function $uP5Q(e,t){if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))r
     gear:item=>({name:to(item.id,vh(item.affixes)),quality:Ue[item.quality]?.name??"",
       skills:(item.affixes||[]).filter(x=>x.stat==="skill"&&x.skill).map(x=>Wm(x.skill)+" +"+Math.round(x.value*100)+"%").join(" · ")}),
     card:id=>({name:jt(id),rank:inventoryCardRank(id)})
-  },name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q)}function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},{id:ABYSS_RAID,name:uiText(ABYSS_RAID_NAME),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function $uP8Q(e){if(!$uP0Q)return;const t=st(e);if(!t||!isStandaloneGame()||ce?.inParty())return $uP7Q("\u8ACB\u5148\u96E2\u958B\u968A\u4F0D\u518D\u958B\u59CB\u55AE\u4EBA\u7DF4\u529F\u3002");if($uP3Q(e))return $uP4Q(e);if(Ah(e))return $uP7Q("\u9084\u6709\u9032\u884C\u4E2D\u7684\u6230\u9B25\uFF0C\u8ACB\u5148\u5230\u9060\u5F81\u968A\u9577\u8655\u7406\u672A\u5B8C\u6210\u7684\u95DC\u5361\u3002");if(bb(t))return $uP7Q("\u8ACB\u5148\u88DD\u5099\u8077\u696D\u6240\u9700\u7684\u6B66\u5668\u3002");const n=$uP6Q(t);if(!n.length)return $uP7Q("\u76EE\u524D\u6C92\u6709\u53EF\u7DF4\u529F\u7684\u55AE\u4EBA\u95DC\u5361\u3002");const i=yg(t),o=Oc(t),c=GE(awakenRank$(o.rank,characterSpriteLook(t))),s=[...new Set(i.starts.map(r=>r.skill).filter(r=>we[r]?.create))].slice(0,c),d=VE(o.id,i.learned).map(r=>r.id).filter(r=>{const a=we[r];return a&&(!a.needsShield||i.shield)&&(!a.weapons||a.weapons.includes(i.weapon?.wtype??""))}),g=[...new Set([...s,...d])].map(r=>({id:r,name:Wm(r),deity:we[r].kind==="weapon"&&fu(r)})),p=bj(i.weapon?.wtype),y=Tj(p)?{id:p,name:"\u666E\u901A\u653B\u64CA"}:null,m=zo(t).some(({slot:r,inst:a})=>(r==="acc1"||r==="acc2")&&a.cards?.includes(4144)),h=Hi.filter(r=>r.id!=="skill").map(({id:r,name:a})=>({id:r,name:a,items:Object.values(Rs).filter(l=>l.slot===r).map(({id:l,name:f,slot:u})=>({id:l,name:f,slot:u}))}));const have=new Set(t.inventory.flatMap(x=>x.cards||[]));const sources=sK();
-$pX.z6({id:e,stages:n,supply:{louyang:Pt().materials[ku]??0,[XMAS_STAGE]:Pt().materials[XMAS_STOCKING.item]??0},eventMin:hl(t)<zg("louyang").gsMin?zg("louyang").gsMin:0,hunts:Object.keys(Zt).filter(k=>Zt[k]&&!t.cards?.[k]&&!have.has(+k)).map(k=>({key:"c"+k,name:jt(+k),stages:[...new Set((sources.get(+k)||[]).filter(x=>!x.ball).map(x=>We[x.stage]?.id).filter(id=>n.some(st=>st.id===id)))]})).filter(x=>x.stages.length),items:[...Object.keys(Zt).filter(id=>Zt[id]).map(id=>['c'+id,'卡片 · '+jt(+id)]),...Object.keys(Ae).filter(id=>Ae[id]?.slot&&!Du(+id)&&!Ae[id].starter).map(id=>['g'+id,'裝備 · '+to(+id,'')])],chestGroups:h,skills:g,fixed:s,max:c,weaponBasic:p,held:zo(t).filter(({slot:r,def:a})=>(r==="weapon"||r==="shield")&&a.slot==="weapon").sort((a,b)=>Number(b.slot==="weapon")-Number(a.slot==="weapon")).map(({def:r})=>Hm(r.wtype)).join(" / "),basic:y,osirisEquipped:m,reviveCost:standaloneRevivePrice(t),revives:_I().revive||0,balance:Ho(),start:r=>{if(!$uP0Q||ce?.inParty()||Ah(e))return;
+  },name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q)}function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},{id:ABYSS_RAID,name:uiText(ABYSS_RAID_NAME),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealBuildSkills(hero){
+  const job=LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(hero));
+  if(!job)return [];
+  for(const key of ["ro.custom.tools.v1.flow.","leiji.loadout.v1."]){
+    try{
+      const rec=JSON.parse(localStorage.getItem(key+hero.id));
+      if(rec?.jobId===job.id && Array.isArray(job.modes[rec.mode]?.skillIds))return job.modes[rec.mode].skillIds;
+    }catch{}
+  }
+  return [];
+}
+function saveCharacterSkillSeals(characterId,ids){
+  const characters=Tn(),current=characters.find(entry=>entry.id===characterId);
+  if(!current)return false;
+  current.sealedSkills=ids;
+  if(!sd(characters))return false;
+  return true;
+}
+function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[]){
+  if(!hero)return {capacity:0,sealed:[],names:[],changed:false};
+  const capacity=Yu(aC()??{},skillSealPerk.id);
+  if(capacity<=0)return {capacity:0,sealed:[],names:[],changed:false};
+  const loadout=yg(hero);
+  const talentStarts=[...new Set(loadout.starts.map(r=>r.skill).filter(id=>we[id]?.create&&!bn(id)))];
+  const available=[...new Set([...eligibleSkillCards(Oc(hero).id,loadout),...talentStarts])];
+  const existing=savedSkillSeals(hero.sealedSkills,capacity);
+  const next=$pX.autoPickSkillSeals(available,chosenSkills,capacity,{protectedIds:[...protectedIds,...sealBuildSkills(hero)],preferred:[...existing,...talentStarts],existing});
+  const changed=next.length!==existing.length||next.some((id,idx)=>id!==existing[idx]);
+  if(changed&&!saveCharacterSkillSeals(hero.id,next))return {capacity,sealed:existing,names:existing.map(id=>Wm(id)),changed:false,failed:true};
+  hero.sealedSkills=next;
+  return {capacity,sealed:next,names:next.map(id=>Wm(id)),changed};
+}
+function $uP8Q(e){if(!$uP0Q)return;const t=st(e);if(!t||!isStandaloneGame()||ce?.inParty())return $uP7Q("\u8ACB\u5148\u96E2\u958B\u968A\u4F0D\u518D\u958B\u59CB\u55AE\u4EBA\u7DF4\u529F\u3002");if($uP3Q(e))return $uP4Q(e);if(Ah(e))return $uP7Q("\u9084\u6709\u9032\u884C\u4E2D\u7684\u6230\u9B25\uFF0C\u8ACB\u5148\u5230\u9060\u5F81\u968A\u9577\u8655\u7406\u672A\u5B8C\u6210\u7684\u95DC\u5361\u3002");if(bb(t))return $uP7Q("\u8ACB\u5148\u88DD\u5099\u8077\u696D\u6240\u9700\u7684\u6B66\u5668\u3002");const n=$uP6Q(t);if(!n.length)return $uP7Q("\u76EE\u524D\u6C92\u6709\u53EF\u7DF4\u529F\u7684\u55AE\u4EBA\u95DC\u5361\u3002");const i=yg(t),o=Oc(t),c=GE(awakenRank$(o.rank,characterSpriteLook(t))),s=[...new Set(i.starts.map(r=>r.skill).filter(r=>we[r]?.create))].slice(0,c),d=VE(o.id,i.learned).map(r=>r.id).filter(r=>{const a=we[r];return a&&(!a.needsShield||i.shield)&&(!a.weapons||a.weapons.includes(i.weapon?.wtype??""))}),g=[...new Set([...s,...d])].map(r=>({id:r,name:Wm(r),deity:we[r].kind==="weapon"&&fu(r)})),p=bj(i.weapon?.wtype),y=Tj(p)?{id:p,name:"\u666E\u901A\u653B\u64CA"}:null,m=zo(t).some(({slot:r,inst:a})=>(r==="acc1"||r==="acc2")&&a.cards?.includes(4144)),h=Hi.filter(r=>r.id!=="skill").map(({id:r,name:a})=>({id:r,name:a,items:Object.values(Rs).filter(l=>l.slot===r).map(({id:l,name:f,slot:u})=>({id:l,name:f,slot:u}))}));const have=new Set(t.inventory.flatMap(x=>x.cards||[]));const sources=sK();
+const sealCapacity=Yu(aC()??{},skillSealPerk.id);
+const sealTalentStarts=[...new Set(i.starts.map(r=>r.skill).filter(id=>we[id]?.create&&!bn(id)))];
+const sealAvailable=[...new Set([...eligibleSkillCards(o.id,i),...sealTalentStarts])];
+const sealedSkills=savedSkillSeals(t.sealedSkills,sealCapacity);
+$pX.z6({id:e,stages:n,supply:{louyang:Pt().materials[ku]??0,[XMAS_STAGE]:Pt().materials[XMAS_STOCKING.item]??0},eventMin:hl(t)<zg("louyang").gsMin?zg("louyang").gsMin:0,hunts:Object.keys(Zt).filter(k=>Zt[k]&&!t.cards?.[k]&&!have.has(+k)).map(k=>({key:"c"+k,name:jt(+k),stages:[...new Set((sources.get(+k)||[]).filter(x=>!x.ball).map(x=>We[x.stage]?.id).filter(id=>n.some(st=>st.id===id)))]})).filter(x=>x.stages.length),items:[...Object.keys(Zt).filter(id=>Zt[id]).map(id=>['c'+id,'卡片 · '+jt(+id)]),...Object.keys(Ae).filter(id=>Ae[id]?.slot&&!Du(+id)&&!Ae[id].starter).map(id=>['g'+id,'裝備 · '+to(+id,'')])],chestGroups:h,skills:g,fixed:s,max:c,weaponBasic:p,held:zo(t).filter(({slot:r,def:a})=>(r==="weapon"||r==="shield")&&a.slot==="weapon").sort((a,b)=>Number(b.slot==="weapon")-Number(a.slot==="weapon")).map(({def:r})=>Hm(r.wtype)).join(" / "),basic:y,osirisEquipped:m,reviveCost:standaloneRevivePrice(t),revives:_I().revive||0,balance:Ho(),sealCapacity,sealedSkills,sealAvailable,sealBuild:sealBuildSkills(t),saveSeals:ids=>saveCharacterSkillSeals(e,ids),start:r=>{if(!$uP0Q||ce?.inParty()||Ah(e))return;
 if(isRaidStage(r.stage)||r.stage===Ou){
   Ws();return $uP9Q({id:e,plan:r,round:1,difficulty:Nr()});
 }
@@ -15306,6 +15343,7 @@ if(between && isStandaloneGame() && !ce && $wQ0Z()){
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
   }catch(error){traceError=true;console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
 }
+if(syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity]).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
 await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(t,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}

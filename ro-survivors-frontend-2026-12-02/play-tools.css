@@ -405,3 +405,16 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
   .select-window #save-transfer-actions #save-to-official{grid-column:auto}
   .select-window #save-transfer-actions .ro-btn{margin:0;font-size:12px;padding:3px;min-height:44px}
 }
+.pt-modal .inv-chip.lj-sealed{background:linear-gradient(#f5f0ff,#e5d8ff);border-color:#8b67d1;color:#4d2c91;font-weight:700;opacity:1!important;box-shadow:inset 0 0 0 1px #b79ce8}
+.pt-modal .inv-chip.lj-sealed:disabled{opacity:1!important;cursor:not-allowed}
+.pt-modal .inv-chip.lj-seal-pick{border-style:dashed;border-color:#9273cd;background:#faf7ff;color:#563992}
+.lj-seal-bar{margin:6px 0 4px;padding:7px 10px;border-radius:10px;background:#f5f1ff;border:1px solid #d4c4f5;display:flex;flex-direction:column;gap:6px}
+.lj-seal-legend{display:block;color:#4d2c91;font-size:12px;line-height:1.45}
+.lj-seal-actions .inv-chip{min-height:32px;padding:4px 10px;font-size:13px}
+
+.lj-seal-bar[hidden]{display:none}
+.lj-seal-bar strong{font-size:14px;color:#553696}
+.lj-seal-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.lj-seal-slots button{min-height:44px;padding:5px 2px;background:#e8dfff;border:1px solid #997acf;border-radius:9px;font:600 13px/1.35 system-ui;color:#492779;-webkit-text-fill-color:currentColor;opacity:1;overflow-wrap:anywhere;white-space:normal}
+.lj-seal-slots button:enabled{border:2px dashed #754ba4;background:white}
+.lj-seal-actions .inv-chip{flex:1;white-space:normal;min-height:44px;height:auto;padding:4px}
