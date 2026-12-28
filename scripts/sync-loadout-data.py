@@ -476,6 +476,7 @@ def main():
     hybrid_trees = json.loads(re.search(r"const HYBRID_TREES = (\{.*?\});", txt).group(1))
     boss_trees = json.loads(re.search(r"const BOSS_TREES = (\{.*?\});", txt).group(1))
     first_trees = json.loads(re.search(r"const FIRST_TREES = (\{.*?\});", txt).group(1))
+    boss_first_trees = json.loads(re.search(r"const BOSS_FIRST_TREES = (\{.*?\});", txt).group(1))
     raid_first_m = re.search(r"const RAID_FIRST_TREES = (\{.*?\});", txt)
     raid_first_trees = json.loads(raid_first_m.group(1)).get("abyss_03", {}) if raid_first_m else {}
     raid_trees_m = re.search(r"const RAID_TREES = (\{.*?\});", txt)
@@ -507,6 +508,7 @@ def main():
                 "hybrid": compact_tree(hybrid_trees.get(jid), 100, f"{jid}/hybrid"),
                 "boss": compact_tree(boss_trees.get(jid), 100, f"{jid}/boss"),
                 "raid": compact_tree(raid_trees.get(jid), 100, f"{jid}/raid"),
+                **({"boss_first": compact_tree(boss_first_trees[jid], 50, f"{jid}/boss_first")} if jid in boss_first_trees else {}),
             },
             "modes": {},
             "petGuide": pet_guides[jid],

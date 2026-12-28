@@ -1114,3 +1114,26 @@ test("screen upstream core card definitions against every staged loadout",async 
   }
   t.diagnostic(Object.keys(registry).length+" literal cards screened. Full registry including event cards evaluated in game.");
 });
+
+test("MVP merchant override and awakened talent allocations",()=>{
+  const tree=(id,k)=>LOADOUT_JOBS.find(j=>j.id===id).trees[k];
+  const points=(id,k,b,r,c)=>tree(id,k).nodes.find(a=>a[0]===b&&a[1]===r&&a[2]===c)?.[3]||0;
+  assert.equal(tree("whitesmith","boss_first").nodes.reduce((a,n)=>a+n[3],0),50);
+  assert.equal(points("whitesmith","boss_first",0,1,4),1);
+  assert.equal(points("whitesmith","boss_first",2,1,2),5);
+  assert.equal(points("whitesmith","boss_first",2,1,3),0);
+  assert.equal(points("ninja","clear",1,1,2),5);
+  assert.equal(points("ninja","clear",1,1,3),3);
+  assert.equal(points("ninja","clear",1,2,2),2);
+  assert.equal(points("ninja","clear",1,2,3),1);
+  assert.equal(points("ninja","clear",1,3,3),0);
+  assert.equal(points("gunslinger","clear",2,1,2),4);
+  assert.equal(points("gunslinger","clear",2,2,3),3);
+  assert.equal(points("gunslinger","clear",2,4,4),0);
+  assert.equal(points("gunslinger","clear",2,7,2),0);
+  assert.equal(points("gunslinger","boss",0,1,3),3);
+  assert.equal(points("gunslinger","boss",0,2,3),2);
+  assert.equal(points("gunslinger","boss",1,3,3),1);
+  assert.equal(points("gunslinger","boss",1,4,3),0);
+  assert.equal(points("gunslinger","boss",1,7,2),0);
+});
