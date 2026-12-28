@@ -1,6 +1,6 @@
 // Only these records can cross devices. Never accept storage keys from the network.
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
-const names={today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
+const names={flow:tools+"flow.",today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
 const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",learning:tools+"learning",loadoutCustom:"ro-survivors.loadout-custom.v1",artifactExchange:"ro-survivors.artifact-exchange.v1"};
 const deviceFields=["catchUp","catchKey","oled","viewMode","guard","quiet","lite","awake"];
@@ -19,6 +19,7 @@ export function isProfileKey(k){
   return Object.values(globals).includes(k)||Object.values(names).some(p=>k.startsWith(p)&&validId(k.slice(p.length)));
 }
 function valid(type,v){
+  if(type==="flow")return record(v)&&Object.keys(v).length===2&&validId(v.jobId)&&["clear","hybrid","boss","raid"].includes(v.mode);
   if(type==="today")return record(v)&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(v.day)&&["rounds","wins","seconds","idleMs","sales","relics","perfect","cards","mini","mvp"].every(k=>count(v[k]));
   if(type==="compare")return typeof v==="boolean";
   if(type==="learning")return typeof v==="boolean";
@@ -28,6 +29,8 @@ function valid(type,v){
   if(type==="rules")return record(v)&&(v.strict19===undefined||typeof v.strict19==="boolean")&&(v.t4Only===undefined||typeof v.t4Only==="boolean")&&(v.requirePair===undefined||typeof v.requirePair==="boolean")&&record(v.slots)&&Object.values(v.slots).every(x=>x===0||count(x)&&x>=15&&x<=20)&&
     [v.items,v.skills,v.pair].every(a=>Array.isArray(a)&&a.every(scalar))&&[0,1,2].includes(v.pair.length)&&(v.minRoll===undefined||[0,15,16,17,18,19,20].includes(v.minRoll))&&typeof v.perfect==="boolean"&&typeof v.foreign==="boolean";
   if(type==="combat")return Array.isArray(v)&&v.length<=30&&v.every(x=>record(x)&&Number.isFinite(x.dps)&&Array.isArray(x.sums)&&x.sums.every(r=>Array.isArray(r)&&typeof r[0]==="string"&&Number.isFinite(r[1]))&&
+    (x.basicId===undefined||typeof x.basicId==="string"&&x.basicId.length<=64)&&
+    (x.activeSkills===undefined||Array.isArray(x.activeSkills)&&x.activeSkills.length<=5&&x.activeSkills.every(id=>typeof id==="string"&&id.length<=64))&&
     (x.job===undefined||typeof x.job==="string"&&x.job.length<=40)&&(x.mode===undefined||typeof x.mode==="string"&&x.mode.length<=32)&&
     (x.build===undefined||typeof x.build==="string"&&/^[a-f0-9]{8}$/.test(x.build))&&(x.auto===undefined||typeof x.auto==="boolean")&&
     (x.distance===undefined||["auto","melee","ranged"].includes(x.distance))&&(x.squad===undefined||count(x.squad)&&x.squad>=1&&x.squad<=5)&&

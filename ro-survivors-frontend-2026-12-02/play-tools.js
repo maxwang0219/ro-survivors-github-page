@@ -890,7 +890,11 @@ export function realRun(game,hero,win,api){
     try{loadout=JSON.parse(localStorage.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}
     try{plan=JSON.parse(localStorage.getItem("leiji.plan.v1."+hero.id)||"null")}catch{}
     try{squad=JSON.parse(localStorage.getItem("ro.custom.tools.v1.squad."+hero.id)||"null")}catch{}
+    const flow=readPref("flow."+hero.id,null);
+    if(flow?.jobId&&flow?.mode)loadout=flow;
     const runState=game._m7Q??{};
+    if(game._m7Q&&typeof game.basicAttack==="string")row.basicId=game.basicAttack.slice(0,64);
+    if(game._m7Q&&Array.isArray(game.slots))row.activeSkills=game.slots.filter(id=>typeof id==="string"&&id.length<=64).slice(0,5);
     const pickCount=values=>values.map(Number).find(value=>Number.isSafeInteger(value)&&value>=0&&value<=100);
     const paid=Math.max(0,(game.perksMax?.revive??0)-(game.perksLeft?.revive??0));
     const revives=game.trapAt===-2?pickCount([runState.reviveCount]):
@@ -934,8 +938,12 @@ function analytics(hero,api){
   learningToggle.onchange=()=>{if(writePref("learning",learningToggle.checked))note(body,learningToggle.checked?"已開啟；之後完成的關卡會記錄職業、流派、裝備指紋、速度與隊伍設定。":"已關閉；往後只保留原有實戰分析，不再新增校準欄位。");else learningToggle.checked=!learningToggle.checked};
   const swapRow=el("label",body,null,"pt-note");
   const swap=document.createElement("input");swap.type="checkbox";swap.checked=!!readPref("autoSockets",true);
-  swapRow.append(swap,document.createTextNode(" 雷基連戰自動調整卡片與寶石（本機）"));
+  swapRow.append(swap,document.createTextNode(" 雷基連戰調整卡片、寶石、同款裝備詞條與預設技能（本機）"));
   swap.onchange=()=>{if(!writePref("autoSockets",swap.checked))swap.checked=!swap.checked};
+  const refill=el("label",body,null,"pt-note");
+  const check=document.createElement("input");check.type="checkbox";check.checked=!!readPref("flowSupply",true);
+  refill.append(check,document.createTextNode(" 配裝 NPC 與雷基自動補發缺少的推薦裝備、卡片（限指定帳號）"));
+  check.onchange=()=>{if(!writePref("flowSupply",check.checked))check.checked=!check.checked};
   const craftRow=el("label",body,null,"pt-note");
   const craft=document.createElement("input");craft.type="checkbox";craft.checked=!!readPref("autoLegendary",true);
   craftRow.append(craft,document.createTextNode(" 雷基缺石時自動製作傳說寶石（本機）"));
@@ -945,7 +953,7 @@ function analytics(hero,api){
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
-    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty"])delete copy[key];return copy}).slice(0,10);
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId"])delete copy[key];return copy}).slice(0,10);
     if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
   });
 }

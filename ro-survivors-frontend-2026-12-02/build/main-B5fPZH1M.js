@@ -14741,6 +14741,7 @@ lobby.$uP10Q=$uP10Q;
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         const hero=st(a);
         openLoadoutManager({
+          flowSkills,makeOwnerItem:$wQ0Z()&&readPref("flowSupply",true)?makeOwnerItem:null,
           gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
           promoted:c=>({...c,advancedJob:glastAdvancement(c)?.id}),
           hero,
@@ -15006,10 +15007,26 @@ K1(t,r.stage,(l,f,u,v)=>{!$uP0Q||f||!u||v!==r.stage||ce?.inParty()||Ah(e)||(Ws()
     trainingTransition=battlePace.transitioning=false;
   }
 }
+function flowSkills(hero){
+  const i=yg(hero),job=Oc(hero),ids=new Set(i.starts.map(x=>x.skill));
+  for(const r of VE(job.id,i.learned))ids.add(r.id);
+  const result=new Map();
+  for(const id of ids){
+    const s=we[id];
+    if(!s||s.needsShield&&!i.shield||s.weapons&&!s.weapons.includes(i.weapon?.wtype??""))continue;
+    result.set(id,{deity:s.kind==="weapon"&&fu(id)});
+  }
+  return result;
+}
+function makeOwnerItem(hero,itemId){
+  if(!$wQ0Z()||!matchesTrainingUser(hero.id)||xa(Ir)!==Ir||xa(bw)!==bw||!Ao(hero,Ae[itemId]))return null;
+  return Lh(itemId,ig(itemId,5));
+}
 async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
 if(between && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(adjustTrainingSockets({legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
+    if(adjustTrainingSockets({flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
+       isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
   }catch(error){console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
 }

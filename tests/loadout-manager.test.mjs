@@ -1327,3 +1327,34 @@ test("T4 priorities keep raid independent and preserve fallback order", () => {
     assert.equal(spec.gearSkill, order[0]);
   }
 });
+
+// Simulated histories only. No combat or live account access.
+test("68 flows calibrate with matching history only and deliver each missing recommendation once", async () => {
+  const {learnFlow,supplyGear}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  let checked=0;
+  for(const job of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(job.modes)){
+    const history={n:5,key:JSON.stringify(["sample","普通",1])};
+    const next=spec.skillIds.find(x=>x!==spec.skill);
+    const row={job:job.id,mode,auto:true,stage:"sample",cardDifficulty:"普通",squad:1,total:100,sums:[[next,65],[spec.skill,10]]};
+    const ctx={flowSkills:()=>new Map(spec.skillIds.map(id=>[id,{deity:true}])),
+      skillJewels:{lookup:()=>({dmg:true,utils:["haste"]})},gearRules:{pool:()=>spec.skillIds},
+      makeOwnerItem:(hero,itemId)=>({itemId}),itemsRegistry:{}};
+    for(const [slot,ids] of Object.entries(spec.gear))for(const id of ids)ctx.itemsRegistry[id]={slot:slot.startsWith("acc")?"acc":slot};
+    const hero={inventory:[],job:job.baseJob},account={};
+    assert.equal(supplyGear(ctx,hero,spec,account).length,0);
+    assert.equal(learnFlow(ctx,hero,job,mode,history,Array(5).fill({...row,squad:2})),spec);
+    const learned=learnFlow(ctx,hero,job,mode,history,Array(5).fill(row));
+    assert.equal(learned.skill,next);assert.equal(learned.deity,next);
+    assert.equal(new Set(learned.skillIds).size,5);
+    ctx.isOwner=true;
+    assert.ok(supplyGear(ctx,hero,learned,account).length>0);
+    assert.equal(supplyGear(ctx,hero,learned,account).length,0);
+    for(const item of hero.inventory){
+      assert.equal(item.tier,4);assert.equal(item.quality,5);
+      assert.ok(item.affixes.some(a=>a.stat==="cd"&&a.value===.04));
+      assert.equal(item.affixes.at(-1).value,.2);
+    }
+    checked++;
+  }
+  assert.equal(checked,68);
+});
