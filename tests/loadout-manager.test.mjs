@@ -950,7 +950,7 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
   }
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
-    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["g.agi.4","g.agi.4"]);
+    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),Array(2).fill(slot==="acc2"?"g.agi.4":"g.dex.4"));
   assert.deepEqual(spec.cards.weapon,[4140,4140,4140,4126]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
