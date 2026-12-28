@@ -148,3 +148,18 @@ test("builds.html 6-stat simulator follows exact upstream main budget and derive
   assert.match(html, /data-view="stats"/);
   assert.match(html, /function bindHoldRepeat\(/);
 });
+
+test("builds.html embeds complete CARD_EFFECTS for all CARD_LINK_MAP cards and wires inline popup", () => {
+  const mapMatch = html.match(/const CARD_LINK_MAP = (\{[\s\S]*?\r?\n\});/);
+  const effMatch = html.match(/const CARD_EFFECTS = (\{.*?\});/);
+  assert.ok(mapMatch && effMatch, "Missing CARD_LINK_MAP or CARD_EFFECTS");
+  const linkMap = vm.runInNewContext("(" + mapMatch[1] + ")");
+  const effects = JSON.parse(effMatch[1]);
+  const ids = [...new Set(Object.values(linkMap))];
+  for (const id of ids) {
+    const entry = effects[id];
+    assert.ok(Array.isArray(entry) && entry[0] && entry[2], `Missing effect for card #${id}`);
+  }
+  assert.match(html, /data-card-id="\$\{hit\.id\}"/);
+  assert.match(html, /function openCardEffectPopup\(/);
+});
