@@ -366,7 +366,7 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
     }
     const s=ctx.stats(draft);
     if(![s?.[power],s?.critChance,s?.critMult,s?.haste].every(Number.isFinite))return;
-    const crit=1+Math.min(1,s.critChance)*(s.critMult-1);
+    const crit=expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
     const evade=Math.max(0,Math.min(.5,s.flee||0));
     const survival=history?.style==="防禦"?.55:history?.style==="攻擊"?0:mode==="raid"?.25:mode==="boss"?0:.1;
     const score=s[power]*Math.pow(Math.max(1,s.maxHp||1),survival)*crit*(1+Math.max(0,s.haste))*Math.pow(1-evade,-survival);
@@ -381,7 +381,18 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
 
 const critGem = key => key === "o.crit.4" || key === "o.critDmg.4";
 // At most six head sockets. For a fixed split, the highest qualities dominate.
-function chooseOrange(stats, stock, size, allowCraft) {
+// K5 already applies the weapon multiplier. Only scale additional chance.
+function expectedCrit(stats, chance, mult, mastery) {
+  const base=Math.min(1,chance);
+  if(stats.critChanceScale!==2 || !mastery)return 1+base*(mult-1);
+  // Advanced Katar Mastery: half uptime at base cooldown (8s/16s).
+  const active=Math.min(1,chance+.08*stats.critChanceScale);
+  return .5*(1+base*(mult-1))+.5*1.12*(1+active*(mult-1));
+}
+function usesMastery(ctx,spec){
+  return (ctx.session?.plan?.skills??spec.skillIds??[]).includes("advanced_katar_mastery");
+}
+function chooseOrange(stats, stock, size, allowCraft, mastery=false) {
   const values = {crit:[.01,.015,.02,.025,.03],critDmg:[.05,.06,.075,.10,.15]};
   const pool = type => {
     const result = [];
@@ -398,9 +409,9 @@ function chooseOrange(stats, stock, size, allowCraft) {
   const rate=pool("crit"), damage=pool("critDmg");
   let best=null;
   for(let n=0;n<=Math.min(size,rate.length);n++){
-    const chance=rate.slice(0,n).reduce((v,g)=>v+g.value,stats.critChance);
+    const chance=rate.slice(0,n).reduce((v,g)=>v+g.value*(stats.critChanceScale||1),stats.critChance);
     const mult=damage.slice(0,size-n).reduce((v,g)=>v+g.value,stats.critMult);
-    const score=Math.min(1,chance)*(mult-1);
+    const score=expectedCrit(stats,chance,mult,mastery);
     const gems=rate.slice(0,n).concat(damage.slice(0,size-n));
     const cost=gems.filter(g=>g.missing).length;
     if(!best || score>best.score+1e-10 ||
@@ -769,8 +780,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     for(const {item,i} of [...orange,...blue])item.jewels[i]=null;
     const initial=ctx.stats(draft);
     if(!Number.isFinite(initial?.[power])||!Number.isFinite(initial.critChance)||!Number.isFinite(initial.critMult))return NaN;
-    const owned=chooseOrange(initial,stock,orange.length,false);
-    const picks=ctx.isOwner&&owned.length<orange.length?chooseOrange(initial,stock,orange.length,true):owned;
+    const owned=chooseOrange(initial,stock,orange.length,false,usesMastery(ctx,spec));
+    const picks=ctx.isOwner&&owned.length<orange.length?chooseOrange(initial,stock,orange.length,true,usesMastery(ctx,spec)):owned;
     orange.forEach(({item,i},k)=>{
       const pick=picks[k];
       item.jewels[i]=pick?.missing?pick.key.slice(0,-1)+"0":pick?.key||null;
@@ -785,7 +796,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(prefix==="b.dr.")dr+=[.005,.0075,.01,.0125,.015][Number(key.at(-1))];
     }
     const s=ctx.stats(draft);
-    const crit=1+Math.min(1,s.critChance)*(s.critMult-1);
+    const crit=expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
     const atk=s[power]*s.damageMult*(1+Math.max(0,s.haste))*crit*
       (ranged?1+(s.ext?.xmasRangedPhysicalDamage||0):1);
     // These are profile weights, not forecasts of an encounter's monster mix.
@@ -801,6 +812,23 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   }
   let best=score();
   if(!Number.isFinite(best))return spec.cards;
+  // Compare the whole accessory set with its best available orange split.
+  // Keep Osiris and raid utility locked. Do not exceed the former turtle count.
+  const katar=job.id==="assassin_cross"&&ctx.stats(draft).critChanceScale===2;
+  if(katar){
+    const slots=[];
+    for(const slot of ["acc1","acc2"])for(const [i,id] of (cards[slot]||[]).entries()){
+      if(id===4225||id===4331){slots.push([slot,i]);free[id]=(free[id]||0)+1;}
+    }
+    let winning=slots.map(([slot,i])=>cards[slot][i]);
+    for(let count=0;count<=Math.min(slots.length,mode==="raid"?1:2);count++){
+      if(!ctx.isOwner&&(count>(free[4331]||0)||slots.length-count>(free[4225]||0)))continue;
+      const trial=slots.map(([slot,i],k)=>cards[slot][i]=k<count?4331:4225);
+      const value=score();
+      if(value>best+1e-7){best=value;winning=trial}
+    }
+    slots.forEach(([slot,i],k)=>{cards[slot][i]=winning[k];free[winning[k]]--});
+  }
   // Compare same-slot candidates; keep proc, revival, skill and dungeon-specific cards locked.
   for(const slot of SLOTS){
     const row=cards[slot]||[];
@@ -813,6 +841,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
+      if(katar&&[4331,4225].includes(original))continue;
       if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
@@ -1143,8 +1172,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const spec=learnFlow(ctx,hero,job,mode,history);
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:""});
   const adapt=history?.n>=3;
+  const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
-  if(!adapt && !craft && !ctx.makeOwnerItem)return false;
+  if(!adapt && !katar && !craft && !ctx.makeOwnerItem)return false;
   const rolls=new Map();
   const missing=new Map();
   const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,missing);
@@ -1188,14 +1218,15 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
           changed=true;
         }
       }
-      if(!adapt)continue;
+      if(!adapt&&!katar)continue;
       const gem=item.jewels[i];
-      if(/^b\.(dr|hp)\.4$/.test(gem))blue.push({item,i,slot,k:gem});
+      if(adapt&&/^b\.(dr|hp)\.4$/.test(gem))blue.push({item,i,slot,k:gem});
       if(/^o\.(crit|critDmg)\.4$/.test(gem))orange.push({item,i,slot,k:gem});
     }
   }
   const allowCards=!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=adapt?planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history):allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const plan=adapt||katar?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  if(katar&&!adapt)for(const slot of Object.keys(plan))if(slot!=="acc1"&&slot!=="acc2")delete plan[slot];
   if(allowCards)for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
       const prior=item.cards[i];
@@ -1229,7 +1260,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }
   const stats=ctx.stats(draft);
   if(![stats.damageReduction,stats.critChance,stats.critMult].every(Number.isFinite))return false;
-  const picks=chooseOrange(stats,legendaryStock(stock),orange.length,false);
+  const picks=chooseOrange(stats,legendaryStock(stock),orange.length,false,usesMastery(ctx,spec));
   function put(hole,k){
     if(!(stock[k]>0))throw Error("缺少寶石");
     stock[k]--;
@@ -1541,8 +1572,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       const size=pendingOrange.length;
       // Only pay for missing gems in the winning split, never for hypothetical trials.
       for(let attempt=0;ctx.isOwner && attempt<size;attempt++){
-        if(chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false).length===size)break;
-        const plan=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,true);
+        if(chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false,usesMastery(ctx,spec)).length===size)break;
+        const plan=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,true,usesMastery(ctx,spec));
         const need=plan.find(g=>g.missing);
         if(!need)break;
         // Reserve existing picks so take cannot reuse one gem for multiple holes.
@@ -1553,7 +1584,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         if(!made)break;
         stashJewels[made]=(stashJewels[made]??0)+1;
       }
-      const picks=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false);
+      const picks=chooseOrange(stats,ctx.legendaryOnly?legendaryStock(stashJewels):stashJewels,size,false,usesMastery(ctx,spec));
       for(const [index,{item,i}] of pendingOrange.entries()){
         const key=picks[index]?.key;
         if(!key)continue;
@@ -1562,7 +1593,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         jewelCount++;
       }
       const rate=picks.filter(g=>g.key.startsWith("o.crit.")).length;
-      orangeNote="頭飾動態配石 · 爆擊 ×"+rate+"、爆傷 ×"+(picks.length-rate);
+      orangeNote=(stats.critChanceScale===2?"拳刃爆擊 ×2 · ":"")+"頭飾動態配石 · 爆擊 ×"+rate+"、爆傷 ×"+(picks.length-rate);
     }else{
       for(const {item,i,want} of pendingOrange){
         item.jewels[i]=take(want);
