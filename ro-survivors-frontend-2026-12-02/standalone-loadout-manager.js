@@ -604,6 +604,138 @@ function fixedLoadoutWeapon(job, mode) {
   return null;
 }
 
+export function cardHistory(ctx, hero, job, mode) {
+  if(!hero?.id || !trainingLearningEnabled())return [];
+  const rows=readPref("combat."+hero.id,[]);
+  if(!Array.isArray(rows))return [];
+  const groups=new Map();
+  for(const r of rows){
+    if(!r?.auto||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||
+       !Number.isSafeInteger(r.deaths)||r.deaths<0||r.deaths>100)continue;
+    const key=JSON.stringify([r.stage,r.cardDifficulty,r.squad||1]);
+    if(!groups.has(key))groups.set(key,{key,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
+    const group=groups.get(key);
+    if(group.n>=10)continue;
+    group.n++;group.deaths+=r.deaths;group.wins+=Number(!!r.win);
+  }
+  return [...groups.values()].map(g=>{
+    const style=g.n<3?"均衡":g.deaths/g.n>=.5?"防禦":g.n>=5&&g.deaths/g.n<=.1&&g.wins===g.n?"攻擊":"均衡";
+    return {...g,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style};
+  });
+}
+function selectedHistory(ctx,hero,job,mode){
+  const rows=cardHistory(ctx,hero,job,mode);
+  const selected=ctx.cardSelections?.[job+"/"+mode];
+  return selected===undefined?rows[0]:rows.find(g=>g.key===selected);
+}
+
+// Only built-in loadouts use this draft. No inventory writes or crafts during scoring.
+function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history) {
+  if (!ctx.stats || !ctx.cardsRegistry || !target.stats) return spec.cards;
+  const cards={}, stock={...jewels}, free={...target.cards};
+  const draft={...target,inventory:[]}, green=[], orange=[], blue=[];
+  const gear={}, active=new Map(Object.entries(target.equipped).map(([slot,uid])=>[uid,slot]));
+  const old=new Set(Object.values(previous));
+  for (const item of target.inventory) {
+    const slot=active.get(item.uid);
+    if (!slot && (!old.has(item.uid) || ctx.unequipHolder?.(target,item.uid))) continue;
+    for (const cid of item.cards||[]) if(cid) free[cid]=(free[cid]||0)+1;
+    for (const key of item.jewels||[]) if(key) stock[key]=(stock[key]||0)+1;
+    if (!slot) continue;
+    cards[slot]=(spec.cards[slot]||[]).slice(0,item.cards?.length||0);
+    const copy={...item,cards:cards[slot],jewels:[]};
+    draft.inventory.push(copy);
+    gear[slot]=copy;
+  }
+  for(const id of Object.values(cards).flat())free[id]=(free[id]||0)-1;
+  const available=want=>{
+    const prefix=want.slice(0,-1);
+    const key=[4,3,2,1,0].map(q=>prefix+q).find(k=>stock[k]>0);
+    if(key)stock[key]--;
+    return key||(ctx.isOwner?prefix+"0":null);
+  };
+  for(const [slot,item] of Object.entries(gear)){
+    const holes=ctx.jewelHoles?.(item.tier,item.quality)||0;
+    desired(slot).slice(0,holes).forEach((want,i)=>{
+      item.jewels[i]=null;
+      if(critGem(want))orange.push({item,i});
+      else if(want==="b.dr.4")blue.push({item,i});
+      else if(want.startsWith("g.")&&["ninja","gunslinger"].includes(job.id))green.push({item,i,want});
+      else item.jewels[i]=available(want);
+    });
+  }
+  if(green.length)planGreen(ctx,draft,green,stock,mode).forEach((key,k)=>{
+    const {item,i}=green[k];item.jewels[i]=available(key);
+  });
+  const focus=desired("weapon").find(key=>key.startsWith("r."))?.split(".")[1]||spec.skill;
+  const tags=ctx.skillRegistry?.[focus]?.tags||[];
+  const hybrid=tags.includes("hybrid")||focus==="advanced_acid_bomb"||focus==="advanced_soul_rend";
+  const magic=tags.includes("magic")||(!tags.length&&spec.primaryStats.includes("int"));
+  const ranged=!magic&&!hybrid&&!tags.includes("melee")&&job.id!=="star_gladiator"&&
+    (tags.includes("physical")||(!tags.length&&spec.primaryStats.includes("dex")));
+  const power=hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee";
+  const defend=history?.style==="防禦",attack=history?.style==="攻擊";
+  const weight=defend?Math.min(1.5,.8+history.deaths/history.n*.3):attack?.025:{clear:.22,hybrid:.30,boss:.10,raid:.48}[mode];
+  const base=target.stats;
+  const whisper=[base.str,base.vit,base.luk].some(v=>v>=80);
+  function score(){
+    for(const {item,i} of [...orange,...blue])item.jewels[i]=null;
+    const initial=ctx.stats(draft);
+    if(!Number.isFinite(initial?.[power])||!Number.isFinite(initial.critChance)||!Number.isFinite(initial.critMult))return NaN;
+    const owned=chooseOrange(initial,stock,orange.length,false);
+    const picks=ctx.isOwner&&owned.length<orange.length?chooseOrange(initial,stock,orange.length,true):owned;
+    orange.forEach(({item,i},k)=>{
+      const pick=picks[k];
+      item.jewels[i]=pick?.missing?pick.key.slice(0,-1)+"0":pick?.key||null;
+    });
+    let dr=initial.damageReduction;
+    const used={};
+    for(const {item,i} of blue){
+      const prefix=dr>=.6-1e-9?"b.hp.":"b.dr.";
+      const key=[4,3,2,1,0].map(q=>prefix+q).find(k=>stock[k]>(used[k]||0))||(ctx.isOwner?prefix+"0":null);
+      if(!key)continue;
+      item.jewels[i]=key;used[key]=(used[key]||0)+1;
+      if(prefix==="b.dr.")dr+=[.005,.0075,.01,.0125,.015][Number(key.at(-1))];
+    }
+    const s=ctx.stats(draft);
+    const crit=1+Math.min(1,s.critChance)*(s.critMult-1);
+    const atk=s[power]*s.damageMult*(1+Math.max(0,s.haste))*crit*
+      (ranged?1+(s.ext?.xmasRangedPhysicalDamage||0):1);
+    // These are profile weights, not forecasts of an encounter's monster mix.
+    const bossShare={clear:0,hybrid:.4,boss:1,raid:.8}[mode];
+    const physical=(1-(s.ext?.physicalResist||0))*(1+(1-2*bossShare)*(s.ext?.aliceGuard||0));
+    const life=s.maxHp/((1-Math.min(.6,s.damageReduction))*(1-Math.min(.5,s.flee))*(1+physical));
+    return Math.log(atk)+weight*Math.log(life)+(job.id==="paladin"?Math.log(s.maxHp):0);
+  }
+  let best=score();
+  if(!Number.isFinite(best))return spec.cards;
+  // Compare same-slot candidates; keep proc, revival, skill and dungeon-specific cards locked.
+  for(const slot of ["shield","garment","head_top","head_mid","head_low","acc1","acc2"]){
+    const row=cards[slot]||[];
+    for(let i=0;i<row.length;i++){
+      const original=row[i];
+      let options=[];
+      if(defend&&original===4109)options=[4372,4112];
+      if(defend&&slot==="shoes"&&original===300297)options=[4123,4378];
+      if(slot==="shield"&&mode==="hybrid"&&original===4253&&!attack)options=[4138];
+      if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
+      if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
+      if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
+      if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
+      let chosen=original,high=original===4303&&!whisper?-Infinity:best;
+      for(const id of options){
+        if(id===original||ctx.cardsRegistry[id]?.compound!==SLOT_COMPOUND[slot]||(!ctx.isOwner&&!(free[id]>0)))continue;
+        row[i]=id;
+        const value=score();
+        if(Number.isFinite(value)&&value>high+1e-7){chosen=id;high=value;}
+      }
+      row[i]=chosen;
+      if(chosen!==original){free[original]++;free[chosen]=(free[chosen]||0)-1;best=high;}
+    }
+  }
+  return cards;
+}
+
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const spec = jobEntry.modes[mode];
   if (!spec) throw new Error("找不到對應流派設定。");
@@ -762,11 +894,18 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     return recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, actualSkill);
   };
 
+  const history=selectedHistory(ctx,target,jobEntry.id,mode);
+  const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);
+  const changes=[];
+  for(const [slot,row] of Object.entries(planned))row.forEach((id,i)=>{
+    if(id!==spec.cards[slot]?.[i])changes.push((SLOT_LABELS[slot]||slot)+" "+(ctx.cardName?.(id)||"#"+id));
+  });
+  const cardNote=(history?history.label:"均衡配卡")+(changes.length?" · 建議 "+changes.join("、"):" · 沿用預設卡片");
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
     const keys = desiredJewelsForSlot(slot);
     const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
     const usable = holes && keys.length && keys.every(k => !ctx.parseJewel || ctx.parseJewel(k));
-    return [spec.cards[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && (k === "b.dr.4" || critGem(k) || flexibleGreen(slot,k)) ? null : k) : null];
+    return [planned[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && (k === "b.dr.4" || critGem(k) || flexibleGreen(slot,k)) ? null : k) : null];
   });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
@@ -776,7 +915,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 
     // Cards
     if (Array.isArray(item.cards) && item.cards.length) {
-      const targetCards = spec.cards[slot] ?? [];
+      const targetCards = planned[slot] ?? [];
       const expectedCompound = SLOT_COMPOUND[slot];
 
       for (let i = 0; i < item.cards.length; i++) {
@@ -934,7 +1073,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentPointsPending = Math.max(0, target.jobLevel - after);
   return {
     jobName: jobEntry.name,
-    greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
+    cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
     equippedCount,
     talentTotal,
     before,after,
@@ -1256,6 +1395,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(result.missingCards?.length)lines.push("缺少推薦卡片："+result.missingCards.join("、"));
   if(result.missingJewels.length)lines.push("缺少寶石／材料："+result.missingJewels.join("、"));
   if(result.materialShortage)lines.push(result.materialShortage);
+  if(result.cardNote)lines.push(result.cardNote);
   if(result.greenNote)lines.push(result.greenNote);
   if(result.orangeNote)lines.push(result.orangeNote);
   if(result.hpSwaps)lines.push("常駐減傷已達 60%，改配最大 HP 寶石 ×"+result.hpSwaps);
@@ -1317,6 +1457,14 @@ function trainingEvidence(hero,jobId,mode){
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
+  ctx={...ctx,cardSelections:{}};
+  function cardSelector(hero,job,mode){
+    const rows=cardHistory(ctx,hero,job,mode);
+    const key=job+"/"+mode,selected=ctx.cardSelections[key]??rows[0]?.key;
+    if(!rows.length)return '<div class="lm-meta">動態選卡 · 均衡，尚無可用的雷基關卡紀錄</div>';
+    const options=rows.map(r=>'<option value="'+esc(r.key)+'" '+(r.key===selected?'selected':'')+'>'+esc(r.label)+'</option>').join("");
+    return '<label class="lm-meta">雷基關卡選卡<select data-card-key="'+esc(key)+'" style="width:100%;max-width:100%;font-size:16px;padding:6px;color:#132643;background:white">'+options+'<option value="" '+(selected===""?'selected':'')+'>均衡 · 不參考戰報</option></select></label>';
+  }
   if (document.querySelector("dialog[open]")) return;
 
   const dialog = document.createElement("dialog");
@@ -1388,6 +1536,10 @@ export function openLoadoutManager(ctx) {
     dialog.close();
     dialog.remove();
   };
+  dialog.addEventListener("change",event=>{
+    const key=event.target.dataset?.cardKey;
+    if(key)ctx.cardSelections[key]=event.target.value;
+  });
   dialog.querySelector("#lm-close").onclick = close;
   dialog.addEventListener("cancel", e => {
     e.preventDefault();
@@ -1489,13 +1641,14 @@ export function openLoadoutManager(ctx) {
               <p><b>裝備候選：</b>${esc(gearLines.join("；")||"未列裝備")}</p>
               <p><b>武器詞綴優先順序</b> ${esc(affixNames("weapon"))}</p>
               <p><b>防具、盾牌與飾品詞綴優先順序</b> ${esc(affixNames("armor"))}</p>
-              <p><b>卡片配置：</b>${esc(cardLines.join("；")||"未列卡片")}</p>
+              <p><b>預設卡片（套用時依屬性及雷基戰報調整）：</b>${esc(cardLines.join("；")||"未列卡片")}</p>
               <p><b>寶石預設（綠寶石依屬性與庫存調整。套用時保留冷卻與範圍，按常駐爆擊率與爆傷調整頭飾。常駐減傷達 60% 後，其餘減傷孔改配最大 HP）：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
               <p>套用時會再依背包可用裝備、技能詞條及屬性評分挑選；寶石依技能配方與流派用途配置。實際效果仍以角色可用孔位和材料為準。</p>
             </details>
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
             <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
             <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
+            ${job.id===activeJobId?cardSelector(target,job.id,mode):""}
             ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
             <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
@@ -1637,6 +1790,7 @@ export function openLoadoutManager(ctx) {
           res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
+          res.cardNote ? "<br>"+esc(res.cardNote) : "",
           res.greenNote ? "<br>"+esc(res.greenNote) : "",
           res.orangeNote ? "<br>"+esc(res.orangeNote) : "",
           res.hpSwaps ? "<br>常駐減傷已達 60%，改配最大 HP 寶石 ×" + res.hpSwaps : "",

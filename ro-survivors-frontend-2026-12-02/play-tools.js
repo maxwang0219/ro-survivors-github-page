@@ -892,8 +892,16 @@ export function realRun(game,hero,win,api){
     try{squad=JSON.parse(localStorage.getItem("ro.custom.tools.v1.squad."+hero.id)||"null")}catch{}
     const runState=game._m7Q??{};
     const pickCount=values=>values.map(Number).find(value=>Number.isSafeInteger(value)&&value>=0&&value<=100);
-    const revives=pickCount([runState.revivesUsed,runState.reviveCount,game.revivesUsed,game.reviveCount]);
-    const deaths=pickCount([runState.deaths,runState.deathCount,game.deaths,game.deathCount]);
+    const paid=Math.max(0,(game.perksMax?.revive??0)-(game.perksLeft?.revive??0));
+    const revives=game.trapAt===-2?pickCount([runState.reviveCount]):
+      Number.isInteger(game.revivesUsed)?game.revivesUsed+paid:pickCount([runState.reviveCount,runState.revivesUsed,game.reviveCount]);
+    const explicit=pickCount([game.deaths,game.deathCount,runState.deaths,runState.deathCount].filter(v=>v!=null));
+    const deaths=revives===undefined?explicit:Math.max(explicit??0,revives+Number(!!game.player?.dead));
+    const d=game.difficulty??{};
+    if(game._m7Q && deaths!==undefined){
+      row.cardDifficulty=d.raid!=null?"副本等級 "+d.raid:game.raid?"固定":d.easy===1?"簡單":"普通";
+      row.stageTitle=String(api?.stageName?.(game.stageId)||game.stageId);
+    }
     Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(loadout?.mode??""),build:buildSignature(hero),
       auto:Boolean(game._m7Q),distance:["melee","ranged","auto"].includes(plan?.distance)?plan.distance:"auto",
       squad:squad?.enabled?Math.max(1,Math.min(5,Number(squad.count)||1)):1,
@@ -927,7 +935,7 @@ function analytics(hero,api){
   note(body,"校準只用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
-    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths"])delete copy[key];return copy}).slice(0,10);
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty"])delete copy[key];return copy}).slice(0,10);
     if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
   });
 }
