@@ -619,6 +619,14 @@ def main():
                     spec["recommendedJewels"] = {k:v for k,v in trial["slots"].items() if k.startswith("head_")}
                 else:
                     spec["testedJewels"] = trial["slots"]
+            # Keep red damage gems independent of affixes and yellow utility gems.
+            red = source_build.get("redJewelSkill")
+            if red:
+                if red != spec["skill"] or red not in ids:
+                    raise ValueError(f"Invalid red jewel focus for {jid}/{mode}: {red}")
+                for slot in ("weapon", "shield"):
+                    if spec["gear"].get(slot) and not (slot == "shield" and spec["twoHand"]):
+                        spec.setdefault("testedJewels", {})[slot] = [f"r.{red}.4"] * 2
         out_jobs.append(entry)
 
     source = {
