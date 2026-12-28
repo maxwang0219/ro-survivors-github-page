@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { openLoadoutManager, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId } from "../standalone-loadout-manager.js";
+import { openLoadoutManager, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -8058,9 +8058,10 @@ async function chronicleSkillSeals(characterId,updatePoints) {
   const chosen=Array.isArray(plan.skills)?plan.skills:[];
   const keep=[...new Set([...npcSkills,...chosen,plan.focus,plan.deity].filter(id=>id&&we[id]))];
   openSkillSeals(panel, {
+    pinSeals(ids){try{localStorage.setItem("ro.seal.pins."+hero.id,JSON.stringify(ids))}catch{}},
     suggest(state){
       if(!state.capacity)return null;
-      const next=$pX.autoPickSkillSeals(available,keep,state.capacity,{preferred:[...state.selected,...talentStarts]});
+      const next=$pX.autoPickSkillSeals(available,keep,state.capacity,{preferred:$pX.rankSealOptions(available,{...sealContext(hero),pins:[],starts:[...talentStarts],existing:state.selected})});
       return {label:sealInfo.label||(chosen.length?"雷基手選技能":"依目前職業補滿"),skills:(npcSkills.length?npcSkills:chosen).map(id=>Wm(id)).join("、"),next};
     },
     tr:S, escape:Pa, costs:skillSealPerk.cost, help:skillSealHelp(S),
@@ -15287,16 +15288,27 @@ function sealBuildSkills(hero,details=null){
       const rec=JSON.parse(localStorage.getItem(key+hero.id));
       if(rec?.jobId===job.id && Array.isArray(job.modes[rec.mode]?.skillIds)){
         const spec=job.modes[rec.mode];
-        if(details)details.label=job.name+" · "+spec.label;
+        if(details)Object.assign(details,{label:job.name+" · "+spec.label,mode:rec.mode,job:job.id});
         return spec.skillIds;
       }
     }catch{}
   }
   if(!sealPlanFor(hero).skills?.length&&job.modes.clear){
-    if(details)details.label=job.name+" · 預設推圖";
+    if(details)Object.assign(details,{label:job.name+" · 預設推圖",mode:"clear",job:job.id});
     return job.modes.clear.skillIds;
   }
   return [];
+}
+function sealContext(hero,history){
+  const info={};
+  sealBuildSkills(hero,info);
+  let pins=[];
+  try{const ids=JSON.parse(localStorage.getItem("ro.seal.pins."+hero.id));if(Array.isArray(ids))pins=ids}catch{}
+  if(history===undefined&&info.mode){
+    const stage=sealPlanFor(hero).stage;
+    history=sealHistory({},hero,info.job,info.mode).find(h=>JSON.parse(h.key)[0]===stage);
+  }
+  return {mode:info.mode,style:history?.style||"均衡",pins};
 }
 function saveCharacterSkillSeals(characterId,ids){
   const characters=Tn(),current=characters.find(entry=>entry.id===characterId);
@@ -15305,7 +15317,7 @@ function saveCharacterSkillSeals(characterId,ids){
   if(!sd(characters))return false;
   return true;
 }
-function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[]){
+function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[],history){
   if(!hero)return {capacity:0,sealed:[],names:[],changed:false};
   const capacity=Yu(aC()??{},skillSealPerk.id);
   if(capacity<=0)return {capacity:0,sealed:[],names:[],changed:false};
@@ -15313,7 +15325,7 @@ function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[]){
   const talentStarts=[...new Set(loadout.starts.map(r=>r.skill).filter(id=>we[id]?.create&&!bn(id)))];
   const available=[...new Set([...eligibleSkillCards(Oc(hero).id,loadout),...talentStarts])];
   const existing=savedSkillSeals(hero.sealedSkills,capacity);
-  const next=$pX.autoPickSkillSeals(available,chosenSkills,capacity,{protectedIds:[...protectedIds,...sealBuildSkills(hero)],preferred:[...existing,...talentStarts],existing});
+  const next=$pX.autoPickSkillSeals(available,chosenSkills,capacity,{protectedIds:[...protectedIds,...sealBuildSkills(hero)],preferred:$pX.rankSealOptions(available,{...sealContext(hero,history),starts:talentStarts,existing}),existing});
   const changed=next.length!==existing.length||next.some((id,idx)=>id!==existing[idx]);
   if(changed&&!saveCharacterSkillSeals(hero.id,next))return {capacity,sealed:existing,names:existing.map(id=>Wm(id)),changed:false,failed:true};
   hero.sealedSkills=next;
@@ -15324,7 +15336,7 @@ const sealCapacity=Yu(aC()??{},skillSealPerk.id);
 const sealTalentStarts=[...new Set(i.starts.map(r=>r.skill).filter(id=>we[id]?.create&&!bn(id)))];
 const sealAvailable=[...new Set([...eligibleSkillCards(o.id,i),...sealTalentStarts])];
 const sealedSkills=savedSkillSeals(t.sealedSkills,sealCapacity);
-$pX.z6({id:e,stages:n,supply:{louyang:Pt().materials[ku]??0,[XMAS_STAGE]:Pt().materials[XMAS_STOCKING.item]??0},eventMin:hl(t)<zg("louyang").gsMin?zg("louyang").gsMin:0,hunts:Object.keys(Zt).filter(k=>Zt[k]&&!t.cards?.[k]&&!have.has(+k)).map(k=>({key:"c"+k,name:jt(+k),stages:[...new Set((sources.get(+k)||[]).filter(x=>!x.ball).map(x=>We[x.stage]?.id).filter(id=>n.some(st=>st.id===id)))]})).filter(x=>x.stages.length),items:[...Object.keys(Zt).filter(id=>Zt[id]).map(id=>['c'+id,'卡片 · '+jt(+id)]),...Object.keys(Ae).filter(id=>Ae[id]?.slot&&!Du(+id)&&!Ae[id].starter).map(id=>['g'+id,'裝備 · '+to(+id,'')])],chestGroups:h,skills:g,fixed:s,max:c,weaponBasic:p,held:zo(t).filter(({slot:r,def:a})=>(r==="weapon"||r==="shield")&&a.slot==="weapon").sort((a,b)=>Number(b.slot==="weapon")-Number(a.slot==="weapon")).map(({def:r})=>Hm(r.wtype)).join(" / "),basic:y,osirisEquipped:m,reviveCost:standaloneRevivePrice(t),revives:_I().revive||0,balance:Ho(),sealCapacity,sealedSkills,sealAvailable,sealBuild:sealBuildSkills(t),saveSeals:ids=>saveCharacterSkillSeals(e,ids),start:r=>{if(!$uP0Q||ce?.inParty()||Ah(e))return;
+$pX.z6({id:e,stages:n,supply:{louyang:Pt().materials[ku]??0,[XMAS_STAGE]:Pt().materials[XMAS_STOCKING.item]??0},eventMin:hl(t)<zg("louyang").gsMin?zg("louyang").gsMin:0,hunts:Object.keys(Zt).filter(k=>Zt[k]&&!t.cards?.[k]&&!have.has(+k)).map(k=>({key:"c"+k,name:jt(+k),stages:[...new Set((sources.get(+k)||[]).filter(x=>!x.ball).map(x=>We[x.stage]?.id).filter(id=>n.some(st=>st.id===id)))]})).filter(x=>x.stages.length),items:[...Object.keys(Zt).filter(id=>Zt[id]).map(id=>['c'+id,'卡片 · '+jt(+id)]),...Object.keys(Ae).filter(id=>Ae[id]?.slot&&!Du(+id)&&!Ae[id].starter).map(id=>['g'+id,'裝備 · '+to(+id,'')])],chestGroups:h,skills:g,fixed:s,max:c,weaponBasic:p,held:zo(t).filter(({slot:r,def:a})=>(r==="weapon"||r==="shield")&&a.slot==="weapon").sort((a,b)=>Number(b.slot==="weapon")-Number(a.slot==="weapon")).map(({def:r})=>Hm(r.wtype)).join(" / "),basic:y,osirisEquipped:m,reviveCost:standaloneRevivePrice(t),revives:_I().revive||0,balance:Ho(),sealCapacity,sealedSkills,sealAvailable,sealBuild:sealBuildSkills(t),sealContext:sealContext(t),saveSeals:ids=>saveCharacterSkillSeals(e,ids),start:r=>{if(!$uP0Q||ce?.inParty()||Ah(e))return;
 if(isRaidStage(r.stage)||r.stage===Ou){
   Ws();return $uP9Q({id:e,plan:r,round:1,difficulty:Nr()});
 }
@@ -15374,7 +15386,7 @@ if(between && isStandaloneGame() && !ce && $wQ0Z()){
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
   }catch(error){traceError=true;console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
 }
-if(syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top]).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
+if(syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
 await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(t,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}

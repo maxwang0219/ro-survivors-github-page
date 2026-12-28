@@ -4,7 +4,7 @@ export function toggleSkillSeal({ selected, available, capacity }, id) {
   return [...selected, id];
 }
 
-export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unlock, save, suggest }) {
+export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unlock, save, suggest, pinSeals }) {
   const points = n => tr(`${n} pts`, `${n} pts`, `${n} 點`, `${n} pts`, `${n} pt`);
   const remove = tr("Quitar sello", "Unseal", "解除封印", "Remover selo", "封印解除");
   const empty = tr("Libre", "Empty", "空欄", "Livre", "空き");
@@ -65,7 +65,7 @@ export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unl
       else if(rec.next.length<3)desc.textContent+=" · 可封印技能不足，還缺 "+(3-rec.next.length)+" 招";
       row.append(desc,btn);note.prepend(row);
       btn.onclick=()=>{
-        const ok=save(rec.next);
+        const ok=save(rec.next);if(ok)pinSeals?.([]);
         render(!ok?failed:rec.next.length<capacity?"可封印技能不足，已保留配裝與雷基技能。":"已依目前流派封印，雷基開場前會再確認。");
       };
     }
@@ -85,7 +85,7 @@ export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unl
       button.onclick = () => {
         const id = button.dataset.seal ?? button.dataset.release;
         const next = toggleSkillSeal(state, id);
-        render(next && save(next) ? "" : failed);
+        const ok=next&&save(next);if(ok)pinSeals?.(next);render(ok ? "" : failed);
         root.querySelector(`[data-seal="${id}"]`)?.focus({ preventScroll: true });
       };
     }

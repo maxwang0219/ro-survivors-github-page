@@ -819,3 +819,15 @@ test("autoPickSkillSeals selects up to 3 non-chosen skills, prioritizes unwanted
   assert.match(mainJs, /function syncCharacterSkillSeals/);
   assert.match(mainJs, /syncSkillSeals:/);
 });
+test("dynamic seal ranking respects pinned skills, protects chosen cards and adapts to deaths",async()=>{
+ const {autoPickSkillSeals,rankSealOptions}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+ const pool=["main","bash","magnum","sword_dance","shield_bash","heal","hiding","kaizel"];
+ const pick=(style,pins=[])=>autoPickSkillSeals(pool,["main"],3,{preferred:rankSealOptions(pool,{style,mode:"boss",pins})});
+ assert.notDeepEqual(pick("防禦"),pick("攻擊"));
+ for(const style of ["防禦","均衡","攻擊"]){
+   assert.ok(pick(style).every(id=>!["main","heal","hiding","kaizel"].includes(id)));
+   assert.ok(pick(style,["heal","main"]).includes("heal"));
+   assert.ok(!pick(style,["heal","main"]).includes("main"));
+ }
+});
+
