@@ -1137,3 +1137,11 @@ test("MVP merchant override and awakened talent allocations",()=>{
   assert.equal(points("gunslinger","boss",1,4,3),0);
   assert.equal(points("gunslinger","boss",1,7,2),0);
 });
+
+test("Star Gladiator first trees and Gunslinger hybrid match their selected skills",()=>{
+  for(const [id,key,b,r,c,rank] of [["star_gladiator","boss_first",1,1,3,0],["star_gladiator","boss_first",1,2,3,3],["star_gladiator","clear_first",1,1,2,0],["star_gladiator","clear_first",1,2,3,3],["star_gladiator","clear_first",1,3,3,1],["gunslinger","hybrid",0,2,4,2],["gunslinger","hybrid",2,2,3,1]]){
+    const tree=LOADOUT_JOBS.find(j=>j.id===id).trees[key];
+    assert.equal(tree.nodes.find(n=>n[0]===b&&n[1]===r&&n[2]===c)?.[3]??0,rank);
+    assert.equal(tree.nodes.reduce((n,v)=>n+v[3],0),key==="hybrid"?100:50);
+  }
+});

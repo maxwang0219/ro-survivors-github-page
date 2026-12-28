@@ -14,7 +14,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
     }
   };
 
-  const firstTree = (mode === "boss" && jobEntry.trees.boss_first) || (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
+  const firstTree = (mode === "clear" && jobEntry.trees.clear_first) || (mode === "boss" && jobEntry.trees.boss_first) || (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
   if (firstTree && firstJobId && firstJobId !== target.job) {
     assignTree(firstTree, firstJobId);
   }
@@ -528,7 +528,7 @@ export function validateRecommendation(ctx, entry, mode, target) {
     if (!skills.has(id) || !ctx.skillRegistry[id]) issues.push("技能 " + id);
   const nodes = Object.values(ctx.talentsRegistry);
   const allowed = new Set(ctx.advancedTalentIdsFor(ctx.promoted(target)));
-  const first = (mode === "boss" && entry.trees.boss_first) || (mode === "raid" && entry.trees.raid_first) || entry.trees.first;
+  const first = (mode === "clear" && entry.trees.clear_first) || (mode === "boss" && entry.trees.boss_first) || (mode === "raid" && entry.trees.raid_first) || entry.trees.first;
   if (!entry.trees[mode]) issues.push("缺少天賦樹");
   for (const [tree, job] of [[first,ctx.lineage(target.job)[0]], [entry.trees[mode],target.job]]) {
     for (const [b,r,c,pts] of tree?.nodes ?? []) {
