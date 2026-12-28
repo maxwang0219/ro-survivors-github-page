@@ -8061,8 +8061,9 @@ async function chronicleSkillSeals(characterId,updatePoints) {
     pinSeals(ids){try{localStorage.setItem("ro.seal.pins."+hero.id,JSON.stringify(ids))}catch{}},
     suggest(state){
       if(!state.capacity)return null;
-      const next=$pX.autoPickSkillSeals(available,keep,state.capacity,{preferred:$pX.rankSealOptions(available,{...sealContext(hero),pins:[],starts:[...talentStarts],existing:state.selected})});
-      return {label:sealInfo.label||(chosen.length?"雷基手選技能":"依目前職業補滿"),skills:(npcSkills.length?npcSkills:chosen).map(id=>Wm(id)).join("、"),next};
+      const goal=$pX.sealTarget(hero.job,available,state.capacity);
+      const next=$pX.autoPickSkillSeals(available,keep,goal,{preferred:$pX.rankSealOptions(available,{...sealContext(hero),pins:[],starts:[...talentStarts],existing:state.selected})});
+      return {goal,label:sealInfo.label||(chosen.length?"雷基手選技能":"依目前職業補滿"),skills:(npcSkills.length?npcSkills:chosen).map(id=>Wm(id)).join("、"),next};
     },
     tr:S, escape:Pa, costs:skillSealPerk.cost, help:skillSealHelp(S),
     skill(id) {
@@ -15308,7 +15309,7 @@ function sealContext(hero,history){
     const stage=sealPlanFor(hero).stage;
     history=sealHistory({},hero,info.job,info.mode).find(h=>JSON.parse(h.key)[0]===stage);
   }
-  return {mode:info.mode,style:history?.style||"均衡",pins};
+  return {job:hero.job,mode:info.mode,style:history?.style||"均衡",pins};
 }
 function saveCharacterSkillSeals(characterId,ids){
   const characters=Tn(),current=characters.find(entry=>entry.id===characterId);
@@ -15325,7 +15326,7 @@ function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[],history){
   const talentStarts=[...new Set(loadout.starts.map(r=>r.skill).filter(id=>we[id]?.create&&!bn(id)))];
   const available=[...new Set([...eligibleSkillCards(Oc(hero).id,loadout),...talentStarts])];
   const existing=savedSkillSeals(hero.sealedSkills,capacity);
-  const next=$pX.autoPickSkillSeals(available,chosenSkills,capacity,{protectedIds:[...protectedIds,...sealBuildSkills(hero)],preferred:$pX.rankSealOptions(available,{...sealContext(hero,history),starts:talentStarts,existing}),existing});
+  const next=$pX.autoPickSkillSeals(available,chosenSkills,$pX.sealTarget(hero.job,available,capacity),{protectedIds:[...protectedIds,...sealBuildSkills(hero)],preferred:$pX.rankSealOptions(available,{...sealContext(hero,history),starts:talentStarts,existing}),existing});
   const changed=next.length!==existing.length||next.some((id,idx)=>id!==existing[idx]);
   if(changed&&!saveCharacterSkillSeals(hero.id,next))return {capacity,sealed:existing,names:existing.map(id=>Wm(id)),changed:false,failed:true};
   hero.sealedSkills=next;

@@ -62,11 +62,12 @@ export function openSkillSeals(root, { tr, escape, costs, help, skill, read, unl
       desc.style.cssText="flex:1 1 160px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;color:#394e80";
       desc.textContent=rec.label+" · 保留 "+rec.skills;
       if(capacity<3)desc.textContent+=" · 尚未解鎖 "+(3-capacity)+" 格";
-      else if(rec.next.length<3)desc.textContent+=" · 可封印技能不足，還缺 "+(3-rec.next.length)+" 招";
+      else if(rec.next.length<rec.goal)desc.textContent+=" · 保護已選技能後可封印 "+rec.next.length+" 招";
+      else if(rec.goal<3)desc.textContent+=" · 目前目標 "+rec.goal+" 招，新增技能後自動補足";
       row.append(desc,btn);note.prepend(row);
       btn.onclick=()=>{
         const ok=save(rec.next);if(ok)pinSeals?.([]);
-        render(!ok?failed:rec.next.length<capacity?"可封印技能不足，已保留配裝與雷基技能。":"已依目前流派封印，雷基開場前會再確認。");
+        render(!ok?failed:rec.next.length<(rec.goal??capacity)?"可封印技能不足，已保留配裝與雷基技能。":"已依目前流派封印，雷基開場前會再確認。");
       };
     }
 

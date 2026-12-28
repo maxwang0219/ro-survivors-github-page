@@ -831,3 +831,20 @@ test("dynamic seal ranking respects pinned skills, protects chosen cards and ada
  }
 });
 
+
+test("extended jobs keep five skills and grow seal targets as the eligible pool grows",async()=>{
+ const {sealTarget,autoPickSkillSeals}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+ for(const job of ["ninja","gunslinger"]){
+  const chosen=["a","b","c","d","e"],pool=[...chosen,"potion","@basic","a"];
+  for(let i=0;i<=4;i++){
+    const goal=sealTarget(job,pool,3);
+    assert.equal(goal,Math.min(i,3));
+    assert.equal(sealTarget(job,pool,1),Math.min(i,1));
+    const picks=autoPickSkillSeals(pool.filter(k=>k!=="@basic"),chosen,goal);
+    assert.equal(picks.length,goal);
+    assert.ok(picks.every(id=>!chosen.includes(id)));
+    pool.push("new"+i);
+  }
+ }
+ assert.equal(sealTarget("priest",[],3),3);
+});
