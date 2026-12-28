@@ -627,6 +627,17 @@ def main():
                 for slot in ("weapon", "shield"):
                     if spec["gear"].get(slot) and not (slot == "shield" and spec["twoHand"]):
                         spec.setdefault("testedJewels", {})[slot] = [f"r.{red}.4"] * 2
+            # Match accessory utility to the damage skill, including raid builds with a separate focus.
+            yellow = source_build.get("yellowJewels")
+            if yellow:
+                target = yellow["skill"]
+                damage_skill = red or (spec["skill"] if spec["gearSkill"] == "basic" else spec["gearSkill"])
+                if target not in ids or target != damage_skill:
+                    raise ValueError(f"Invalid yellow jewel skill for {jid}/{mode}: {target}")
+                key = "recommendedJewels" if "recommendedJewels" in spec else "testedJewels"
+                for slot in ("acc1", "acc2"):
+                    effect = "area" if slot == "acc2" and yellow["area"] else "haste"
+                    spec.setdefault(key, {})[slot] = [f"y.{target}.{effect}.4"] * 2
         out_jobs.append(entry)
 
     source = {
