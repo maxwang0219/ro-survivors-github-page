@@ -196,6 +196,10 @@ test("guideJobs includes awakened extended classes under rank 3 for skill and eq
   assert.deepEqual(rank3.map(j=>j.id),["star_gladiator:awakened","soul_linker:awakened","ninja:awakened","gunslinger:awakened"]);
   assert.deepEqual(rank3.map(j=>j.name),["覺醒拳聖","覺醒悟靈士","覺醒忍者","覺醒神槍手"]);
   assert.ok(rank3.every(j=>j.awakened===true&&j.awakenedNote));
+  const native=guideJobs({...data,advancement:c=>["star_gladiator","soul_linker"].includes(c.job)
+    ?{id:"awakened_"+c.job,zh:"覺醒",awakening:true}:null}).filter(j=>j.rank===3);
+  assert.deepEqual(native.map(j=>j.id),["awakened_star_gladiator","awakened_soul_linker","ninja:awakened","gunslinger:awakened"]);
+  assert.ok(native.every(j=>j.awakened&&j.awakenedNote));
 });
 
 test("guide includes new weapons and armor and reads refreshed sources without stale entries",()=>{
