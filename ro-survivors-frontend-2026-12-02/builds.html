@@ -870,22 +870,92 @@ function jewelTextFor(id,mode){
   if(!adjustedGemBuilds.has(id+"/"+mode))return "";
   return SOCKET_TESTS[id+"/"+mode].rows.map(([slot,,gems])=>slot+" "+gems).join(" ｜ ");
 }
+function parseCfgCardTokens(raw){
+  if(!raw)return [];
+  const cleaned=raw.replace(/\([^)]*\)/g,"").replace(/（[^）]*）/g,"").replace(/#\d+/g,"").trim();
+  const out=[];
+  for(const part of cleaned.split(/[＋+]/)){
+    const t=part.trim();
+    if(!t)continue;
+    const m=t.match(/^(.*?)\s*[×xX]\s*(\d+)$/);
+    const name=(m?m[1]:t).trim()
+      .replace(/^俄塞里斯$/,"歐西里斯")
+      .replace(/^赤蒼蠅$/,"獵人蒼蠅")
+      .replace(/^哥布靈王$/,"哥布林王")
+      .replace(/^冰暴騎士卡$/,"冰暴騎士");
+    const count=m?Number(m[2]):1;
+    for(let i=0;i<count;i++)out.push(name);
+  }
+  return out;
+}
+function formatCfgCards(list){
+  const parts=[];
+  for(let i=0;i<list.length;){
+    let j=i+1;
+    while(j<list.length && list[j]===list[i])j++;
+    parts.push(j-i>1 ? list[i]+" ×"+(j-i) : list[i]);
+    i=j;
+  }
+  return parts.join(" ＋ ");
+}
+function syncSocketRows(cfg, rows){
+  if(!cfg || !Array.isArray(rows))return rows||[];
+  const slots={};
+  if(cfg.weapon && cfg.weapon.includes("：")){
+    const cards=parseCfgCardTokens(cfg.weapon.split("：").slice(1).join("："));
+    if(cards.length)slots["武器"]=formatCfgCards(cards);
+  }
+  if(cfg.shield && cfg.shield.includes("：")){
+    const cards=parseCfgCardTokens(cfg.shield.split("：").slice(1).join("："));
+    if(cards.length)slots["盾牌"]=formatCfgCards(cards);
+  }
+  if(cfg.head){
+    const m=cfg.head.match(/6\s*洞卡片：(.+)$/);
+    if(m){
+      const cards=parseCfgCardTokens(m[1]);
+      if(cards.length===6){
+        slots["頭上"]=formatCfgCards(cards.slice(0,2));
+        slots["頭中"]=formatCfgCards(cards.slice(2,4));
+        slots["頭下"]=formatCfgCards(cards.slice(4,6));
+      }
+    }
+  }
+  if(cfg.armor){
+    for(const seg of cfg.armor.split("｜")){
+      const m=seg.match(/^(護甲|披肩|鞋)：.*?（([^）]+)）/);
+      if(m){
+        const slot=m[1]==="鞋"?"鞋子":m[1];
+        const cards=parseCfgCardTokens(m[2]);
+        if(cards.length)slots[slot]=formatCfgCards(cards);
+      }
+    }
+  }
+  if(cfg.acc && cfg.acc.includes("：")){
+    const cards=parseCfgCardTokens(cfg.acc.split("：").slice(1).join("："));
+    if(cards.length===4){
+      slots["飾品 1"]=formatCfgCards(cards.slice(0,2));
+      slots["飾品 2"]=formatCfgCards(cards.slice(2,4));
+    }
+  }
+  return rows.map(([slot,cards,gems])=>[slot, slots[slot]||cards, gems]);
+}
 function socketSummary(job, mode, cfg){
   if(mode==="raid" && currentRaid!=="abyss_03")return "";
   const data=SOCKET_TESTS[job+"/"+mode];
+  if(!data)return "";
   const prior=({"high_priest/hybrid":[0,"聖錘 十字星 (#1528)","預言錄 (#1557)"],"high_priest/boss":[0,"聖錘 十字星 (#1528)","預言錄 (#1557)"],"ninja/boss":[0,"風魔輪飛鏢 (#13301)","風魔熱火飛鏢 (#13303)"],"sniper/hybrid":[0,"獸人弓箭手之弓 (#1734)","貝利斯塔強弩 (#1722)"],"assassin_cross/clear":[2,"憤怒之嘴 (#5113 ★+12%持續傷)","整人面具 (#2288 ★+4%爆擊、命中時+4%暈眩)"],"assassin_cross/hybrid":[2,"憤怒之嘴 (#5113 ★+12%持續傷)","整人面具 (#2288 ★+4%爆擊、命中時+4%暈眩)"]})[job+"/"+mode];
   const gearChanges=({"lord_knight/boss":[[3,"奧丁的祝福 (#2353)","剪裁服裝 (#2367)"],[2,"鋼鐵面具 (#2292 ★-4%減傷)","整人面具 (#2288 ★+4%爆擊、命中時+4%暈眩)"]],"paladin/boss":[[3,"奧丁的祝福 (#2353)","剪裁服裝 (#2367)"],[3,"老鷹之翅膀 (#2515)","伯爵斗篷 (#2507)"],[4,"共鳴戒指 (#2679) [2] ×2","火焰國王戒指 (#2678) [2] ＋ 共鳴戒指 (#2679) [2]"]],"high_priest/boss":[[3,"奧丁的祝福 (#2353)","剪裁服裝 (#2367)"],[2,"小惡魔帽 (#5038)","王冠 (#2235 ★+4 INT、★+4冷卻縮減)"],[3,"岩石龜 #4220","水晶龍 #4419"],[2,"法老王 (#4148) ×4","墨蛇君 (#4330) ×2 ＋ 法老王 (#4148) ×2"]],"high_wizard/clear":[[2,"哥布靈首領面具 (#5090 ★+12%王傷)","獨眼龍眼罩 (#2212 ★+4%爆擊)"],[3,"冰巨人","水晶龍 #4419"],[2,"法老王 (#4148) ×2","墨蛇君 (#4330) ×1 ＋ 法老王 (#4148) ×1"],[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"high_priest/clear":[[2,"哥布靈首領面具 (#5090 ★+12%王傷)","獨眼龍眼罩 (#2212 ★+4%爆擊)"],[3,"冰巨人","水晶龍 #4419"],[2,"法老王 (#4148) ×2","墨蛇君 (#4330) ×1 ＋ 法老王 (#4148) ×1"],[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"soul_linker/clear":[[2,"哥布靈首領面具 (#5090 ★+12%王傷)","獨眼龍眼罩 (#2212 ★+4%爆擊)"],[3,"冰巨人","水晶龍 #4419"],[2,"法老王 (#4148) ×2","墨蛇君 (#4330) ×1 ＋ 法老王 (#4148) ×1"],[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"lord_knight/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"paladin/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"high_wizard/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"professor/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"gypsy/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"],[2,"龍之爪頭盔 (#18893 ★-4%減傷)","小惡魔帽 (#5038 +8%傷+3%暴)"]],"high_priest/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"champion/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"stalker/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"creator/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"star_gladiator/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"soul_linker/raid":[[1,"巴基力亞鋼盾 (#2115)","聖耀之盾 (#2110)"]],"lord_knight/clear":[[2,"鋼鐵面具 (#2292 ★-4%減傷)","整人面具 (#2288 ★+4%爆擊、命中時+4%暈眩)"]],"stalker/boss":[[2,"鋼鐵面具 (#2292 ★-4%減傷)","整人面具 (#2288 ★+4%爆擊、命中時+4%暈眩)"]],"creator/boss":[[2,"鋼鐵面具 (#2292 ★-4%減傷)","整人面具 (#2288 ★+4%爆擊、命中時+4%暈眩)"]],"clown/boss":[[2,"小惡魔帽 (#5038 +8%傷+3%暴)","后冠 (#2234 +4冷卻+2%暴)"]],"gypsy/clear":[[2,"小惡魔帽 (#5038 +8%傷+3%暴)","后冠 (#2234 +4冷卻+2%暴)"],[4,"火焰龜 (#4331)","蓋俄斯提 (#4418)"]],"soul_linker/boss":[[2,"后冠 (#2234 +4冷卻+2%暴)","小惡魔帽 (#5038 +8%傷+3%暴)"],[4,"劍魚 ×1 (+4%加速)","蓋俄斯提 (#4418)"]],"professor/clear":[[3,"冰巨人","水晶龍 #4419"],[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"creator/clear":[[3,"冰巨人","水晶龍 #4419"],[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"high_wizard/hybrid":[[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"high_wizard/boss":[[4,"劍魚 ×1 (+4%加速)","蓋俄斯提 (#4418)"]],"professor/hybrid":[[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"professor/boss":[[4,"劍魚 ×1 (+4%加速)","蓋俄斯提 (#4418)"]],"high_priest/hybrid":[[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"creator/hybrid":[[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"soul_linker/hybrid":[[4,"劍魚 (#4077)","蓋俄斯提 (#4418)"]],"sniper/clear":[[4,"火焰龜 (#4331)","蓋俄斯提 (#4418)"]],"sniper/hybrid":[[4,"火焰龜 (#4331)","蓋俄斯提 (#4418)"]],"gunslinger/clear":[[4,"火焰龜 (#4331)","蓋俄斯提 (#4418)"]]})[job+"/"+mode];
   const previousFist=["champion","star_gladiator"].includes(job)&&["boss","raid"].includes(mode)&&cfg.weapon.startsWith("鷹爪拳套 (#1812)");
   const previousDagger=job==="stalker" && mode!=="clear" && cfg.weapon.startsWith("長柄短劍 (#1219)");
   const previousBook=job==="high_priest" && /^(聖錘 十字星 \(#1528\)|預言錄 \(#1557\))/.test(cfg.weapon);
-  if(!data || data.source.map((value,index)=>(gearChanges||[]).reduce((text,[i,before,after])=>index===i?text.replace(before,after):text,value)).some((v,i)=>(prior && job!=="high_priest" && i===prior[0]?v.replace(prior[1],prior[2]):previousFist && i===0?v.replace("風靈拳套 (#1813)","鷹爪拳套 (#1812)"):previousDagger && i===0?v.replace("雙刃短劍 (#1216)","長柄短劍 (#1219)"):previousBook && i===0?v.replace("日記本 (#1558)",cfg.weapon.split(" [4]")[0]):v)!==cfg[["weapon","shield","head","armor","acc"][i]]))return "";
-  const {rows,matrix,picked,screened,played,gearChecks}=data;
+  const {matrix,picked,screened,played,gearChecks}=data;
+  const rows=syncSocketRows(cfg, data.rows);
   return `<section class="box" data-socket-review>
-    ${prior && !previousBook?"<p>下方歷史比較使用"+prior[1]+"，尚未以新裝備重測。</p>":""}
-    ${gearChanges?"<p>本次調整前使用"+gearChanges.map(x=>x[1]).join("、")+"。下方為歷史比較，新配裝尚未重測。</p>":""}
-    ${previousFist?"<p>目前推薦鷹爪拳套，沿用原有卡片與寶石。下方歷史比較採用風靈拳套，未重新實測鷹爪拳套。</p>":""}
-    ${previousDagger?"<p>目前推薦長柄短劍，保留背刺詞條與原有卡片、寶石。下方歷史比較的原配是雙刃短劍，候選配裝也可能更動其他部位。</p>":""}
-    ${previousBook?"<p>下方實測數據使用日記本，現行配置尚未重測。</p>":""}
+    ${prior && !previousBook?"<p>摺疊內的歷史比較使用"+prior[1]+"，尚未以新裝備重測。</p>":""}
+    ${gearChanges?"<p>以下 10 部位卡片已自動同步上方最新配裝；摺疊內的歷史比較使用調整前配置（"+gearChanges.map(x=>x[1]).join("、")+"），新配裝尚未重測。</p>":""}
+    ${previousFist?"<p>目前推薦鷹爪拳套，沿用原有卡片與寶石。摺疊內的歷史比較採用風靈拳套，未重新實測鷹爪拳套。</p>":""}
+    ${previousDagger?"<p>目前推薦長柄短劍，保留背刺詞條與原有卡片、寶石。摺疊內的歷史比較原配為雙刃短劍。</p>":""}
+    ${previousBook?"<p>摺疊內的實測數據使用日記本，現行配置尚未重測。</p>":""}
     <h3>全身卡片與寶石 · ${rows.length} 個部位</h3>
     <p class="muted">以下採用配裝 NPC 首選詞綴與傳說寶石。若使用備選裝備詞綴，紅、黃寶石依實際技能配方調整。雙手武器不配盾。</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px">
