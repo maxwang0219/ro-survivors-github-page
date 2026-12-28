@@ -34,7 +34,7 @@ function matchingGear(job, mode) {
       affixes: [spec.gearSkill === "basic" ? {stat:"basic",value:.2} : { stat: "skill", skill: spec.gearSkill, value: .20 }, { stat: "cd", value: .04 }],
       cards: Array.from({ length: spec.cards[slot]?.length ?? (slot === "weapon" ? 4 : 2) }, () => null),
     });
-    itemsRegistry[itemId] = { id: itemId, slot: slot === "acc1" || slot === "acc2" ? "acc" : slot };
+    itemsRegistry[itemId] ??= { id: itemId, slot: slot === "acc1" || slot === "acc2" ? "acc" : slot };
   }
   return { inventory, itemsRegistry };
 }
@@ -78,12 +78,12 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 56, "Stone Shooter count including seven capped Katar slots");
+  assert.equal(replacedCards, 54, "Stone Shooter count including five capped Katar slots (clear uses dual daggers)");
   for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 74, "Fire Turtle count after seven capped Katar replacements");
+  assert.equal(fireTurtleCards, 76, "Fire Turtle count after five capped Katar replacements");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -529,8 +529,9 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
       assert.equal(headCards.length, 6, `${lj.id}.${mode} guide headgear sockets`);
       assert.deepEqual([...c.head_top, ...c.head_mid, ...c.head_low], headCards, `${lj.id}.${mode} NPC headgear counts`);
       for (const [slotName, ids] of Object.entries(c)) {
+        const expectedComp = slotName === "shield" && ids.length === 4 ? "weapon" : SLOT_COMP[slotName];
         for (const cid of ids) {
-          assert.equal(compoundOf[cid], SLOT_COMP[slotName], `${lj.id}.${mode}.${slotName} card #${cid} has compound=${compoundOf[cid]}, expected ${SLOT_COMP[slotName]}`);
+          assert.equal(compoundOf[cid], expectedComp, `${lj.id}.${mode}.${slotName} card #${cid} has compound=${compoundOf[cid]}, expected ${expectedComp}`);
         }
       }
       assert.ok([...c.acc1, ...c.acc2].includes(4144), `${lj.id}.${mode} missing mandatory Osiris #4144 in accessory cards`);
@@ -1359,12 +1360,25 @@ test("68 flows calibrate with matching history only and deliver each missing rec
   assert.equal(checked,68);
 });
 
-test("Assassin Cross capped presets retain Osiris and raid utility and use three fixed cooldown gems",()=>{
-  for(const [mode,spec] of Object.entries(LOADOUT_JOBS.find(j=>j.id==="assassin_cross").modes)){
+test("Assassin Cross presets: clear uses dual Long-Handle Daggers + Venom Knife, Katar modes stay capped",()=>{
+  const ac=LOADOUT_JOBS.find(j=>j.id==="assassin_cross");
+  const clear=ac.modes.clear;
+  assert.equal(clear.twoHand,false);
+  assert.deepEqual(clear.gear.weapon,[1219]);
+  assert.deepEqual(clear.gear.shield,[1219]);
+  assert.equal(clear.cards.weapon.length,4);
+  assert.equal(clear.cards.shield.length,4);
+  assert.equal(clear.skill,"venom_knife");
+  assert.equal(clear.deity,"venom_knife");
+  assert.deepEqual(clear.cards.acc1,[4144,4331]);
+  assert.deepEqual(clear.cards.acc2,[4331,4225]);
+  assert.ok(ac.trees.clear_first && ac.trees.clear_first.nodes.reduce((s, n) => s + n[3], 0) === 50);
+  for(const mode of ["hybrid","boss","raid"]){
+    const spec=ac.modes[mode];
     assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4225],mode);
     assert.deepEqual(spec.cards.acc2,[4225,4225],mode);
     for(const slot of ["head_top","head_mid","head_low"]){
-      assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),["o.cd.4",mode==="clear"?"o.area.4":"o.critDmg.4"],mode+" "+slot);
+      assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),["o.cd.4","o.critDmg.4"],mode+" "+slot);
     }
   }
 });

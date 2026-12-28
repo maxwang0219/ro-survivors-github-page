@@ -25,7 +25,7 @@ JOB_META = {
     "gypsy": {"base": "bard", "gender": "f", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1964], "s": [2115, 2114], "2h": False},
     "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1557, 1528], "s": [2115, 2114], "2h": False},
     "champion": {"base": "monk", "clearSkill": "finger_offensive", "hybridSkill": "advanced_investigate", "hybridGearSkill": "asura_strike", "bossSkill": "asura_strike", "w": [1813, 1812], "wBoss": [1812, 1813], "s": [2115, 2114], "2h": False},
-    "assassin_cross": {"base": "assassin", "clearSkill": "grimtooth", "hybridSkill": "advanced_soul_rend", "hybridGearSkill": "sonic_blow", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
+    "assassin_cross": {"base": "assassin", "clearSkill": "venom_knife", "hybridSkill": "advanced_soul_rend", "hybridGearSkill": "sonic_blow", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
     "stalker": {"base": "rogue", "clearSkill": "raid", "hybridSkill": "back_stab", "bossSkill": "back_stab", "w": [1265, 1216, 13046, 1234, 1228], "s": [2115, 2114], "2h": False},
     "whitesmith": {"base": "blacksmith", "clearSkill": "axe_tornado", "hybridSkill": "advanced_cart_termination", "hybridGearSkill": "mammonite", "bossSkill": "mammonite", "w": [1304], "wBoss": [1528, 1304, 1370], "s": [2115, 2114], "2h": False},
     "creator": {"base": "alchemist", "clearSkill": "advanced_sphere_mine", "clearGearSkill": "acid_terror", "hybridSkill": "advanced_acid_bomb", "hybridGearSkill": "acid_terror", "bossSkill": "advanced_acid_bomb", "bossGearSkill": "acid_terror", "w": [1528], "s": [2115, 2114], "2h": False},
@@ -175,7 +175,8 @@ def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
         s = []
     else:
         s = extract_cards(after_colon(src.get("shield", "")), card_names, card_map)
-        s = fit_cards(s, 2, fb["shield"])
+        shield_slots = 4 if "雙持副手" in src.get("shield", "") or "[4]" in src.get("shield", "") else 2
+        s = fit_cards(s, shield_slots, fb["weapon"] if shield_slots == 4 else fb["shield"])
 
     head_raw = src.get("head", "")
     h_cards_txt = head_raw.split("｜", 1)[1] if "｜" in head_raw else head_raw

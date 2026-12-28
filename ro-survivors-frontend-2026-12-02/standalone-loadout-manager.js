@@ -95,6 +95,10 @@ const SKILL_ZH = {
   asura_strike: "阿修羅霸凰拳",
   grimtooth: "無影之牙",
   sonic_blow: "音速投擲",
+  venom_knife: "毒刃",
+  enchant_poison: "塗毒",
+  cloaking: "偽裝",
+  hiding: "隱匿",
   raid: "潛擊",
   back_stab: "背刺",
   axe_tornado: "戰斧颶風",
@@ -549,11 +553,15 @@ export function validateRecommendation(ctx, entry, mode, target) {
     issues.push("缺少武器與裝備的 +4% 冷卻縮減綁定條件");
   for (const [slot, ids] of Object.entries(spec.gear)) {
     if (slot === "shield" && spec.twoHand) continue;
-    if (!ids.length || ids.some(id => ctx.itemsRegistry[id]?.slot !== (ITEM_SLOT[slot] ?? slot)))
+    const dualOffhand = slot === "shield" && ids.some(id => ctx.itemsRegistry[id]?.slot === "weapon");
+    const expectedSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
+    const expectedCompound = dualOffhand ? "weapon" : SLOT_COMPOUND[slot];
+    const expectedCards = slot === "weapon" || dualOffhand ? 4 : 2;
+    if (!ids.length || ids.some(id => ctx.itemsRegistry[id]?.slot !== expectedSlot))
       issues.push("裝備 " + slot + " #" + ids.join("/"));
     const cards = spec.cards[slot];
-    if (cards?.length !== (slot === "weapon" ? 4 : 2) ||
-        cards.some(id => ctx.cardsRegistry[id]?.compound !== SLOT_COMPOUND[slot]))
+    if (cards?.length !== expectedCards ||
+        cards.some(id => ctx.cardsRegistry[id]?.compound !== expectedCompound))
       issues.push("卡片 " + slot);
   }
   const skills = ctx.inventorySkillsFor(target);
@@ -995,7 +1003,8 @@ export function supplyGear(ctx,target,spec,account) {
   for(const [slot,ids] of Object.entries(spec.gear)){
     if(slot==="shield"&&spec.twoHand)continue;
     const itemId=ids[0],skill=slotSkills(spec,slot)[0],def=ctx.itemsRegistry[itemId];
-    if(!itemId||!skill||def?.slot!==(ITEM_SLOT[slot]??slot))continue;
+    const dualOffhand=slot==="shield"&&def?.slot==="weapon";
+    if(!itemId||!skill||def?.slot!==(dualOffhand?"weapon":(ITEM_SLOT[slot]??slot)))continue;
     if(skill!=="basic"&&(!spec.skillIds.includes(skill)||!ctx.gearRules.pool(itemId,target.job,4).includes(skill)))continue;
     const key="flowGear."+itemId+"."+skill;
     const count=(seen.get(key)||0)+1;seen.set(key,count);
@@ -1363,7 +1372,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
-    const expectedItemSlot = ITEM_SLOT[slot] ?? slot;
+    const dualOffhand = slot === "shield" && (spec.gear.shield ?? []).some(id => ctx.itemsRegistry[id]?.slot === "weapon");
+    const expectedItemSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
     const fixed = slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
       ? {id:2288,name:"整人面具"} : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
