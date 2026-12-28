@@ -767,9 +767,9 @@ test("retro training console preserves lastExp across rounds and displays distin
     round: 2,
     plan: { stage: "ice_dungeon", rounds: 10, skills: [], targets: [] },
     difficulty: { pace: 5 },
-    lastExp: { base: 1557325, job: 1775965 },
+    lastExp: { basePct: 12.4, jobPct: null },
   });
-  assert.deepEqual(snap.lastExp, { base: 1557325, job: 1775965 });
+  assert.deepEqual(snap.lastExp, { basePct: 12.4, jobPct: null });
 
   const uiJs = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/ui-session.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/play-tools.css", import.meta.url), "utf8");

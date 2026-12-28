@@ -243,7 +243,7 @@ body:has(.ec-panel.ec-bot .ec-overview:not([hidden])) :is(#leiji-time,#leiji-sto
 .ec-bot .term-head span,.ec-bot .term-hp,.ec-bot .term-cmd{color:#83ef9d}
 .ec-bot .term-data{padding:9px 12px;border-bottom:1px dashed #465561}
 .ec-bot .term-title{display:flex;flex-wrap:wrap;column-gap:.8em;overflow-wrap:anywhere}
-.ec-bot .term-title>span:first-child{flex:1 1 100%}
+.ec-bot .term-title>span:first-child{display:flex;align-items:baseline;gap:.8em;flex:1 1 100%}
 .ec-bot .term-title>span:last-child{display:flex;align-items:baseline;gap:.8em;flex:1 1 100%;white-space:normal}
 .ec-bot .term-difficulty{margin-right:.8em;font-weight:bold}
 .ec-bot .term-title .ec-revives{margin-left:auto;white-space:nowrap;color:#b5cde4}
