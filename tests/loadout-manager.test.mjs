@@ -1065,3 +1065,52 @@ test("wizard weapons follow the skill and raid presets",()=>{
   assert.deepEqual(modes.hybrid.cards.weapon,[4137,4137,4137,4147]);
   assert.deepEqual(modes.raid.cards.weapon,[4137,4137,4137,4137]);
 });
+
+test("card update compatibility across the staged builds",async()=>{
+  const {indexCardUpdates}=await import(process.env.RO_STAGED_GAME
+    ? pathToFileURL(process.env.RO_STAGED_GAME+"/standalone-loadout-manager.js").href
+    : "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const card=(id,compound,group)=>({id,compound,bonuses:[{group:{id:group,value:.03}}]});
+  const data=[card(999001,"headgear",1),card(999002,"headgear",42),card(999003,"accessory",7),
+    card(999004,"headgear",999),{...card(999005,"shoes",1),uniquePerCharacter:true},card(4225,"accessory",1)];
+  const scan=indexCardUpdates(Object.fromEntries(data.map(c=>[c.id,c])),LOADOUT_JOBS);
+  assert.equal(scan.profiles.size,68);
+  assert.deepEqual(scan.review,[999002,999004,999005]);
+  for(const slots of scan.profiles.values()){
+    for(const key of ["head_top","head_mid","head_low"])assert.deepEqual(slots[key],[999001]);
+    assert(slots.acc1.includes(999003)&&slots.acc1.includes(4225));
+    assert(!slots.shoes.includes(999005));
+  }
+});
+
+test("screen upstream core card definitions against every staged loadout",async t=>{
+  const root=process.env.RO_STAGED_GAME||"ro-survivors-frontend-2026-12-02";
+  const {indexCardUpdates}=await import(pathToFileURL(root+"/standalone-loadout-manager.js").href);
+  const entry=fs.readFileSync(root+"/guide.html","utf8").match(/import\("\.\/(build\/main-[^"]+\.js)"\)/)?.[1];
+  assert(entry,"Guide bundle missing");
+  const core=fs.readFileSync(root+"/"+entry,"utf8").match(/from "\.\/(soul_linker-[^"]+\.js)"/)?.[1];
+  const data=fs.readFileSync(root+"/build/"+core,"utf8");
+  // Only parse literal numeric bonuses. Never run upstream bundle code in the deploy job.
+  const ids={damageMult:1,haste:2,speedMult:3,maxHp:4,armor:5,damageReduction:6,critChance:7,
+    critMult:9,flee:10,areaMult:11,regen:16,bossUndeadMult:18,bossEliteMult:19,str:35,agi:36,vit:37,int:38,dex:39,luk:40};
+  const effects=new Map();
+  for(const [,fn,,stat] of data.matchAll(/([\w$]+)=\w+\(\((\w+),\w+\)=>\2\.(\w+)\+=/g)){
+    if(ids[stat])effects.set(fn,ids[stat]);
+  }
+  const registry={};
+  for(const [,id,slot,body] of data.matchAll(/\b[\w$]+\(\s*(\d+),\s*"[^"]+",\s*"(weapon|shield|headgear|armor|garment|shoes|accessory)",\s*\d+,\s*\[([^\[\]]{1,350})\]\s*\)/g)){
+    const bonuses=body.split(",").map(part=>{
+      const m=part.trim().match(/^([\w$]+)\((-?[.\d]+)\)$/);
+      return {group:{id:effects.get(m?.[1]),value:Number(m?.[2])}};
+    });
+    if(bonuses.every(x=>x.group.id))registry[id]={id:Number(id),compound:slot,bonuses};
+  }
+  const scan=indexCardUpdates(registry,LOADOUT_JOBS);
+  assert.equal(scan.profiles.size,68);
+  for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes)){
+    const profile=scan.profiles.get(job.id+"/"+mode);
+    assert(profile);
+    if(Object.values(profile).some(ids=>ids.length))t.diagnostic(job.id+"/"+mode+" "+JSON.stringify(profile));
+  }
+  t.diagnostic(Object.keys(registry).length+" literal cards screened. Full registry including event cards evaluated in game.");
+});

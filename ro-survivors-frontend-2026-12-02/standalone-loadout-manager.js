@@ -651,9 +651,47 @@ function selectedHistory(ctx,hero,job,mode){
   return selected===undefined?rows[0]:rows.find(g=>g.key===selected);
 }
 
+// Frozen effect signatures from the pre-adaptation release. Never regenerate on sync.
+const originalEffects={"4001":"armor|false|10,0.03|7,0.02","4002":"armor|false|4,30","4003":"armor|false|4,40","4004":"accessory|false|13,0.06|1,0.03","4006":"garment|false|7,0.03|10,0.02","4007":"armor|false|6,0.03","4008":"armor|false|1,0.03|4,10","4009":"garment|false|3,0.05","4010":"headgear|false|2,0.05","4012":"armor|false|4,25|5,1","4014":"armor|false|4,40","4015":"accessory|false|10,0.05","4016":"armor|false|10,0.03","4017":"weapon|false|23,0.05","4019":"weapon|false|1,0.03|7,0.01","4020":"weapon|false|23,0.03","4021":"accessory|false|1,0.04","4022":"armor|false|5,2","4023":"weapon|false|2,0.03","4024":"weapon|false|23,0.04","4025":"weapon|false|1,0.04|23,0.02","4026":"weapon|false|7,0.02|1,0.02","4027":"accessory|false|36,2","4028":"accessory|false|35,2","4029":"weapon|false|1,0.03|7,0.02","4030":"weapon|false|1,0.05","4033":"headgear|false|16,0.5","4034":"accessory|false|39,2","4035":"weapon|false|1,0.05","4037":"weapon|false|7,0.03|1,0.02","4038":"armor|false|16,1","4040":"accessory|false|3,0.04|10,0.02","4041":"headgear|false|5,1|4,20","4044":"accessory|false|15,0.12|3,0.03","4047":"armor|false|10,0.12|16,-0.5","4048":"accessory|false|35,2","4049":"weapon|false|1,0.05","4052":"headgear|false|38,2","4054":"armor|false|4,60|5,2","4055":"weapon|false|23,0.05|1,0.02","4060":"weapon|false|1,0.08","4061":"armor|false|5,1|6,0.03","4064":"accessory|false|39,3","4066":"shield|false|6,0.08","4069":"weapon|false|1,0.05","4073":"accessory|false|21,0.15","4074":"shield|false|6,0.03","4075":"shield|false|5,1|6,0.02","4077":"accessory|false|2,0.04","4079":"accessory|false|35,3","4080":"weapon|false|1,0.05","4084":"accessory|false|11,0.05","4085":"weapon|false|18,0.12","4086":"weapon|false|7,0.05","4089":"armor|false|5,1|6,0.03","4090":"shield|false|5,2","4091":"weapon|false|7,0.05","4093":"accessory|false|4,25","4094":"weapon|false|7,0.02|9,0.05","4095":"garment|false|10,0.05","4098":"armor|false|10,0.04|3,0.02","4099":"armor|false|5,1|92,0.2","4100":"shoes|false|2,0.04|4,15","4102":"garment|false|10,0.08|6,-0.04","4103":"accessory|false|11,0.04","4104":"weapon|false|89,0.06","4109":"headgear|false|7,0.03|55,1","4110":"headgear|false|5,1|16,5","4111":"weapon|false|19,0.08","4112":"headgear|false|37,1|6,0.03","4113":"garment|false|10,0.03|62,1","4114":"armor|false|5,1|4,25","4115":"weapon|false|95,0.02","4117":"weapon|false|20,0.03","4118":"weapon|false|1,0.05","4120":"shield|false|6,0.04","4121":"weapon|false|1,0.1|39,5","4122":"headgear|false|35,1|63,0.5","4123":"shoes|false|3,0.12|5,2","4125":"weapon|false|1,0.06","4126":"weapon|false|35,1|91,0.15","4127":"headgear|false|36,1|64,0.5","4128":"shield|false|6,0.15","4129":"garment|false|36,3|7,0.01","4131":"shoes|false|3,0.08|17,0.6","4133":"garment|false|72,0.2","4136":"shield|false|94,0.3","4137":"weapon|false|19,0.15|1,0.05","4138":"shield|false|90,0.1","4140":"weapon|false|71,0.25","4142":"weapon|true|68,0.2","4143":"headgear|false|5,3|4,40","4144":"accessory|false|42,1","4146":"shield|false|98,0.1","4147":"weapon|false|11,0.2|1,0.1","4148":"headgear|false|39,3|2,0.06","4155":"weapon|false|1,0.08|7,0.03","4156":"weapon|false|7,0.02|9,0.1","4157":"weapon|false|7,0.02|9,0.1","4159":"garment|false|36,2|10,0.025","4166":"armor|false|65,0.06","4168":"shoes|false|43,0.1","4169":"headgear|false|76,0.2","4172":"weapon|false|9,0.2","4174":"garment|false|6,0.12","4178":"garment|false|3,0.04|36,2","4179":"garment|false|36,1|10,0.02","4183":"garment|false|35,1|1,0.04","4185":"headgear|false|38,1|45,1","4187":"accessory|false|39,2|73,0.05","4190":"accessory|false|32,0.2","4194":"armor|false|79,0.03","4195":"armor|false|6,0.05","4196":"weapon|false|52,0.05","4197":"accessory|false|10,0.06|7,0.03","4199":"accessory|false|16,0.6","4204":"shoes|false|66,0.2|67,0.1","4206":"garment|false|10,0.02|21,0.15","4210":"shoes|false|10,0.06|3,0.04","4211":"headgear|false|3,0.06|10,0.03","4212":"accessory|false|37,2","4216":"armor|false|37,2|4,60","4217":"headgear|false|16,1.2","4220":"armor|false|5,3|37,1","4221":"shoes|false|3,0.06|18,0.05","4222":"armor|false|80,0.03","4224":"accessory|false|96,0.1","4225":"accessory|false|1,0.05","4227":"accessory|false|33,0.5","4229":"headgear|false|38,3|41,0.05","4235":"headgear|false|37,1|51,0.05","4239":"weapon|false|14,0.08","4243":"shield|false|6,0.03|57,0.05","4244":"shoes|false|37,1|47,0.05","4246":"weapon|false|35,2|7,0.06","4251":"weapon|false|48,0.15","4253":"shield|false|74,0.4","4255":"weapon|false|70,0.3","4256":"accessory|false|69,0.1","4259":"armor|false|5,2|16,1","4266":"garment|false|4,50|5,1","4268":"weapon|false|78,0.08","4275":"shoes|false|81,0.1","4277":"shield|false|40,2|77,0.1","4283":"accessory|false|4,30|5,1","4287":"garment|false|6,0.04|4,30","4290":"shoes|false|4,50|16,0.5","4291":"weapon|false|1,0.08|7,0.03","4292":"weapon|false|7,0.02|9,0.1","4293":"shoes|false|3,0.05","4296":"headgear|false|21,0.12","4297":"accessory|false|54,0.08","4299":"armor|false|46,0.4","4301":"armor|false|97,0.1","4303":"garment|false|10,0.02|75,1","4305":"weapon|false|89,0.12","4306":"garment|false|10,0.05","4311":"headgear|false|5,2","4313":"garment|false|10,0.03|44,0.2","4314":"shield|false|6,0.06","4315":"armor|false|38,2|4,40","4318":"weapon|true|1,0.1|60,0.03","4319":"shoes|false|4,100","4322":"shield|false|5,1|93,0.05","4323":"weapon|false|53,0.25","4324":"accessory|true|27,0.04|3,0.05|61,1","4328":"garment|false|6,0.06|10,0.03","4329":"weapon|false|82,0.01","4330":"headgear|false|38,3|2,0.06","4331":"accessory|false|7,0.04","4372":"headgear|false|27,0.08|16,1","4375":"garment|false|10,0.02|72,0.1","4378":"shoes|false|27,0.08","4379":"headgear|false|2,0.03","4380":"weapon|false|86,0.08","4381":"shoes|false|37,1|27,0.05","4382":"armor|false|4,60|16,1","4383":"armor|false|87,0.05","4384":"accessory|false|85,0.08","4385":"accessory|false|88,0.1","4386":"armor|false|83,0.1|84,0.05","4415":"garment|false|27,0.08","4416":"accessory|false|38,3","4417":"armor|false|37,2|56,0.1","4418":"accessory|false|39,2|2,0.03","4419":"armor|false|38,4|2,0.06","4524":"headgear|false|35,2","4525":"garment|false|10,0.08|7,0.03","4625":"weapon|true|50,0.15","4626":"weapon|false|49,0.15","94147":"weapon|false|11,0.2|1,0.1","94148":"weapon|false","95061":"weapon|false|7,0.04|9,0.08","95062":"armor|false|4,30","95063":"shoes|false|3,0.05","95064":"shield|false|6,0.03","95065":"garment|false|10,0.03","95092":"headgear|false|2,0.05","95093":"accessory|false|1,0.05","95101":"shoes|false|36,2|58,0.05","95102":"shield|false|35,1|5,1|31,0.05|59,0.1","300297":"shoes|false|1,0.1"};
+const cardIndexes=new WeakMap();
+function effectSignature(card){
+  return [card.compound,!!card.uniquePerCharacter,...(card.bonuses||[]).map(b=>[b.group?.id,b.group?.value])].join("|");
+}
+const measuredGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,90]);
+function measurable(card){
+  return card && !card.uniquePerCharacter && card.bonuses?.length>0 &&
+    card.bonuses.every(b=>measuredGroups.has(b.group?.id)&&Number.isFinite(b.group.value));
+}
+// The loaded registry also includes event and extension cards not defined in the core bundle.
+export function indexCardUpdates(registry,jobs=LOADOUT_JOBS){
+  if(cardIndexes.has(registry)&&jobs===LOADOUT_JOBS)return cardIndexes.get(registry);
+  const changes=new Set(),review=[],profiles=new Map(),pool=[];
+  for(const card of Object.values(registry)){
+    if(!card?.id || originalEffects[card.id]===effectSignature(card))continue;
+    changes.add(card.id);
+    if(measurable(card)&&Object.values(SLOT_COMPOUND).includes(card.compound))pool.push(card);
+    else review.push(card.id);
+  }
+  for(const job of jobs)for(const [mode,spec] of Object.entries(job.modes)){
+    const slots={};
+    for(const slot of SLOTS){
+      if(!spec.cards?.[slot]?.length)continue;
+      slots[slot]=pool.filter(c=>c.compound===SLOT_COMPOUND[slot] &&
+        !(mode==="boss"&&c.bonuses.every(b=>[3,11].includes(b.group.id)))).map(c=>c.id);
+    }
+    profiles.set(job.id+"/"+mode,slots);
+  }
+  const result={changes,review,profiles};
+  if(jobs===LOADOUT_JOBS)cardIndexes.set(registry,result);
+  return result;
+}
+
 // Only built-in loadouts use this draft. No inventory writes or crafts during scoring.
 function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history) {
   if (!ctx.stats || !ctx.cardsRegistry || !target.stats) return spec.cards;
+  const scan=indexCardUpdates(ctx.cardsRegistry);
+  const extra=scan.profiles.get(job.id+"/"+mode)||{};
+  const current={};
   const cards={}, stock={...jewels}, free={...target.cards};
   const draft={...target,inventory:[]}, green=[], orange=[], blue=[];
   const gear={}, active=new Map(Object.entries(target.equipped).map(([slot,uid])=>[uid,slot]));
@@ -664,12 +702,18 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     for (const cid of item.cards||[]) if(cid) free[cid]=(free[cid]||0)+1;
     for (const key of item.jewels||[]) if(key) stock[key]=(stock[key]||0)+1;
     if (!slot) continue;
+    current[slot]=item.cards||[];
     cards[slot]=(spec.cards[slot]||[]).slice(0,item.cards?.length||0);
     const copy={...item,cards:cards[slot],jewels:[]};
     draft.inventory.push(copy);
     gear[slot]=copy;
   }
-  for(const id of Object.values(cards).flat())free[id]=(free[id]||0)-1;
+  for(const [slot,row] of Object.entries(cards))for(const [i,id] of row.entries()){
+    const worn=current[slot][i];
+    if(worn && scan.changes.has(worn) && !measurable(ctx.cardsRegistry[worn]))row[i]=worn;
+    if(!ctx.isOwner && !(free[row[i]]>0))row[i]=worn||null;
+    free[row[i]]=(free[row[i]]||0)-1;
+  }
   const available=want=>{
     const prefix=want.slice(0,-1);
     const key=[4,3,2,1,0].map(q=>prefix+q).find(k=>stock[k]>0);
@@ -727,29 +771,42 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const bossShare={clear:0,hybrid:.4,boss:1,raid:.8}[mode];
     const physical=(1-(s.ext?.physicalResist||0))*(1+(1-2*bossShare)*(s.ext?.aliceGuard||0));
     const life=s.maxHp/((1-Math.min(.6,s.damageReduction))*(1-Math.min(.5,s.flee))*(1+physical));
-    return Math.log(atk)+weight*Math.log(life)+(job.id==="paladin"?Math.log(s.maxHp):0);
+    const spread={clear:.32,hybrid:.16,boss:0,raid:.09}[mode];
+    const coverage=Math.log(s.areaMult??1)+.5*Math.log(s.speedMult??1);
+    const boss=Math.log(s.bossUndeadMult??1)+Math.log(s.bossEliteMult??1);
+    const sustain=Math.log1p((s.armor??0)/100)+Math.log1p(5*(s.regen??0)/s.maxHp);
+    return Math.log(atk)+bossShare*boss+spread*coverage+weight*(Math.log(life)+sustain)+
+      (job.id==="paladin"?Math.log(s.maxHp):0);
   }
   let best=score();
   if(!Number.isFinite(best))return spec.cards;
   // Compare same-slot candidates; keep proc, revival, skill and dungeon-specific cards locked.
-  for(const slot of ["shield","garment","head_top","head_mid","head_low","acc1","acc2"]){
+  for(const slot of SLOTS){
     const row=cards[slot]||[];
     for(let i=0;i<row.length;i++){
       const original=row[i];
       let options=[];
-      if(defend&&original===4109)options=[4372,4112];
+      if(!original || (scan.changes.has(original)&&!measurable(ctx.cardsRegistry[original])))continue;
       if(defend&&slot==="shoes"&&original===300297)options=[4123,4378];
       if(slot==="shield"&&mode==="hybrid"&&original===4253&&!attack)options=[4138];
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
       if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
+      const worn=current[slot][i];
+      const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
+      if(measurable(ctx.cardsRegistry[original])){
+        options.push(...(extra[slot]||[]));
+        if(protect)options.push(worn);
+      }
       let chosen=original,high=original===4303&&!whisper?-Infinity:best;
-      for(const id of options){
+      for(const id of new Set(options)){
+        const fresh=scan.changes.has(id);
+        if(fresh&&(!measurable(ctx.cardsRegistry[id])||!(free[id]>0)||!measurable(ctx.cardsRegistry[original])))continue;
         if(id===original||ctx.cardsRegistry[id]?.compound!==SLOT_COMPOUND[slot]||(!ctx.isOwner&&!(free[id]>0)))continue;
         row[i]=id;
         const value=score();
-        if(Number.isFinite(value)&&value>high+1e-7){chosen=id;high=value;}
+        if(Number.isFinite(value)&&(value>high+1e-7 || (protect&&id===worn&&value>=high))){chosen=id;high=value;}
       }
       row[i]=chosen;
       if(chosen!==original){free[original]++;free[chosen]=(free[chosen]||0)-1;best=high;}
@@ -1586,6 +1643,7 @@ function trainingEvidence(hero,jobId,mode){
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
+  const scan=indexCardUpdates(ctx.cardsRegistry||{});
   ctx={...ctx,cardSelections:{}};
   function cardSelector(hero,job,mode){
     const rows=cardHistory(ctx,hero,job,mode);
@@ -1653,6 +1711,7 @@ export function openLoadoutManager(ctx) {
       ${ctx.isOwner ? `<p>優先使用同類傳說寶石。缺少時反覆製作至傳說或材料不足，每次消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點。非傳說成品及拔下的寶石都回背包。</p>` : ""}
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略 <b id="lm-sync-state">開啟</b></label>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
+      <div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 特殊效果待確認 ${scan.review.length} 張</div>
       <input id="lm-filter" type="search" placeholder="搜尋職業、流派或收藏名稱" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10131b;color:#eef1f7;border:1px solid #3c4663">
       <div id="lm-recent" class="lm-meta"></div>
       <div class="lm-status" id="lm-status" role="status"></div>
