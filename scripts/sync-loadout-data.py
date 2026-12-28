@@ -638,6 +638,15 @@ def main():
                 for slot in ("acc1", "acc2"):
                     effect = "area" if slot == "acc2" and yellow["area"] else "haste"
                     spec.setdefault(key, {})[slot] = [f"y.{target}.{effect}.4"] * 2
+            count = source_build.get("blueDrCount")
+            if count is not None:
+                if count not in (2, 3, 4):
+                    raise ValueError(f"Invalid blue jewel count for {jid}/{mode}")
+                key = "recommendedJewels" if "recommendedJewels" in spec else "testedJewels"
+                blue = spec.setdefault(key, {})
+                blue["armor"] = ["b.dr.4", "b.dr.4" if count == 4 else "b.hp.4"]
+                blue["garment"] = ["b.dr.4", "b.hp.4"]
+                blue["shoes"] = ["b.hp.4" if count == 2 else "b.dr.4", "b.hp.4"]
         out_jobs.append(entry)
 
     source = {

@@ -658,6 +658,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
 
+  // Defer DR until every card and talent is in place. Count only actual socketed quality.
+  const pendingDR = [];
+  let hpSwaps = 0;
   const desiredJewelsForSlot = slot => {
     const item = target.inventory.find(candidate => candidate.uid === equipped[slot]);
     const allowed = slotSkills(spec,slot).map(canonicalSkill);
@@ -669,7 +672,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const keys = desiredJewelsForSlot(slot);
     const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
     const usable = holes && keys.length && keys.every(k => !ctx.parseJewel || ctx.parseJewel(k));
-    return [spec.cards[slot] ?? [], usable ? keys.slice(0,holes) : null];
+    return [spec.cards[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && k === "b.dr.4" ? null : k) : null];
   });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
@@ -713,6 +716,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       for (let i = 0; i < holes; i++) {
         const want = wantJewels[i];
         if (!want) continue;
+        if (ctx.stats && want === "b.dr.4") {
+          pendingDR.push({item,i});
+          continue;
+        }
         if (item.jewels[i] === want) { alreadyJewels++; continue; }
 
         item.jewels[i] = take(want);
@@ -721,6 +728,19 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
   }
 
+  for (const {item,i} of pendingDR) {
+    const capped = ctx.stats(target)?.damageReduction >= 0.60 - 1e-9;
+    let key = take(capped ? "b.hp.4" : "b.dr.4");
+    if (capped && key) hpSwaps++;
+    if (!key) {
+      // Reuse a spare instead of leaving an empty socket. Never craft twice.
+      const other = capped ? "b.dr." : "b.hp.";
+      const spare = [4,3,2,1,0].map(q => other+q).find(k => stashJewels[k]>0);
+      if (spare) { stashJewels[spare]--; key=spare; }
+    }
+    item.jewels[i] = key;
+    if (key) jewelCount++;
+  }
   // Inspect the actual result, including preserved gems and failed crafts.
   for (const slot of SLOTS) {
     const item = target.inventory.find(x => x.uid === target.equipped[slot]);
@@ -761,7 +781,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentPointsPending = Math.max(0, target.jobLevel - after);
   return {
     jobName: jobEntry.name,
-    syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
+    hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
     equippedCount,
     talentTotal,
     before,after,
@@ -1055,7 +1075,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   const name=uid=>{const item=itemByUid(target,uid);return item?(ctx.itemName?.(item)||item.itemId):"?"};
   for(const slot of SLOTS){
     const oldUid=target.equipped?.[slot],newUid=copy.equipped[slot];
-    if(oldUid!==newUid)lines.push((SLOT_LABELS[slot]||slot)+" "+name(oldUid)+"  "+(itemByUid(copy,newUid)?ctx.itemName?.(itemByUid(copy,newUid))||itemByUid(copy,newUid).itemId:"?"));
+    if(oldUid!==newUid)lines.push((SLOT_LABELS[slot]||slot)+" "+name(oldUid)+" ^Z "+(itemByUid(copy,newUid)?ctx.itemName?.(itemByUid(copy,newUid))||itemByUid(copy,newUid).itemId:"?"));
     const oldItem=itemByUid(target,oldUid),newItem=itemByUid(copy,newUid);
     const oldCards=oldItem?.cards??[],newCards=newItem?.cards??[];
     const changedCards=[];
@@ -1083,6 +1103,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(result.missingCards?.length)lines.push("缺少推薦卡片："+result.missingCards.join("、"));
   if(result.missingJewels.length)lines.push("缺少寶石／材料："+result.missingJewels.join("、"));
   if(result.materialShortage)lines.push(result.materialShortage);
+  if(result.hpSwaps)lines.push("常駐減傷已達 60%，改配最大 HP 寶石 ×"+result.hpSwaps);
   if(result.openSockets?.length)lines.push("尚有空孔："+result.openSockets.join("、"));
   if(result.noRecipe)lines.push("部分技能沒有對應寶石配方。");
   return {lines,copy,count,dust,points};
@@ -1314,7 +1335,7 @@ export function openLoadoutManager(ctx) {
               <p><b>武器詞綴優先順序</b> ${esc(affixNames("weapon"))}</p>
               <p><b>防具、盾牌與飾品詞綴優先順序</b> ${esc(affixNames("armor"))}</p>
               <p><b>卡片配置：</b>${esc(cardLines.join("；")||"未列卡片")}</p>
-              <p><b>寶石建議：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
+              <p><b>寶石預設（套用時常駐減傷達 60% 後，其餘減傷孔改配最大 HP）：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
               <p>套用時會再依背包可用裝備、技能詞條及屬性評分挑選；寶石依技能配方與流派用途配置。實際效果仍以角色可用孔位和材料為準。</p>
             </details>
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
@@ -1461,6 +1482,7 @@ export function openLoadoutManager(ctx) {
           res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
+          res.hpSwaps ? "<br>常駐減傷已達 60%，改配最大 HP 寶石 ×" + res.hpSwaps : "",
           res.openSockets?.length ? "<br>⚠️ 尚有空孔：" + esc(res.openSockets.join("、")) : "",
           res.noRecipe ? "<br>⚠️ 部分欄位無對應寶石配方，保留原有寶石。" : "",
           res.materialShortage ? "<br>⚠️ " + esc(res.materialShortage) : "",
