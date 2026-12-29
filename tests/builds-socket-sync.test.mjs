@@ -61,7 +61,7 @@ test("syncSocketRows syncs all 68 profiles' 10-slot cards with upper JOBS/RAID_B
       ctx.SOCKET_TESTS["high_priest/clear"].rows,
     ).map(([s, c]) => [s, c]),
   );
-  assert.equal(hpClear["頭中"], "墨蛇君 ＋ 法老王");
+  assert.equal(hpClear["頭中"], "墨蛇君 ×2");
   assert.equal(hpClear["護甲"], "古鐘魔 ＋ 水晶龍");
   assert.equal(hpClear["飾品 2"], "蓋俄斯提 ＋ 石砲火樹");
 
@@ -71,7 +71,7 @@ test("syncSocketRows syncs all 68 profiles' 10-slot cards with upper JOBS/RAID_B
       ctx.SOCKET_TESTS["high_wizard/clear"].rows,
     ).map(([s, c]) => [s, c]),
   );
-  assert.equal(hwClear["頭中"], "墨蛇君 ＋ 法老王");
+  assert.equal(hwClear["頭中"], "墨蛇君 ×2");
   assert.equal(hwClear["護甲"], "古鐘魔 ＋ 水晶龍");
   assert.equal(hwClear["飾品 2"], "蓋俄斯提 ＋ 石砲火樹");
 

@@ -78,12 +78,12 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 52, "Stone Shooter count after hybrid dual daggers");
+  assert.equal(replacedCards, 49, "Stone Shooter count after hybrid dual daggers");
   for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 78, "Fire Turtle count after hybrid dual daggers");
+  assert.equal(fireTurtleCards, 84, "Fire Turtle count after hybrid dual daggers");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -953,7 +953,7 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),Array(2).fill(slot==="acc2"?"g.agi.4":"g.dex.4"));
-  assert.deepEqual(spec.cards.weapon,[4140,4140,4140,4126]);
+  assert.deepEqual(spec.cards.weapon,[4140,4140,4305,4126]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.cd.4","o.critDmg.4"]);
@@ -1065,7 +1065,7 @@ test("wizard weapons follow the skill and raid presets",()=>{
   const modes=LOADOUT_JOBS.find(j=>j.id==="high_wizard").modes;
   assert.deepEqual(modes.clear.cards.weapon,[4147,4121,4625,4318]);
   assert.deepEqual(modes.hybrid.cards.weapon,[4137,4137,4625,4147]);
-  assert.deepEqual(modes.raid.cards.weapon,[4137,4137,4137,4625]);
+  assert.deepEqual(modes.raid.cards.weapon,[4137,4137,4147,4625]);
 });
 
 test("card update compatibility across the staged builds",async()=>{
@@ -1731,5 +1731,34 @@ test("Leiji scores shield exposure before reallocating capped blue and orange so
     assert.equal(hero.inventory[2].jewels[0],"b.hp.4");
     assert.equal(stash.jewels["b.dr.4"],1);
     assert.equal(stash.jewels["o.crit.4"],1);
+  }
+});
+
+test("Raid roster weights only known large monsters and keeps unknown sizes unscored",async()=>{
+  const {raidLargeShare}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const ctx={stageCatalog:[{id:"raid",monsters:["a","b"],minis:[{id:"c"}],mvp:{id:"d"}}],
+    mobTraits:{a:{size:"small"},b:{size:"large"},c:{size:"large"},d:{size:"large"}}};
+  assert.ok(Math.abs(raidLargeShare(ctx,"raid",.3)-.65)<1e-9);
+  assert.equal(raidLargeShare(ctx,"other",.3),null);
+  delete ctx.mobTraits.c;
+  assert.equal(raidLargeShare(ctx,"raid",.3),null);
+});
+test("Raid presets reserve boss damage, MVP accessories keep revival, and caster heads retain six sockets",()=>{
+  for(const j of LOADOUT_JOBS){
+    const w=j.modes.raid.cards.weapon;
+    assert.equal(w.length,4);
+    assert.ok(w.some(id=>id===4137||id===4140));
+    assert.ok(w.some(id=>id===4305||id===4147));
+    if(["high_wizard","professor","high_priest","soul_linker"].includes(j.id)){
+      for(const {cards:c} of Object.values(j.modes)){
+        const head=[...c.head_top,...c.head_mid,...c.head_low];
+        assert.equal(head.length,6);
+        assert.ok(!head.includes(4148));
+      }
+    }
+    if(["high_wizard","professor","soul_linker","lord_knight","whitesmith","star_gladiator"].includes(j.id)){
+      const c=j.modes.boss.cards;
+      assert.deepEqual([...c.acc1,...c.acc2],[4144,4331,4331,4331]);
+    }
   }
 });

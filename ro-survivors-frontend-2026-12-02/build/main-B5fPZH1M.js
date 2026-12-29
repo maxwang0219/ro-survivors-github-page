@@ -15199,7 +15199,7 @@ lobby.$uP10Q=$uP10Q;
         const hero=st(a);
         openLoadoutManager({
           flowSkills,makeOwnerItem:$wQ0Z()&&readPref("flowSupply",true)?makeOwnerItem:null,
-          gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
+          stageCatalog:We,mobTraits:jr,gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
           promoted:c=>({...c,advancedJob:glastAdvancement(c)?.id}),
           hero,
           characters:js(),
@@ -15550,7 +15550,7 @@ const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:
 let traceError=false;
 if(between && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(adjustTrainingSockets({talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
+    if(adjustTrainingSockets({stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
        isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
   }catch(error){traceError=true;console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}

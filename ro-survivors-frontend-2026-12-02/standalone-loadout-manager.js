@@ -794,7 +794,7 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
     if(!r?.auto||!sameParty(r,party)||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||!matchingRun(r,job,mode,variant)||
        !Number.isSafeInteger(r.deaths)||r.deaths<0||r.deaths>100)continue;
     const key=rowKey(r);
-    if(!groups.has(key))groups.set(key,{key,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
+    if(!groups.has(key))groups.set(key,{key,stage:r.stage,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
     const group=groups.get(key);
     if(group.n>=10)continue;
     group.n++;group.deaths+=r.deaths;group.wins+=Number(!!r.win);
@@ -850,6 +850,23 @@ export function indexCardUpdates(registry,jobs=LOADOUT_JOBS){
 const shieldPool=[4128,4138,4253];
 const hasFlowCards=spec=>spec.cards?.weapon?.includes(4625)||
   spec.cards?.shield?.some(id=>shieldPool.includes(id));
+
+// Use stage rosters, not the name of the map or a blanket large-boss assumption.
+// Equal weights within each group are estimates; skip unknown rosters.
+export function raidLargeShare(ctx,stageId,bossShare){
+  const stage=ctx.stageCatalog?.find(s=>s.id===stageId);
+  if(!stage||!ctx.mobTraits)return null;
+  const ratio=group=>{
+    if(!group.length)return null;
+    const sizes=group.map(m=>ctx.mobTraits[m?.id??m]?.size);
+    if(sizes.some(s=>!["small","medium","large"].includes(s)))return null;
+    return sizes.filter(s=>s==="large").length/sizes.length;
+  };
+  const regular=ratio(stage.monsters??[]);
+  const bosses=ratio([...(stage.minis??[]),stage.mvp].filter(Boolean));
+  if(regular==null||bosses==null)return null;
+  return regular*(1-bossShare)+bosses*bossShare;
+}
 
 function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
@@ -922,6 +939,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   const defend=history?.style==="防禦",attack=history?.style==="攻擊";
   const profile=scoringProfile(mode,activeParty(target,mode,ctx),history);
   const physicalShare=hybrid?.5:magic?0:1;
+  const raid=mode==="raid"&&!venomSpec(spec);
+  const large=raid?raidLargeShare(ctx,ctx.flowStage??history?.stage??"abyss_03",profile.boss):null;
   const base=target.stats;
   const whisper=[base.str,base.vit,base.luk].some(v=>v>=80);
   function score(){
@@ -957,32 +976,43 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const coverage=profile.area*Math.log(s.areaMult??1)+profile.move*Math.log(s.speedMult??1);
     const boss=Math.log(s.bossUndeadMult??1)+Math.log(s.bossEliteMult??1)+
       physicalShare*Math.log1p(s.ext?.physicalBossDamage||0);
-    // Size is unknown at preset time. Keep large-target cards in their own slots.
+    // Weight Minorous only by the estimated large-target share of physical damage.
+    const sizeBonus=physicalShare*(large??0)*Math.log1p(s.ext?.physicalLargeDamage||0);
     const physicalBonus=physicalShare*Math.log1p(s.ext?.physicalDamage||0);
     const sustain=Math.log1p((s.armor??0)/100)+Math.log1p(5*(s.regen??0)/s.maxHp);
-    return Math.log(atk)+physicalBonus+bossShare*boss+coverage+profile.life*(Math.log(life)+sustain)+
+    return Math.log(atk)+sizeBonus+physicalBonus+bossShare*boss+coverage+profile.life*(Math.log(life)+sustain)+
       (job.id==="paladin"?Math.log(s.maxHp):0);
   }
   let best=score();
   if(!Number.isFinite(best))return spec.cards;
-  // Compare the whole accessory set with its best available orange split.
-  // Keep Osiris and raid utility locked. Do not exceed the former turtle count.
+  // Enumerate equivalent splits instead of permuting identical sockets. Each trial
+  // goes through the same character stats and actual orange-gem optimizer.
   const katar=job.id==="assassin_cross"&&ctx.stats(draft).critChanceScale===2;
-  function optimizeAccessories(limit){
-    const slots=[];
-    for(const slot of ["acc1","acc2"])for(const [i,id] of (cards[slot]||[]).entries()){
-      if(id===4225||id===4331){slots.push([slot,i]);free[id]=(free[id]||0)+1;}
+  function optimizeSplit(group,first,second,limit){
+    const holes=[];
+    for(const slot of group)for(const [i,id] of (cards[slot]||[]).entries()){
+      if(id!==first&&id!==second)continue;
+      if(scan.changes.has(id)&&!measurable(ctx.cardsRegistry[id]))continue;
+      holes.push([slot,i,id]);
     }
-    let winning=slots.map(([slot,i])=>cards[slot][i]);
-    for(let count=0;count<=Math.min(slots.length,limit);count++){
-      if(!ctx.isOwner&&(count>(free[4331]||0)||slots.length-count>(free[4225]||0)))continue;
-      const trial=slots.map(([slot,i],k)=>cards[slot][i]=k<count?4331:4225);
+    if(!holes.length)return;
+    const compound=expectedCardCompound(ctx,holes[0][0],gear[holes[0][0]]);
+    if([first,second].some(id=>ctx.cardsRegistry[id]?.compound!==compound))return;
+    holes.sort((a,b)=>Number(b[2]===first)-Number(a[2]===first));
+    const initial=holes.filter(h=>h[2]===first).length;
+    let winner=initial;
+    const set=n=>holes.forEach(([slot,i],k)=>{cards[slot][i]=k<n?first:second;});
+    for(let n=0;n<=Math.min(limit,holes.length);n++){
+      if(n===initial)continue;
+      if(!ctx.isOwner&&(n-initial>(free[first]||0)||initial-n>(free[second]||0)))continue;
+      set(n);
       const value=score();
-      if(value>best+1e-7){best=value;winning=trial}
+      if(value>best+1e-7){best=value;winner=n;}
     }
-    slots.forEach(([slot,i],k)=>{cards[slot][i]=winning[k];free[winning[k]]--});
+    set(winner);
+    free[first]=(free[first]||0)+initial-winner;
+    free[second]=(free[second]||0)+winner-initial;
   }
-  if(katar)optimizeAccessories(mode==="raid"?1:2);
   // Compare same-slot candidates; keep proc, revival, skill and dungeon-specific cards locked.
   let mobSwaps=0;
   for(const slot of accessoriesOnly?[]:SLOTS){
@@ -1003,12 +1033,21 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if((katar||stalkerBoss||venomSpec(spec))&&[4331,4225].includes(original))continue;
       if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
       // Retain at least one dedicated boss card. Never trade proc/lifesteal slots.
-      const mobCandidate=slot==="weapon"&&(mode==="hybrid"||mode==="raid")&&
+      const mobCandidate=slot==="weapon"&&mode==="hybrid"&&
         (original===4140||original===4137)&&row.filter(id=>id===original).length>1&&mobSwaps<1;
       if(mobCandidate)options=physicalShare===1?[4147,4305]:[4147];
+      // A raid preset already exchanges one boss card. Only its flexible socket
+      // may pivot between coverage, physical damage and restored boss pressure.
+      const raidWeapon=raid&&slot==="weapon";
+      if(raidWeapon){
+        const flex=spec.cards.weapon.findIndex(id=>id===4305||id===4147);
+        const bossId=spec.cards.weapon.includes(4140)?4140:4137;
+        if(i===flex)options=physicalShare===1?[4305,4147,bossId]:[4147,bossId];
+        if(original===4126&&large!=null)options=[4140];
+      }
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
-      if(measurable(ctx.cardsRegistry[original])){
+      if(measurable(ctx.cardsRegistry[original])&&!(raidWeapon&&[4126,4140,4137].includes(original))){
         options.push(...(extra[slot]||[]));
         if(protect)options.push(worn);
       }
@@ -1028,7 +1067,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     }
   }
   // Re-evaluate the complete crit/damage split after other cards are settled.
-  if(stalkerBoss||venomSpec(spec))optimizeAccessories(3);
+  if(!accessoriesOnly)optimizeSplit(["head_top","head_mid","head_low"],4330,4148,6);
+  optimizeSplit(["acc1","acc2"],4331,4225,katar?(mode==="raid"?1:2):3);
   return cards;
 }
 
@@ -1598,9 +1638,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
-  const compareCrit=katar||stalkerBoss||venomSpec(spec);
-  const compareFlow=!!ctx.cardsRegistry&&hasFlowCards(spec)&&
-    (mode!=="boss"||spec.cards.weapon?.includes(4625));
+  const compareCrit=katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>[4225,4331,4418].includes(id));
+  const compareFlow=!!ctx.cardsRegistry&&(mode==="raid"||spec.cards.weapon.includes(4625)||
+    (hasFlowCards(spec)&&mode!=="boss")||["head_top","head_mid","head_low"].some(k=>spec.cards[k]?.some(id=>[4148,4330].includes(id))));
   const rescoreGems=adapt||compareFlow;
   if(!rescoreGems && !compareCrit && !craft && !ctx.makeOwnerItem && !(ctx.gearRules&&ctx.equipItem) && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
   const rolls=new Map();
@@ -1653,13 +1693,15 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     }
   }
   const allowCards=!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=rescoreGems||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const plan=rescoreGems||compareCrit?{...planCards({...ctx,flowStage:stage,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
   // Before three samples, leave all unrelated hand-picked cards alone.
   if(!adapt&&(compareCrit||compareFlow))for(const slot of Object.keys(plan)){
     if(compareCrit&&(slot==="acc1"||slot==="acc2"))continue;
     const shield=mode!=="boss"&&slot==="shield"&&spec.cards.shield?.some(id=>shieldPool.includes(id));
     const time=slot==="weapon"&&spec.cards.weapon?.includes(4625);
-    if(!compareFlow||(!shield&&!time)){delete plan[slot];continue;}
+    const raidWeapon=slot==="weapon"&&mode==="raid"&&!venomSpec(spec);
+    const head=slot.startsWith("head_");
+    if(!compareFlow||(!shield&&!time&&!raidWeapon&&!head)){delete plan[slot];continue;}
     const worn=items[slot]?.cards||[];
     if(time&&worn.includes(4625)&&spec.cards.weapon.indexOf(4625)!==worn.indexOf(4625)){
       delete plan[slot];continue;
@@ -1668,6 +1710,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       const prior=worn[i];
       if(!prior)return id;
       if(shield&&shieldPool.includes(prior))return id;
+      if(head&&[4148,4330].includes(id)&&[4109,4148,4330].includes(prior))return id;
+      if(raidWeapon&&[4305,4147,4140,4137,4126].includes(prior)&&[4305,4147,4140,4137,4126].includes(id))return id;
       if(time&&spec.cards.weapon[i]===4625&&[4121,4137,4625].includes(prior))return id;
       return prior;
     });
