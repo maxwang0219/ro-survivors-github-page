@@ -15198,6 +15198,7 @@ lobby.$uP10Q=$uP10Q;
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         const hero=st(a);
         openLoadoutManager({
+          statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},
           flowSkills,makeOwnerItem:$wQ0Z()&&readPref("flowSupply",true)?makeOwnerItem:null,
           stageCatalog:We,mobTraits:jr,gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
           promoted:c=>({...c,advancedJob:glastAdvancement(c)?.id}),

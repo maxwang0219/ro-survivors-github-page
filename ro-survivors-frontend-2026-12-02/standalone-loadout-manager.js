@@ -2278,7 +2278,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     if (empty > 0) openSockets.push(SLOT_LABELS[slot] + " ×" + empty);
   }
   if(added.length)account.unlocks=supplyAccount.unlocks;
-  ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
+  persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.confirmedStats);
   notifySupply(ctx,target,added,deliveredCards);
   if (ctx.hero && target.id === ctx.hero.id) {
     ctx.refreshAvatar?.(target.id);
@@ -2422,7 +2422,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   }
 
   restoreUnfilled(stashJewels);
-  ctx.saveCharacterWithStash(target, { ...account, jewels: stashJewels });
+  persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.restoreStats);
   if (ctx.hero && target.id === ctx.hero.id) ctx.refreshAvatar?.(target.id);
   let syncFailed=false;
   try {
@@ -2586,6 +2586,122 @@ export function syncSquadConfig(prev, squadSpec) {
 }
 
 // Preview uses an isolated stash and the lowest possible roll, never the player's random stream.
+const ATTRS = ["str","agi","vit","int","dex","luk"];
+const attrLine = values => ATTRS.map(k=>k.toUpperCase()+" "+values[k]).join("  ");
+function validStats(rules, level, values) {
+  return Number.isInteger(level) && level>0 && ATTRS.every(k=>Number.isInteger(values?.[k]) &&
+    values[k]>=rules.min && values[k]<=rules.max) && rules.left(level,values)>=0;
+}
+
+// Evaluate complete loadouts with the game calculator. Only the search weights
+// come from the NPC. A valid current allocation is always one of the choices.
+export function planDynamicStats(ctx, hero, job, mode, locks={}) {
+  const rules=ctx.statRules, level=hero.level, spec=job.modes[mode];
+  if (!rules || !spec || !validStats(rules,level,hero.stats)) throw Error("等級或現有配點異常，已取消調整。");
+  const floor=rules.empty(), ceiling={};
+  for (const k of ATTRS) {
+    const lock=locks[k];
+    ceiling[k]=rules.max;
+    if (!lock) continue;
+    if (!["fixed","min"].includes(lock.kind) || !Number.isInteger(lock.value) ||
+        lock.value<rules.min || lock.value>rules.max) throw Error(k.toUpperCase()+" 鎖定值超出範圍。");
+    floor[k]=lock.value;
+    if (lock.kind==="fixed") ceiling[k]=lock.value;
+  }
+  if (!validStats(rules,level,floor)) throw Error("鎖定值超過目前等級的點數，請先降低最低值或解除鎖定。");
+  const profile=scoringProfile(mode,activeParty(hero,mode,ctx),null);
+  const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
+  const pri=spec.primaryStats?.length?spec.primaryStats:job.primaryStats||[];
+  const sec=spec.secondaryStats?.length?spec.secondaryStats:job.secondaryStats||[];
+  const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&pri.includes("int"))?"powerMagic":
+    tags.includes("ranged")||pri.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
+  const mastery=usesMastery(ctx,spec);
+  const projected={...hero};
+  if (ctx.applyPet && ctx.readPets) {
+    const rec=recommendedPetsForMode(job,mode,ctx.petCatalog,ctx.readPets()?.pets||{},ctx.petName,ctx.petEffects,ctx.petScore);
+    const pet=[...rec.pets,...rec.budgetPets].find(p=>p.owned);
+    if(pet) projected.pet=pet.id;
+  }
+  function evaluate(v) {
+    const s=ctx.stats({...projected,stats:v});
+    const single=rules.cast("single",s), area=rules.cast("area",s);
+    const cast=power==="powerMagic"||power==="powerHybrid" ? (mode==="boss"?single:area) : 0;
+    const score=outfitValue(s,profile,mastery,job.id)+Math.log(s[power]||1)-Math.log1p(cast)*.24;
+    if(!Number.isFinite(score))throw Error("角色能力尚無法計算，已保留原配點。");
+    return {stats:{...v},score,power:s[power],hp:s.maxHp,dr:s.damageReduction,armor:s.armor,
+      crit:Math.min(1,s.critChance),cd:1-rules.cooldown(s.haste),single,area};
+  }
+  const origin=evaluate(hero.stats);
+  const fits=v=>ATTRS.every(k=>v[k]>=floor[k]&&v[k]<=ceiling[k]);
+  const spend=v=>rules.left(level,v);
+  const can=(v,k)=>v[k]<ceiling[k]&&rules.can(level,v,k);
+  const order=[...new Set([...pri,...sec,...ATTRS])].filter(k=>ATTRS.includes(k));
+  // Start with a level-scaled guide allocation. Try the current build too.
+  const guide={...floor};
+  for (;;) {
+    const choices=order.filter(k=>can(guide,k));
+    if(!choices.length)break;
+    const weight=k=>pri.includes(k)?4:sec.includes(k)?2:1;
+    choices.sort((a,b)=>guide[a]/weight(a)-guide[b]/weight(b));
+    guide[choices[0]]++;
+  }
+  let best=evaluate(guide);
+  if(fits(hero.stats)&&origin.score>=best.score)best=origin;
+  for(let round=0;round<18;round++){
+    const base=best.stats;
+    // Test block transfers and card activation thresholds before fine tuning.
+    for(const k of order){
+      if(base[k]>=ceiling[k])continue;
+      for(const donor of [null,...order]){
+        if(donor===k||donor&&base[donor]<=floor[donor])continue;
+        let v={...base};
+        const count=round<10?10:1;
+        const cap=Math.min(ceiling[k],base[k]+count);
+        while(v[k]<cap){
+          while(!can(v,k)&&donor&&v[donor]>floor[donor])v[donor]--;
+          if(!can(v,k))break;
+          v[k]++;
+        }
+        if(v[k]===base[k])continue;
+        if(donor)while(v[donor]<base[donor]&&can(v,donor))v[donor]++;
+        const next=evaluate(v);
+        if(next.score>best.score+1e-8)best=next;
+      }
+    }
+    if(best.stats===base){if(round<10)round=9;else break}
+  }
+  const final={...best.stats};
+  while(order.some(k=>can(final,k))){
+    let pick;
+    for(const k of order)if(can(final,k)){
+      const next=evaluate({...final,[k]:final[k]+1});
+      if(!pick||next.score>pick.score)pick=next;
+    }
+    Object.assign(final,pick.stats);
+  }
+  if(!validStats(rules,level,final)||!fits(final))throw Error("配點驗證失敗。");
+  const result=evaluate(final);
+  return {origin,result,remaining:spend(final),pet:projected.pet,power};
+}
+
+function statPreview(p) {
+  const a=p.origin,b=p.result,pct=x=>(x*100).toFixed(1)+"%",sec=x=>x.toFixed(2)+" 秒";
+  const row=(label,k,fmt=Math.round)=>label+" "+fmt(a[k])+" → "+fmt(b[k]);
+  return ["動態配點 · 同一套預估裝備與寵物",attrLine(a.stats),"→ "+attrLine(b.stats),
+    "剩餘 "+p.remaining+" 點 · "+row("攻擊能力","power")+" · "+row("HP","hp"),
+    row("護甲","armor")+" · "+row("減傷","dr",pct)+" · "+row("暴擊","crit",pct),
+    row("冷卻縮減","cd",pct)+" · "+row("單體詠唱","single",sec)+" · "+row("範圍詠唱","area",sec)];
+}
+function persistOutfit(ctx,target,account,stats){
+  if(!stats)return ctx.saveCharacterWithStash(target,account);
+  if(!validStats(ctx.statRules,target.level,stats))throw Error("目前等級無法使用此配點。");
+  const original=target.stats;
+  target.stats={...stats};
+  try{return ctx.saveCharacterWithStash(target,account)}
+  catch(e){target.stats=original;throw e}
+}
+
+
 export function previewOutfit(ctx,job,target,mode,preset){
   const copy=structuredClone(target),stock=structuredClone(ctx.readAccount());
   let next;
@@ -2594,6 +2710,11 @@ export function previewOutfit(ctx,job,target,mode,preset){
     readAccount:()=>stock,saveCharacterWithStash:(_,v)=>{next=v},
     loadoutJeweler:(read,write)=>ctx.previewJeweler(read,write,copy)};
   const result=preset?applyCustomLoadout(sim,job,preset,copy):applyBuiltInLoadout(sim,job,mode,copy);
+  const allocation=!preset && ctx.statLocks ? planDynamicStats(ctx,copy,job,mode,ctx.statLocks) : null;
+  if(allocation) {
+    copy.stats={...allocation.result.stats};
+    copy.pet=allocation.pet;
+  }else if(ctx.restoreStats) copy.stats={...ctx.restoreStats};
   const before=ctx.stats(target),after=ctx.stats(copy);
   const lines=[target.name+" ｜ "+result.modeLabel,"套用前 → 預估套用後"];
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
@@ -2642,7 +2763,9 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(result.hpSwaps)lines.push("常駐減傷已達 60%，改配最大 HP 寶石 ×"+result.hpSwaps);
   if(result.openSockets?.length)lines.push("尚有空孔："+result.openSockets.join("、"));
   if(result.noRecipe)lines.push("部分技能沒有對應寶石配方。");
-  return {lines,copy,count,dust,points};
+  if(allocation)lines.splice(1,0,...statPreview(allocation));
+  if(ctx.restoreStats)lines.splice(1,0,"復原屬性 · "+attrLine(ctx.restoreStats));
+  return {lines,copy,count,dust,points,allocation};
 }
 const previousGear=new Map();
 const previousPets=new Map();
@@ -2766,6 +2889,17 @@ export function openLoadoutManager(ctx) {
       <button class="lm-btn" type="button" id="lm-undo" hidden>恢復上次穿戴（本次開啟遊戲內）</button>
       ${ctx.isOwner ? `<p>優先使用同類傳說寶石。缺少時反覆製作至傳說或材料不足，每次消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點。非傳說成品及拔下的寶石都回背包。</p>` : ""}
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略 <b id="lm-sync-state">開啟</b></label>
+      ${ctx.statRules?`<details style="background:#101c32;border:1px solid #375578;border-radius:10px;padding:10px;margin:6px 0;color:#e2edff">
+        <summary style="cursor:pointer;font-weight:700">六大屬性 <span id="lm-stat-state">· 保留現有配點</span></summary>
+        <label style="display:block;padding:10px 0"><input type="checkbox" id="lm-dynamic"> 套用內建流派時一併調整</label>
+        <div class="lm-meta">只在本次開啟 NPC 時生效。依等級、預估裝備、天賦與寵物試算，按「套用」可先預覽。固定值與最低值皆為基礎點數。</div>
+        <fieldset id="lm-limits" disabled style="border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px;padding:6px 0">
+        ${ATTRS.map(k=>`<label style="display:flex;flex-wrap:wrap;align-items:center;gap:4px"><b>${k.toUpperCase()}</b>
+        <select aria-label="${k} 配點方式" data-attr="${k}" style="min-height:34px;color:#eef5ff;background:#243855"><option value="">自動</option><option value="min">最低</option><option value="fixed">固定</option></select>
+        <input aria-label="${k} 基礎點數" inputmode="numeric" type="number" id="lm-value-${k}" min="${ctx.statRules.min}" max="${ctx.statRules.max}" disabled style="width:54px;min-height:32px;background:#172741;color:#fff" placeholder="點數"></label>`).join("")}
+        </fieldset>
+        <div class="lm-meta">清圖偏重範圍與移速，兼顧平衡攻守，打王偏重傷害，深淵提高生存權重。實際傷害依技能與敵人而異。</div>
+      </details>`:""}
       <section id="lm-analysis"></section>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
       <div class="lm-meta">AI 評分 · 推圖重清怪與生存，兼顧按推圖 80%＋打王 20%，MVP 不計虛擬隊友，副本兼顧清怪、魔防與走位。</div><div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 特殊效果待確認 ${scan.review.length} 張</div>
@@ -2946,6 +3080,28 @@ export function openLoadoutManager(ctx) {
     return (ctx.characters || []).find(c => resolveLoadoutJobId(c) === job.id) || null;
   }
 
+  const dynamic=dialog.querySelector("#lm-dynamic");
+  if(dynamic){
+    dynamic.onchange=()=>{
+      dialog.querySelector("#lm-limits").disabled=!dynamic.checked;
+      dialog.querySelector("#lm-stat-state").textContent=dynamic.checked?"· 隨內建流派調整":"· 保留現有配點";
+    };
+    for(const input of dialog.querySelectorAll("#lm-limits select"))input.onchange=()=>{
+      const value=dialog.querySelector("#lm-value-"+input.dataset.attr);
+      value.disabled=!input.value;
+      if(input.value)value.focus();
+    };
+  }
+  function readLimits(){
+    if(!dynamic?.checked)return null;
+    const locks={};
+    for(const input of dialog.querySelectorAll("#lm-limits select")){
+      if(!input.value)continue;
+      const k=input.dataset.attr;
+      locks[k]={kind:input.value,value:dialog.querySelector("#lm-value-"+k).valueAsNumber};
+    }
+    return locks;
+  }
   function contextForParty(job,target,mode,preset){
     if(!mode||mode==="boss"||preset||!dialog.querySelector("#lm-sync-leiji").checked)return ctx;
     const scoringParty=syncSquadConfig(readPref("squad."+target.id,null),job.modes[mode].squad);
@@ -2954,10 +3110,14 @@ export function openLoadoutManager(ctx) {
   const rememberBefore=(target,job,mode,preset)=>{
     ctx.refreshInventory?.(target);
     const link=dialog.querySelector("#lm-sync-leiji").checked;
-    const preview=previewOutfit(contextForParty(job,target,mode,preset),job,target,mode,preset);
+    const preview=previewOutfit({...contextForParty(job,target,mode,preset),statLocks:preset?null:readLimits()},job,target,mode,preset);
     if(!preview.copy.equipped.weapon)throw Error(noWeapon);
     if(!window.confirm(preview.lines.join("\n")+"\n"+(link?"同步雷基":"不變更雷基")+" · 確認套用？"))return null;
     const previous=captureCustomLoadout(target,"上次穿戴",ctx.storage);
+    if(preview.allocation){
+      previous.beforeStats={...target.stats};
+      previous.confirmedStats={...preview.allocation.result.stats};
+    }
     previous.job=job.id;
     return previous;
   };
@@ -2968,7 +3128,8 @@ export function openLoadoutManager(ctx) {
     if(!job||prior.job!==job.id)return;
     try{
       ctx.refreshInventory?.(target);
-      const safe={...ctx,isOwner:false};
+      const safe={...ctx,isOwner:false,restoreStats:prior.beforeStats};
+      if(prior.beforeStats && !validStats(ctx.statRules,target.level,prior.beforeStats))throw Error("目前等級無法還原原配點。");
       const preview=previewOutfit(safe,job,target,null,prior);
       for(const [slot,it] of Object.entries(prior.equipped)){
         const restored=preview.copy.inventory.find(x=>x.uid===it.uid);
@@ -3031,7 +3192,7 @@ export function openLoadoutManager(ctx) {
       if (act === "apply-builtin") {
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const startState=analysisState(ctx,target,planForAudit(ctx,target));
-        const res = applyBuiltInLoadout(contextForParty(job,target,btn.dataset.mode), job, btn.dataset.mode, target);
+        const res = applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),confirmedStats:prior.confirmedStats}, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
         const petRes = autoSwitchRecommendedPet(ctx, job, btn.dataset.mode, target);
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
@@ -3055,6 +3216,7 @@ export function openLoadoutManager(ctx) {
           });
         }catch(error){console.warn("無法寫入配裝紀錄",error)}
         const extra = [
+          prior.confirmedStats?"<br>已調整 · "+attrLine(target.stats):"",
           petRes?.switched ? `<br>🐾 已自動更換推薦寵物：<b>${esc(petRes.name)}</b>` : "",
           petRes?.already ? `<br>🐾 寵物維持推薦：${esc(petRes.name)}` : "",
           petRes?.reason === "unowned" && petRes.suggested ? `<br>🐾 尚未持有推薦寵物（${esc(petRes.suggested)}），保留目前寵物。` : "",
