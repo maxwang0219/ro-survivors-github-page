@@ -1689,7 +1689,7 @@ function trialPanel(parent,c,api){
   for(const field of [a,b,extra])field.onchange=()=>{out.replaceChildren();status.textContent=""}
 }
 
-export const teamModes={auto:"AI 自動配團",speed:"極速清怪流",safe:"穩定生存流",balance:"攻守平衡流",raid:"大型副本流",manual:"手動自訂"};
+export const teamModes={auto:"AI 自動配團",speed:"極速清怪流",safe:"穩定生存流",balance:"攻守平衡流",raid:"特殊副本推圖流",manual:"手動自訂"};
 const teamJobs=new Map(LOADOUT_JOBS.map(j=>[j.id,j]));
 const teamPools={
   wall:["tank","paladin","lord_knight"],heal:["heal","high_priest"],backup:["reserve","high_priest","soul_linker"],
@@ -1723,7 +1723,7 @@ function rate(rows,key,clock="seconds"){
 }
 
 // Five new completed runs per decision. Samples are already scoped to one character.
-export const kitModes={auto:"跟隨配團",clear:"群攻清怪",hybrid:"攻守平衡",boss:"單體爆發",raid:"大型副本",safe:"生存保護"};
+export const kitModes={auto:"跟隨配團",clear:"群攻清怪",hybrid:"攻守平衡",boss:"單體爆發",raid:"特殊副本",safe:"生存保護"};
 function defaultKit(strategy,mode,raid){
   return strategy==="auto"?(raid?"raid":mode):({safe:"safe",speed:"clear",balance:"hybrid",raid:"raid"})[strategy]||mode;
 }

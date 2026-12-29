@@ -2284,7 +2284,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const key=encounterKey(stage,difficulty,count,party.key);
   if(raid&&job.id==="assassin_cross"&&mode==="raid"){
     const current=raidHands(hero),next=pickRaid(hero,key,{...ctx,raidStage:stage});
-    if(raidWeapon(ctx,hero)!=="auto"&&current!==next){if(meta)meta.note="固定武器與穿戴不同，請重新套用大型副本流派";return false;}
+    if(raidWeapon(ctx,hero)!=="auto"&&current!==next){if(meta)meta.note="固定武器與穿戴不同，請重新套用特殊副本推圖流";return false;}
     if(current==null){if(meta)meta.note="保留手動武器";return false;}
     const currentSpec=raidVariant(job,current).modes.raid;
     job=raidVariant(job,next);base=job.modes.raid;
@@ -3325,7 +3325,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   const before=ctx.stats(target),after=ctx.stats(copy);
   const lines=[target.name+" ｜ "+result.modeLabel,"套用前 → 預估套用後"];
   if(!preset&&ctx.bagBlocked&&ctx.isOwner)lines.push("整理四流派隨身裝備，多餘裝備回倉。預計補發 "+result.added.length+" 件。");
-  if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("大型副本武器："+raidBuildText(result.variant===1));
+  if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("特殊副本武器："+raidBuildText(result.variant===1));
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
   const format=n=>Math.round(n).toLocaleString("zh-TW");
   for(const [k,label] of [["atk","近戰 ATK"],["atkRanged","遠程 ATK"],["matk","魔攻"],["maxHp","HP"],["haste","冷卻"]]){
@@ -3440,7 +3440,7 @@ export function openLoadoutManager(ctx) {
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
   const raidSelector=()=>raids.length?'<label class="lm-meta">大型遠征關卡<select data-raid-stage style="width:100%;font-size:16px;padding:8px;color:#132643;background:white"><option value="">自動 · 保留雷基關卡</option>'+raids.map(r=>'<option value="'+esc(r.id)+'" '+(ctx.raidStage===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join("")+'</select></label>':"";
   function handSelector(choice,dual){
-    return '<label class="lm-meta">大型副本武器<select data-raid-weapon style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white">'+
+    return '<label class="lm-meta">特殊副本武器<select data-raid-weapon style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white">'+
       [["auto","AI 自動切換"],["katar","固定拳刃"],["dual","固定雙刀（毒刃）"]].map(([id,name])=>'<option value="'+id+'" '+(choice===id?'selected':'')+'>'+name+'</option>').join("")+
       '</select></label><div class="lm-meta">'+raidWeaponText(choice,dual)+' · 一鍵套用後生效，固定時雷基不切換武器類型。</div>';
   }
@@ -3633,7 +3633,7 @@ export function openLoadoutManager(ctx) {
         const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):job.modes[mode]);
         const m=options.spec;
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
-        const raidInfo=mode==="raid"&&raids.length?(raidTitle()||"大型遠征")+" · 共用大型副本流派，依所選關卡校準":null;
+        const raidInfo=mode==="raid"&&raids.length?(raidTitle()||"大型遠征")+" · 共用特殊副本推圖流，依所選關卡校準":null;
         const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
