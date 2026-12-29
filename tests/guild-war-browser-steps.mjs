@@ -1031,7 +1031,7 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   assert.equal(war.arena.status().rules.regenPercent,2);
   await b.locator(".war-skills [data-skill=guardian]:enabled").click();
   for(const p of [a,b]){
-    await p.locator(".war-skills [data-skill=guardian]:disabled").waitFor();
+    await p.locator(".war-skills [data-skill=guardian]:disabled").filter({hasText:"已用"}).waitFor();
     await p.locator(".war-guardian").filter({hasText:"守城"}).waitFor();
     await p.locator(".war-mvp:not(.war-rival)").waitFor({state:"attached"});
     assert.equal(await p.evaluate(()=>window.__warGame().enemies.some(e=>!!e.guardianGuild)),false);
@@ -1516,8 +1516,15 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   if(process.env.GUILD_SCREENSHOTS)await a.screenshot({path:process.env.GUILD_SCREENSHOTS+"/death.png"});
   await a.locator(".war-ranks").click();
   const recall=a.locator(".war-skills [data-skill=recall]");
+  // The click must give feedback synchronously, even before the next frame.
+  await recall.evaluate(button=>button.addEventListener("click",()=>{
+    const current=document.querySelector(".war-skills [data-skill=recall]");
+    window.recallPending=current.disabled && current.getAttribute("aria-busy")==="true";
+  },{once:true}));
   await recall.click();
-  await a.locator(".war-skills [data-skill=recall]:disabled").waitFor();
+  assert.equal(await a.evaluate(()=>window.recallPending),true);
+  await recall.filter({hasText:"已用"}).waitFor();
+  assert.ok(await recall.isDisabled());
   await a.locator(".war-ranks").click();
   await countdown.waitFor({state:"hidden",timeout:10000});
   assert.ok(await a.evaluate(()=>!window.__warGame().player.dead && window.__warGame().hp>0));

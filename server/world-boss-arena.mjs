@@ -75,7 +75,7 @@ function lineClear(a, b) {
 function createMap(id, { now, random, cap }) {
   const players = new Map(), left = [];
   // How hard she is, from the dashboard (strengthOf in world-boss-settings.mjs).
-  let strength = null;
+  let strength = null, moves;
   // She stops with her body next to the target, within reach of her jaws.
   const reach = () => (DESERT_ARENA ? 78 : 72) * strength.size + 40;
   let joined = [], tickCount = 0, eventId = null, lastAt = now(), closed = false;
@@ -176,7 +176,7 @@ function createMap(id, { now, random, cap }) {
   }
 
   function cast(index, at, crowd) {
-    const skill = ARENA_SKILLS[index], target = boss.target;
+    const skill = ARENA_SKILLS[index], target = boss.target, move = moves?.[index];
     let targets = [target];
     if (skill?.spread) {
       const count = Math.min(strength.spreadMax, 1 + Math.floor(crowd.length / strength.spread));
@@ -195,12 +195,12 @@ function createMap(id, { now, random, cap }) {
     }
     if (skill.slow) boss.guardedUntil = at + skill.slow * ms;
     if (skill.swallow) boss.hungry = false;
-    if (skill.spin) boss.spinEnd = at + skill.spin * ms;
-    broadcast({ t: "cast", ...DESERT_ARENA ? { aims } : {}, i: index, seed: Math.floor(random() * 2 ** 31), x: Math.round(boss.x), y: Math.round(boss.y), to: targets.map(p => p.slot) });
-    boss.busyUntil = at + skill.secs * 1000 / WORLD_BOSS_PACE;
+    if (skill.spin) boss.spinEnd = at + (move ? PHREEONI.whirl.warning + move.secs + PHREEONI.whirl.dizzy : skill.spin) * ms;
+    broadcast({ t: "cast", ...DESERT_ARENA ? { aims, move } : {}, i: index, seed: Math.floor(random() * 2 ** 31), x: Math.round(boss.x), y: Math.round(boss.y), to: targets.map(p => p.slot) });
+    boss.busyUntil = at + (skill.swallow && move ? move.secs + .4 : skill.secs) * ms;
     if (skill.burst) boss.burst = { aimAt: at + skill.burst.aimAt * 1000 / WORLD_BOSS_PACE, landAt: at + skill.burst.landAt * 1000 / WORLD_BOSS_PACE, target, spot: null };
     if (skill.charge) boss.burst = { aimAt: 0, landAt: at + 1200 / WORLD_BOSS_PACE, target, spot: chargeEnd(boss, target, skill.charge) };
-    boss.ready[index] = skill.cd / strength.casting;
+    boss.ready[index] = (move?.cd ?? skill.cd) / strength.casting;
     boss.gcd = 2.2 * (boss.phase === 3 ? .7 : 1) / strength.casting;
   }
 
@@ -254,6 +254,7 @@ function createMap(id, { now, random, cap }) {
     const at = now(), ms = Math.min(500, Math.max(0, at - lastAt));
     lastAt = at; tickCount++;
     strength = status.strength;
+    moves = status.skills?.moves;
     if (status.id !== eventId) {
       if (eventId !== null) boss.ready = ARENA_SKILLS.map(() => random() * 3);
       eventId = status.id;
@@ -315,7 +316,7 @@ export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.
     const at = now();
     if (fresh || !cached || at - cachedAt >= 500) {
       const { active, event: current } = worldBoss.view();
-      cached = { id: current?.id ?? null, active, share: current?.share ?? 1, phase: current?.phase ?? 1, result: current?.result ?? null, strength: worldBoss.strength };
+      cached = { id: current?.id ?? null, active, share: current?.share ?? 1, phase: current?.phase ?? 1, result: current?.result ?? null, strength: worldBoss.strength, skills: current?.skills };
       cachedAt = at;
     }
     return cached;

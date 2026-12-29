@@ -104,8 +104,10 @@ test("his prizes: five pieces with two stars each at 4:3:3:3:2, and a card no ki
 test("the desert's text exists in every game language", () => {
   const keys = Object.keys(SOGRAT_TEXT.en);
   // The clock tower's own message reads 暫停 (time stops there); his says what happened.
-  assert.equal(extensions.translate("zh-TW", "¡Petrificado! (6 s)"), "石化（6 秒）");
-  assert.match(main, /stoneCurseHit\(game, "¡Petrificado! \(6 s\)"\)/);
+  const key = "¡Petrificado! ({secs} s)";
+  for (const lang of ["zh-TW", "en", "pt-BR", "ja"]) assert.match(extensions.translate(lang, key), /{secs}/);
+  assert.equal(extensions.translate("zh-TW", key).replace("{secs}", 2.5), "石化（2.5 秒）");
+  assert.ok(main.includes('stoneCurseHit(game, "¡Petrificado! ({secs} s)", secs)'));
   for (const lang of ["zh-TW", "en", "pt-BR", "ja"]) for (const key of keys) assert.ok(SOGRAT_TEXT[lang][key], `${lang}: ${key}`);
   for (const mob of SOGRAT_MONSTERS) for (const lang of ["zh-TW", "ja"]) assert.equal(extensions.translate(lang, mob.name), SOGRAT_TEXT[lang][mob.name]);
 });
