@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import { syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -742,9 +742,29 @@ function HI(a) {
   game.abbeyControlEnd=end;
 }
 // Location is a sparse index, never a second copy of any item or currency.
+let cachedFlowWeapons;
+const flowWeaponRules={
+  canUseWeapon:Ao,twoHand:Vo,
+  weaponCatalog:()=>cachedFlowWeapons??=[...new Set(We.filter(t=>t.tier===4).flatMap(t=>
+    [...t.monsters,...t.minis.map(o=>o.id),t.mvp.id].flatMap(o=>(qi[o]??[]).map(i=>i.id))
+  ))].filter(i=>Ae[i]?.slot==="weapon"&&!Ae[i].starter)
+};
+function bagBlocked(hero){
+  return new Set(Tn().filter(c=>c.id!==hero.id).flatMap(c=>Object.values(c.equipped||{})));
+}
+function bagGear(stash,id){return stash.kafraBag?.byHero?.[id]??stash.kafraBag?.gear??[]}
 function trimKafraBag(stash,equipped={}){
   const bag=stash.kafraBag;
   if(!bag)return;
+  if(bag.byHero){
+    const ids=new Set(stash.inventory.map(x=>x.uid));
+    for(const [id,list] of Object.entries(bag.byHero)){
+      if(!Array.isArray(list)){delete bag.byHero[id];continue}
+      bag.byHero[id]=list.filter(uid=>ids.has(uid));
+      if(!bag.byHero[id].length)delete bag.byHero[id];
+    }
+    if(!Object.keys(bag.byHero).length)delete bag.byHero;
+  }
   if(Array.isArray(bag.gear)){
     const worn=new Set(Object.values(equipped)),ids=new Set(bag.gear);
     bag.gear=stash.inventory.filter(x=>ids.has(x.uid)&&!worn.has(x.uid)).map(x=>x.uid);
@@ -766,10 +786,10 @@ function kafraMove(hero,type,id,delta){
   if(type==="gear"){
     const item=stash.inventory.find(x=>x.uid===id);
     if(!item||!Lo(hero,item)||Zm().has(id)||Math.abs(delta)!==1)return false;
-    const ids=new Set(bag.gear);
+    const ids=new Set(bagGear(stash,hero.id));
     if(ids.has(id)===(delta>0))return false;
     if(delta>0)ids.add(id);else ids.delete(id);
-    bag.gear=[...ids];
+    delete bag.gear;bag.byHero={...bag.byHero,[hero.id]:[...ids]};
   }else{
     if(!["materials","cards","jewels"].includes(type)||!Object.hasOwn(stash[type]??{},id))return false;
     const counts=bag[type]??={},n=(counts[id]??0)+delta;
@@ -805,6 +825,7 @@ function Yo(stash) {
   }
   Pw = Qr();
   if (collected.length) KP(collected);
+  return true;
 }
 const su=new Set;function GI(a){su.add(a)}let Qm=null,Pw=-1,cx=0;const UI=3;function KI(a){var r;if(cx>=UI||!en())return void su.clear();let e=Pw===Qr()?Qm:null;if(!e){const l=(r=Lw(xa(Ir)))==null?void 0:r.inventory;e=new Map;for(const c of l??[])c.owner||e.set(c.uid,c.itemId)}if(!e.size)return void su.clear();const t=new Set;for(const l of a)t.add(l.uid);let s=0;const n=[];for(const[l,c]of e)!t.has(l)&&!su.has(l)&&(s++,n.length<6&&n.push(`falta ${c} ${l}`));if(su.clear(),!s)return;cx++;const o=String(new Error().stack??"").split(`
 `).slice(2,12).map(l=>l.trim().slice(0,160)),i=Array.from(document.querySelectorAll("body > [id]:not(.hidden)"),l=>l.id).slice(0,8).join(" ");QC({kind:"piezas que desaparecen",n:s,before:e.size,after:a.length,gen:Qr(),stage:i||"?",events:[...n,...o]})}function Ho(){return Pt().kafra}function dC(a){return Pt().unlocks.includes(a)}function qw(a){const e=Pt();e.kafra=Math.max(0,Math.round(e.kafra+a)),Yo(e)}function Zm(){const a=new Map;for(const e of Tn())for(const t of Object.values(e.equipped??{}))t&&a.set(t,e.name);return a}function nu(a){const e=new Map;for(const t of Tn())if(t.id!==a.id)for(const s of Object.values(t.equipped??{}))s&&e.set(s,t.name);return e}function _w(a,e){var t;return((t=Tn().find(s=>s.id!==a.id&&Object.values(s.equipped??{}).includes(e)))==null?void 0:t.name)??null}
@@ -7912,7 +7933,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     return amounts;
   }
   function renderVault(stash){
-    const worn=Zm(),bag=new Set(stash.kafraBag?.gear),groups={vault:[],bag:[],worn:[]};
+    const worn=Zm(),bag=new Set(bagGear(stash,t.id)),groups={vault:[],bag:[],worn:[]};
     for(const item of t.inventory){
       if(!Lo(t,item))continue;
       groups[worn.has(item.uid)?"worn":bag.has(item.uid)?"bag":"vault"].push(item);
@@ -15841,7 +15862,7 @@ lobby.$uP10Q=$uP10Q;
       lobby.addNpc("loadout-manager",re.sheetInfo("npc_butler")?"npc_butler":re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","配裝","一鍵切換流派裝備、卡片與天賦",240,584,5,()=>{
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         const hero=st(a);
-        openLoadoutManager({squadBuild,floorRaids:trainingFloorRaids(),
+        openLoadoutManager({...flowWeaponRules,bagBlocked,squadBuild,floorRaids:trainingFloorRaids(),
           statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},
           flowSkills,makeOwnerItem:$wQ0Z()&&readPref("flowSupply",true)?makeOwnerItem:null,
           stageCatalog:We,mobTraits:jr,gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
@@ -16216,13 +16237,26 @@ if(isStandaloneGame()&&!en()&&!ce){
 }
 const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:jt,jewelName:k=>na(k)?Yn(na(k)):k},t,e,Th(n),between);
 flowTrace.meta.teamReport=teamReport;
-let traceError=false;
+let traceError=false,bagChecked=false;
 if(between && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(adjustTrainingSockets({stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
+    if(adjustTrainingSockets({...flowWeaponRules,bagBlocked,bagReady:()=>{bagChecked=true},stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
        isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
-       cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
+       cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n))){bagChecked=true;t=st(e.id)}
   }catch(error){traceError=true;console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
+}
+if((!bagChecked||traceError)&&isStandaloneGame()&&!ce&&!en()&&$wQ0Z()&&matchesTrainingUser(t.id)&&Jm.get(t)===Qr()){
+  try{
+    const account=Pt(),draft={...t,inventory:account.inventory};
+    const tools={...flowWeaponRules,isOwner:true,bagBlocked,itemsRegistry:Ae,gearRules,makeOwnerItem,skillRegistry:we,gearName:id=>to(id,""),storage:ds};
+    const reserve=syncFlowBag(tools,draft,account);
+    if(reserve?.changed){
+      if(!Yo(account))throw Error("背包儲存失敗");
+      t=st(e.id);
+      flowTrace.meta.added=reserve.added;
+      notifySupply(tools,t,reserve.added,new Map());
+    }
+  }catch(error){console.warn("四流派背包整理失敗",error)}
 }
 if(syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
 await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(t,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}

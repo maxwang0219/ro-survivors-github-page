@@ -389,7 +389,7 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
   return plan;
 }
 
-const venomSpec=spec=>spec?.gearSkill==="venom_knife"&&spec?.gear?.shield?.[0]===1219;
+const venomSpec=spec=>spec?.gearSkill==="venom_knife"&&[1219,1265].includes(spec?.gear?.shield?.[0]);
 const critGem=(key,spec)=>key==="o.crit.4"||key==="o.critDmg.4"||(key==="o.area.4"&&venomSpec(spec));
 // At most six head sockets. For a fixed split, the highest qualities dominate.
 // K5 already applies the weapon multiplier. Only scale additional chance.
@@ -683,7 +683,9 @@ const priorityArmor = {
     "head_top": 5038
   }
 };
-function fixedLoadoutWeapon(job, mode) {
+function fixedLoadoutWeapon(job, mode, choice="auto") {
+  if(job.id==="assassin_cross"&&mode==="raid"&&choice!=="auto")
+    return choice==="dual"?{id:1265,name:"血拳刃"}:{id:1262,name:"洛奇的指甲"};
   if (["champion","star_gladiator"].includes(job.id) && ["boss","raid"].includes(mode)) return {id:1812, name:"鷹爪拳套"};
   if (job.id === "stalker" || venomFlow(job.id,mode)) return {id:1265, name:"血拳刃"};
   if (job.id === "ninja" && mode === "boss") return {id:13303,name:"風魔熱火飛鏢"};
@@ -763,7 +765,74 @@ export function raidVariant(job,variant){
     modes:{...job.modes,raid:{...hybrid,label:raid.label+" · 雙短劍毒刃",squad:raid.squad,
       cards:{...hybrid.cards,acc1:raid.cards.acc1}}}};
 }
-function pickRaid(hero,key,ctx){
+const weaponKey=(hero,job,mode)=>"ro-survivors.weapon.v1."+hero.id+"."+job+"."+mode;
+function savedWeapon(ctx,key){
+  try{return (ctx.weaponStore??ctx.storage??globalThis.localStorage)?.getItem(key)||"auto"}catch{return "auto"}
+}
+export function flowWeapons(ctx,hero,job,mode,spec){
+  const none={options:[],choice:null,spec};
+  if(!hero||!spec||!ctx.weaponCatalog||!ctx.gearRules||job==="assassin_cross"&&mode==="raid")return none;
+  const main=spec.gear.weapon[0],base=ctx.itemsRegistry[main],pool=ctx.weaponCatalog();
+  if(!base)return none;
+  const key=weaponKey(hero,job,mode),wanted=ctx.pendingWeapons?.[key]??savedWeapon(ctx,key);
+  const valid=(id,slot)=>{
+    const item=ctx.itemsRegistry[id],skill=slotSkills(spec,slot)[0];
+    if(!item||item.slot!=="weapon"||!ctx.canUseWeapon(hero,item)||ctx.twoHand(item)!==!!spec.twoHand)return false;
+    if(item.wtype!==base.wtype&&!(job==="high_priest"&&id===1528))return false;
+    if(spec.skillIds.some(s=>{const def=ctx.skillRegistry?.[s];return def?.weapons&&!def.weapons.includes(item.wtype)||def?.needsShield&&spec.twoHand}))return false;
+    return skill==="basic"||ctx.gearRules.pool(id,hero.job,4)?.includes(skill);
+  };
+  const dual=venomFlow(job,mode);
+  const pairs=dual?[[1265,1219],[1265,1265],[1219,1219]]:
+    [...new Set([main,...(job==="stalker"?[1219,1265]:pool)])].map(id=>[id]);
+  const options=pairs.filter(([id,off])=>valid(id,"weapon")&&(!off||valid(off,"shield"))).map(ids=>({
+    key:ids.join("-"),id:ids[0],off:ids[1],
+    name:ids.map(i=>ctx.gearName?.(i)||"#"+i).join(" ＋ ")
+  }));
+  const choice=options.find(x=>x.key===wanted);
+  if(!choice)return {options,choice:null,key,spec};
+  return {options,choice,key,spec:{...spec,gear:{...spec.gear,weapon:[choice.id],...(choice.off?{shield:[choice.off]}:{})}}};
+}
+function compareFlowWeapons(ctx,hero,job,mode,spec,profile,used){
+  if(!ctx.weaponCatalog||!ctx.stats||!ctx.equipItem||!ctx.unequipHolder)return compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used);
+  if(job==="assassin_cross"&&mode==="raid"){
+    if(raidWeapon(ctx,hero)!=="auto")return "";
+    return compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used);
+  }
+  const list=flowWeapons(ctx,hero,job,mode,spec);
+  if(list.choice)return "";
+  if(job==="stalker"||venomFlow(job,mode))return compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used);
+  const old=hero.inventory.find(x=>x.uid===hero.equipped.weapon);
+  if(!old||old.locked||old.unid||old.tier!==4||old.quality!==5||!Array.isArray(old.cards)||!list.options.some(x=>x.id===old.itemId))return "";
+  const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
+  const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&spec.primaryStats?.includes("int"))?"powerMagic":tags.includes("ranged")||spec.primaryStats?.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
+  const value=h=>{const s=ctx.stats(h);return outfitValue(s,profile,usesMastery(ctx,spec),job)+Math.log(s[power]||1)};
+  let best,winner;
+  for(const option of list.options){
+    if(option.id===old.itemId||ctx.itemsRegistry[option.id].wtype!==ctx.itemsRegistry[old.itemId].wtype)continue;
+    const candidate=gearTrial(ctx,hero,spec,"weapon",old,option.id,true);
+    if(!candidate)continue;
+    best??=value(hero);
+    const score=value(candidate.trial);
+    if(score>best+1e-8){best=score;winner=candidate}
+  }
+  if(!winner)return "";
+  used?.delete(old.uid);used?.add(winner.win.uid);
+  hero.inventory=winner.trial.inventory;hero.equipped=winner.trial.equipped;
+  return "同類武器評分較高，改用 "+(ctx.gearName?.(winner.win.itemId)||"#"+winner.win.itemId);
+}
+const raidWeaponKey=id=>"ro-survivors.raid-weapon.v1."+id;
+function raidWeapon(ctx,hero){
+  let value=ctx.raidWeapon;
+  if(value==null)try{value=(ctx.storage??globalThis.localStorage)?.getItem(raidWeaponKey(hero.id))}catch{}
+  return value==="dual"||value==="katar"?value:"auto";
+}
+function raidWeaponText(choice,dual){
+  return (choice==="auto"?"AI 自動 · 本次":"手動固定 · ")+(dual?"雙刀毒刃":"拳刃");
+}
+function pickRaid(hero,key,ctx={}){
+  const choice=raidWeapon(ctx,hero);
+  if(choice!=="auto")return choice==="dual"?1:0;
   if(!trainingLearningEnabled()||!readPref("autoSockets",true))return 0;
   const all=readPref("combat."+hero.id,[]);
   if(!Array.isArray(all))return 0;
@@ -1830,7 +1899,7 @@ function gearTrial(ctx,hero,spec,slot,old,id,strict){
 
 export function adaptOutfit(ctx,hero,job,mode,spec,profile,history,used){
   const rules=outfitRules(spec,mode,job,profile,history);
-  const daggers=compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used);
+  const daggers=compareFlowWeapons(ctx,hero,job,mode,spec,profile,used);
   const hats=rules.filter(r=>r.slot==="head_top");
   const clothes=compareGear(ctx,hero,spec,profile,used,rules.filter(r=>r.slot!=="head_top"),job,mode);
   const head=hats.length?compareGear(ctx,hero,spec,abbeyHeadProfile(ctx,spec,profile,history),used,hats,job,mode):"";
@@ -1918,6 +1987,65 @@ function swapTrainingAffixes(ctx,draft,base,spec){
   return changed;
 }
 
+// Per-character equipment lists reference the shared stock. Never copy item data.
+export function syncFlowBag(ctx,hero,account,active){
+  const job=LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(hero));
+  if(!job||!ctx.bagBlocked||!ctx.isOwner||!ctx.gearRules)return null;
+  const blocked=ctx.bagBlocked(hero), worn=new Set(Object.values(hero.equipped||{}));
+  const bag={...account.kafraBag}, prior=bag.byHero?.[hero.id]??bag.gear??[];
+  const carried=new Set(prior), pool=new Map(), selected=new Set(), added=[];
+  const register=x=>{
+    if(!x.uid||blocked.has(x.uid)||x.owner&&x.owner!==hero.id||x.unid||x.tier!==4||x.quality!==5||
+       !x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04))return;
+    for(const a of x.affixes){
+      const skill=affixId(a);
+      if(!skill||!(a.value>=.2))continue;
+      const key=x.itemId+"."+skill;
+      if(!pool.has(key))pool.set(key,[]);
+      pool.get(key).push(x);
+    }
+  };
+  hero.inventory.forEach(register);
+  const order=x=>worn.has(x.uid)?0:carried.has(x.uid)?1:2;
+  const canIssue=ctx.makeOwnerItem&&readPref("flowSupply",true);
+  const presets=Object.entries(job.modes).map(([mode,spec])=>flowWeapons(mode===ctx.equipMode?ctx:{...ctx,pendingWeapons:null},hero,job.id,mode,spec).spec);
+  for(const spec of [...presets,...(active?[active]:[])]){
+    const used=new Set();
+    for(const [slot,ids] of Object.entries(spec.gear)){
+      if(slot==="shield"&&spec.twoHand)continue;
+      const id=ids[0],skill=slotSkills(spec,slot)[0],def=ctx.itemsRegistry[id];
+      if(!id||!skill||!def||!(def.slot===(ITEM_SLOT[slot]??slot)||slot==="shield"&&def.slot==="weapon"))continue;
+      if(skill!=="basic"&&(!spec.skillIds.includes(skill)||!ctx.gearRules.pool(id,hero.job,4).includes(skill)))continue;
+      const score=x=>(x.refine||0)+(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?30:spec.secondaryStats.includes(a.stat)?10:0),0);
+      const options=pool.get(id+"."+skill)||[];
+      let item=options.filter(x=>!used.has(x.uid)).sort((a,b)=>order(a)-order(b)||score(b)-score(a))[0];
+      if(!item&&canIssue){
+        item=issueFlowItem(ctx,hero,id,skill,spec,added);
+        if(item)register(item);
+      }
+      if(item){used.add(item.uid);selected.add(item.uid)}
+    }
+  }
+  const ids=[...selected];
+  const changed=added.length>0||!!bag.gear||ids.length!==prior.length||ids.some(uid=>!carried.has(uid));
+  if(changed){
+    delete bag.gear;
+    bag.byHero={...bag.byHero,[hero.id]:ids};
+    account.kafraBag=bag;
+  }
+  return {changed,added,selected,blocked};
+}
+function issueFlowItem(ctx,target,itemId,skill,spec,added){
+    const stats=[...new Set([...spec.primaryStats,...spec.secondaryStats,"vit","dex"])].filter(x=>/^(str|agi|vit|int|dex|luk)$/.test(x)).slice(0,2);
+    const item=ctx.makeOwnerItem(target,itemId);
+    if(!item)return null;
+    Object.assign(item,{tier:4,quality:5,ilvl:72,refine:0,isNew:true,affixes:[
+      ...stats.map(stat=>({stat,value:4})),{stat:"cd",value:.04},{stat:"spd",value:.04},
+      skill==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill,value:.2}]});
+    target.inventory.push(item);
+    added.push((ctx.gearName?.(itemId)||"#"+itemId)+"（"+(skill==="basic"?"普攻":ctx.skillRegistry?.[skill]?.name||skill)+" +20%）");
+    return item;
+}
 // Issue only the canonical catalog item, never arbitrary IDs from a saved plan.
 export function supplyGear(ctx,target,spec,account) {
   const added=[];
@@ -1934,19 +2062,12 @@ export function supplyGear(ctx,target,spec,account) {
     const tag=key+"."+count;
     if(claimed.has(tag)||target.inventory.filter(x=>x.itemId===itemId&&x.tier===4&&x.quality===5&&
       x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04)&&x.affixes.some(a=>affixId(a)===skill&&a.value>=.20)).length>=count)continue;
-    const stats=[...new Set([...spec.primaryStats,...spec.secondaryStats,"vit","dex"])].filter(x=>/^(str|agi|vit|int|dex|luk)$/.test(x)).slice(0,2);
-    const item=ctx.makeOwnerItem(target,itemId);
-    if(!item)continue;
-    Object.assign(item,{tier:4,quality:5,ilvl:72,refine:0,isNew:true,affixes:[
-      ...stats.map(stat=>({stat,value:4})),{stat:"cd",value:.04},{stat:"spd",value:.04},
-      skill==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill,value:.2}]});
-    claimed.add(tag);target.inventory.push(item);
-    added.push((ctx.gearName?.(itemId)||"#"+itemId)+"（"+(skill==="basic"?"普攻":ctx.skillRegistry?.[skill]?.name||skill)+" +20%）");
+    if(issueFlowItem(ctx,target,itemId,skill,spec,added))claimed.add(tag);
   }
   if(added.length)account.unlocks=[...claimed];
   return added;
 }
-function notifySupply(ctx,hero,gear,delivered){
+export function notifySupply(ctx,hero,gear,delivered){
   if(ctx.preview||(!gear.length&&!delivered.size))return;
   const lines=[...gear,...Array.from(delivered,([id,n])=>(ctx.cardName?.(id)||"#"+id)+" ×"+n)];
   try{
@@ -2157,7 +2278,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
   const key=encounterKey(stage,difficulty,count,party.key);
   if(raid&&job.id==="assassin_cross"&&mode==="raid"){
-    const current=raidHands(hero),next=pickRaid(hero,key);
+    const current=raidHands(hero),next=pickRaid(hero,key,{...ctx,raidStage:stage});
+    if(raidWeapon(ctx,hero)!=="auto"&&current!==next){if(meta)meta.note="固定武器與穿戴不同，請重新套用大型副本流派";return false;}
     if(current==null){if(meta)meta.note="保留手動武器";return false;}
     const currentSpec=raidVariant(job,current).modes.raid;
     job=raidVariant(job,next);base=job.modes.raid;
@@ -2198,7 +2320,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     }
   }
   const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
-  const spec=learnFlow(ctx,hero,job,mode,history);
+  const spec=flowWeapons(ctx,hero,job.id,mode,learnFlow(ctx,hero,job,mode,history)).spec;
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
@@ -2216,8 +2338,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const stock=account.jewels;
   let changed=false;
   const draft={...hero,equipped:{...hero.equipped},cards:{...hero.cards},inventory:hero.inventory.slice()};
-  const delivered=new Map(),added=supplyGear(ctx,draft,spec,account);
-  changed=swapTrainingAffixes(ctx,draft,base,spec)||added.length>0;
+  const reserve=syncFlowBag(ctx,draft,account,spec);
+  const delivered=new Map(),added=reserve?.added??supplyGear(ctx,draft,spec,account);
+  changed=swapTrainingAffixes(ctx,draft,base,spec)||added.length>0||!!reserve?.changed;
   const green=[];
   const items={},originals={},desired={},blue=[],orange=[];
   for(const [slot,uid] of Object.entries(draft.equipped)){
@@ -2380,9 +2503,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       if(meta&&!meta.manual&&spec.calibration?.skillReason)meta.note+=" · "+spec.calibration.skillReason;
     }
   }else trainingPlan(ctx,rec,spec,base);
-  if(!changed && !rolls.size)return false;
+  if(!changed && !rolls.size){ctx.bagReady?.();return false;}
   // A preliminary allocation can be undone by the final pass. Skip a no-op save.
-  if(!talentNote&&!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
+  if(!reserve?.changed&&!talentNote&&!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
     SLOTS.every(s=>draft.equipped[s]===hero.equipped[s])&&
     draft.inventory.every((item,i)=>item===hero.inventory[i]||
       JSON.stringify(item)===JSON.stringify(hero.inventory[i])))return false;
@@ -2400,8 +2523,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if(target&&jobEntry.id==="assassin_cross"&&mode==="raid"&&ctx.raidVariant==null)
     jobEntry=raidVariant(jobEntry,pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx));
+  const handChoice=target&&jobEntry.id==="assassin_cross"&&mode==="raid"?raidWeapon(ctx,target):"auto";
   const history=ctx.raidVariant!=null?ctx.raidHistory:target?selectedHistory(ctx,target,jobEntry.id,mode):null;
-  const spec=learnFlow(ctx,target,jobEntry,mode,history);
+  const selection=flowWeapons(ctx,target,jobEntry.id,mode,learnFlow(ctx,target,jobEntry,mode,history));
+  const spec=selection.spec;
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
 
@@ -2418,7 +2543,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   ctx.refreshInventory?.(target);
   const supplyAccount={...ctx.readAccount?.()};
   if(ctx.makeOwnerItem)target.inventory=target.inventory.slice();
-  const added=supplyGear(ctx,target,spec,supplyAccount);
+  const reserve=syncFlowBag({...ctx,equipMode:mode},target,supplyAccount,spec);
+  const added=reserve?.added??supplyGear(ctx,target,spec,supplyAccount);
   const previous = { ...target.equipped };
   const equipped = {};
   let weaponNotice = "";
@@ -2432,15 +2558,16 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const expectedItemSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
     const fixed = slot === "head_mid" && mode === "boss" && spec.gear.head_mid?.[0] === 5090
       ? {id:5090,name:"哥布靈首領面具"} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
-      ? {id:2288,name:"整人面具"} : venomSpec(spec)&&slot==="shield" ? {id:1219,name:"長柄短劍"}
-      : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
+      ? {id:2288,name:"整人面具"} : venomSpec(spec)&&slot==="shield" ? {id:spec.gear.shield[0],name:ctx.gearName?.(spec.gear.shield[0])||"長柄短劍"}
+      : slot === "weapon" && (selection.choice||fixedLoadoutWeapon(jobEntry, mode,handChoice));
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
+      if (reserve && (reserve.blocked.has(item.uid)||item.unid||item.owner&&item.owner!==target.id))return false;
       if (fixed && item.itemId !== fixed.id) return false;
       if (usedUids.has(item.uid)) return false;
       const def = ctx.itemsRegistry[item.itemId];
       if (!def || def.slot !== expectedItemSlot) return false;
-      if (ctx.unequipHolder(target, item.uid)) return false;
+      if (!reserve && ctx.unequipHolder(target, item.uid)) return false;
       return true;
     });
 
@@ -2501,7 +2628,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         slot==="shoes"&&preferredIds[0]===2418 || slot==="acc2"&&mode==="boss"&&preferredIds[0]===2678)
         ? preferredIds[0] : priorityArmor[jobEntry.id+"/"+mode]?.[slot];
       if (preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
-      return priority(a) - priority(b) || score(b) - score(a);
+      return priority(a) - priority(b) || (preferredIds.includes(a.itemId)&&preferredIds.includes(b.itemId)&&reserve?Number(reserve.selected.has(b.uid))-Number(reserve.selected.has(a.uid)):0) || score(b) - score(a);
     });
 
     const chosen = trySlot(ctx, target, equipped, slot, compatibleCandidates);
@@ -2732,7 +2859,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const empty = holes - (item.jewels ?? []).slice(0, holes).filter(Boolean).length;
     if (empty > 0) openSockets.push(SLOT_LABELS[slot] + " ×" + empty);
   }
-  if(added.length)account.unlocks=supplyAccount.unlocks;
+  if(reserve)account.kafraBag=supplyAccount.kafraBag;
+  else if(added.length)account.unlocks=supplyAccount.unlocks;
   persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.confirmedStats);
   notifySupply(ctx,target,added,deliveredCards);
   if (ctx.hero && target.id === ctx.hero.id) {
@@ -2755,6 +2883,12 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       squad: spec.squad ?? null,
       at: Date.now(),
     }));
+    if(!ctx.preview&&selection.key){
+      if(selection.choice)ls?.setItem?.(selection.key,selection.choice.key);
+      else ls?.removeItem?.(selection.key);
+    }
+    if(!ctx.preview&&jobEntry.id==="assassin_cross"&&mode==="raid"&&ctx.raidVariant==null)
+      ls?.setItem?.(raidWeaponKey(target.id),handChoice);
     if(!ctx.preview)ls?.setItem?.("ro.custom.tools.v1.flow."+target.id,JSON.stringify({jobId:jobEntry.id,mode}));
     const pKey = "ro-survivors.loadout-protected.v1";
     const prevProtected = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
@@ -3164,7 +3298,7 @@ function persistOutfit(ctx,target,account,stats){
 export function previewOutfit(ctx,job,target,mode,preset){
   const copy=structuredClone(target),stock=structuredClone(ctx.readAccount());
   let next;
-  const sim={...ctx,preview:true,hero:null,characters:[],storage:{setItem(){},removeItem(){},getItem(){return null}},
+  const sim={...ctx,weaponStore:ctx.storage??globalThis.localStorage,raidWeapon:raidWeapon(ctx,target),preview:true,hero:null,characters:[],storage:{setItem(){},removeItem(){},getItem(){return null}},
     refreshInventory:null,refreshAvatar:null,notifyCloudCheckpoint:null,writeAccount:null,
     readAccount:()=>stock,saveCharacterWithStash:(_,v)=>{next=v},
     loadoutJeweler:(read,write)=>ctx.previewJeweler(read,write,copy)};
@@ -3176,6 +3310,8 @@ export function previewOutfit(ctx,job,target,mode,preset){
   }else if(ctx.restoreStats) copy.stats={...ctx.restoreStats};
   const before=ctx.stats(target),after=ctx.stats(copy);
   const lines=[target.name+" ｜ "+result.modeLabel,"套用前 → 預估套用後"];
+  if(!preset&&ctx.bagBlocked&&ctx.isOwner)lines.push("整理四流派隨身裝備，多餘裝備回倉。預計補發 "+result.added.length+" 件。");
+  if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("大型副本武器："+raidWeaponText(raidWeapon(ctx,target),raidHands(copy)===1));
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
   const format=n=>Math.round(n).toLocaleString("zh-TW");
   for(const [k,label] of [["atk","近戰 ATK"],["atkRanged","遠程 ATK"],["matk","魔攻"],["maxHp","HP"],["haste","冷卻"]]){
@@ -3282,15 +3418,20 @@ globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
   const scan=indexCardUpdates(ctx.cardsRegistry||{});
-  ctx={...ctx,cardSelections:{}};
+  ctx={...ctx,cardSelections:{},pendingWeapons:{}};
   const raids=ctx.floorRaids||[];
   let savedStage;
   try{savedStage=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+ctx.hero.id))?.stage}catch{}
   if(raids.some(r=>r.id===savedStage))ctx.raidStage=savedStage;
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
   const raidSelector=()=>raids.length?'<label class="lm-meta">大型遠征關卡<select data-raid-stage style="width:100%;font-size:16px;padding:8px;color:#132643;background:white"><option value="">自動 · 保留雷基關卡</option>'+raids.map(r=>'<option value="'+esc(r.id)+'" '+(ctx.raidStage===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join("")+'</select></label>':"";
-  function cardSelector(hero,job,mode){
-    const rows=cardHistory(ctx,hero,job,mode);
+  function handSelector(choice,dual){
+    return '<label class="lm-meta">大型副本武器<select data-raid-weapon style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white">'+
+      [["auto","AI 自動切換"],["katar","固定拳刃"],["dual","固定雙刀（毒刃）"]].map(([id,name])=>'<option value="'+id+'" '+(choice===id?'selected':'')+'>'+name+'</option>').join("")+
+      '</select></label><div class="lm-meta">'+raidWeaponText(choice,dual)+' · 一鍵套用後生效，固定時雷基不切換武器類型。</div>';
+  }
+  function cardSelector(hero,job,mode,variant){
+    const rows=cardHistory(ctx,hero,job,mode,variant);
     const key=job+"/"+mode,selected=ctx.cardSelections[key]??rows[0]?.key;
     if(!rows.length)return '<div class="lm-meta">動態選卡 · 均衡，尚無可用的雷基關卡紀錄</div>';
     const options=rows.map(r=>'<option value="'+esc(r.key)+'" '+(r.key===selected?'selected':'')+'>'+esc(r.label)+'</option>').join("");
@@ -3386,13 +3527,23 @@ export function openLoadoutManager(ctx) {
     dialog.remove();
   };
   dialog.addEventListener("change",event=>{
+    if(event.target.matches("[data-flow-weapon]")){
+      const key=event.target.dataset.flowWeapon;
+      ctx.pendingWeapons[key]=event.target.value;
+      render();Array.from(dialog.querySelectorAll("[data-flow-weapon]")).find(s=>s.dataset.flowWeapon===key)?.focus({preventScroll:true});return;
+    }
+    if(event.target.matches("[data-raid-weapon]")){
+      ctx.raidWeapon=event.target.value;
+      delete ctx.cardSelections["assassin_cross/raid"];
+      render();dialog.querySelector("[data-raid-weapon]")?.focus({preventScroll:true});return;
+    }
     if(event.target.matches("[data-raid-stage]")){
       ctx.raidStage=raids.find(r=>r.id===event.target.value)?.id;
       delete ctx.cardSelections[activeJobId+"/raid"];
       render();return;
     }
     const key=event.target.dataset?.cardKey;
-    if(key)ctx.cardSelections[key]=event.target.value;
+    if(key){ctx.cardSelections[key]=event.target.value;if(key==="assassin_cross/raid")render();}
   });
   dialog.querySelector("#lm-close").onclick = close;
   dialog.addEventListener("cancel", e => {
@@ -3463,8 +3614,11 @@ export function openLoadoutManager(ctx) {
       const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null, null];
 
       const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
-        const shown=target&&job.id==="assassin_cross"&&mode==="raid"?raidVariant(job,pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx)):job;
-        const m=target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):job.modes[mode];
+        const hands=target&&job.id==="assassin_cross"&&mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):undefined;
+        const shown=hands==null?job:raidVariant(job,hands);
+        const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):job.modes[mode]);
+        const m=options.spec;
+        const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
         const raidInfo=mode==="raid"&&raids.length?(raidTitle()||"大型遠征")+" · 共用大型副本流派，依所選關卡校準":null;
         const isEquipped = activeKey === mode;
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
@@ -3474,7 +3628,7 @@ export function openLoadoutManager(ctx) {
         const affixNames = slot => slotSkills(m,slot).map(id =>
           id === "basic" ? "普通攻擊" : ctx.skillRegistry?.[id]?.name || SKILL_ZH[id] || id
         ).join(" → ");
-        const fixed = fixedLoadoutWeapon(job,mode);
+        const fixed = options.choice||fixedLoadoutWeapon(shown,mode,hands==null?"auto":raidWeapon(ctx,target));
         const gearLines = Object.entries(fixed ? {...m.gear, weapon:[fixed.id]} : m.gear ?? {}).filter(([slot,ids])=>ids?.length&&!(m.twoHand&&slot==="shield"))
           .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.gearName?.(id)||`#${id}`).join("／")}`);
         const cardLines = Object.entries(m.cards ?? {}).filter(([,ids])=>ids?.length)
@@ -3515,7 +3669,9 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
             <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
             ${job.id===activeJobId&&mode==="raid"?raidSelector():""}
-            ${job.id===activeJobId?cardSelector(target,job.id,mode):""}
+            ${picker}
+            ${hands!=null?handSelector(raidWeapon(ctx,target),hands===1):""}
+            ${job.id===activeJobId?cardSelector(target,job.id,mode,hands):""}
             ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
             <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
@@ -3607,13 +3763,16 @@ export function openLoadoutManager(ctx) {
     const preview=previewOutfit({...contextForParty(job,target,mode,preset),statLocks:preset?null:readLimits()},job,target,mode,preset);
     if(link&&!preset&&mode==="raid"&&raidTitle())preview.lines.push("雷基關卡 → "+raidTitle());
     if(link&&!preset&&mode!=="boss")preview.lines.push(teamFor(job,target,mode).summary);
+    if(!preset&&mode&&ctx.weaponCatalog){const option=flowWeapons(ctx,target,job.id,mode,job.modes[mode]);if(option.key)preview.lines.push("武器："+(option.choice?"固定 "+option.choice.name:"AI 自動"));}
     if(!preview.copy.equipped.weapon)throw Error(noWeapon);
     if(!window.confirm(preview.lines.join("\n")+"\n"+(link?"同步雷基":"不變更雷基")+" · 確認套用？"))return null;
     const previous=captureCustomLoadout(target,"上次穿戴",ctx.storage);
+    if(job.id==="assassin_cross"&&mode==="raid")previous.raidWeapon=raidWeapon({...ctx,raidWeapon:null},target);
     if(preview.allocation){
       previous.beforeStats={...target.stats};
       previous.confirmedStats={...preview.allocation.result.stats};
     }
+    if(!preset&&mode&&ctx.weaponCatalog){previous.weaponKey=weaponKey(target,job.id,mode);previous.weaponValue=savedWeapon(ctx,previous.weaponKey);}
     previous.job=job.id;
     return previous;
   };
@@ -3635,6 +3794,8 @@ export function openLoadoutManager(ctx) {
       }
       if(!confirm(preview.lines.join("\n")+"\n恢復穿戴與天賦？已製作的寶石保留，不退材料。"))return;
       const restored=applyCustomLoadout(safe,job,prior,target);
+      if(prior.weaponKey){(ctx.storage??globalThis.localStorage).setItem(prior.weaponKey,prior.weaponValue);delete ctx.pendingWeapons[prior.weaponKey];}
+      if(prior.raidWeapon){(ctx.storage??globalThis.localStorage).setItem(raidWeaponKey(target.id),prior.raidWeapon);delete ctx.raidWeapon;}
       previousGear.delete(target.id);setActiveLoadoutKey(target,"");
       if(restored.syncFailed){showStatus("穿戴已恢復，雷基紀錄寫入失敗。",true);render();return}
       if(prior.leiji&&dialog.querySelector("#lm-sync-leiji").checked)syncTraining(ctx.storage,target.id,prior.leiji,prior.leiji.squad);
