@@ -69,7 +69,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
-import { buildSignature, readPref, trainingLearningEnabled, scoreParty } from "./play-tools.js";
+import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam } from "./play-tools.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const RECENT_KEY = "ro-survivors.loadout-recent.v1";
@@ -1821,6 +1821,7 @@ function auditChanges(ctx,id,before,after,meta){
   const cal=spec?.calibration;
   const summary=history||spec?[stats]:[];
   if(cal?.top)summary.push(skill(cal.top)+" 平均傷害占比 "+Math.round(cal.share*100)+"%"+(cal.factor>1?" · 流派情境倍率參考 ×"+cal.factor.toFixed(2):""));
+  if(meta.teamReport)summary.push(meta.teamReport);
   if(meta.note)summary.push(meta.note);
   else if(!cal)summary.push("技能與詞條沿用流派預設，需同條件 5 場");
   for(const slot of SLOTS){
@@ -2817,6 +2818,7 @@ export function syncLeijiPlan(prev, settings) {
 
 export function syncSquadConfig(prev, squadSpec) {
   const base = prev && typeof prev === "object" ? prev : {};
+  if(squadSpec?.prepared)return squadSpec.prepared;
   const enabled = base.enabled === true;
   const count = enabled ? Math.max(2, Math.min(5, Number(base.count) || 5)) : 1;
   const members = Array.isArray(squadSpec?.members)
@@ -2830,8 +2832,8 @@ export function syncSquadConfig(prev, squadSpec) {
     ...base,
     enabled,
     count,
-    stance: squadSpec?.selfStance === true,
-    members,
+    stance: base.locks?.some((v,i)=>v&&base.members?.[i]?.stance)?false:squadSpec?.selfStance===true,
+    members:members.map((m,i)=>base.locks?.[i]&&base.members?.[i]?base.members[i]:base.locks?.some((v,k)=>v&&base.members?.[k]?.stance)?{...m,stance:false}:m),
   };
 }
 
@@ -3139,6 +3141,11 @@ export function openLoadoutManager(ctx) {
       <button class="lm-btn" type="button" id="lm-undo" hidden>恢復上次穿戴（本次開啟遊戲內）</button>
       ${ctx.isOwner ? `<p>優先使用同類傳說寶石。缺少時反覆製作至傳說或材料不足，每次消耗 ${ctx.craftDust} 粉塵及 ${ctx.craftKafra} 卡普拉點。非傳說成品及拔下的寶石都回背包。</p>` : ""}
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="lm-sync-leiji" checked> 換裝時同步更新雷基技能與策略 <b id="lm-sync-state">開啟</b></label>
+      <details style="background:#101c32;border:1px solid #375578;border-radius:10px;padding:10px;margin:6px 0;color:#e2edff">
+        <summary>目前角色 · 雷基配團設定（1–5 人）</summary>
+        <p>此處修改立即儲存。套用流派時依勾選狀態同步，世界王與單人副本王不帶隊友。</p>
+        <div id="lm-squad"></div>
+      </details>
       ${ctx.statRules?`<details style="background:#101c32;border:1px solid #375578;border-radius:10px;padding:10px;margin:6px 0;color:#e2edff">
         <summary style="cursor:pointer;font-weight:700">六大屬性 <span id="lm-stat-state">· 保留現有配點</span></summary>
         <label style="display:block;padding:10px 0"><input type="checkbox" id="lm-dynamic"> 套用內建流派時一併調整</label>
@@ -3176,6 +3183,13 @@ export function openLoadoutManager(ctx) {
   });
 
   const activeJobId = resolveLoadoutJobId(ctx.hero);
+  const squadHost=dialog.querySelector("#lm-squad");
+  const renderTeam=()=>{
+    if(!ctx.hero||!squadHost)return;
+    squadHost.replaceChildren();
+    squadPanel(squadHost,ctx.hero,LOADOUT_JOBS.map(j=>({id:j.id,base:j.baseJob,name:j.name,gender:j.gender})));
+  };
+  if(squadHost)squadHost.parentElement.ontoggle=()=>{if(squadHost.parentElement.open)renderTeam()};
   const infoEl = dialog.querySelector("#lm-hero-info");
   infoEl.textContent = ctx.hero
     ? `目前角色：${ctx.hero.name || ctx.jobName(ctx.hero.job)}（Lv.${ctx.hero.level ?? 1} / Job Lv.${ctx.hero.jobLevel ?? 1}）｜天賦依目前 Job Lv 配點；升級後再次套用可補點`
@@ -3352,15 +3366,24 @@ export function openLoadoutManager(ctx) {
     }
     return locks;
   }
+  function teamFor(job,target,mode){
+    const saved=readPref("squad."+target.id,null);
+    const rows=readPref("combat."+target.id,[]);
+    let stage;
+    try{stage=JSON.parse(localStorage.getItem("leiji.plan.v1."+target.id))?.stage}catch{}
+    const last=Array.isArray(rows)&&rows.find(r=>r?.auto&&r.job===job.id&&r.mode===mode&&(!stage||r.stage===stage));
+    return planTeam(saved,job,mode,{stage:stage||last?.stage,difficulty:last?.cardDifficulty,raid:mode==="raid"||!!last?.cardDifficulty?.startsWith?.("副本"),rows,learning:trainingLearningEnabled()});
+  }
   function contextForParty(job,target,mode,preset){
     if(!mode||mode==="boss"||preset||!dialog.querySelector("#lm-sync-leiji").checked)return ctx;
-    const scoringParty=syncSquadConfig(readPref("squad."+target.id,null),job.modes[mode].squad);
+    const scoringParty=teamFor(job,target,mode).config;
     return {...ctx,scoringParty};
   }
   const rememberBefore=(target,job,mode,preset)=>{
     ctx.refreshInventory?.(target);
     const link=dialog.querySelector("#lm-sync-leiji").checked;
     const preview=previewOutfit({...contextForParty(job,target,mode,preset),statLocks:preset?null:readLimits()},job,target,mode,preset);
+    if(link&&!preset&&mode!=="boss")preview.lines.push(teamFor(job,target,mode).summary);
     if(!preview.copy.equipped.weapon)throw Error(noWeapon);
     if(!window.confirm(preview.lines.join("\n")+"\n"+(link?"同步雷基":"不變更雷基")+" · 確認套用？"))return null;
     const previous=captureCustomLoadout(target,"上次穿戴",ctx.storage);
@@ -3448,11 +3471,13 @@ export function openLoadoutManager(ctx) {
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
         rememberRecentLoadout(ctx,{kind:"apply-builtin",job:job.id,mode:btn.dataset.mode,label:`${job.name} · ${job.modes[btn.dataset.mode].label}`,at:Date.now()});
         setActiveLoadoutKey(target, btn.dataset.mode);
-        let sealRes = null;
+        let sealRes = null,teamPreview;
         if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target) {
           try {
             const spec=res.flow;
-            syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="boss"?"boss":"crowd"},btn.dataset.mode==="boss"?undefined:spec.squad);
+            if(btn.dataset.mode!=="boss")teamPreview=teamFor(job,target,btn.dataset.mode);
+            syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="boss"?"boss":"crowd"},btn.dataset.mode==="boss"?undefined:{prepared:teamPreview.config});
+            if(squadHost?.parentElement.open)renderTeam();
             if (typeof ctx.syncSkillSeals === "function") {
               sealRes = ctx.syncSkillSeals(target, { skills: spec.skillIds, focus: spec.skill, deity: spec.deity });
             }
@@ -3460,6 +3485,7 @@ export function openLoadoutManager(ctx) {
         }
         try{
           auditChanges(ctx,target.id,startState,analysisState(ctx,target,planForAudit(ctx,target)),{
+            teamReport:!res.syncFailed&&dialog.querySelector("#lm-sync-leiji")?.checked&&btn.dataset.mode!=="boss"?teamPreview?.summary:"",
             history:res.history,spec:res.flow,job:job.name,stage:res.history?.title,added:res.added,cards:res.deliveredCards,
             short:!!(res.materialShortage||res.missingJewels?.length),
             note:res.syncFailed?"雷基設定未同步":!dialog.querySelector("#lm-sync-leiji")?.checked?"未勾選同步，保留雷基技能":""

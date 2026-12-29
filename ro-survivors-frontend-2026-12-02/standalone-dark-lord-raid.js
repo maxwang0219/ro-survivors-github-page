@@ -211,6 +211,7 @@ export class DarkLordRaid {
     }
   }
   finishShield(success) {
+    if(!success&&this.game?._m7Q&&this.game.soloSquad)this.teamShieldMiss=(this.teamShieldMiss||0)+1;
     const s = this.state;
     s.shield = 0;
     s.stun = success ? s.time + 5 : 0;

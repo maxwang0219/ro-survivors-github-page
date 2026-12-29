@@ -1,6 +1,6 @@
 // Only these records can cross devices. Never accept storage keys from the network.
 const tools="ro.custom.tools.v1.", session="\u006c\u0065\u0069\u006a\u0069";
-const names={analysis:tools+"analysis.",flow:tools+"flow.",today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
+const names={squad:tools+"squad.",analysis:tools+"analysis.",flow:tools+"flow.",today:tools+"today.",wishes:tools+"wishes.",compare:tools+"compare.",combat:tools+"combat.",sets:tools+"sets.",skills:tools+"skills.",runs:tools+"runs.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
 const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",learning:tools+"learning",loadoutCustom:"ro-survivors.loadout-custom.v1",artifactExchange:"ro-survivors.artifact-exchange.v1"};
 const deviceFields=["catchUp","catchKey","oled","viewMode","guard","quiet","lite","awake"];
@@ -18,7 +18,21 @@ function entries(save){
 export function isProfileKey(k){
   return Object.values(globals).includes(k)||Object.values(names).some(p=>k.startsWith(p)&&validId(k.slice(p.length)));
 }
+function validTeam(v){
+  const roster=a=>Array.isArray(a)&&a.length<=4&&a.every(m=>record(m)&&validId(m.job)&&
+    ["tank","heal","aid","cover","reserve","strike"].includes(m.role)&&(m.stance===undefined||typeof m.stance==="boolean")&&
+    Object.keys(m).every(k=>["job","role","stance"].includes(k)));
+  return record(v)&&Object.keys(v).every(k=>["strategy","enabled","count","stance","members","manual","autoJob","autoRole","autoTank","adapt","locks","context","reviewed"].includes(k))&&
+    (!v.strategy||["auto","manual","safe","speed","balance","raid"].includes(v.strategy))&&
+    typeof v.enabled==="boolean"&&count(v.count)&&v.count>=1&&v.count<=5&&roster(v.members)&&v.members.length>=v.count-1&&
+    ["stance","autoJob","autoRole","autoTank","adapt"].every(k=>v[k]===undefined||typeof v[k]==="boolean")&&
+    (v.manual===undefined||record(v.manual)&&Object.keys(v.manual).length===2&&typeof v.manual.stance==="boolean"&&roster(v.manual.members))&&
+    (v.locks===undefined||Array.isArray(v.locks)&&v.locks.length<=4&&v.locks.every(b=>typeof b==="boolean"))&&
+    (v.context===undefined||typeof v.context==="string"&&v.context.length<=512)&&
+    (v.reviewed===undefined||count(v.reviewed));
+}
 function valid(type,v){
+  if(type==="squad")return validTeam(v);
   if(type==="analysis")return Array.isArray(v)&&v.length<=200&&v.every(r=>Array.isArray(r)&&r.length===6&&
     count(r[0])&&count(r[1])&&count(r[2])&&r[1]<=r[2]&&r.slice(3).every(x=>typeof x==="string"))&&
     new TextEncoder().encode(JSON.stringify(v)).length<=12288;
@@ -37,6 +51,8 @@ function valid(type,v){
     (x.job===undefined||typeof x.job==="string"&&x.job.length<=40)&&(x.mode===undefined||typeof x.mode==="string"&&x.mode.length<=32)&&
     (x.build===undefined||typeof x.build==="string"&&/^[a-f0-9]{8}$/.test(x.build))&&(x.auto===undefined||typeof x.auto==="boolean")&&
     (x.distance===undefined||["auto","melee","ranged"].includes(x.distance))&&(x.squad===undefined||count(x.squad)&&x.squad>=1&&x.squad<=5)&&
+    (x.teamMode===undefined||["auto","manual","safe","speed","balance","raid"].includes(x.teamMode))&&
+    [x.allyDown,x.mvpSeconds,x.baseXP,x.salePoints,x.elapsed,x.shieldMiss].every(n=>n===undefined||count(n))&&
     [x.revives,x.deaths].every(n=>n===undefined||count(n)&&n<=100));
   if(type==="sale")return count(v)&&v>=15&&v<=20;
   if(type==="targets")return Array.isArray(v)&&v.every(scalar);
@@ -145,6 +161,6 @@ export function rescueSettings(save,storage){
   const keys=entries(save).map(([, ,key])=>key);
   const heroes=ids(save);
   if(!heroes.length)throw Error("Invalid characters");
-  for(const id of heroes)keys.push(session+".loadout.v1."+id,tools+"squad."+id);
+  for(const id of heroes)keys.push(session+".loadout.v1."+id);
   return keys.map(key=>[key,storage.getItem(key)]).filter(([,value])=>value!==null);
 }

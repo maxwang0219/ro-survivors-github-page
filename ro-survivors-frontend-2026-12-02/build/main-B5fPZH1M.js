@@ -13,7 +13,7 @@ const MAYA_CARD = BOSSES.maya.card;
 const MAYA_WORLD_LOOT = BOSSES.maya.gear;
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import {beforeUpgrade as $beforePlus} from "../local-archive.js";
-import {matchesKeep,groupSlot,lootReview,saleRule,SELL_BELOW_RELIC,policies,transferDialog,favorite,quick,markFavorite,filterRows,cardCategories,soloRoster,squadPanel,startSquad,alertPanel,startDropAlerts} from "../play-tools.js";
+import {matchesKeep,groupSlot,lootReview,saleRule,SELL_BELOW_RELIC,policies,transferDialog,favorite,quick,markFavorite,filterRows,cardCategories,soloRoster,squadPanel,prepareTrainingTeam,startSquad,alertPanel,startDropAlerts} from "../play-tools.js";
 import * as $fr9 from "../device-frames.js";const $resume9=new WeakMap();
 import * as $pX from "../ui-session.js";
 import {STANDALONE_GEAR_IDS as ptShop} from "../standalone-content.js";
@@ -15513,7 +15513,7 @@ let $uP0Q=!1,syncOwnerNpcs=null;import("../google-cloud-save.js").then(({watchCl
   Pc(false,true);
   if(!game._m7Q)$pX.showStoppedTraining(session,"retreat");
 }
-function $uP5Q(e,t){if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(e.stageId===ABYSS_RAID){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel,stage:Th(e.stageId),
+function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(e.stageId===ABYSS_RAID){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel,stage:Th(e.stageId),
   difficultyLabel:e.stageId===ABYSS_RAID?uiText((ABYSS_LEVELS[e.difficulty.raid]??ABYSS_LEVELS[1]).name)
     :e.raid?"固定":e.difficulty?.easy===1?"簡單":"普通",
   togglePause:()=>{if(W===e)_c()},
@@ -15641,7 +15641,13 @@ function makeOwnerItem(hero,itemId){
   return Lh(itemId,ig(itemId,5));
 }
 async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
+let teamReport="";
+if(isStandaloneGame()&&!en()&&!ce){
+  try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed())}
+  catch(error){console.warn("配團保留原設定",error)}
+}
 const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:jt,jewelName:k=>na(k)?Yn(na(k)):k},t,e,Th(n),between);
+flowTrace.meta.teamReport=teamReport;
 let traceError=false;
 if(between && isStandaloneGame() && !ce && $wQ0Z()){
   try{
