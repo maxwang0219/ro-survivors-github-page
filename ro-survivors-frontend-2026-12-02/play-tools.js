@@ -927,7 +927,7 @@ export function realRun(game,hero,win,api,points=0){
     const {job,mode}=teamFlow(hero),cfg=readPref("squad."+hero.id,null);
     if(job){row.job=job.id;row.mode=mode}
     row.teamMode=teamStrategy(cfg);
-    row.kitLog=game.soloSquad.members.map(m=>[m.job,m.role,m.build?.kit||"auto",m.falls||0,Math.round(m.dealt||0),Math.round(m.healed||0)]);
+    row.kitLog=game.soloSquad.members.map(m=>[m.job,m.role,m.build?.kit||"auto",m.falls||0,Math.round(m.dealt||0),Math.round(m.healed||0),m.crits||0,m.avoided||0,m.resets||0]);
     row.allyDown=game.soloSquad.members.reduce((n,m)=>n+(m.falls||0),0);
     row.shieldMiss=game.raid?.teamShieldMiss||0;
     row.mvpSeconds=Math.round(game.teamBossTime||0);
@@ -1737,7 +1737,8 @@ function tuneMembers(cfg,batch,mode,raid,signal){
     let next=baseline;
     const personal=batch.map(r=>r.kitLog?.[i]).filter(a=>a?.[0]===m.job&&a[1]===m.role);
     const downs=personal.reduce((s,a)=>s+a[3],0);
-    if(personal.length===5&&downs>=2)next="safe";
+    const pressure=personal.filter(a=>a[7]>0&&a[3]>0).length;
+    if(personal.length===5&&(downs>=2||pressure&&signal==="danger"))next="safe";
     else if(signal==="danger"&&m.role!=="strike")next="safe";
     else if(m.role==="strike"&&signal==="burst")next="boss";
     else if(m.role==="strike"&&signal==="wave")next="clear";
@@ -2075,6 +2076,101 @@ function squadHud(members){
     for(const update of rows)update();
   }};
 }
+import { critWithBonus } from "./standalone-stealth.js";
+import { HIT_DRAIN_FRACTION, NIGHTMARE_CURSE, BLEED_ON_HIT } from "./standalone-card-triggers.js";
+import { PUMPKIN, COOKIE_FEAST, GOBLIN_SNOWBALL } from "./standalone-xmas-cards.js";
+import { clockCardDamage } from "./standalone-clock-tower-cards.js";
+// All timings are simulation seconds. No browser timers or per-projectile sprites.
+export function squadBuff(m,id,values,end){
+  (m.effects??=new Map()).set(id,{values,end});
+  m.buffDirty=true;
+}
+export function squadBonuses(m,time){
+  if(!m.buffDirty&&m.nextExpiry>time)return m.bonus;
+  const out=Object.create(null);
+  m.nextExpiry=Infinity;m.buffDirty=false;
+  for(const [id,b] of m.effects||[]){
+    if(b.end<=time){m.effects.delete(id);continue}
+    m.nextExpiry=Math.min(m.nextExpiry,b.end);
+    for(const [k,v] of Object.entries(b.values))if(Number.isFinite(v))out[k]=(out[k]||0)+v;
+  }
+  return m.bonus=out;
+}
+export function squadRoll(v,bonus,parts,roll=Math.random){
+  const chance=Math.min(1,critWithBonus(v,bonus));
+  let crits=0;
+  for(let i=0;i<parts;i++)if(roll()<chance)crits++;
+  return crits;
+}
+export function squadEnqueue(m,time,interval,count,fn,key){
+  const q=m.tasks??=[];
+  if(key){
+    const old=q.find(t=>t.key===key);
+    if(old){old.count=count;old.fn=fn;old.interval=interval;return}
+  }
+  if(q.length<96)q.push({at:time+interval,interval,count,fn,key});
+}
+export function squadTick(m,time){
+  const q=m.tasks;
+  if(!q?.length)return;
+  if(!m.hp){q.length=0;return}
+  for(let i=q.length-1;i>=0;i--){
+    const t=q[i];
+    if(time+1e-6<t.at)continue;
+    t.at+=t.interval;
+    if(t.fn()===false||--t.count<=0)q.splice(i,1);
+  }
+}
+function squadHeal(m,value){
+  if(!m.hp||!(value>0))return;
+  const amount=Math.min(m.max-m.hp,value);
+  m.hp+=amount;m.healed=(m.healed||0)+amount;
+}
+export function squadReset(m,time,id){
+  const index=m.build.rotation.findIndex(r=>r.id===id);
+  if(index<0||!(m.ready?.[index]>time)||m.resetAt?.[index]>time)return;
+  (m.resetAt??=[])[index]=time+1;
+  m.ready[index]=time;m.resets=(m.resets||0)+1;
+}
+export function squadRecover(m,now,damage,parts){
+  const v=m.build.stats;
+  let fraction=v.lifesteal||0;
+  if(v.ext?.hunterFlyChance)for(let i=0;i<parts;i++)if(Math.random()<v.ext.hunterFlyChance)fraction+=HIT_DRAIN_FRACTION/parts;
+  if(!(fraction>0))return;
+  if(!(m.drainAt>now)){m.drainAt=now+1;m.drainLeft=m.max*.03}
+  const amount=Math.min(m.drainLeft,damage*fraction);
+  m.drainLeft-=amount;squadHeal(m,amount);
+}
+function squadWound(game,m,e,kind,dps,seconds,source){
+  if(!(dps>0)||!m.hp)return;
+  // Refresh a given caster/target/skill only. Keep other sources independent.
+  const stamps=m.dotIds??=new WeakMap();
+  if(!stamps.has(e))stamps.set(e,m.dotSerial=(m.dotSerial||0)+1);
+  const count=Math.max(1,Math.ceil(seconds*2));
+  squadEnqueue(m,game.time,seconds/count,count,()=>{
+    if(e.dead||e.removed||e.hp<=0)return false;
+    const hp=e.hp;
+    game.damageEnemy(e,dps*seconds/count,{final:true,squadMid:m.mid,part:squadRoles[m.role]+" · "+source+" · "+kind});
+    m.dealt=(m.dealt||0)+Math.max(0,hp-Math.max(0,e.hp));
+  },kind+"/"+source+"/"+stamps.get(e));
+}
+export function squadIncoming(game,m,amount,attacker,stance){
+  const now=game.time,v=m.build?.stats,active=squadBonuses(m,now),ext=v?.ext||{};
+  const direct=attacker?.def&&!attacker.dead&&!attacker.removed;
+  if(direct&&((v?.flee||active.flee)&&Math.random()<Math.min(.5,1-(1-(v?.flee||0))*(1-(active.flee||0)))||
+    active.autoguard&&Math.random()<active.autoguard)){
+    m.avoided=(m.avoided||0)+1;return 0;
+  }
+  const low=m.hp<m.max*.4?(ext.xmasLowHpGuard||0):0;
+  const reduction=Math.min(.6,(v?.damageReduction||0)+(active.reduction||0)+low);
+  const def=(v?.armor||0)+(v?.def||0)+(active.armor||0);
+  const taken=amount*(m.guardUntil>now?.85:1)*(stance?.85:1)*(1-reduction)*100/(100+def);
+  if(direct){
+    if(ext.nightmareCurseChance&&Math.random()<ext.nightmareCurseChance)game.applyStatus?.(attacker,NIGHTMARE_CURSE);
+    if(ext.killerMantisChance&&Math.random()<ext.killerMantisChance)squadWound(game,m,attacker,"流血",m.max*BLEED_ON_HIT.maxHpPerSecond,BLEED_ON_HIT.seconds,"殺人螳螂");
+  }
+  return Math.max(1,taken);
+}
 export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0,hp:0}){
   // Base gear stays cached. Only the current run contributes level bonuses.
   let runLevel=game.level??1;
@@ -2085,9 +2181,10 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const member={actor,mid:index+1,stance,job,role,level,style,build,baseHp,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,returnIn:Number.isFinite(returnIn)?Math.min(15,Math.max(0,returnIn)):15,immune:hp>0&&Number.isFinite(immune)?Math.min(3,Math.max(0,immune)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
       stuck:0,escapeUntil:0,escapeHeading:null,
       get x(){return actor.x},get y(){return actor.y},
-      hit(amount){
-        if(!this.hp||this.immune>1e-6||!Number.isFinite(amount))return;
-        this.hp=Math.max(0,this.hp-Math.max(1,amount*(this.guardUntil>game.time?.85:1)*(this.buffUntil>game.time?1-(this.teamBuff?.autoguard||0):1)*(stance?.85:1)*(build?(1-Math.min(.6,build.stats.damageReduction+(this.buffUntil>game.time?this.teamBuff?.reduction||0:0)))*100/(100+build.stats.armor+build.stats.def+(this.buffUntil>game.time?this.teamBuff?.armor||0:0)):1)));
+      hit(amount,attacker){
+        if(!this.hp||this.immune>1e-6||!Number.isFinite(amount)||amount<=0)return;
+        this.hp=Math.max(0,this.hp-squadIncoming(game,this,amount,attacker,stance));
+        if(!this.hp){this.effects?.clear();this.buffDirty=true;if(this.tasks)this.tasks.length=0;this.targets=this.echo=0}
         if(!this.hp){this.falls=(this.falls||0)+1;this.down=3;this.returnIn=15;actor.hold="dead"}
       }};
     if(!member.hp){actor.hold="dead";member.down||=3}
@@ -2111,6 +2208,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
   }
   const hud=squadHud(members);
   let clock=0,tank=null;
+  const nearby=[],density=new Map();
   const claims=new Map();
   function resetRoute(m){
     m.heading=m.path=m.turn=m.destination=null;
@@ -2127,9 +2225,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const safeMode=strategy==="safe",crowdMode=strategy==="crowd";
     let target=null,best=Infinity,nearest=null,near=Infinity;
     const ally=healer||support||m.role==="aid"?[player,...members.filter(v=>v.hp&&v!==m)].reduce((a,b)=>health(a)<=health(b)?a:b):player;
-    const inRange=[],nearThreats=[],cellCounts=crowdMode?new Map():null;
-    if(cellCounts)for(const e of game.enemies){if(!e.dead&&!e.removed&&!(e.hiddenUntil>game.time)&&dist(player,e)<=540){const k=Math.floor(e.x/160)+","+Math.floor(e.y/160);cellCounts.set(k,(cellCounts.get(k)||0)+1)}}
-    for(const enemy of game.enemies){
+    const inRange=[],nearThreats=[],cellCounts=crowdMode?density:null;
+    for(const enemy of nearby){
       if(enemy.dead||enemy.removed||enemy.hiddenUntil>game.time)continue;
       const dx=enemy.x-player.x,dy=enemy.y-player.y;
       if(Math.abs(dx)>540||Math.abs(dy)>540)continue;
@@ -2306,7 +2403,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       raid.provoke(m.mid);
       m.provokeAt=game.time+6;m.action="挑釁";
     }
-    if(m.aid<=0&&healer){
+    if(m.aid<=0&&healer&&(!(m.checkHeal>game.time)||health(player)<.6||health(ally)<.4)){
+      m.checkHeal=game.time+.3;
       const leader={hp:game.hp,max:game.stats.maxHp};
       const tank=gunRaid&&leader.hp>leader.max*.85&&members.find(v=>v.stance&&v.hp>0&&health(v)<.35&&dist(m,v)<300);
       const low=tank|| (protect?leader:[leader,...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0]);
@@ -2341,34 +2439,93 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       if(score<0){m.cd=.15;return}
       p.attack();
       const s=skills[choice],bless=s.blessings[Math.min(s.blessings.length-1,Math.max(0,Math.floor((m.level-20)/10)+1))];
-      const active=m.buffUntil>now?m.teamBuff:null;
+      const active=squadBonuses(m,now);
       ready[choice]=now+s.cd/(1+(bless?.cd||0)+(active?.haste||0)/100)*(members.some(b=>b.hp&&b.role==="aid")?.9:1);
       m.cd=.35;m.action=s.name;
-      if(!s.native&&s.effect==="guard"){m.guardUntil=now+Math.min(5,s.cd*.7);return}
+      if(!s.native&&s.effect==="guard"){squadBuff(m,s.id,{reduction:.15},now+Math.min(5,s.cd*.7));return}
       if(!s.native&&s.effect==="heal"){
         const amount=Math.min((ally===player?game.stats.maxHp:ally.max)*(1-health(ally)),v.int+v.maxHp*.08);
         if(ally!==player)ally.hp+=amount;
         else if(game.healFromSquad)game.healFromSquad(amount,m.mid);else game.healPlayer(amount);
         m.healed=(m.healed||0)+amount;return;
       }
-      if(!s.native&&s.effect==="buff"){m.boostUntil=now+Math.min(6,s.cd*.8);return}
-      const power=s.damage*v.damageMult*(1+(active?.damage||0))*(1+Math.min(1,v.critChance+(active?.crit||0)+(s.id==="advanced_sharpshot"?.15:0))*(v.critMult+(active?.trueSight||0)-1))*(v.ext.jobDmg??1)*
-        (1+growth.damage*Math.max(0,runLevel-1))*(1+(bless?.dmg||0))*(1+((bless?.count||0)+(bless?.bolts||0))/s.hits)*
-        (m.boostUntil>now?1.15:1)*(healer&&!backup?.55:1);
+      if(!s.native&&s.effect==="buff"){squadBuff(m,s.id,{damage:.15},now+Math.min(6,s.cd*.8));return}
       const extra=choice&&m.echo>0&&m.echoUntil>now&&s.effect==="hit";
       if(extra)m.echo--;
-      const hit=(enemy,scale=1,status={})=>{
-        if(enemy.dead||enemy.removed)return;
-        const before=enemy.hp;
-        if(status&&Object.keys(status).length)game.applyStatus?.(enemy,{...status,fromX:p.x,fromY:p.y});
-        if(!power)return;
-        const factor=squadDamageFactor(game,enemy,{src:s.id,pierced:enemy!==target});
-        game.damageEnemy(enemy,power*factor*scale*(extra?2:1)*(enemy.def.boss||enemy.elite?v.bossEliteMult:1),{final:true,squadMid:m.mid,part:squadRoles[m.role]+" · "+a.jobName+" · "+s.name,fromX:p.x,fromY:p.y});
-        if(s.control&&!enemy.def.boss)enemy.slowUntil=Math.max(enemy.slowUntil||0,now+1.5);
-        m.dealt=(m.dealt||0)+Math.max(0,before-Math.max(0,enemy.hp)||0);
+      const part=squadRoles[m.role]+" · "+a.jobName+" · "+s.name;
+      const extension=v.ext||{},combo=new WeakMap();
+      const hit=(enemy,scale=1,status={},parts=s.hits)=>{
+        const time=game.time;
+        if(!m.hp||enemy.dead||enemy.removed||enemy.hiddenUntil>time||enemy.hp<=0)return;
+        const buff=squadBonuses(m,time),before=enemy.hp;
+        const flags={...s.hit,...bless?.hit,...status,src:s.id,fromX:p.x,fromY:p.y};
+        const {poison,burn,bleed,bleedDps,burnDps,...other}=flags;
+        if(s.control&&!enemy.def.boss&&!other.slow)other.slow=1.5;
+        if(s.id==="detecting"&&!other.mark){other.mark=.1;other.markTime=4}
+        if(other.mark||other.freezeChance||other.blind||other.freeze||other.slow||other.stun||other.weaken||other.knock)game.applyStatus?.(enemy,other);
+        if(poison)squadWound(game,m,enemy,"中毒",poison*(s.basePower||1)*(1+(v.poisonDmg||0)+(v.dotDmg||0))*(v.poisonIntX||1),3+(flags.poisonTime||0)+(v.poisonTime||0),s.id);
+        if(!s.damage)return;
+        const n=Math.max(1,Math.min(48,Math.round(parts)*(extra?2:1)));
+        const crits=squadRoll(v,(buff.crit||0)+(flags.critBonus??(s.id==="advanced_sharpshot"?.15:0)),n);
+        m.crits=(m.crits||0)+crits;
+        const mult=1+crits/n*(v.critMult+(buff.trueSight||0)+(flags.critDmg||0)-1);
+        const power=s.damage*v.damageMult*(1+(buff.damage||0))*mult*(extension.jobDmg??1)*
+          (1+growth.damage*Math.max(0,runLevel-1))*(1+(bless?.dmg||0))*
+          (m.boostUntil>time?1.15:1)*(healer&&!backup?.55:1);
+        const factor=squadDamageFactor({time,enemies:nearby},enemy,{src:s.id,pierced:enemy!==target});
+        let group=combo.get(enemy);
+        if(!group){group={};combo.set(enemy,group)}
+        game.damageEnemy(enemy,power*factor*scale*(extra?2:1)*clockCardDamage(extension,enemy,s.tags),
+          {final:true,squadMid:m.mid,part,combo:group,teamCrit:crits>0,teamSource:s.id,fromX:p.x,fromY:p.y});
+        const dealt=Math.max(0,before-Math.max(0,enemy.hp)||0);
+        if(!dealt)return;
+        m.dealt=(m.dealt||0)+dealt;
+        squadRecover(m,time,dealt,n);
+        if(crits){
+          if(v.critStun&&!enemy.def.boss)enemy.stunUntil=Math.max(enemy.stunUntil||0,time+v.critStun);
+          if(extension.xmasPumpkin&&!(m.pumpkinAt>time)){
+            const x=enemy.x,y=enemy.y;
+            m.pumpkinAt=time+PUMPKIN.cooldown;
+            squadEnqueue(m,time,PUMPKIN.delay,1,()=>{
+              for(const e of nearby)if(e!==enemy&&!e.dead&&!e.removed&&Math.hypot(e.x-x,e.y-y)<=PUMPKIN.radius){
+                const hp=e.hp;
+                game.damageEnemy(e,dealt*extension.xmasPumpkin,{final:true,squadMid:m.mid,part:part+" · 南瓜"});
+                m.dealt+=Math.max(0,hp-Math.max(0,e.hp));
+              }
+            });
+          }
+        }
+        if(enemy.dead||enemy.hp<=0){
+          if(extension["fin.refresh."+s.id])squadReset(m,time,s.id);
+          if(extension.killOrder&&enemy.markOf?.("detecting",time)>0)squadReset(m,time,"detecting");
+          if(extension.xmasCookieHeal&&(m.cookie=(m.cookie||0)+1)>=COOKIE_FEAST.kills){
+            m.cookie=0;squadHeal(m,m.max*extension.xmasCookieHeal);
+          }
+          return;
+        }
+        if(extension.xmasSnowball&&Math.random()<1-(1-extension.xmasSnowball)**n)game.applyStatus?.(enemy,{slow:GOBLIN_SNOWBALL.seconds});
+        if(v.stunChance&&!enemy.def.boss&&Math.random()<1-(1-v.stunChance)**n)enemy.stunUntil=Math.max(enemy.stunUntil||0,time+1);
+        const dot=1+(v.dotDmg||0);
+        if(burn||burnDps)squadWound(game,m,enemy,"燃燒",((burnDps||0)+dealt*(burn||0)/3)*dot,3,s.id);
+        if(bleed||bleedDps)squadWound(game,m,enemy,"流血",((bleedDps||0)*(v.powerMelee||1)+dealt*(bleed||0)/3)*dot,3,s.id);
       };
-      // Route promoted casts to the companion, never the player. Fold repeated pulses
-      // into one hit per target and avoid allocating projectiles or effect sprites.
+      const bonusHits=(bless?.count||0)+(bless?.bolts||0);
+      const pulse=(point,scale=1,status={},line=false,anchor=target)=>{
+        const radius=s.radius*(1+(bless?.area||0))+(bless?.splashR||0);
+        const dx=point.x-p.x,dy=point.y-p.y,len=Math.max(1,Math.hypot(dx,dy));
+        const apply=e=>hit(e,typeof scale==="function"?scale(e):scale,typeof status==="function"?status(e):status);
+        if(anchor)apply(anchor);
+        let left=Math.min(8,4+(bless?.targets||0));
+        for(const e of nearby){
+          if(e===anchor||e.dead||e.removed||e.hiddenUntil>game.time)continue;
+          if(line===true&&s.id==="advanced_sharpshot"){
+            const x=e.x-p.x,y=e.y-p.y,t=(x*dx+y*dy)/len;
+            if(t<0||t>(s.native.length||500)*(s.reach+(bless?.reach||0))||Math.abs(x*dy-y*dx)/len>(s.native.width||64))continue;
+          }else if(dist(e,point)>radius)continue;
+          apply(e);if(!--left)break;
+        }
+      };
+      // One simulation queue per member, serviced by the existing 10 Hz step.
       if(s.native&&!m.unsupported?.has(s.id)){
         const duration=(s.native.duration||5)*(1+(bless?.duration||0));
         const healPlayer=value=>{
@@ -2377,44 +2534,68 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         };
         const proxy={stats:{...v,maxHp:m.max},get hp(){return m.hp},set hp(value){m.hp=value},
           healPlayer,applyStatus:(e,status)=>game.applyStatus?.(e,status),hidePlayer:seconds=>m.guardUntil=now+seconds};
-        let repeat=1;
-        const area=(point,scale=1,status={},line=false)=>{
-          const radius=s.radius*(1+(bless?.area||0)),dx=target.x-p.x,dy=target.y-p.y;
-          const len=Math.max(1,Math.hypot(dx,dy));
-          const apply=e=>hit(e,repeat*(typeof scale==="function"?scale(e):scale),typeof status==="function"?status(e):status);
-          apply(target);
-          let left=Math.min(8,4+(bless?.targets||0));
-          for(const e of game.enemies){
-            if(e===target||e.dead||e.removed||e.hiddenUntil>now)continue;
-            if(line===true&&s.id==="advanced_sharpshot"){
-              const x=e.x-p.x,y=e.y-p.y,t=(x*dx+y*dy)/len;
-              if(t<0||t>(s.native.length||500)*s.reach||Math.abs(x*dy-y*dx)/len>(s.native.width||64))continue;
-            }else if(dist(e,point)>radius)continue;
-            apply(e);if(!--left)break;
-          }
-        };
-        try{s.native.cast({game:proxy,enemy:target,point:target,duration,show(){},random:Math.random,imitate:()=>false,
-          buff:b=>{
-            m.teamBuff=b;m.buffUntil=now+duration;
-            if(b.regen)healPlayer(b.regen*duration);
+        try{s.native.cast({game:proxy,enemy:target,point:target,duration,show(){},random:Math.random,
+          imitate:()=>{
+            const other=skills.find(x=>x!==s&&x.effect==="hit"&&x.damage>0&&x.id!==kit.basic);
+            if(!other||!s.damage)return false;
+            hit(target,.65*other.damage/s.damage);return true;
           },
+          buff:b=>squadBuff(m,s.id,b,now+duration),
           charge:(key,n)=>{if(key==="windWalk"){m.echo=n;m.echoUntil=now+duration}else m.targets=n},
-          repeat:(n,delay,fn)=>{repeat=n;fn(0);repeat=1},
-          hit:(e,scale,status)=>hit(e,scale*repeat,status),area,
-          line:point=>area(point,1,{},true),
-          field:(point,n,dt,scale,status)=>{repeat=n;area(point,scale,status);repeat=1}
+          repeat:(n,delay,fn)=>{
+            let index=0;fn(index++);
+            if(n>1)squadEnqueue(m,now,delay,n-1,()=>{if(target.dead||target.removed)return false;fn(index++)});
+          },
+          hit:(e,scale=1,status)=>hit(e,scale*(1+bonusHits/s.hits),status,s.hits+bonusHits),
+          area:(point,scale,status)=>pulse(point,scale,status),
+          line:(point,status)=>pulse(point,1,status,true),
+          field:(point,n,dt,scale,status,delay=0)=>{
+            const spot={x:point.x,y:point.y};
+            const fire=()=>pulse(spot,scale,status,false,null);
+            let left=Math.max(1,Math.round(n*(1+(bless?.duration||0))));
+            if(!delay){fire();left--}
+            if(left)squadEnqueue(m,now+(delay||dt)-dt,dt,left,fire);
+          }
         })}catch(error){
           (m.unsupported??=new Set()).add(s.id);
           console.warn("隊友技能改用簡化判定",s.id,error);
         }
         return;
       }
-      hit(target,1);
-      if(s.area||bless?.targets||bless?.splash||m.targets>0){
+      const count=Math.min(12,s.hits+bonusHits);
+      const radius=s.radius*(1+(bless?.area||0))+(bless?.splashR||0);
+      if(s.periodic&&!s.summon){
+        const spot={x:target.x,y:target.y};
+        const ticks=Math.max(1,Math.min(20,Math.round(count*(1+(bless?.duration||0)))));
+        const fire=()=>pulse(spot,1/s.hits,{},false,null);
+        fire();if(ticks>1)squadEnqueue(m,now,s.interval,ticks-1,fire);
+        return;
+      }
+      if(s.summon){
+        const strike=()=>{
+          let best=null,distance=Infinity;
+          for(const e of nearby)if(!e.dead&&!e.removed){
+            const d=dist(e,m);if(d<distance){best=e;distance=d}
+          }
+          if(best&&distance<range*s.reach)hit(best,1/Math.max(count,5),{},1);
+        };
+        strike();squadEnqueue(m,now,1,Math.min(10,Math.round(4*(1+(bless?.duration||0)))),strike,"pet/"+s.id);
+        return;
+      }
+      hit(target,count/s.hits,{},count);
+      const pierce=(bless?.pierce||0)+(s.pierce||0);
+      if(s.area||bless?.targets||bless?.splash||m.targets>0||s.projectile&&pierce>0){
+        let left=Math.min(8,(s.area?3:0)+(bless?.targets||0)+(m.targets>0?1:0)+(bless?.splash?1:0)+(pierce>0?1:0));
         if(m.targets>0)m.targets--;
-        let left=Math.min(8,3+(bless?.targets||0));
-        const radius=s.radius*(1+(bless?.area||0));
-        for(const enemy of game.enemies)if(enemy!==target&&!enemy.dead&&!enemy.removed&&!(enemy.hiddenUntil>now)&&dist(enemy,target)<radius){hit(enemy,.55);if(!--left)break}
+        const dx=target.x-p.x,dy=target.y-p.y,len=Math.max(1,Math.hypot(dx,dy));
+        for(const e of nearby){
+          if(e===target||e.dead||e.removed||e.hiddenUntil>game.time)continue;
+          if(s.projectile&&!s.area&&pierce>0){
+            const x=e.x-p.x,y=e.y-p.y,t=(x*dx+y*dy)/len;
+            if(t<len||t>range*(s.reach+(bless?.reach||0))||Math.abs(x*dy-y*dx)/len>24+(e.def.radius||0))continue;
+          }else if(dist(e,target)>radius)continue;
+          hit(e,bless?.splash||.55);if(--left<=0)break;
+        }
       }
       return;
     }
@@ -2453,7 +2634,24 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       }
       clock+=dt;if(clock<.099)return;
       const elapsed=clock;clock=0;
-      claims.clear();
+      claims.clear();nearby.length=0;density.clear();
+      for(const e of game.enemies){
+        if(e.dead||e.removed||e.hiddenUntil>game.time)continue;
+        const x=e.x-player.x,y=e.y-player.y,d=x*x+y*y;
+        if(d>1100*1100)continue;
+        nearby.push(e);
+        if(d<=540*540){
+          const key=Math.floor(e.x/160)+","+Math.floor(e.y/160);
+          density.set(key,(density.get(key)||0)+1);
+        }
+      }
+      for(const m of members){
+        if(!m.hp)continue;
+        squadTick(m,game.time);
+        if(game.state!=="playing")return;
+        const regen=squadBonuses(m,game.time).regen||0;
+        if(regen)squadHeal(m,regen*elapsed);
+      }
       for(const m of members){m.previousRescue=m.rescue;m.rescue=null}
       const fallenTeam=members.filter(v=>!v.hp).sort((a,b)=>a.down-b.down||b.returnIn-a.returnIn);
       let available=members.length-fallenTeam.length;
@@ -2462,6 +2660,10 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         if(game.raid?.state?.shield>0&&available<=1)break;
         if(game._m7Q&&fallen.returnIn<fallen.down-1e-6)continue;
         if(dist(player,fallen)>=80){
+          let risk=0;
+          for(const e of nearby)if(dist(e,fallen)<125){
+            risk+=e.def?.boss?4:1;if(risk>=5)break;
+          }
           // One helper can maintain several overlapping rescue circles.
           if(members.some(v=>v.rescue&&dist(v,v.rescue)<55&&dist(v,fallen)<80))continue;
           let best=null,score=Infinity;
@@ -2473,7 +2675,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
             if(game.raid?.boss&&game.raid.state?.target===v.mid&&dist(v,fallen)>=80)continue;
             const distance=dist(v,fallen);
             const blocked=distance>=80&&game.walk&&!game.walk.lineClear(v.x,v.y,fallen.x,fallen.y);
-            const cost=distance+(distance<80?-400:0)+(blocked?240:0)
+            if(distance>=80&&risk>=4&&health(v)<.4)continue;
+            const cost=risk*(1-health(v))*120+(v.role==="heal"&&health(player)<.55?200:0)+distance+(distance<80?-400:0)+(blocked?240:0)
               -(v.previousRescue===fallen?75:0)+(health(v)<.3?160:0)+(v.role==="tank"||v.stance?180:v.role==="reserve"?-90:0);
             if(cost<score){best=v;score=cost}
           }
@@ -2496,9 +2699,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       const dx=enemy.x-tank.x,dy=enemy.y-tank.y;
       if(dx*dx+dy*dy<180*180)return tank;
     },
-    guard(amount){
+    guard(amount,attacker){
       if(!tank?.hp||!Number.isFinite(amount)||amount<=0||dist(tank,player)>200)return amount;
-      const share=Math.min(amount*.25,tank.hp);tank.hit(share);return amount-share;
+      const share=Math.min(amount*.25,tank.hp);tank.hit(share,attacker);return amount-share;
     },
     selfTank,snapshot(){syncLevel();return members.map(({job,role,hp,down,stance,returnIn,immune,build})=>({job,role,hp,down,stance,...build?.kit?{kit:build.kit}:{},...(!hp?{returnIn}:immune>0?{immune}:{})}))}
   };

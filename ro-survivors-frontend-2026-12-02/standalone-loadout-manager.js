@@ -1892,9 +1892,9 @@ export function analysisPanel(host,id){
       node(stats,"summary","隊友戰報 · 最近 "+recent.length+" 場");
       for(const r of recent){
         node(stats,"strong",new Date(r.at).toLocaleTimeString()+" · "+(r.stageTitle||r.stage));
-        for(const [job,role,kit,falls,damage,heal] of r.kitLog){
+        for(const [job,role,kit,falls,damage,heal,crits,avoided,resets] of r.kitLog){
           const name=LOADOUT_JOBS.find(j=>j.id===job)?.name||job;
-          node(stats,"div",name+" · "+(kitModes[kit]||kit)+" · 倒地 "+falls+" · 輸出 "+damage.toLocaleString()+" · 治療 "+heal.toLocaleString());
+          node(stats,"div",name+" · "+(kitModes[kit]||kit)+" · 倒地 "+falls+" · 輸出 "+damage.toLocaleString()+" · 治療 "+heal.toLocaleString()+(crits==null?"":" · 爆擊 "+crits+" · 迴避／格擋 "+avoided+" · 重置 "+resets));
         }
       }
     }
