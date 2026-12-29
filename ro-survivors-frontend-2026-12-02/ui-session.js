@@ -75,10 +75,19 @@ function Ct(t){const e=t.clock;if(!e)return;e.sample(),e.dispose(),delete t.cloc
       <button class="inv-chip" data-reset>\u91CD\u65B0\u8A2D\u5B9A\u7DF4\u529F</button>
       <button class="inv-chip" data-end>\u7D50\u675F\u672C\u6B21\u7DF4\u529F</button>
     </section>`;const u=d=>i.querySelector(d);u("[data-time]").textContent=t.timing?nt(t.timing):"\u63A5\u7E8C\u5F8C\u958B\u59CB\u8A08\u6642",u("section strong").textContent=e+" \xB7 \u5DF2\u5B8C\u6210 "+(s-1)+" \u5834",u("p").textContent=l?"\u4E0A\u4E00\u5834\u5DF2\u7D50\u7B97\uFF0C\u63A5\u8457\u958B\u59CB\u7B2C "+s+" \u5834\u3002":"\u7B2C "+s+" \u5834\u5DF2\u9032\u884C "+Math.floor(n/60)+" \u5206 "+Math.floor(n%60)+" \u79D2\u3002";const k=()=>{i.close(),i.remove()};u("[data-close]").onclick=k,u("[data-continue]").onclick=()=>{k(),o()};function c(d){u("p").textContent=(l?"\u5DF2\u5B8C\u6210\u7684\u5834\u6B21\u4E0D\u6703\u91CD\u8907\u7D50\u7B97\u3002":"\u5C07\u7D50\u7B97\u76EE\u524D\u95DC\u5361\uFF0C\u9818\u53D6\u5DF2\u53D6\u5F97\u7684\u7D93\u9A57\u53CA\u6230\u5229\u54C1\u3002")+(d?"\u91CD\u65B0\u8A2D\u5B9A\u5F8C\u6703\u5F9E\u7B2C 1 \u5834\u958B\u59CB\u3002":"\u5269\u9918\u9023\u6253\u5834\u6578\u5C07\u53D6\u6D88\u3002"),u("[data-end]").hidden=!0,u("[data-end]").style.display="none";const v=u("[data-continue]"),w=u("[data-reset]");v.textContent=d?"\u78BA\u8A8D\u91CD\u65B0\u8A2D\u5B9A":"\u78BA\u8A8D\u7D50\u675F\u7DF4\u529F",v.onclick=()=>{k(),a(d)},w.textContent="\u53D6\u6D88",w.onclick=()=>{k(),ft(t,e,n,o,a)},w.focus()}u("[data-reset]").onclick=()=>c(!0),u("[data-end]").onclick=()=>c(!1),i.onclose=()=>i.remove(),document.body.append(i),i.showModal()}function z16(a,u,c){return["louyang",c].flatMap(i=>{const e=a.find(r=>r.id===i);return!e?.map||!e.season||u<(e.gsMin??0)?[]:[{...e,event:!0,name:i==="louyang"?"\u71C8\u7C60\u7BC0":"\u8591\u9905\u57CE\u96EA\u591C\u796D"}]})}function stageGroups(a,u,c,i,B,V){const e=[u.filter(t=>!t.event&&!t.special),u.filter(t=>t.event),u.filter(t=>t.special)],r=document.createElement("div");r.className="pt-wrap",r.dataset.stageGroups="",r.setAttribute("role","group"),r.setAttribute("aria-label","\u95DC\u5361\u5206\u985E");const l=document.createElement("small");a.parentElement.before(r),a.parentElement.after(l);const d=e.map(t=>t.find(o=>o.id===c)?.id||t[0]?.id);const z=document.createElement("div");z.dataset.offering="",l.after(z);function render(t){z.replaceChildren();if(!t?.event||!["louyang","xmas"].includes(t.id))return;const k=t.id,n=B[k]||0,b=k==="louyang",w=h(z,"label",null,"lj-awake"),q=h(w,"input");q.type="checkbox",q.disabled=n<1,q.checked=n>0&&V[k]===true,q.onchange=()=>{V[k]=q.checked&&!q.disabled},w.append((b?"\u9ede\u9999":"\u639b\u4e0a\u8a31\u9858\u896a")+"\uff08\u6301\u6709 "+n+" \u500b\uff09");h(z,"small",(b?"\u58a8\u86c7\u541b":"\u5361\u5d19")+"\u5fc5\u5b9a\u51fa\u73fe\u3002\u6bcf\u5834\u6d88\u8017 1 \u500b\uff0c\u7528\u5b8c\u5f8c\u6309\u539f\u6a5f\u7387\u51fa\u73fe\u3002")}let s=-1;function p(){d[s]=a.value;const t=e[s].find(o=>o.id===a.value);render(t),l.hidden=!t?.event,l.textContent=l.hidden?"":(t.id==="louyang"?"\u7BC0\u6176\u4E3B\u6301\u4EBA":"\u8056\u8A95\u8001\u4EBA")+" \xB7 T"+t.tier+" \xB7 Lv."+t.levels+(i?"\u3000\u71C8\u7C60\u7BC0\u9700\u88DD\u5099\u5206\u6578 "+i:"")}function f(t){if(t===s||!e[t].length)return;const o=s>=0;s=t,a.replaceChildren(...e[t].map(n=>new Option(n.name,n.id))),a.value=d[t];for(const[n,g]of[...r.children].entries())g.classList.toggle("active",n===t),g.setAttribute("aria-pressed",String(n===t));p(),o&&a.dispatchEvent(new Event("change",{bubbles:!0}))}["\u9060\u5F81\u95DC\u5361","\u6D3B\u52D5\u95DC\u5361","特殊副本"].forEach((t,o)=>{const n=document.createElement("button");n.type="button",n.className="inv-chip",n.textContent=t,n.disabled=!e[o].length,n.onclick=()=>f(o),r.append(n)}),a.addEventListener("change",p);const chosen=e.findIndex(t=>t.some(o=>o.id===c));f(chosen<0?e.findIndex(t=>t.length):chosen)}// Higher scores preserve useful fallback cards. A starting skill consumes a slot even before the first draw.
-export function rankSealOptions(pool,{mode,style,starts=[],pins=[],existing=[]}={}){
+export function rankSealOptions(pool,{mode,style,starts=[],pins=[],existing=[],rx=[],hasTank=false,hasHeal=false}={}){
   const defensive=style==="防禦",offensive=style==="攻擊",boss=mode==="boss",raid=mode==="raid";
   const score=id=>{
     if(pins.includes(id))return -1000;
+    if(raid){
+      // Lower scores seal first. Keep support, mobility and crowd control available even for talent starts.
+      if(["benedictio","heal","kaizel","mirror_image","advanced_steel_body","advanced_defender"].includes(id))return 350;
+      if(["hiding","shadowstep","retreat","sprint","hp_recovery","endure","fire_wall","frost_diver","concentration"].includes(id))return 230;
+      if(!hasTank&&["provoke","crazy_uproar","cart_rush"].includes(id))return 170;
+      if(!hasHeal&&["blessing","aqua_benedicta"].includes(id))return 185;
+      if(rx[0]>=2&&["magnum","arrow_shower","thunderstorm","decrease_agi","axe_tornado","cart_revolution","tornado_kick"].includes(id))return 160;
+      if((rx[5]||rx[4]||defensive)&&["sand_attack","demoralizing_shout","cart_rush","decrease_agi"].includes(id))return 145;
+    }
     if(starts.includes(id))return -500;
     let value=0;
     if(["kaizel","union","signum_crucis","axe_tornado","heal","hiding","blessing","hp_recovery","endure","enlarge_weight","concentration","spear_quicken","demoralizing_shout"].includes(id))value=100;
@@ -96,6 +105,11 @@ export function rankSealOptions(pool,{mode,style,starts=[],pins=[],existing=[]}=
 
 // Resolve the target from the current legal pool, including newly learned skills.
 // Reserve five slots even while the user is still editing a partial training plan.
+export function raidSealKeep(context,available,chosen,base){
+  // A complete raid plan can replace a skill. Protecting both sets would leave no seal slot on six-skill jobs.
+  return context?.mode==="raid"&&Array.isArray(chosen)&&chosen.length===5&&new Set(chosen).size===5&&
+    chosen.every(id=>available.includes(id))?chosen:base;
+}
 export function sealTarget(job,available,unlocked){
   const max=Number.isInteger(unlocked)?Math.min(3,Math.max(0,unlocked)):0;
   if(job!=="ninja"&&job!=="gunslinger")return max;
@@ -155,7 +169,8 @@ function showRaidChoice(){
 S.addEventListener("change",showRaidChoice);showRaidChoice();
 const allSealSkills=Array.isArray(sealAvailable)?sealAvailable:o.map(p=>p.id);
 const sealGoal=sealTarget(sealContext.job,allSealSkills,sealCapacity);
-const sealPool=allSealSkills.filter(id=>!sealBuild.includes(id)&&o.some(x=>x.id===id));
+const fixedSeals=raidSealKeep(sealContext,allSealSkills,m.skills,sealBuild);
+const sealPool=allSealSkills.filter(id=>!fixedSeals.includes(id)&&o.some(x=>x.id===id));
 let sealed=sealCapacity>0&&Array.isArray(sealedSkills)?sealedSkills.slice(0,sealCapacity):[],editSeals=false;
 const G=new Set();
 for(const id of Array.isArray(m.skills)?m.skills:[])G.size<i&&o.some(p=>p.id===id)&&G.add(id);

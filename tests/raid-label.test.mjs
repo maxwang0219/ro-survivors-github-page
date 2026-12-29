@@ -110,3 +110,48 @@ test("raid: loss sources, missing legacy rows, squad adaptation and stages",()=>
  }
  assert.equal(n,170);
 });
+
+import {raidSkillReview} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+import {rankSealOptions,autoPickSkillSeals,raidSealKeep} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
+
+test("raid seals protect the effective five, priest support and manual pins",()=>{
+ const base=["kunai","huuma","shuriken","mirror_image","lightning_strike"],selected=[...base.slice(0,4),"flaming_petals"];
+ const pool=[...base,"flaming_petals"],raid={mode:"raid"};
+ assert.deepEqual(autoPickSkillSeals(pool,selected,1,{protectedIds:raidSealKeep(raid,pool,selected,base)}),["lightning_strike"]);
+ assert.equal(raidSealKeep(raid,pool,selected.slice(0,4),base),base);
+ assert.equal(raidSealKeep({mode:"clear"},pool,selected,base),base);
+ const opts=["benedictio","heal","holy_smite","holy_light","decrease_agi","blessing"];
+ const order=rankSealOptions(opts,{...raid,starts:["benedictio"],style:"防禦",rx:[0,0,2,2,0,2]});
+ assert.deepEqual(order.slice(0,3).sort(),["decrease_agi","holy_light","holy_smite"]);
+ assert.equal(rankSealOptions(opts,{...raid,pins:["holy_light"]})[0],"holy_light");
+});
+test("raid review keeps legal five and links deity, focus and compatible gems across 170 parties",()=>{
+ let checked=0;
+ for(const j of LOADOUT_JOBS)for(const stage of ["abbey_03","abyss_03"])for(let count=1;count<=5;count++){
+  const job=stageBuild(j,"raid",stage),base=job.modes.raid;
+  const allowed=new Map([...base.skillIds,"heal","benedictio"].map(id=>[id,{deity:true}]));
+  const party={enabled:count>1,count,members:[{role:"heal"},{role:"tank"},{role:"strike"},{role:"aid"}]};
+  const ctx={scoringParty:party,flowSkills:()=>allowed,skillJewels:{lookup:()=>({dmg:true,utils:["haste","area"]})}};
+  const spec={...base,calibration:{samples:5,tuned:{},shares:{bowling_bash:.35,grand_cross:.35,advanced_palm_strike:.35,axe_tornado:.35}}};
+  const h={n:5,rx:[0,1,2,2,0,3],style:"防禦"};
+  const next=raidSkillReview(ctx,{},job,spec,h);
+  assert.equal(next.skill,next.deity);
+  assert.ok(next.skillIds.includes(next.deity));
+  assert.equal(new Set(next.skillIds).size,5);
+  assert.equal(raidSkillReview(ctx,{},job,spec,{...h,n:4}),spec);
+  if(j.id==="high_priest"){
+    assert.ok(next.skillIds.includes(count===1?"heal":"benedictio"));
+    assert.ok(raidSkillReview(ctx,{sealedSkills:["heal","benedictio"]},job,spec,h).skillIds.includes("advanced_gloria"));
+  }
+  if(["lord_knight","paladin","champion","whitesmith"].includes(j.id)){
+    const wave=raidSkillReview(ctx,{},job,spec,{...h,rx:[3,0,0,0,0,0]});
+    assert.notEqual(wave.skill,base.skill);assert.equal(wave.skill,wave.deity);
+    assert.ok(Object.values(wave.calibration.tuned).flat().every(key=>key.split(".")[1]===wave.skill));
+    allowed.get(wave.skill).deity=false;
+    assert.equal(raidSkillReview(ctx,{},job,spec,{...h,rx:[3,0,0,0,0,0]}).skill,base.skill);
+  }
+  checked++;
+ }
+ assert.equal(checked,170);
+});
+
