@@ -734,7 +734,14 @@ function HI(a) {
   // Character and shared inventory writes include settlement, upgrades and crafting.
   if (a === Cw || a === Ir) notifyCloudCheckpoint();
   return true;
-}function Tn(){const a=Lw(xa(Cw));return Array.isArray(a)?a.filter(e=>e&&e.id&&e.look):[]}function Pt(){var t;const a=Lw(xa(Ir));if(a){const s={inventory:a.inventory??[],cards:a.cards??{},kafra:a.kafra??0,materials:a.materials??{},unlocks:a.unlocks??[]};return a.kafraBag&&(s.kafraBag=a.kafraBag),a.jewels&&(s.jewels=a.jewels),a.customLoadouts&&(s.customLoadouts=a.customLoadouts),a.dust!==void 0&&(s.dust=a.dust),a.prizeEnd&&(s.prizeEnd=a.prizeEnd),PL(a.prizeEnd),s}const e={inventory:[],cards:{},kafra:0,materials:{},unlocks:[]};if(xa(Ir)!==Ir)return e;for(const s of Tn()){for(const n of s.inventory??[])e.inventory.push((t=Ae[n.itemId])!=null&&t.starter?{...n,owner:s.id}:n);for(const[n,o]of Object.entries(s.cards??{}))e.cards[Number(n)]=(e.cards[Number(n)]??0)+o}return jw(xa(Ir),e),sd(Tn()),e}// Location is a sparse index, never a second copy of any item or currency.
+}function Tn(){const a=Lw(xa(Cw));return Array.isArray(a)?a.filter(e=>e&&e.id&&e.look):[]}function Pt(){var t;const a=Lw(xa(Ir));if(a){const s={inventory:a.inventory??[],cards:a.cards??{},kafra:a.kafra??0,materials:a.materials??{},unlocks:a.unlocks??[]};return a.kafraBag&&(s.kafraBag=a.kafraBag),a.jewels&&(s.jewels=a.jewels),a.customLoadouts&&(s.customLoadouts=a.customLoadouts),a.dust!==void 0&&(s.dust=a.dust),a.prizeEnd&&(s.prizeEnd=a.prizeEnd),PL(a.prizeEnd),s}const e={inventory:[],cards:{},kafra:0,materials:{},unlocks:[]};if(xa(Ir)!==Ir)return e;for(const s of Tn()){for(const n of s.inventory??[])e.inventory.push((t=Ae[n.itemId])!=null&&t.starter?{...n,owner:s.id}:n);for(const[n,o]of Object.entries(s.cards??{}))e.cards[Number(n)]=(e.cards[Number(n)]??0)+o}return jw(xa(Ir),e),sd(Tn()),e}function recordAbbeyControl(game,seconds){
+  if(!game._m7Q||!(seconds>0)||!Number.isFinite(seconds))return;
+  const end=game.time+seconds,prior=Math.max(game.time,game.abbeyControlEnd||0);
+  if(end<=prior)return;
+  game.abbeyControl=(game.abbeyControl||0)+(end-prior);
+  game.abbeyControlEnd=end;
+}
+// Location is a sparse index, never a second copy of any item or currency.
 function trimKafraBag(stash,equipped={}){
   const bag=stash.kafraBag;
   if(!bag)return;
@@ -5081,6 +5088,7 @@ const phreeoniNative = {
   petrify(game, secs) {
     if (game.player.dead || game.buffValue("immune") > 0 || game.pickShieldUntil > game.time) return false;
     secs = +controlTime(game.stats.ext, secs).toFixed(1);
+    recordAbbeyControl(game,secs);
     petrify(game, secs);
     stoneCurseHit(game, "¡Petrificado! ({secs} s)", secs);
     return true;
@@ -6412,6 +6420,7 @@ addBuff(e,t,s,n,o){
     s = controlTime(this.stats.ext, s * Math.max(0, 1 - (this.stats.ext.nightmareSlowResist ?? 0)));
     if (s <= 0) return;
   }
+  if(e==="silence"||e==="stun"||e==="slow"&&!n)recordAbbeyControl(this,s);
   this.buffs.set(buffKey(e,n),{value:t,until:this.time+s,total:s,skill:n,stacks:o})
 }addChargeBuff(e,t,s,n=t,o){this.buffs.set(e,{value:t,until:1/0,total:n,skill:s,charges:!0,stacks:o})}
 activeBuffs(){
@@ -6623,7 +6632,7 @@ seasonBall(enemy){
 dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(this.wbRun?.prizes===false&&HUNT_ITEMS.has(e))return;if(e==="egg")this.partyEggs?.dropped.add(o);if(!l&&this.walk&&!this.walk.reachable(t,s)){const m=this.walk.nearestReachable(t,s);m&&([t,s]=m)}let c,u;if(e==="loot"?(c=re.itemTextures.get(o)??this.gemTextures.chest,u=Ue[Math.max(0,i)].color):e==="card"?(c=re.iconTextures.get("card"),u=Ue[Math.max(0,i)].color):e==="egg"?(c=re.itemTextures.get(o)??this.gemTextures.chest,u=Ue[Math.max(0,i)].color):e==="drop"?(c=n===1?re.iconTextures.get("card"):n===2?re.iconTextures.get(_s.g.icon)??this.gemTextures.chest:re.itemTextures.get(o)??this.gemTextures.chest,u=Ue[Math.max(0,i)].color):e==="ball"?(c=re.itemTextures.get(Fc[n])??this.gemTextures.chest,u=HS[n]):e==="mystery"?(c=B4(),u=Ue[Gn].color):(c=this.gemTextures[e],e==="chest"&&(u=16762940),e==="magnet"&&(u=10475775)),e==="zeny"){const m=n*L7*this.stats.zenyMult;if(n=this.coop?Math.floor(m+ge()):Math.max(1,Math.round(m)),!n)return}const h=new EP(e,t,s,n,c,u);h.ref=o,h.src=r,(e==="loot"||e==="card"||e==="egg"||e==="drop")&&i>=0&&(h.quality=i,h.beam=this.world3d.addBeam(t,s,Ue[i].color),i>=Gn&&H.play("ef_angelus",.35,2)),e==="zeny"&&h.sprite.scale.set(1.4),e==="chest"&&h.sprite.scale.set(1.6),e==="magnet"&&h.sprite.scale.set(1.5),e==="ball"&&(h.sprite.scale.set(1.6),h.beam=this.world3d.addBeam(t,s,HS[n]),H.play("ef_angelus",.35,2)),e==="mystery"&&(h.quality=i,h.fadeAt=this.time+P7,h.beam=this.world3d.addBeam(t,s,Ue[Gn].color),h.sprite.scale.set(.75),H.play("ef_angelus",.35,2)),this.pickups.push(h),this.entityLayer.addChild(h.view),h.view.zIndex=s-1e3}vacuum(e=!0){let t=0;for(const s of this.pickups)if(!(s.dead||s.kind==="meat"||s.kind==="magnet")){if(s.kind==="chest"){if(!e)continue;s.vacuum=!0,t++;continue}s.magnet=!0,s.vacuum=!0,t++}H.play("ef_blessing",.5),t&&this.events.onLoot(d("¡Imán! Todo el botín vuela hacia ti"))}chestToPlayer(e,t,s,n,o){if(n<900){e.vacuum=!1;return}const i=Math.sqrt(n),r=Math.min(i-24,1100*o);e.x+=t/i*r,e.y+=s/i*r,e.view.zIndex=e.y-1e3}updatePickups(e){var o;const t=this.player,s=Ci(this.stats.pickupRadius+this.buffValue("pickup"),2);if(this.chestMsgCd-=e,(o=this.coop)!=null&&o.replica)return this.replicaPickups(e,s);const n=this.state==="playing"&&!t.dead&&this.zeny>=this.chestCost(),$r7=this._m7Q?$pX.z14(this,n):3;for(const i of this.pickups){if(i.dead)continue;if($r7<2&&(i.kind==="chest"||i.kind==="magnet")&&$pX.z13(i,n)>$r7){i.update(e);continue}if(i.kind==="mystery"){this.fadeMystery(i,e);continue}const r=t.x-i.x,l=t.y-20-i.y,c=r*r+l*l;if(i.kind==="drop"){this.updateDrop(i,r,l,c,s,e);continue}if(i.kind==="chest"){!i.vacuum&&n&&(this._m7Q||c<s)&&(i.vacuum=!0),i.vacuum&&this.chestToPlayer(i,r,l,c,e),c<1156&&this.state==="playing"&&this.tryOpenChest(i),i.update(e);continue}if(!i.magnet&&c<s&&(i.magnet=!0),i.magnet){const u=Math.sqrt(c)||1,h=i.vacuum?1100:420,m=Math.min(u,h*e);i.x+=r/u*m,i.y+=l/u*m,u-m<18&&(i.dead=!0,this.coop&&(i.kind==="loot"||i.kind==="card"||i.kind==="egg")?this.coop.lootRoll(i.kind,i.ref,i.quality,i.src):this.collect(i))}i.update(e),i.beam&&this.world3d.setBeam(i.beam,i.x,i.y)}if(this.pickups.some(i=>i.dead)){for(const i of this.pickups)i.dead&&(i.beam&&this.world3d.removeBeam(i.beam),i.view.destroy());this.pickups=this.pickups.filter(i=>!i.dead)}}collect(e,t,s=!1){
   // On the shared boss map finds are a short note: the fight does not stop to show them.
   if(this.wbRun?.arena&&!t)t={sharedPartyLoot:!0};
-  if(this.standaloneParty&&this.coop&&e.kind==="meat"&&!t?.sharedPartyLoot&&!s){this.coop.shareLoot(e.kind,e.ref,e.quality,e.src,e.value);return}switch(e.kind){case"meat":this.healPlayer(e.value*this.stats.potionMult),H.play("heal",.4);break;case"magnet":this.vacuum();break;case"zeny":this.zeny+=e.value,H.play("ef_coin",.25,2);break;case"ball":{
+  if(this.standaloneParty&&this.coop&&e.kind==="meat"&&!t?.sharedPartyLoot&&!s){this.coop.shareLoot(e.kind,e.ref,e.quality,e.src,e.value);return}switch(e.kind){case"meat":if(this._m7Q&&this.hp<this.stats.maxHp)this.abbeyMeat=(this.abbeyMeat||0)+Math.min(e.value,(this.stats.maxHp-this.hp)/Math.max(1,this.stats.potionMult));this.healPlayer(e.value*this.stats.potionMult),H.play("heal",.4);break;case"magnet":this.vacuum();break;case"zeny":this.zeny+=e.value,H.play("ef_coin",.25,2);break;case"ball":{
   if(s)break;
   H.play("bs_refinesuccess",.5);
   const name=d(Xs[e.value]??Xs[0]);

@@ -901,6 +901,8 @@ export function realRun(game,hero,win,api,points=0){
     const flow=readPref("flow."+hero.id,null);
     if(flow?.jobId&&flow?.mode)loadout=flow;
     if(game._m7Q&&Number.isSafeInteger(game.kills)&&game.kills>=0)row.kills=game.kills;
+    if(game._m7Q&&game.abbeyControl>0)row.control=Math.max(0,Math.round(10*(game.abbeyControl-Math.max(0,game.abbeyControlEnd-game.time)))/10);
+    if(game._m7Q&&game.abbeyMeat>0)row.meat=Math.round(game.abbeyMeat);
     const runState=game._m7Q??{};
     if(game._m7Q&&typeof game.basicAttack==="string")row.basicId=game.basicAttack.slice(0,64);
     if(game._m7Q&&Array.isArray(game.slots))row.activeSkills=game.slots.filter(id=>typeof id==="string"&&id.length<=64).slice(0,5);
@@ -1004,7 +1006,7 @@ function analytics(hero,api){
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
-    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk","party","pulseStats","kitLog","teamMode","allyDown","shieldMiss","mvpSeconds","baseXP","salePoints","elapsed"])delete copy[key];return copy}).slice(0,10);
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","control","meat","activeSkills","basicId","vk","party","pulseStats","kitLog","teamMode","allyDown","shieldMiss","mvpSeconds","baseXP","salePoints","elapsed"])delete copy[key];return copy}).slice(0,10);
     if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
   });
 }

@@ -606,7 +606,7 @@ def main():
             source_build = raid_abyss.get(jid, {}) if mode == "raid" else j[mode]
             trial = source_build.get("testedJewels")
             previous_book = (jid == "high_priest" and mode == "boss" and spec["gear"]["weapon"] == [1528] and trial and trial.get("gear") == {**spec["gear"], "weapon": [1558]})
-            if (trial and (trial.get("gear") == spec["gear"] or previous_book) and (trial.get("skills") == ids or source_build.get("reuseJewelSkills") == {"from": trial.get("skills"), "to": ids}) and trial.get("cards") == spec["cards"]
+            if (trial and (trial.get("gear") == spec["gear"] or previous_book) and (trial.get("skills") == ids or source_build.get("reuseJewelSkills") == {"from": trial.get("skills"), "to": ids}) and (trial.get("cards") == spec["cards"] or source_build.get("reuseJewelCards") == {"from": trial.get("cards"), "to": spec["cards"]})
                     and trial.get("gearSkills") == spec["gearSkills"]):
                 patterns = {
                     **dict.fromkeys(("weapon", "shield", "acc1", "acc2"), r"g\.(?:str|agi|vit|int|dex|luk)\.4"),

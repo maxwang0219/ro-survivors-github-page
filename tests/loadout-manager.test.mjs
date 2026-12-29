@@ -78,12 +78,12 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 49, "Stone Shooter count after hybrid dual daggers");
+  assert.equal(replacedCards, 37, "Stone Shooter after 12 Abbey replacements");
   for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 84, "Fire Turtle count after hybrid dual daggers");
+  assert.equal(fireTurtleCards, 80, "Fire Turtle after four caster boss replacements");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -503,7 +503,7 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
   const gwc = fs.readFileSync("ro-survivors-frontend-2026-12-02/standalone-guild-war-catalog.js", "utf8");
   const compoundOf = {};
   for (const m of gwc.matchAll(/"(\d+)":\s*\{"slot":"([^"]+)"/g)) compoundOf[Number(m[1])] = m[2];
-  for (const src of [sl, mn, ti]) {
+  for (const src of [sl, mn, ti, fs.readFileSync("ro-survivors-frontend-2026-12-02/standalone-nameless-abbey.js","utf8")]) {
     for (const m of src.matchAll(/\b(?:de|define)\((\d+),\s*"[^"]+",\s*"([^"]+)"/g)) compoundOf[Number(m[1])] = m[2];
     for (const m of src.matchAll(/\bid:(\d+),[^}]{0,220}?\bcompound:"([^"]+)"/g)) compoundOf[Number(m[1])] = m[2];
     for (const m of src.matchAll(/\bcompound:"([^"]+)"[^}]{0,220}?\bid:(\d+)/g)) compoundOf[Number(m[2])] = m[1];
@@ -1758,7 +1758,7 @@ test("Raid presets reserve boss damage, MVP accessories keep revival, and caster
     }
     if(["high_wizard","professor","soul_linker","lord_knight","whitesmith","star_gladiator"].includes(j.id)){
       const c=j.modes.boss.cards;
-      assert.deepEqual([...c.acc1,...c.acc2],[4144,4331,4331,4331]);
+      assert.deepEqual([...c.acc1,...c.acc2],[4144,4331,4331,["high_wizard","professor","soul_linker"].includes(j.id)?4145:4331]);
     }
   }
 });
@@ -1883,4 +1883,40 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
   assert.equal(sageRun(20).skill,"heavens_drive");
   const boss=sageRun(4);assert.equal(boss.deity,"advanced_soul_burn");
   assert.deepEqual(boss.testedJewels.acc2,Array(2).fill("y.advanced_soul_burn.area.4"));
+});
+
+test("Abbey defaults cover only the 16 caster flows and two Napalm profiles",()=>{
+  let count=0;
+  for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
+    const magic=["high_wizard","professor","high_priest","soul_linker"].includes(j.id);
+    const napalm=j.id==="high_wizard"&&["hybrid","boss"].includes(mode);
+    const ids=Object.values(s.cards).flat();
+    assert.equal(ids.filter(id=>id===4145).length,Number(magic));
+    assert.equal(ids.filter(id=>id===4438).length,Number(napalm));
+    if(magic){
+      assert.equal(s.cards.acc2[mode==="raid"?0:1],4145);
+      assert.equal(s.cards.acc1[0],4144);
+      if(napalm)assert.deepEqual(s.cards.head_mid,[4438,mode==="boss"?4169:4109]);
+    }
+    count+=ids.filter(id=>id===4145||id===4438).length;
+  }
+  assert.equal(count,18);
+});
+test("Abbey decisions separate cast, spell tags, race, control, recovery and party",async()=>{
+  const {abbeyContext,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const skill="advanced_napalm_vulcan";
+  const ctx={skillRegistry:{[skill]:{tags:["magic"],create:()=>({castTime:4,cdBase:8,castKind:"area"})}},
+    stageCatalog:[{id:"test",monsters:["human"],mvp:{id:"dragon"}}],mobTraits:{human:{race:"demihuman"},dragon:{race:"dragon"}}};
+  const h={stage:"test",n:4,seconds:100,kills:300,control:12,meat:400,damage:new Map([[skill,60],["attack",40]]),style:"防禦"};
+  const spec={skill,skillIds:[skill]};
+  const get=(mode,party)=>abbeyContext(ctx,spec,mode,h,scoringProfile(mode,party,h));
+  const c=get("clear"),b=get("boss"),s={dex:30,maxHp:1000};
+  assert.equal(c.soul,.6);assert.equal(c.magic,.6);
+  assert.ok(c.human>0);assert.equal(b.human,0);
+  assert.ok(c.score({...s,castHaste:.15})>0);
+  assert.equal(c.score({...s,dex:150,castHaste:.15}),0);
+  for(const ext of [{magicDamage:.05},{soulDamage:.15},{humanDamage:.05},{controlResist:.3},{killHeal:3}])assert.ok(c.score({...s,ext})>0);
+  assert.equal(b.score({...s,ext:{killHeal:3},potionMult:1.2}),0);
+  const heal=get("clear",{enabled:true,count:2,members:[{role:"heal"}]});
+  assert.ok(c.score({...s,potionMult:1.2})>heal.score({...s,potionMult:1.2}));
 });

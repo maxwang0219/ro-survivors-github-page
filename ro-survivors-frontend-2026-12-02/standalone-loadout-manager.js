@@ -798,6 +798,14 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
     const group=groups.get(key);
     if(group.n>=10)continue;
     group.n++;group.deaths+=r.deaths;group.wins+=Number(!!r.win);
+    if(Number.isFinite(r.seconds)&&r.seconds>0){
+      for(const k of ["seconds","kills","control","meat"])if(Number.isFinite(r[k])&&r[k]>0)group[k]=(group[k]||0)+r[k];
+    }
+    if(Array.isArray(r.sums))for(const entry of r.sums){
+      if(!Array.isArray(entry)||!Number.isFinite(entry[1])||entry[1]<=0)continue;
+      const damage=group.damage??=new Map();
+      damage.set(entry[0],(damage.get(entry[0])||0)+entry[1]);
+    }
   }
   return [...groups.values()].map(g=>{
     const style=g.n<3?"均衡":g.deaths/g.n>=.5?"防禦":g.n>=5&&g.deaths/g.n<=.1&&g.wins===g.n?"攻擊":"均衡";
@@ -816,8 +824,111 @@ const cardIndexes=new WeakMap();
 function effectSignature(card){
   return [card.compound,!!card.uniquePerCharacter,...(card.bonuses||[]).map(b=>[b.group?.id,b.group?.value])].join("|");
 }
+// Abbey extension effects are not interchangeable with arbitrary new effect groups.
+// Re-review the card if upstream changes its socket, unique flag or bonus signature.
+const abbeyEffects=new Map([
+  [4145,"accessory|false|41,0.15|93,0.05"],[4441,"shoes|false|93,0.06"],
+  [4440,"weapon|false|38,1|93,0.05"],[4435,"shoes|false|94,0.03|95,3|27,0.03"],
+  [4436,"accessory|false|94,0.05|7,0.03"],[4437,"accessory|false|7,0.02|33,0.2"],
+  [4438,"headgear|false|96,0.15"],[4439,"shield|false|97,0.3"]
+]);
+const soulSpells=new Set(["advanced_napalm_vulcan","soul_strike","napalm"]);
+const spellTimes=new WeakMap();
+function spellTiming(def){
+  if(!def?.create)return null;
+  if(!spellTimes.has(def)){
+    let value=null;
+    try{
+      const skill=def.create();
+      if(skill.castTime>0&&skill.cdBase>0)value={cast:skill.castTime,cd:skill.cdBase,dex:skill.castKind==="single"?100:150};
+    }catch{} // A contextual factory must not prevent ordinary equipment changes.
+    spellTimes.set(def,value);
+  }
+  return spellTimes.get(def);
+}
+function humanShare(ctx,stageId,mode,profile){
+  const stage=ctx.stageCatalog?.find(s=>s.id===stageId);
+  if(!stage||!ctx.mobTraits)return 0;
+  const ratio=list=>list.length?list.filter(m=>ctx.mobTraits[m?.id??m]?.race==="demihuman").length/list.length:0;
+  if(mode==="boss")return ratio([stage.mvp].filter(Boolean));
+  const regular=ratio(stage.monsters||[]),bosses=ratio([...(stage.minis||[]),stage.mvp].filter(Boolean));
+  // Do not project an expedition's species bonus onto unrelated world bosses.
+  return mode==="hybrid"?.8*(regular*.95+bosses*.05):regular*(1-profile.boss)+bosses*profile.boss;
+}
+export function abbeyContext(ctx,spec,mode,history,profile){
+  const stage=ctx.flowStage||history?.stage,registry=ctx.skillRegistry||{};
+  const trained=history?.n>=3&&(!ctx.flowStage||history.stage===ctx.flowStage);
+  const sample=trained?history:null;
+  const ids=spec.skillIds||[],weights=new Map();
+  let total=0;
+  for(const [id,amount] of sample?.damage||[]){
+    if(amount>0&&Number.isFinite(amount)){weights.set(id,amount);total+=amount;}
+  }
+  if(!total||!ids.some(id=>weights.has(id))){
+    weights.clear();total=0;
+    for(const id of ids){
+      const weight=1+Number(spec.skill===id)*3+Number(spec.deity===id)+Number(spec.gearSkill===id);
+      weights.set(id,weight);total+=weight;
+    }
+  }
+  let magic=0,soul=0,both=0;
+  const casts=[];
+  for(const [id,amount] of weights){
+    const share=amount/total,def=registry[id],isMagic=def?.tags?.includes("magic"),isSoul=soulSpells.has(id);
+    if(isMagic)magic+=share;
+    if(isSoul)soul+=share;
+    if(isMagic&&isSoul)both+=share;
+    const timing=spellTiming(def);
+    if(timing)casts.push({...timing,share});
+  }
+  const seconds=Math.max(1,sample?.seconds||0),waves=mode==="boss"?0:mode==="hybrid"?.8:1;
+  const human=humanShare(ctx,stage,mode,profile);
+  const pressure=Math.min(.6,(sample?.control||0)/seconds);
+  const healing=profile.party.members.some(m=>m.role==="heal")?.65:1;
+  const risk=sample?.style==="防禦"?1:sample?.style==="攻擊"?.08:.35;
+  return {magic,soul,human,pressure,score(s){
+    const ext=s.ext||{},md=ext.magicDamage||0,sd=ext.soulDamage||0;
+    const damage=1+magic*md+soul*sd+both*md*sd;
+    // Approximate the variable cast portion only. Haste is scored separately.
+    let cast=0;
+    for(const t of casts){
+      const base=t.cast*Math.max(0,1-(s.dex||0)/t.dex)*Math.max(0,1-(ext.darkIllusion||0));
+      const cd=t.cd/(1+Math.max(0,s.haste||0));
+      cast+=t.share*Math.log((base+cd)/(base/(1+Math.max(0,s.castHaste||0))+cd));
+    }
+    const recovery=waves*((sample?.kills||0)*(ext.killHeal||0)+(sample?.meat||0)*Math.max(0,(s.potionMult||1)-1))/seconds;
+    const healed=Math.min(.25,5*recovery/Math.max(1,s.maxHp));
+    const guard=pressure*Math.min(1,ext.controlResist||0);
+    return Math.log(damage)+Math.log1p(human*(ext.humanDamage||0))+cast+
+      profile.life*(risk*healing*Math.log1p(healed)+Math.log1p(guard));
+  }};
+}
+// Use flexible sockets only. Preserve revival, drain, Time Holder, dedicated MVP and proc cards.
+function abbeyOptions(original,slot,mode,info,history){
+  if(original===4145)return [mode==="boss"?4331:4225];
+  if(original===4438)return [4330];
+  if([4331,4225,4418,4297].includes(original)){
+    const ids=[];
+    if(info.magic>0)ids.push(4145);
+    if(info.human>0)ids.push(4436);
+    if(mode!=="boss"&&history?.meat>0)ids.push(4437);
+    return ids;
+  }
+  if(slot==="shoes"&&[4123,4378,300297].includes(original)){
+    const ids=[];
+    if(info.magic>0)ids.push(4441);
+    if(info.human>0||mode!=="boss"&&history?.kills>0)ids.push(4435);
+    return ids;
+  }
+  if(slot==="shield"&&[4128,4138].includes(original)&&info.pressure>0)return [4439];
+  if(slot==="weapon"&&[4147,4121,4305].includes(original)&&info.magic>0)return [4440];
+  if(slot.startsWith("head_")&&[4330,4148].includes(original)&&info.soul>0)return [4438];
+  return [];
+}
+
 const measuredGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,90]);
 function measurable(card){
+  if(abbeyEffects.has(card?.id))return effectSignature(card)===abbeyEffects.get(card.id);
   return card && !card.uniquePerCharacter && card.bonuses?.length>0 &&
     card.bonuses.every(b=>measuredGroups.has(b.group?.id)&&Number.isFinite(b.group.value));
 }
@@ -938,6 +1049,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   const power=hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee";
   const defend=history?.style==="防禦",attack=history?.style==="攻擊";
   const profile=scoringProfile(mode,activeParty(target,mode,ctx),history);
+  const abbey=abbeyContext(ctx,spec,mode,history,profile);
   const physicalShare=hybrid?.5:magic?0:1;
   const raid=mode==="raid"&&!venomSpec(spec);
   const large=raid?raidLargeShare(ctx,ctx.flowStage??history?.stage??"abyss_03",profile.boss):null;
@@ -980,7 +1092,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const sizeBonus=physicalShare*(large??0)*Math.log1p(s.ext?.physicalLargeDamage||0);
     const physicalBonus=physicalShare*Math.log1p(s.ext?.physicalDamage||0);
     const sustain=Math.log1p((s.armor??0)/100)+Math.log1p(5*(s.regen??0)/s.maxHp);
-    return Math.log(atk)+sizeBonus+physicalBonus+bossShare*boss+coverage+profile.life*(Math.log(life)+sustain)+
+    return abbey.score(s)+Math.log(atk)+sizeBonus+physicalBonus+bossShare*boss+coverage+profile.life*(Math.log(life)+sustain)+
       (job.id==="paladin"?Math.log(s.maxHp):0);
   }
   let best=score();
@@ -1030,8 +1142,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
-      if((katar||stalkerBoss||venomSpec(spec))&&[4331,4225].includes(original))continue;
-      if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
+      const lockedSplit=(katar||stalkerBoss||venomSpec(spec))&&[4331,4225].includes(original);
+      if(!lockedSplit&&[4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
       // Retain at least one dedicated boss card. Never trade proc/lifesteal slots.
       const mobCandidate=slot==="weapon"&&mode==="hybrid"&&
         (original===4140||original===4137)&&row.filter(id=>id===original).length>1&&mobSwaps<1;
@@ -1048,15 +1160,22 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
       if(measurable(ctx.cardsRegistry[original])&&!(raidWeapon&&[4126,4140,4137].includes(original))){
-        options.push(...(extra[slot]||[]));
+        options.push(...(extra[slot]||[]).filter(id=>!abbeyEffects.has(id)&&!lockedSplit));
         if(protect)options.push(worn);
       }
+      const special=abbeyOptions(original,slot,mode,abbey,history);
+      for(const id of special)if(!abbeyEffects.has(id)||extra[slot]?.includes(id))options.push(id);
       let chosen=original,high=original===4303&&!whisper?-Infinity:best;
       for(const id of new Set(options)){
         if(id===4128&&(mode==="boss"||row.includes(4128)))continue;
         if(id===4625&&(!magic&&!hybrid||Object.values(cards).some(row=>row.includes(4625))))continue;
         const fresh=scan.changes.has(id);
-        if(fresh&&(!measurable(ctx.cardsRegistry[id])||(!ctx.makeOwnerItem&&!(free[id]>0))||!measurable(ctx.cardsRegistry[original])))continue;
+        if(abbeyEffects.has(id)){
+          if(!special.includes(id)||!measurable(ctx.cardsRegistry[id]))continue;
+          // Avoid concentrating conditional effects in every flexible socket.
+          if(Object.values(cards).some(row=>row.includes(id)))continue;
+        }
+        if(fresh&&(!measurable(ctx.cardsRegistry[id])||(!ctx.makeOwnerItem&&!(free[id]>0))||(!special.includes(id)&&!measurable(ctx.cardsRegistry[original]))))continue;
         if(id===original||ctx.cardsRegistry[id]?.compound!==expectedCardCompound(ctx,slot,gear[slot])||(!ctx.isOwner&&!(free[id]>0)))continue;
         row[i]=id;
         const value=score();
@@ -2088,7 +2207,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       const prior=worn[i];
       if(!prior)return id;
       if(shield&&shieldPool.includes(prior))return id;
-      if(head&&[4148,4330].includes(id)&&[4109,4148,4330].includes(prior))return id;
+      if(head&&[4148,4330,4438].includes(id)&&[4109,4148,4330,4438].includes(prior))return id;
       if(raidWeapon&&[4305,4147,4140,4137,4126].includes(prior)&&[4305,4147,4140,4137,4126].includes(id))return id;
       if(time&&spec.cards.weapon[i]===4625&&[4121,4137,4625].includes(prior))return id;
       return prior;
@@ -2113,6 +2232,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }
   if(meta&&compareFlow){
     const notes=[];
+    if(Object.values(items).some(item=>item?.cards?.some(id=>abbeyEffects.has(id))))notes.push("無名島卡片 · "+(history?.n>=3?"同關卡輸出與生存紀錄":"依技能及隊伍預估"));
     if(items.weapon?.cards.includes(4625))notes.push("時間支配者 ×1 · 魔法輸出");
     if(items.shield?.cards.some(id=>shieldPool.includes(id)))notes.push("盾卡依怪群、物理／魔法及 60% 減傷上限評估");
     if(notes.length)meta.note+=" · "+notes.join("、");
@@ -3173,7 +3293,7 @@ export function openLoadoutManager(ctx) {
       </details>`:""}
       <section id="lm-analysis"></section>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
-      <div class="lm-meta">AI 評分 · 推圖重清怪與生存，兼顧按推圖 80%＋打王 20%，MVP 不計虛擬隊友，副本兼顧清怪、魔防與走位。</div><div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 特殊效果待確認 ${scan.review.length} 張</div>
+      <div class="lm-meta">AI 評分 · 推圖重清怪與生存，兼顧按推圖 80%＋打王 20%，MVP 不計虛擬隊友，副本兼顧清怪、魔防與走位。</div><div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 無名島 8 卡依技能、種族、受控與續航評估 · 特殊效果待確認 ${scan.review.length} 張</div>
       <input id="lm-filter" type="search" placeholder="搜尋職業、流派或收藏名稱" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10131b;color:#eef1f7;border:1px solid #3c4663">
       <div id="lm-recent" class="lm-meta"></div>
       <div class="lm-status" id="lm-status" role="status"></div>
