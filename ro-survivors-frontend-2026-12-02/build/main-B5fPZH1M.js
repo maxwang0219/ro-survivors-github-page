@@ -12,7 +12,6 @@ import { loadPortrait } from "../standalone-entry-media.js";
 import { collisionLoader, EnemyCollisions } from "../standalone-collision.js";
 import { requireSheets } from "../standalone-map-assets.js";
 import { extensions, loadLocalExtensions } from "../extensions/index.js";
-import {mountDuelBattle} from "../standalone-duel.js";
 import {isDuel} from "../standalone-duel-protocol.js";
 import {createPvpCharacterSnapshots} from "../standalone-pvp-character.js";
 import {pvpCharacterBattle,PVP_FAIR_UI_ENABLED} from "../standalone-pvp-protocol.js";
@@ -44,6 +43,7 @@ import { loadStandaloneReleaseNotes, loadReleaseTranslations, standaloneReleaseN
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { BOSS_MODES, bossOf, bossStrength, isBossCard, worldBossGear, worldBossBurrowItem, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_LOOT_LEVEL, WORLD_BOSS_RELIC_QUALITY, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
 import { partyErrorText, waitingStandalonePartyBattle } from "../standalone-party-client.js";
+import { enterBattle, leaveBattle, battleMessage } from "../standalone-battle-entry.js";
 import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, worldBossLastHitHint, nameBossGear, noPrizes, saveWorldBossRewards } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaPhase, mayaEggSpots } from "../standalone-ant-hell.js";
 import { SOGRAT_STAGE, SOGRAT_WORLD_LAYOUT, SOGRAT_TRAITS, PHREEONI_PET, createPhreeoniSkills, phreeoniMouth } from "../standalone-phreeoni.js";
@@ -2695,7 +2695,8 @@ function collectWorldBossRewards(game,run,rankReward){
     game.collect({kind:"card",ref:boss.card,quality:Gn},undefined,true);
   }else if(run.lastHitReward)gear(run.lastHitReward,WORLD_BOSS_RELIC_QUALITY);
   if(run.ended!=="defeated"||!run.joined||run.replaced)return;
-  if(mg(src)){
+  if(run.participationConfirmed===false){game.events.onAnnounce(uiText("未能確認參與獎領取資格。"));}
+  else if(mg(src)){
     run.participation=worldBossGear(run.loot,ge);
     gear(run.participation,game.rollT3GearQuality(Fr));
   }else{
@@ -2874,6 +2875,7 @@ function worldBossHunt(game,boss){
   };
   game.addFx({view:new be,update(ms){
     if(leaving||run.closed)return true;
+    if(run.expired){leave("replaced");return true}
     strengthen();
     const out=run.over();
     if(!party&&game.player.dead)return false;
@@ -10496,6 +10498,7 @@ function openStandalonePvpBuild(characterId,callbacks={}){
 // The co-op constructor needs the chat factory synchronously, but the title screen does not.
 let createNativePartyChat;
 async function loadStandalonePartyBattle(launch){
+  if(isDuel(launch.room))launch.mountDuelBattle=(await import("../standalone-duel.js")).mountDuelBattle;
   createNativePartyChat ??= (await import("../standalone-party-chat.js")).createNativePartyChat;
   if(standalonePartyLaunch!==launch||launch.cancelled||launch.client.closed)throw Error("Party launch cancelled");
   const original=st(launch.characterId),fighter=launch.fighter??(launch.build?standalonePvpBuilds.character(original,launch.build):original);
@@ -10634,7 +10637,7 @@ function createStandaloneCoop(game, character, members) {
     const leave=()=>{cl();launch.onReturn();};
     game.perksLeft=pvpCharacterBattle(launch.room)?{...character.pvpPerks,revive:0}:{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0};
     game.perksMax={...game.perksLeft};
-    (isDuel(launch.room)?mountDuelBattle:mountPvpBattle)({game,coop,native:{
+    (launch.mountDuelBattle??mountPvpBattle)({game,coop,native:{
       skill:(cards,done)=>{game.pendingLevelUps=1;game.state="levelup";Gw(game,cards,pick=>{game.choose(pick);done();});},
       chest:(cards,done)=>{game.openingCost=0;game.state="levelup";_b(game,cards,0,pick=>{if(!pick)return;game.chooseChest(pick);done();});},
       ...pvpNative(game),
@@ -10669,7 +10672,7 @@ async function startStandaloneParty(characterId, client, room, onBack, fromPlaza
     Ws();
     const fighter=st(characterId);
     // A dungeon boss party: every member scores under their own player id.
-    if(room.trip.stage===PARTY_WORLD_BOSS_STAGE&&room.trip.diff?.world===1){const run=createWorldBossRun({endpoint:worldBossServer(),pid:worldBossPlayerId(ds),name:fighter.name,job:fighter.promotion??fighter.job,view:null});armWorldBossRun(run);run.flush()}
+    if(room.trip.stage===PARTY_WORLD_BOSS_STAGE&&room.trip.diff?.world===1){const run=createWorldBossRun({endpoint:worldBossServer(),access:client.dungeonEntry,pid:worldBossPlayerId(ds),name:fighter.name,job:fighter.promotion??fighter.job,view:null});armWorldBossRun(run);run.flush()}
     else disarmWorldBossRun();
     if(room.mode==="pvp"&&!resuming){document.body.classList.add("pvp-preparing");document.querySelector("#loading .loading-text").textContent=uiText("PVP 開場準備中…");gt("loading");if(!await client.preparePvp(true,null,false))throw Error("PVP preparation closed");}
     launch.loading=loadStandalonePartyBattle(launch);
@@ -10714,7 +10717,18 @@ async function startStandalonePartyHunt(characterId, client, hunt, onBack) {
   }
   const current = st(characterId);
   if (ce !== gate || !current) return;
-  const run = createWorldBossRun({endpoint,mode:"world",pid:worldBossPlayerId(ds),name:current.name,job:current.promotion??current.job,view:null});
+  let access;
+  try {
+    const view=await askWorldBoss(endpoint,{kind:"anon",id:worldBossPlayerId(ds),boss:BOSS_MODES.world.boss});
+    if(view.error)throw Error("battle_failed");
+    access=await enterBattle(endpoint,"world",view.battleEntry,view.event?.id);
+  } catch(error) {
+    if(ce===gate)await enterStandaloneSouthGate(characterId,onBack);
+    qe(title,battleMessage(error.message),[{label:uiText("確定"),primary:true}]);
+    return;
+  }
+  if(ce!==gate){leaveBattle(endpoint,access?.entry);return}
+  const run = createWorldBossRun({endpoint,access,mode:"world",pid:worldBossPlayerId(ds),name:current.name,job:current.promotion??current.job,view:null});
   run.arenaSeat = {endpoint,look:Yf(current),party:hunt.ticket,client};
   armWorldBossRun(run);
   K1(current,bossOf("world").stage,southGateSoloStart(characterId,onBack,()=>null,title));
@@ -12113,7 +12127,14 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
       const team=partyRoom();
       if(team)return setHuntTrip(team,mode);
       if(getParty?.()?.room||ce?.inParty())return say(S("Sal del grupo para ir en solitario.","Leave the party before starting a solo hunt.","請先離開目前的隊伍再單人出發。","Saia do grupo para caçar a sós.","ソロで出発するにはパーティを抜けてください。"));
-      const hunt=createWorldBossRun({endpoint:nestEndpoint,mode,pid:nestPid,name:c.name,job:who.job,view});
+      let access;
+      goButton.disabled=true;
+      try{access=await enterBattle(nestEndpoint,mode,view.battleEntry,view.event.id)}
+      catch(error){goButton.disabled=false;return say(battleMessage(error.message))}
+      if(id!==requestId||!box.isConnected||g("special-dungeons").classList.contains("hidden")){
+        leaveBattle(nestEndpoint,access?.entry);return;
+      }
+      const hunt=createWorldBossRun({endpoint:nestEndpoint,access,mode,pid:nestPid,name:c.name,job:who.job,view});
       if(mode==="world")hunt.arenaSeat={endpoint:nestEndpoint,look:Yf(c)};
       armWorldBossRun(hunt);
       close();
@@ -12516,6 +12537,7 @@ function standaloneRevivePrice(a){return 50*(a.level+vg(a))}function standaloneR
         if(W!==game||Js||run.closed)return false;
         run.finalized=true;
         collectWorldBossRewards(game,run,prize);
+        run.release();
         Pc(a,e);
         return !!run.rankReward;
       });
