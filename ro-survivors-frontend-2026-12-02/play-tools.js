@@ -922,6 +922,27 @@ export function realRun(game,hero,win,api){
       squad:party.count,
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
   }
+  if(row.auto){
+    const key=row.job+"/"+row.mode;
+    const stats={};
+    if(["high_wizard/raid","professor/hybrid","ninja/raid"].includes(key)&&game.flowPulses){
+      stats.p={};stats.h={};
+      for(const [id,[ticks,hits]] of Object.entries(game.flowPulses)){stats.p[id]=ticks;stats.h[id]=hits}
+    }
+    if(key==="stalker/raid"||key==="stalker/hybrid"){
+      stats.k={back_stab:game.flowStabs||0};
+      if(hero.talents?.["rogue.0.s1af"])stats.r={back_stab:game.flowStabResets||0};
+    }
+    if(key==="sniper/clear"){
+      stats.k={detecting:game.flowMarks||0};
+      if(hero.talents?.["hunter.0.kill_order"])stats.r={detecting:game.flowMarkResets||0};
+    }
+    if(key==="star_gladiator/boss"||key==="high_wizard/raid"){
+      const id=key==="star_gladiator/boss"?"warmth_sun":"meteor_storm";
+      stats.b={[id]:game.dmgLog?.get(id)?.get("Quemadura (talento)")||0};
+    }
+    if(Object.keys(stats).length)row.pulseStats=stats;
+  }
   const history=readPref(k,[]);
   // Only tag runs played with this build. Old unclassified rows stay in the report.
   if(row.job==="assassin_cross"&&["clear","hybrid","raid"].includes(row.mode)){
@@ -969,7 +990,7 @@ function analytics(hero,api){
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
-    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk","party"])delete copy[key];return copy}).slice(0,10);
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk","party","pulseStats"])delete copy[key];return copy}).slice(0,10);
     if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
   });
 }

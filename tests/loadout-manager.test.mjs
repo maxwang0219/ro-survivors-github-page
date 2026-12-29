@@ -1847,3 +1847,40 @@ test("Reviewed skill presets protect the five slots and adapt to danger and clea
   if(id==="lord_knight"){assert.equal(result.skill,"bowling_bash");rows[0].sums=[[skill,80],["bowling_bash",10]];assert.equal(run().skill,skill)}
  }
 });
+
+test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switches",async()=>{
+  const {learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const job=id=>LOADOUT_JOBS.find(j=>j.id===id);
+  for(const [id,mode,b,r,c,points] of [["high_wizard","raid",0,10,2,1],["soul_linker","raid",1,10,2,1],["sniper","boss",0,5,5,3]]){
+    const nodes=job(id).trees[mode].nodes;
+    assert.equal(nodes.reduce((a,v)=>a+v[3],0),100);
+    assert.ok(nodes.some(v=>v.join()===[b,r,c,points].join()));
+  }
+  const sage=job("professor").modes.hybrid;
+  assert.equal(sage.skill,"heavens_drive");assert.equal(sage.deity,sage.skill);
+  assert.deepEqual(["weapon","shield","acc1","acc2"].map(s=>sage.testedJewels[s]),["r.heavens_drive.4","r.heavens_drive.4","y.heavens_drive.haste.4","y.heavens_drive.area.4"].map(k=>[k,k]));
+  function sample(id,mode,sums,pulseStats,pressure=true,n=6){
+    const j=job(id),base=j.modes[mode],current=base.skillIds;
+    const ctx={flowSkills:()=>new Map([...current,"warmth_sun","flaming_petals"].map(k=>[k,{deity:true}])),
+      skillJewels:{lookup:()=>({dmg:true,utils:["haste","area"]})}};
+    const rows=Array.from({length:n},(_,i)=>({auto:true,stage:"map",job:id,mode,cardDifficulty:"普通",squad:1,seconds:100,
+      kills:pressure&&i<3?100:300,total:100,sums:Object.entries(sums),activeSkills:current,pulseStats}));
+    return learnFlow(ctx,{talents:{"star_gladiator.0.s1bf":1}},j,mode,{n,key:JSON.stringify(["map","普通",1]),deaths:0},rows);
+  }
+  for(const [id,mode,k] of [["stalker","hybrid","back_stab"],["stalker","raid","back_stab"],["sniper","clear","detecting"]]){
+    const args=[id,mode,{[k]:20}];
+    assert.equal(sample(...args,{k:{[k]:10}}).calibration.useReset,true);
+    assert.equal(sample(...args,{k:{[k]:10},r:{[k]:0}}).calibration.useReset,false);
+    assert.equal(sample(...args,{k:{[k]:10}},true,4),job(id).modes[mode]);
+  }
+  const ninja=sample("ninja","raid",{lightning_strike:2},{});
+  assert.ok(ninja.skillIds.includes("flaming_petals"));assert.ok(!ninja.skillIds.includes("lightning_strike"));
+  assert.ok(sample("star_gladiator","boss",{counter_kick:2},{}).skillIds.includes("warmth_sun"));
+  const fire=sample("star_gladiator","boss",{warmth_sun:12},{b:{warmth_sun:6}});
+  assert.equal(fire.calibration.shares.warmth_sun,.12);
+  assert.match(fire.calibration.skillReason,/6.0%/);
+  const sageRun=h=>sample("professor","hybrid",{heavens_drive:20,advanced_soul_burn:50},{p:{heavens_drive:5},h:{heavens_drive:h}},false);
+  assert.equal(sageRun(20).skill,"heavens_drive");
+  const boss=sageRun(4);assert.equal(boss.deity,"advanced_soul_burn");
+  assert.deepEqual(boss.testedJewels.acc2,Array(2).fill("y.advanced_soul_burn.area.4"));
+});
