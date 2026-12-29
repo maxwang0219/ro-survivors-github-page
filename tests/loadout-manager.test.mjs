@@ -1807,3 +1807,22 @@ test("Second phase MVP orange presets keep one rate gem only on Gunslinger",()=>
    assert.equal(gems.filter(x=>x==="o.critDmg.4").length,id==="gunslinger"?5:6);
  }
 });
+test("13 talent presets retain full budgets and weapon-aware passives",()=>{
+ const job=id=>LOADOUT_JOBS.find(j=>j.id===id);
+ for(const mode of ["clear","hybrid","boss","raid"]){
+   for(const [id,b,r,c] of [["lord_knight",2,1,3],["paladin",0,6,3],["high_priest",1,3,3]]){
+     const tree=job(id).trees[mode];
+     assert.equal(tree.nodes.reduce((n,x)=>n+x[3],0),100);
+     assert.ok(!tree.nodes.some(([a,y,x])=>a===b&&y===r&&x===c));
+   }
+ }
+ for(const id of ["lord_knight","champion"])assert.equal(job(id).trees.boss_first.nodes.reduce((n,x)=>n+x[3],0),50);
+});
+test("Talent adjustment skips progression, unrelated presets and insufficient history",async()=>{
+ const {tuneFlowTalents}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ for(const [id,mode,level,n] of [["champion","raid",100,10],["paladin","clear",41,10],["high_priest","boss",100,4]]){
+   const hero={id:"a",jobLevel:level,talents:{manual:2}};
+   assert.equal(tuneFlowTalents({stats(){throw Error("should not score")}},hero,{id},mode,{calibration:{}},{key:"a",n},{}),"");
+   assert.deepEqual(hero.talents,{manual:2});
+ }
+});

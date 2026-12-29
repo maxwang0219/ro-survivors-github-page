@@ -1103,6 +1103,83 @@ export function wavePressure(rows,profile,history){
   const median=a=>a.sort((x,y)=>x-y)[1];
   return median(rates.slice(0,3))<.85*median(rates.slice(3,6));
 }
+
+// Only revisit a verified preset or the last single-point variant produced here.
+// Never touch custom allocations, progression points or learned skill unlocks.
+const talentVariants=new Map();
+const talentSignature=t=>JSON.stringify(Object.entries(t).filter(([,n])=>n>0).sort());
+export function tuneFlowTalents(ctx,hero,entry,mode,spec,history,profile){
+  if(!["lord_knight","paladin","high_priest"].includes(entry.id)&&!(entry.id==="champion"&&mode==="boss"))return "";
+  if(!hero.id||hero.jobLevel!==100||!history?.key||history.n<5||!spec.calibration||
+    !ctx.stats||!ctx.canRankTalent||!ctx.talentSelection||!ctx.validateTalents||!ctx.talentsRegistry)return "";
+  const trial={...hero,talents:{...hero.talents}};
+  const gear=slot=>ctx.itemsRegistry?.[hero.inventory.find(i=>i.uid===hero.equipped[slot])?.itemId];
+  const type=gear("weapon")?.wtype;
+  if(!type)return "";
+  const validWeapon=t=>(!t.weapons||t.weapons.includes(type))&&(!t.needsShield||gear("shield")?.slot==="shield");
+  const key=JSON.stringify([hero.id,entry.id,mode]),sig=talentSignature(hero.talents);
+  planTalents(ctx,entry,mode,trial);
+  const preset=talentSignature(trial.talents);
+  if(trial.spec!==hero.spec||trial.secondarySpec!==hero.secondarySpec||
+    (sig!==preset&&talentVariants.get(key)!==sig))return "";
+  const registry=ctx.talentsRegistry,baseline=trial.talents;
+  const selection=ctx.talentSelection(trial,[trial.spec,trial.secondarySpec].filter(Number.isInteger));
+  const skills=new Set([...spec.skillIds,spec.skill,spec.deity,...(spec.gearSkills||[]),"basic"]);
+  const {shares={},pressure}=spec.calibration;
+  const danger=history.style==="防禦";
+  const weights={...profile,life:profile.life*(danger?1.3:1),area:profile.area*(pressure?1.4:1)};
+  const impact=t=>{
+    if(!validWeapon(t))return -1;
+    if(!t.mod)return 0;
+    const id=t.mod.skill,per=t.mod.per||{};
+    if(!skills.has(id))return -.1;
+    const share=shares[id]??(id===spec.skill?0.15:0);
+    return share*((per.dmg||0)+weights.cycle*(per.cd||0)+weights.area*(per.area||0));
+  };
+  const originalStats=ctx.stats(trial);
+  const score=talents=>{
+    const s=ctx.stats({...trial,talents});
+    if(s.maxHp<originalStats.maxHp*.95||danger&&(s.maxHp<originalStats.maxHp||s.damageReduction<originalStats.damageReduction||s.speedMult<originalStats.speedMult))return -Infinity;
+    const power=entry.id==="high_priest"?s.powerMagic:s.powerMelee;
+    return outfitValue(s,weights,false,entry.id)+Math.log(power||1);
+  };
+  const start=score(baseline);
+  if(!Number.isFinite(start))return "";
+  const pool=Object.values(registry).filter(t=>!t.learn&&!t.advanced&&!t.path&&
+    (t.job===hero.job||ctx.lineage(hero.job)[0]===t.job));
+  const donors=pool.filter(t=>baseline[t.id]&&t.id!=="swordsman.1.double_slash"&&(!validWeapon(t)||!t.mod||!skills.has(t.mod.skill)))
+    .sort((a,b)=>impact(a)-impact(b));
+  const receivers=pool.filter(t=>t.id!=="swordsman.1.berserk"&&validWeapon(t)&&(baseline[t.id]||0)<t.maxRank&&(!t.mod||skills.has(t.mod.skill)))
+    .sort((a,b)=>impact(b)-impact(a));
+  const candidates=[],nodes=Object.keys(baseline).map(k=>registry[k]);
+  // Avoid full tree reconstruction for each hypothetical move.
+  let budget=16;
+  outer:for(const from of donors){
+    if(nodes.some(t=>t.req===from.id||t.req2===from.id))continue;
+    const reduced={...baseline};
+    if(!--reduced[from.id])delete reduced[from.id];
+    for(const to of receivers){
+      if(to.job!==from.job||from.id===to.id||!ctx.canRankTalent(to,hero.job,hero.jobLevel,reduced,selection))continue;
+      const ranks={...reduced,[to.id]:(reduced[to.id]||0)+1};
+      const gain=score(ranks)-start+Math.max(0,impact(to));
+      if(Number.isFinite(gain)&&gain>.002)candidates.push({from,to,ranks,gain});
+      if(--budget===0)break outer;
+    }
+  }
+  let winner;
+  for(const {from,to,ranks} of candidates.sort((a,b)=>b.gain-a.gain).slice(0,3)){
+    const legal=ctx.validateTalents(Object.entries(ranks),hero.job,hero.jobLevel,selection);
+    if(talentSignature(legal)===talentSignature(ranks)){winner={from,to,legal};break;}
+  }
+  const next=winner?.legal||baseline;
+  if(sig===talentSignature(next))return "";
+  hero.talents=next;
+  talentVariants.set(key,talentSignature(next));
+  return winner?"天賦 · "+winner.from.name+" → "+winner.to.name+" 1 點 · "+
+    (!validWeapon(winner.from)?"武器限制":danger?"保留生存能力":pressure?"清怪":"配裝與技能收益"):"天賦 · 回復流派預設";
+}
+
+
 export function learnFlow(ctx, hero, job, mode, history, source) {
   const base=job.modes[mode];
   if (!base || !history || history.n<5) return base;
@@ -1198,7 +1275,7 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
     if(pair.length===2&&pair.every(k=>k.startsWith(old[0][0]+"."+pick+".")&&(!ctx.parseJewel||ctx.parseJewel(k))))tuned[slot]=pair;
   }
   if(Object.keys(tuned).length)spec.testedJewels={...base.testedJewels,...tuned};
-  spec.calibration={samples:rows.length,top,share:score(top),factor:factors.get(top),tuned};
+  spec.calibration={samples:rows.length,top,share:score(top),factor:factors.get(top),shares:Object.fromEntries(scores),pressure,tuned};
   return spec;
 }
 
@@ -1925,6 +2002,11 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     changed ||= Object.keys(draft.equipped).some(slot=>draft.equipped[slot]!==hero.equipped[slot]);
     if(meta)meta.note+=" · "+headNote;
   }
+  const talentNote=tuneFlowTalents(ctx,draft,job,mode,spec,history,profile);
+  if(talentNote){
+    changed=true;
+    if(meta)meta.note+=" · "+talentNote;
+  }
   if(rescoreGems||compareCrit||ctx.skillJewels){
     const note=refineGemSet(ctx,draft,job.id,mode,spec,profile,history,stock);
     if(note){changed=true;if(meta)meta.note+=" · "+note;}
@@ -1933,10 +2015,11 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   trainingPlan(ctx,rec,spec,base);
   if(!changed && !rolls.size)return false;
   // A preliminary allocation can be undone by the final pass. Skip a no-op save.
-  if(!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
+  if(!talentNote&&!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
     SLOTS.every(s=>draft.equipped[s]===hero.equipped[s])&&
     draft.inventory.every((item,i)=>item===hero.inventory[i]||
       JSON.stringify(item)===JSON.stringify(hero.inventory[i])))return false;
+  if(talentNote)hero.talents=draft.talents;
   hero.equipped=draft.equipped;
   // Keep the original character's revision token for the shared stash writer.
   hero.inventory=draft.inventory;
@@ -2260,6 +2343,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if(headNote)cardNote+=" · "+headNote;
   const outfitNote=adaptOutfit(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(outfitNote)cardNote+=" · "+outfitNote;
+  const talentNote=tuneFlowTalents(ctx,target,jobEntry,mode,spec,history,profile);
+  if(talentNote)cardNote+=" · "+talentNote;
   const gemNote=refineGemSet(ctx,target,jobEntry.id,mode,spec,profile,history,stashJewels);
   if(gemNote){
     const keys=SLOTS.flatMap(slot=>target.inventory.find(it=>it.uid===target.equipped[slot])?.jewels||[]);
