@@ -1782,3 +1782,28 @@ test("Full-set gem pass returns removed gems, respects DR and repeats without co
   hero.inventory[1].jewels[0]="b.dr.4";stock["b.hp.4"]=1;
   run();assert.equal(hero.inventory[1].jewels[0],"b.dr.4");
 });
+
+test("Wave pressure uses comparable runs and excludes MVP",async()=>{
+  const {wavePressure}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const rows=[60,70,90,100,100,100].map(kills=>({kills,seconds:60}));
+  assert.equal(wavePressure(rows,{crowd:.8}),true);
+  assert.equal(wavePressure(rows.slice(1),{crowd:1}),false);
+  assert.equal(wavePressure(rows,{crowd:0},{style:"防禦"}),false);
+});
+test("Split red pairs from two observed damage skills and favour area on slowing waves",async()=>{
+ const {learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const job=LOADOUT_JOBS.find(j=>j.id==="champion"),base=job.modes.raid;
+ const ctx={flowSkills:()=>new Map(base.skillIds.map(id=>[id,{deity:true}])),skillJewels:{lookup:id=>({dmg:true,utils:id==="advanced_palm_strike"?["haste","area"]:["haste"]})}};
+ const rows=[60,60,60,100,100,100].map(kills=>({job:job.id,auto:true,stage:"map",mode:"raid",cardDifficulty:"普通",total:1000,kills,seconds:60,sums:[["advanced_investigate",500],["advanced_palm_strike",350],["asura_strike",150]]}));
+ const spec=learnFlow(ctx,{},job,"raid",{key:JSON.stringify(["map","普通",1]),n:6},rows);
+ for(const [slot,key] of [["weapon","r.advanced_investigate.4"],["shield","r.advanced_palm_strike.4"],["acc2","y.advanced_palm_strike.area.4"]]){
+   assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,ctx.skillJewels),[key,key]);
+ }
+});
+test("Second phase MVP orange presets keep one rate gem only on Gunslinger",()=>{
+ for(const id of ["paladin","high_priest","champion","whitesmith","creator","gunslinger"]){
+   const spec=LOADOUT_JOBS.find(j=>j.id===id).modes.boss;
+   const gems=["head_top","head_mid","head_low"].flatMap(slot=>recommendedJewelsForSlot(spec,"boss",slot,{}));
+   assert.equal(gems.filter(x=>x==="o.critDmg.4").length,id==="gunslinger"?5:6);
+ }
+});

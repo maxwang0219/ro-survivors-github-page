@@ -645,6 +645,17 @@ def main():
                 for slot in ("acc1", "acc2"):
                     effect = "area" if slot == "acc2" and yellow["area"] else "haste"
                     spec.setdefault(key, {})[slot] = [f"y.{target}.{effect}.4"] * 2
+            for slot, pair in source_build.get("splitGems", {}).items():
+                if slot not in ("shield", "acc2") or not spec["gear"].get(slot) or len(pair) != 2:
+                    raise ValueError(f"Invalid split slot for {jid}/{mode}")
+                for gem in pair:
+                    parts = gem.split(".")
+                    if len(parts) < 3 or parts[1] not in ids or parts[1] != spec["skill"] or (
+                        gem != f"r.{parts[1]}.4" if slot == "shield" else
+                        gem not in (f"y.{parts[1]}.area.4", f"y.{parts[1]}.haste.4")
+                    ):
+                        raise ValueError(f"Invalid split gem for {jid}/{mode}: {gem}")
+                spec.setdefault("testedJewels", {})[slot] = pair
             count = source_build.get("blueDrCount")
             if count is not None:
                 if count not in (1, 2, 3, 4):

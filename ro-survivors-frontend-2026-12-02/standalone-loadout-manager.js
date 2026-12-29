@@ -1094,6 +1094,15 @@ export function flowFactor(id,mode){
   }
   return value;
 }
+// Newest first. Ignore legacy records with no kill count and short starts.
+export function wavePressure(rows,profile,history){
+  if(profile.crowd<.7)return false;
+  if(history?.style==="防禦")return true;
+  const rates=rows.filter(r=>Number.isFinite(r.kills)&&r.kills>=0&&r.seconds>=30).map(r=>r.kills/r.seconds);
+  if(rates.length<6)return false;
+  const median=a=>a.sort((x,y)=>x-y)[1];
+  return median(rates.slice(0,3))<.85*median(rates.slice(3,6));
+}
 export function learnFlow(ctx, hero, job, mode, history, source) {
   const base=job.modes[mode];
   if (!base || !history || history.n<5) return base;
@@ -1148,21 +1157,41 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
   const spec={...base,gearSkills,weaponSkills,gearSkill:gearSkills[0],skill:focus,deity:focus,skillIds:ids,
     slots5:ids.map(id=>base.slots5[base.skillIds.indexOf(id)]??labels.get(id)??id)};
   const tuned={};
+  const pressure=wavePressure(rows,flowProfile,history);
+  const ranked=attacks.slice().sort((a,b)=>rank(b)*(1+coverage(b)*.2)-rank(a)*(1+coverage(a)*.2));
+  const red=ranked.filter(id=>score(id)>=.15&&!customOnlyRecipes.has(id)&&ctx.skillJewels?.lookup?.(id)?.dmg);
+  const split=!base.twoHand&&base.gear.shield?.length&&red.length>1&&
+    score(red[1])>=.20&&score(red[1])>=.5*score(red[0]);
+  const utility=ranked.filter(id=>score(id)>=.15&&!customOnlyRecipes.has(id)&&ctx.skillJewels?.lookup?.(id)?.utils?.includes("haste"));
   for(const slot of ["weapon","shield","acc1","acc2"]){
     if(!base.gear[slot]?.length)continue;
     const old=recommendedJewelsForSlot(base,mode,slot,ctx.skillJewels);
     if(old.length!==2||!old.every(k=>/^[ry]\./.test(k)))continue;
     const before=old[0].split(".")[1];
-    const ranked=attacks.slice().sort((a,b)=>rank(b)*(1+coverage(b)*.2)-rank(a)*(1+coverage(a)*.2));
+    if(split&&old[0][0]==="r"){
+      const key="r."+red[slot==="shield"?1:0]+".4";
+      if(!ctx.parseJewel||ctx.parseJewel(key)){
+        if(key!==old[0])tuned[slot]=[key,key];
+        continue;
+      }
+    }
     const pick=ranked.find(id=>{
       if(customOnlyRecipes.has(id)||score(id)<.15||score(id)<=score(before)+.06)return false;
       const recipe=ctx.skillJewels?.lookup?.(id);
       return old[0][0]==="r"?recipe?.dmg:recipe?.utils?.length;
     });
-    if(slot==="acc2"&&flowProfile.crowd>=.7&&history.style==="防禦"){
+    if(slot==="acc2"&&pressure){
       const areaId=ranked.find(id=>coverage(id)&&score(id)>=.15&&!customOnlyRecipes.has(id));
       const key="y."+areaId+".area.4";
       if(areaId&&(!ctx.parseJewel||ctx.parseJewel(key))){tuned[slot]=[key,key];continue;}
+    }
+    if(old[0][0]==="y"&&utility.length&&(pressure||mode==="boss"||split)){
+      const id=slot==="acc2"&&split&&utility.includes(red[1])?red[1]:utility[0];
+      const key="y."+id+".haste.4";
+      if(!ctx.parseJewel||ctx.parseJewel(key)){
+        if(key!==old[0])tuned[slot]=[key,key];
+        continue;
+      }
     }
     if(!pick)continue;
     const pair=recommendedJewelsForSlot({...spec,testedJewels:null,recommendedJewels:null,gearSkills:[]},mode,slot,ctx.skillJewels,pick);
@@ -1316,6 +1345,25 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
     const key=h.copy.jewels[h.index];
     if(!/^[ry]\./.test(key)||venomSpec(spec)||!spec.calibration?.tuned?.[h.slot])continue;
     if(h.want!==key&&bag[h.want]>0&&(!ctx.parseJewel||ctx.parseJewel(h.want)))put(h,h.want);
+  }
+  // Compare every feasible crit split on the actual final gear, including
+  // changes in DEX/LUK. Keep stock and sockets unchanged during trials.
+  const critHoles=holes.filter(h=>["o.crit.4","o.critDmg.4"].includes(h.copy.jewels[h.index]));
+  if(critHoles.length===6){
+    const rate="o.crit.4",damage="o.critDmg.4";
+    const original=critHoles.map(h=>h.copy.jewels[h.index]);
+    const n=original.filter(k=>k===rate).length;
+    let winner=n,best=score(ctx.stats(draft));
+    for(let count=Math.max(0,n-(bag[damage]||0));count<=Math.min(6,n+(bag[rate]||0));count++){
+      critHoles.forEach((h,i)=>h.copy.jewels[h.index]=i<count?rate:damage);
+      const value=score(ctx.stats(draft));
+      if(value>best+1e-7){winner=count;best=value;}
+    }
+    critHoles.forEach((h,i)=>h.copy.jewels[h.index]=original[i]);
+    for(const h of critHoles){
+      if(winner>n&&h.copy.jewels[h.index]===damage){put(h,rate);winner--;}
+      else if(winner<n&&h.copy.jewels[h.index]===rate){put(h,damage);winner++;}
+    }
   }
   // Revisit prior colours when a later change alters a cap or crit return.
   let current=ctx.stats(draft);

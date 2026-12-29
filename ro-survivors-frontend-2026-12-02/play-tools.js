@@ -899,6 +899,7 @@ export function realRun(game,hero,win,api){
     try{plan=JSON.parse(localStorage.getItem("leiji.plan.v1."+hero.id)||"null")}catch{}
     const flow=readPref("flow."+hero.id,null);
     if(flow?.jobId&&flow?.mode)loadout=flow;
+    if(game._m7Q&&Number.isSafeInteger(game.kills)&&game.kills>=0)row.kills=game.kills;
     const runState=game._m7Q??{};
     if(game._m7Q&&typeof game.basicAttack==="string")row.basicId=game.basicAttack.slice(0,64);
     if(game._m7Q&&Array.isArray(game.slots))row.activeSkills=game.slots.filter(id=>typeof id==="string"&&id.length<=64).slice(0,5);
