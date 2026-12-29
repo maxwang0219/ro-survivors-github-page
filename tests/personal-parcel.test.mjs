@@ -1454,8 +1454,8 @@ test("owner v2.9.10 LK spears and Stalker stiletto (4 pcs) require verification 
     we:{pierce:{},back_stab:{},raid:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[12].attach.gear.length,4);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==12),letter=>letter.id);
+  assert.equal(inbox.mail[13].attach.gear.length,4);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==13),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2910Weapons());
@@ -1477,9 +1477,9 @@ test("owner v2.9.14 Raid weapons (1558, 13301) and cards (4099, 4112) require ve
     we:{heavens_drive:{},earth_spike:{},magnus_exorcismus:{},huuma:{},kunai:{}},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[11].attach.gear.length,5);
-  assert.deepEqual({...inbox.mail[11].attach.cards},{4099:100,4112:100});
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==11),letter=>letter.id);
+  assert.equal(inbox.mail[12].attach.gear.length,5);
+  assert.deepEqual({...inbox.mail[12].attach.cards},{4099:100,4112:100});
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==12),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2914Raid());
@@ -1514,8 +1514,8 @@ test("owner v2.10.0 Turtle Island 7 cards x100 require verification and claim cl
     LOADOUT_JOBS,
     Zt:Object.fromEntries(turtleIds.map(id=>[id,{id}]))});
   const inbox=ctx.customInbox();
-  assert.deepEqual({...inbox.mail[10].attach.cards},Object.fromEntries(turtleIds.map(id=>[id,100])));
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==10),letter=>letter.id);
+  assert.deepEqual({...inbox.mail[11].attach.cards},Object.fromEntries(turtleIds.map(id=>[id,100])));
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==11),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2100TurtleCards());
@@ -1537,7 +1537,7 @@ test("owner v2.10.7 32 valid headgears (2212, 5113, 18893) require verification 
     we:Object.fromEntries(skills.map(s=>[s,{}])),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  const g=inbox.mail[9].attach.gear;
+  const g=inbox.mail[10].attach.gear;
   assert.equal(g.length,32);
   for(const it of g){
     assert.ok(it.itemId!==2260);
@@ -1548,7 +1548,7 @@ test("owner v2.10.7 32 valid headgears (2212, 5113, 18893) require verification 
     assert.ok(it.affixes.some(a=>a.stat==="skill"&&a.value===0.20));
     assert.ok(!it.affixes.some(a=>a.stat==="discovery"));
   }
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==9),letter=>letter.id);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==10),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2107HeadgearV2());
@@ -1567,9 +1567,9 @@ test("owner v2.11.4 Phreeoni card #4121 x100 and pet #9151 require verification 
     Zt:{4121:{id:4121}},
     D5:500});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[8].attach.cards[4121],100);
-  assert.deepEqual(JSON.parse(JSON.stringify(inbox.mail[8].attach.pets)),[{item:9151}]);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==8),letter=>letter.id);
+  assert.equal(inbox.mail[9].attach.cards[4121],100);
+  assert.deepEqual(JSON.parse(JSON.stringify(inbox.mail[9].attach.pets)),[{item:9151}]);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==9),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2114Phreeoni());
@@ -1590,7 +1590,7 @@ test("owner v2.11.5 T4 gap-fill 109 pieces cover every 68-build slot with skill,
     we:new Proxy({},{get:()=>({})}),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  const letter=inbox.mail[7];
+  const letter=inbox.mail[8];
   const g=letter.attach.gear;
   assert.equal(g.length,109);
   const STAT=new Set(["str","agi","vit","int","dex","luk"]);
@@ -1627,7 +1627,7 @@ test("owner v2.11.5 T4 gap-fill 109 pieces cover every 68-build slot with skill,
     }
   }
   assert.deepEqual(blocked,[]);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==7),m=>m.id);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==8),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2115GapFill());
@@ -1647,7 +1647,7 @@ test("owner v2.11.5 Priest Grand Cross #1528 T4 relic (INT/VIT +4% CD +20% Magnu
     we:{magnus_exorcismus:{}},
     ig:()=>4,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  const letter=inbox.mail[6];
+  const letter=inbox.mail[7];
   const g=letter.attach.gear;
   assert.equal(g.length,1);
   assert.equal(g[0].itemId,1528);
@@ -1658,7 +1658,7 @@ test("owner v2.11.5 Priest Grand Cross #1528 T4 relic (INT/VIT +4% CD +20% Magnu
     {stat:"int",value:4},{stat:"vit",value:4},{stat:"cd",value:0.04},
     {stat:"armor",value:1.6},{stat:"skill",skill:"magnus_exorcismus",value:0.20}
   ]);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==6),m=>m.id);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==7),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2115PriestCross());
@@ -1679,7 +1679,7 @@ test("owner v2.13.0 Codex T4 suggested replacements (54 pcs) require verificatio
     we:new Proxy({},{get:()=>({})}),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  const letter=inbox.mail[5];
+  const letter=inbox.mail[6];
   const g=letter.attach.gear;
   assert.equal(g.length,54);
   const STAT=new Set(["str","agi","vit","int","dex","luk"]);
@@ -1696,7 +1696,7 @@ test("owner v2.13.0 Codex T4 suggested replacements (54 pcs) require verificatio
   assert.ok(g.some(it=>it.itemId===1219&&it.affixes.some(a=>a.skill==="back_stab")));
   assert.ok(g.some(it=>it.itemId===2288&&it.affixes.some(a=>a.skill==="grimtooth")));
   assert.ok(g.some(it=>it.itemId===1812&&it.affixes.some(a=>a.skill==="falling_star")));
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==5),m=>m.id);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==6),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2130CodexAlts());
@@ -1716,7 +1716,7 @@ test("owner v2.13.0 missing 2 headgears (#2288, #2235) + 11 raid shields (#2110)
     we:new Proxy({},{get:()=>({})}),
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.customInbox();
-  const letter=inbox.mail[4];
+  const letter=inbox.mail[5];
   const g=letter.attach.gear;
   assert.equal(g.length,13);
   assert.deepEqual(Array.from(g.slice(0,2),x=>x.itemId),[2288,2235]);
@@ -1727,7 +1727,7 @@ test("owner v2.13.0 missing 2 headgears (#2288, #2235) + 11 raid shields (#2110)
     assert.ok(it.affixes.some(a=>a.stat==="skill"&&a.value===0.20));
     assert.ok(!it.affixes.some(a=>a.stat==="discovery"));
   }
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==4),m=>m.id);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==5),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2130Headgear2());
@@ -1742,8 +1742,8 @@ test("owner v2.13.0 Ktullanux Crystal Dragon card #4419 x50 requires verificatio
   const {ctx,get}=fixture();
   Object.assign(ctx,{LOADOUT_JOBS,Zt:{4419:{id:4419}}});
   const inbox=ctx.customInbox();
-  assert.equal(inbox.mail[3].attach.cards[4419],50);
-  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==3),m=>m.id);
+  assert.equal(inbox.mail[4].attach.cards[4419],50);
+  const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==4),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2130Ktullanux());
@@ -1828,10 +1828,10 @@ test("owner v2.15.0 Nameless Abbey S/A-tier cards (#4145, #4438, #4439 x50) requ
   const {ctx,get}=fixture();
   Object.assign(ctx,{LOADOUT_JOBS,Zt:{4145:{id:4145},4438:{id:4438},4439:{id:4439}}});
   const inbox=ctx.customInbox();
-  const letter=inbox.mail[0];
-  assert.equal(letter.id,-21504145);
+  const letter=inbox.mail.find(m=>m.id===-21504145);
+  assert.ok(letter);
   assert.deepEqual({...letter.attach.cards},{4145:50,4438:50,4439:50});
-  const oldIds=Array.from(inbox.mail.slice(1),m=>m.id);
+  const oldIds=Array.from(inbox.mail.filter(m=>m.id!==-21504145),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);
   assert.throws(()=>ctx.claimV2150AbbeyCards());
@@ -1843,4 +1843,47 @@ test("owner v2.15.0 Nameless Abbey S/A-tier cards (#4145, #4438, #4439 x50) requ
   assert.equal(acc.cards[4439],50);
   assert.deepEqual(Array.from(ctx.customInbox().mail,m=>m.id),oldIds);
   assert.throws(()=>ctx.claimV2150AbbeyCards());
+});
+
+test("owner v2.15.0 Kaho Horn x68 + Bloody Roar x2 parcel delivers 70 clean unrefined T4 Relic items for owner only",()=>{
+  const {ctx,get}=fixture();
+  let uid=0;
+  Object.assign(ctx,{
+    LOADOUT_JOBS,
+    Ae:new Proxy({},{get:(_,k)=>({id:Number(k)})}),
+    we:new Proxy({},{get:(_,k)=>({id:k})}),
+    ig:()=>2,
+    Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})
+  });
+  const inbox=ctx.customInbox();
+  const letter=inbox.mail[0];
+  assert.equal(letter.id,-21505013);
+  const g=letter.attach.gear;
+  assert.equal(g.length,70);
+  const kahos=g.filter(it=>it.itemId===5013);
+  const bloodys=g.filter(it=>it.itemId===1265);
+  assert.equal(kahos.length,68);
+  assert.equal(bloodys.length,2);
+  for(const it of g){
+    assert.equal(it.tier,4);assert.equal(it.quality,5);assert.equal(it.refine,0);
+    assert.equal(it.affixes.length,5);
+    assert.ok(it.affixes.some(a=>a.stat==="cd"&&a.value===0.04));
+    assert.ok(!it.affixes.some(a=>a.stat==="discovery"));
+    assert.ok(it.affixes[4].stat==="basic"?it.affixes[4].value===0.20:(it.affixes[4].stat==="skill"&&it.affixes[4].value===0.20));
+  }
+  assert.deepEqual(Array.from(bloodys[0].affixes,a=>({...a})),[
+    {stat:"str",value:4},{stat:"vit",value:4},{stat:"cd",value:0.04},{stat:"armor",value:1.6},{stat:"skill",skill:"venom_knife",value:0.20}
+  ]);
+  assert.deepEqual(Array.from(bloodys[1].affixes,a=>({...a})),[
+    {stat:"str",value:4},{stat:"luk",value:4},{stat:"cd",value:0.04},{stat:"spd",value:0.04},{stat:"skill",skill:"venom_knife",value:0.20}
+  ]);
+  const oldIds=Array.from(inbox.mail.slice(1),m=>m.id);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2150KahoBloody());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimV2150KahoBloody();
+  assert.equal(get("account").inventory.length,70);
+  assert.deepEqual(Array.from(ctx.customInbox().mail,m=>m.id),oldIds);
+  assert.throws(()=>ctx.claimV2150KahoBloody());
 });
