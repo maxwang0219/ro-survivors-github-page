@@ -58,3 +58,55 @@ test("raid armor stays locked across stages, weapon variants and future raids",(
  assert.deepEqual(raidArmor([4299,4386]),[4386,4299]);
  assert.deepEqual(raidArmor([4099,4417]),[4386,4099]);
 });
+
+import {raidLoss,raidExit,raidWarning,raidRecord,raidSpell,squadIncoming,planTeam,scoreParty} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {raidBlue,scoringProfile} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+test("raid: independent wards, spell break, resistance and clock cooldown",()=>{
+ const game={time:1},ext={magicWardChance:.05,spellBreakChance:.08,magicResist:.1},m={build:{stats:{ext}},hp:1000,max:1000};
+ const hit=(v,magic=true)=>squadIncoming(game,m,100,null,false,magic,()=>v);
+ assert.equal(hit(.01),0);assert.equal(hit(1),0);assert.equal(hit(1,false),100);
+ game.time=3.1;assert.equal(hit(.06),0);assert.equal(hit(1),90);
+ ext.clockGuard=.4;m.max=400;assert.equal(hit(1),54);assert.equal(hit(1),90);
+ game.time+=8;assert.equal(hit(1),54);
+});
+test("raid: intersecting telegraphs hit each virtual member once per spell",()=>{
+ let hits=0;
+ const g={raid:{},soloSquad:{members:[1,2,3].map(mid=>({mid,x:mid,hp:10,hit(n,b,magic){assert.equal(n,20);assert.ok(magic);hits++}}))}};
+ const spell=raidSpell(g,{damage:10},2,()=>{});
+ for(let i=0;i<2;i++)spell.raidImpact(2,(radius,x)=>x<=radius);
+ assert.equal(hits,2);
+});
+test("raid: warning expiry, different exits, pools and portal priority",()=>{
+ const p={x:0,y:0},g={_m7Q:{},raid:{state:{}},time:0,player:p},boss={def:{boss:"mini"}};
+ raidWarning(g,boss,90,2,(radius,x,y)=>Math.hypot(x,y)<radius);
+ const go=(pos,i)=>raidExit(g,pos,0,0,()=>true,i);
+ const a=go(p,0),b=go({...p},1);
+ assert.ok(Math.hypot(...a)>=90);assert.notDeepEqual(a,b);
+ g.time=3;assert.equal(go(p,0),undefined);
+ g.raid.pools=[p];g.script={raidPools:{radius:60}};assert.ok(go(p,0));
+ g.raid.state.gateAt=10;assert.equal(go(p,0),undefined);
+});
+test("raid: loss sources, missing legacy rows, squad adaptation and stages",()=>{
+ const boss={def:{boss:"mvp"}},g={_m7Q:{},raid:{boss},stats:{maxHp:100}};
+ raidLoss(g,{},3,false);raidLoss(g,{def:{boss:"mini"}},45,true);raidLoss(g,null,5,false,true);
+ assert.deepEqual(raidRecord([{}, {rx:g.raidLosses}]),[1,1,1,1,1,1]);
+ const h={n:5,deaths:3,style:"防禦",rx:[0,1,2,2,2,2]};
+ assert.deepEqual(raidBlue(["b.dr.4","b.hp.4"],"armor","raid","star_gladiator",h),["b.dr.4","b.dr.4"]);
+ let n=0;
+ for(const j of LOADOUT_JOBS)for(const stage of ["abyss_03","abbey_03"])for(let count=1;count<=5;count++){
+   const options={stage,raid:true,difficulty:"固定"};
+   const cfg=planTeam({strategy:"auto",enabled:count>1,count,members:[]},j,"raid",options).config;
+   const party=scoreParty(cfg);
+   assert.equal(party.count,count);
+   const a=scoringProfile("raid",cfg,h),b=scoringProfile("raid",cfg,null);
+   assert.ok(a.move>b.move&&a.magic>b.magic&&a.life>b.life);
+   if(count>1){
+     const rows=Array.from({length:5},(_,i)=>({auto:true,job:j.id,mode:"raid",stage,squad:count,party:party.key,teamMode:"auto",cardDifficulty:"固定",seconds:20,at:1000-i,rx:[0,0,1,0,1,0]}));
+     const picked=planTeam(cfg,j,"raid",{...options,rows});
+     assert.match(picked.reason,/毒池/);
+     assert.doesNotMatch(planTeam(cfg,j,"raid",{...options,stage:"other",rows}).reason,/毒池/);
+   }
+   n++;
+ }
+ assert.equal(n,170);
+});

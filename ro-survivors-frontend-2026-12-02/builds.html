@@ -1149,6 +1149,7 @@ function socketSummary(job, mode, cfg){
   </section>`;
 }
 
+const RAID_NOTES={"lord_knight":"坦克姿態時先查減傷溢出，再將多餘藍寶石改 HP。","paladin":"保留雙共鳴及雙雪獸，受重擊時比較一張惡魔波利的實際減傷。","high_wizard":"保留單手杖與盾。若常在詠唱中受擊，先調整走位與施法時機。","professor":"維持預言錄循環，達減傷上限後將多餘藍石改 HP。","sniper":"雙手弩無盾，先保留復活與魔法抵銷，勿用物防取代。","clown":"保留鏡盾，觀察演奏與撤離是否衝突。","gypsy":"頭上與其他職業不同，頻繁受重擊時比較龍之爪頭盔。","high_priest":"主補優先保留技能循環，兩人團配坦克，勿預設一定有第二補。","champion":"近身爆發易遇預警，保留盾，依王戰死亡調整 HP。","assassin_cross":"拳刃與雙刀分開判斷爆擊，雙刀保留毒刃冷卻，兩套護甲卡一致。","stalker":"血拳刃與盾先保留，背刺後避免回到地面持續傷害區。","whitesmith":"雙手斧無盾，連續受傷時先評估披肩與 HP。","creator":"保留盾與投擲技能，檢查通用減傷是否已滿。","star_gladiator":"目前減傷藍石只有兩顆，未達上限且反覆倒地才比較三顆，各自核對雙火焰龜是否溢出。","soul_linker":"保留單手杖與盾，先維持施法循環。","ninja":"保留 DEX 綠石與飾品 VIT，無盾時比較 HP 與有效減傷。","gunslinger":"保留 DEX 綠石，狙擊中斷時先改善走位，爆傷橘石依實際爆率調整。"};
 function renderDetail(){
   const j = JOBS.find(x => x.id === currentId) || JOBS[0];
   document.querySelectorAll(".pill").forEach(p => p.classList.toggle("active", p.dataset.job === j.id));
@@ -1270,7 +1271,7 @@ function renderDetail(){
       ${Object.entries(RAID_BUILDS).map(([rid, r]) => `<button type="button" class="btn ${currentRaid===rid?"active":""}" data-raid="${rid}">${r.label}</button>`).join("")}
       <span class="muted" style="font-size:12px">（未來上游新增其他特殊副本，將自動於此擴充獨立分頁）</span>
     </div>
-    <div class="raid-banner">${raidMeta.banner}<br><strong>護甲固定 · 迪塔勒泰晤勒斯卡片（#4386）</strong>　受到魔法傷害 −10%。所有特殊副本推圖流皆保留一張，AI 只調整另一孔。</div>` : ""}
+    <div class="raid-banner">${raidMeta.banner}<br><strong>護甲固定 · 迪塔勒泰晤勒斯卡片（#4386）</strong>　受到魔法傷害 −10%。所有特殊副本推圖流皆保留一張，AI 只調整另一孔。<br><strong>雷基 · ${j.name}</strong> ${RAID_NOTES[j.id]||""}<br>飾品一推薦俄塞里斯與三頭龍。重擊時比較毛皮大衣及披肩減傷，持續傷害優先走位。紅黃石看主攻循環，綠石保留主屬，橘石看有效爆率，藍石達減傷上限後改生命。<br>單人重生存，兩人優先補師，三人補坦，四至五人再補爆發與清怪。主角兼任坦補時調整，保留手動與鎖定。各副本分開學習。</div>` : ""}
     <div class="grid grid-3" style="gap:8px">
       <button type="button" class="btn" id="jump-first-btn" style="width:100%${FIRST_TREES[j.id]?"":";display:none"}">${currentMode === "raid" ? `🐉 查看「${FIRST_TREES[j.id]?.firstJobLabel || "一轉"}」特殊副本 50 點天賦樹` : `🌱 查看「${FIRST_TREES[j.id]?.firstJobLabel || "一轉"}」${currentMode === "boss" && BOSS_FIRST_TREES[j.id] ? "打王專用" : (currentMode === "clear" || (currentMode === "hybrid" && j.id==="assassin_cross")) && CLEAR_FIRST_TREES[j.id] ? "推圖專用" : "推薦"} 50 點天賦樹`}</button>
       <button type="button" class="btn" id="jump-sim-btn" style="width:100%">${currentMode === "raid" ? `🐉 查看「${j.name}」特殊副本（${raidMeta.label}）天賦樹` : `🌳 查看「${j.name}」推薦天賦樹`}</button>

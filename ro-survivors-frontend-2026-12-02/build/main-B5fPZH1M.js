@@ -13,7 +13,7 @@ const MAYA_CARD = BOSSES.maya.card;
 const MAYA_WORLD_LOOT = BOSSES.maya.gear;
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import {beforeUpgrade as $beforePlus} from "../local-archive.js";
-import {matchesKeep,groupSlot,lootReview,saleRule,SELL_BELOW_RELIC,policies,transferDialog,favorite,quick,markFavorite,filterRows,cardCategories,soloRoster,memberKit,squadPanel,prepareTrainingTeam,startSquad,alertPanel,startDropAlerts} from "../play-tools.js";
+import {raidSpell,raidLoss,raidWarning,matchesKeep,groupSlot,lootReview,saleRule,SELL_BELOW_RELIC,policies,transferDialog,favorite,quick,markFavorite,filterRows,cardCategories,soloRoster,memberKit,squadPanel,prepareTrainingTeam,startSquad,alertPanel,startDropAlerts} from "../play-tools.js";
 import * as $fr9 from "../device-frames.js";const $resume9=new WeakMap();
 import * as $pX from "../ui-session.js";
 import {STANDALONE_GEAR_IDS as ptShop} from "../standalone-content.js";
@@ -4288,11 +4288,12 @@ const NT="ro-survivors.difficulty.v1";function Nr(){try{const a=JSON.parse(local
   const start = t.fixedWarning ? a.time : null;
   if (start === null) s /= bossAttackRate(e);
   if (a._m7Q && ['acidus','hydrolancer','detale'].includes(e.def.id)) $pX.trackAbyssWarning(a,e,t,s/1000,id);
+  if(a.raid&&a._m7Q)raidWarning(a,e,t,s/1000,id);
   const phase=e.tierFury,i=ei(a,t),r=!!e.def.t3||!!t.purple;
   if (t.overlay) i.mat.depthTest = false;
   r&&i.setTint(.68,.38,1),i.alpha=0;let l=0,c=-1,u=!1;a.addFx({view:new be,update(h){if(c<0&&(e.dead||e.removed||phase!==e.tierFury)&&(c=0),c>=0){c+=h;const f=Math.min(1,c/ks);return i.flash=u?1-f:0,i.alpha=1-f*f,f<1?!1:(i.dispose(),!0)}
   l = start === null ? l+h : Math.round((a.time-start)*1000);
-  const m=Math.min(1,l/s);return i.alpha=Math.min(1,l/140),i.progress=m,m<1||(c=0,u=!0,t.kind==="circle"&&Kn(a,t,t.r,r?14203135:16760992,300),o==null||o(),!a.player.dead&&id(t,a.player.x,a.player.y)&&n()),!1}})}const rO={str_dust:280,str_firehit1:128,str_firehit2:128,str_firehit3:128,str_holyhit:96,str_lightning:88};function je(a,e){e&&a.addFx(e)}function Oy(a,e,t,s,n,o=1,i=!1){const r=xt(e,t,s,Math.max(.25,Math.min(2.5,n*o/(rO[e]??128))));r&&i&&(r.upright=!1),je(a,r)}function Fe(a,e,t,s,n,o=!1){const i=(r,l,c)=>{o||H.play(r,l,c)};switch(e){case"dust":a.fx3d(t,s,new Fs("stone",{r:n,quiet:o})),o||a.shake(.2,Math.min(7,2+n/40)),i("hammerfall",.4,3);break;case"wood":a.fx3d(t,s,new Fs("wood",{r:n,quiet:o})),o||a.shake(.2,Math.min(6,2+n/45)),i("hammerfall",.35,3);break;case"ink":a.fx3d(t,s,new Fs("ink",{r:n,quiet:o})),i("ef_poisonattack",.3,3);break;case"venom":a.fx3d(t,s,new Fs("venom",{r:n,quiet:o})),i("ef_poisonattack",.35,3);break;case"rose":a.fx3d(t,s,new Fs("rose",{r:n,quiet:o})),i("magnus",.25,3);break;case"peach":a.fx3d(t,s,new Fs("peach",{r:n,quiet:o})),i("water_spray",.3,3);break;case"flour":a.fx3d(t,s,new Fs("flour",{r:n,quiet:o})),i("hammerfall",.25,3);break;case"jelly":a.fx3d(t,s,new Fs("jelly",{r:n,quiet:o})),i("water_spray",.3,3);break;case"fire":Oy(a,`str_firehit${1+Math.floor(oa()*3)}`,t,s,n,.9),i("ef_firehit",.35,4);break;case"blaze":a.fireWave(t,s,{shape:"ring",outer:n,duration:480,height:Math.min(130,50+n*.35),linger:900}),o||a.shake(.25,Math.min(6,2+n/50)),i("ef_firehit",.45,4);break;case"gold":a.fx3d(t,s,new f1({r:n,shards:o?Math.round(8+n*.15):void 0})),o||a.shake(.2,Math.min(6,2+n/50)),i("ef_coin",.4,4);break;case"holy":Oy(a,"str_holyhit",t,s,n,.9),i("magnus",.3,3);break;case"dark":{const r=re.sheet("fx_smoke").action("a0").dirs[0][0],l=Math.max(.3,Math.min(3,n*.9/Math.max(8,((r==null?void 0:r.width)??80)/2)));je(a,ze("fx_smoke",t,s,{tint:10116304,add:!1,scale:l})),i("ef_soulstrike",.35,3);break}case"shaman":{const r=re.sheet("fx_smoke").action("a0").dirs[0][0],l=Math.max(.3,Math.min(3.5,n*1.1/Math.max(8,((r==null?void 0:r.width)??80)/2)));je(a,ze("fx_smoke",t,s,{tint:13213951,add:!1,scale:l})),je(a,Ki(t,s,n,14203135,420)),o||a.shake(.2,Math.min(6,2+n/50)),i("ef_soulstrike",.4,3);break}case"sound":je(a,Ki(t,s,n,16773576,420)),i("mc_loud",.4,2);break;case"thunder":Oy(a,"str_lightning",t,s,n,.8),i("ef_thunderstorm",.3,4);break;case"slash":break;case"water":a.wave(t,s,{shape:"ring",outer:n,duration:700}),Bh(a,t,s,n*.5,Math.max(1,Math.round(n/45))),i("water_spray",.4,3);break}}function Bh(a,e,t,s,n,o=0,i=Math.PI*2){for(let r=0;r<n;r++){const l=o-i/2+i*(r+.5)/n,c=n===1?0:s;je(a,xt("str_waterhit",e+ee(l)*c,t+Q(l)*c,.6+oa()*.25))}}function darkTrail(a,e,t,s,n,o,i){const r=a.zoneDecal("circle");r.setTint(.42,.22,.55),r.x=t,r.y=s,r.w=r.h=2*n,r.alpha=0,r.darkTrail=!0;let l=0;a.addFx({view:new be,update(c){l+=c/1e3;return r.alpha=l<.2?.7*l/.2:l<o?.7:Math.max(0,.7*(1-(l-o)/.4)),l<o+.4?!1:(r.dispose(),!0)}});for(let c=1;c<=Math.floor(o/.5);c++)a.schedule(.15+c*.5,()=>{!e.dead&&!a.player.dead&&ye(a.player.x-t,a.player.y-s)<n+St&&ue(a,e,i)})}function g1(a,e,t,s,n,o,i){a.firePatch(t,s,{r:n,duration:o*1e3,warn:!0});for(let r=1;r<=Math.floor(o/.5);r++)a.schedule(.15+r*.5,()=>{!e.dead&&!a.player.dead&&ye(a.player.x-t,a.player.y-s)<n+St&&ue(a,e,i,false,true)})}function qf(a,e,t){const s=new pw({text:`${d(e.def.name)}: ${d(t)}!!`,style:{fontFamily:"Nunito, Segoe UI, sans-serif",fontSize:13,fontWeight:"800",fill:16777215,stroke:{color:4860450,width:3}},resolution:2});s.anchor.set(.5,1);const n=new be;n.addChild(s);let o=0;a.addFx({view:n,upright:!0,lift:(e.sprite.height||100)+28,anchor:{get x(){return e.x},get y(){return e.y}},update(r){return o+=r,n.alpha=o<1400?1:Math.max(0,1-(o-1400)/300),o>=1700||e.dead}},!0);const i=Object.values(e.sprite.sheet.action("attack").sounds)[0];i&&H.play(i,.45,2)}// Snow Festival bosses are tier 4: their skills hit for their own damage, like the other tier 4 bosses.
+  const m=Math.min(1,l/s);return i.alpha=Math.min(1,l/140),i.progress=m,m<1||(c=0,u=!0,t.kind==="circle"&&Kn(a,t,t.r,r?14203135:16760992,300),o==null||o(),n?.raidImpact?.(t,id),!a.player.dead&&id(t,a.player.x,a.player.y)&&n()),!1}})}const rO={str_dust:280,str_firehit1:128,str_firehit2:128,str_firehit3:128,str_holyhit:96,str_lightning:88};function je(a,e){e&&a.addFx(e)}function Oy(a,e,t,s,n,o=1,i=!1){const r=xt(e,t,s,Math.max(.25,Math.min(2.5,n*o/(rO[e]??128))));r&&i&&(r.upright=!1),je(a,r)}function Fe(a,e,t,s,n,o=!1){const i=(r,l,c)=>{o||H.play(r,l,c)};switch(e){case"dust":a.fx3d(t,s,new Fs("stone",{r:n,quiet:o})),o||a.shake(.2,Math.min(7,2+n/40)),i("hammerfall",.4,3);break;case"wood":a.fx3d(t,s,new Fs("wood",{r:n,quiet:o})),o||a.shake(.2,Math.min(6,2+n/45)),i("hammerfall",.35,3);break;case"ink":a.fx3d(t,s,new Fs("ink",{r:n,quiet:o})),i("ef_poisonattack",.3,3);break;case"venom":a.fx3d(t,s,new Fs("venom",{r:n,quiet:o})),i("ef_poisonattack",.35,3);break;case"rose":a.fx3d(t,s,new Fs("rose",{r:n,quiet:o})),i("magnus",.25,3);break;case"peach":a.fx3d(t,s,new Fs("peach",{r:n,quiet:o})),i("water_spray",.3,3);break;case"flour":a.fx3d(t,s,new Fs("flour",{r:n,quiet:o})),i("hammerfall",.25,3);break;case"jelly":a.fx3d(t,s,new Fs("jelly",{r:n,quiet:o})),i("water_spray",.3,3);break;case"fire":Oy(a,`str_firehit${1+Math.floor(oa()*3)}`,t,s,n,.9),i("ef_firehit",.35,4);break;case"blaze":a.fireWave(t,s,{shape:"ring",outer:n,duration:480,height:Math.min(130,50+n*.35),linger:900}),o||a.shake(.25,Math.min(6,2+n/50)),i("ef_firehit",.45,4);break;case"gold":a.fx3d(t,s,new f1({r:n,shards:o?Math.round(8+n*.15):void 0})),o||a.shake(.2,Math.min(6,2+n/50)),i("ef_coin",.4,4);break;case"holy":Oy(a,"str_holyhit",t,s,n,.9),i("magnus",.3,3);break;case"dark":{const r=re.sheet("fx_smoke").action("a0").dirs[0][0],l=Math.max(.3,Math.min(3,n*.9/Math.max(8,((r==null?void 0:r.width)??80)/2)));je(a,ze("fx_smoke",t,s,{tint:10116304,add:!1,scale:l})),i("ef_soulstrike",.35,3);break}case"shaman":{const r=re.sheet("fx_smoke").action("a0").dirs[0][0],l=Math.max(.3,Math.min(3.5,n*1.1/Math.max(8,((r==null?void 0:r.width)??80)/2)));je(a,ze("fx_smoke",t,s,{tint:13213951,add:!1,scale:l})),je(a,Ki(t,s,n,14203135,420)),o||a.shake(.2,Math.min(6,2+n/50)),i("ef_soulstrike",.4,3);break}case"sound":je(a,Ki(t,s,n,16773576,420)),i("mc_loud",.4,2);break;case"thunder":Oy(a,"str_lightning",t,s,n,.8),i("ef_thunderstorm",.3,4);break;case"slash":break;case"water":a.wave(t,s,{shape:"ring",outer:n,duration:700}),Bh(a,t,s,n*.5,Math.max(1,Math.round(n/45))),i("water_spray",.4,3);break}}function Bh(a,e,t,s,n,o=0,i=Math.PI*2){for(let r=0;r<n;r++){const l=o-i/2+i*(r+.5)/n,c=n===1?0:s;je(a,xt("str_waterhit",e+ee(l)*c,t+Q(l)*c,.6+oa()*.25))}}function darkTrail(a,e,t,s,n,o,i){const r=a.zoneDecal("circle");r.setTint(.42,.22,.55),r.x=t,r.y=s,r.w=r.h=2*n,r.alpha=0,r.darkTrail=!0;let l=0;a.addFx({view:new be,update(c){l+=c/1e3;return r.alpha=l<.2?.7*l/.2:l<o?.7:Math.max(0,.7*(1-(l-o)/.4)),l<o+.4?!1:(r.dispose(),!0)}});for(let c=1;c<=Math.floor(o/.5);c++)a.schedule(.15+c*.5,()=>{!e.dead&&!a.player.dead&&ye(a.player.x-t,a.player.y-s)<n+St&&ue(a,e,i)})}function g1(a,e,t,s,n,o,i){a.firePatch(t,s,{r:n,duration:o*1e3,warn:!0});for(let r=1;r<=Math.floor(o/.5);r++)a.schedule(.15+r*.5,()=>{!e.dead&&!a.player.dead&&ye(a.player.x-t,a.player.y-s)<n+St&&ue(a,e,i,false,true)})}function qf(a,e,t){const s=new pw({text:`${d(e.def.name)}: ${d(t)}!!`,style:{fontFamily:"Nunito, Segoe UI, sans-serif",fontSize:13,fontWeight:"800",fill:16777215,stroke:{color:4860450,width:3}},resolution:2});s.anchor.set(.5,1);const n=new be;n.addChild(s);let o=0;a.addFx({view:n,upright:!0,lift:(e.sprite.height||100)+28,anchor:{get x(){return e.x},get y(){return e.y}},update(r){return o+=r,n.alpha=o<1400?1:Math.max(0,1-(o-1400)/300),o>=1700||e.dead}},!0);const i=Object.values(e.sprite.sheet.action("attack").sounds)[0];i&&H.play(i,.45,2)}// Snow Festival bosses are tier 4: their skills hit for their own damage, like the other tier 4 bosses.
 const lO={dancing_dragon:1.5,live_peach_tree:1.5,wanderer:1.5,wooden_golem:1.5,rice_cake_boy:1.5,spring_rabbit:1.5,bacsojin:1.5,dark_snake_lord:1.5};function ue(a,e,t,magic=false,fire=false){if(e.def.t3)return ti(a,e,t);a.hurtPlayer(e.damage*t*(lO[e.def.id]??1),e,false,magic,fire)}function ti(a,e,t){(B2.get(e)??-1)>a.time||(B2.set(e,a.time+cO),a.hurtPlayer(a.stats.maxHp*t,e,!0))}const B2=new WeakMap,cO=3;function Ze(a,e,t){a.face(e-a.x||.01,t-a.y)}function Na(a,e,t,s="dust"){return(n,o,i)=>{const{x:r,y:l}=i.aim(),c=o.x,u=o.y,h=Math.min(420,e*.45);Ze(o,r,l),ke(n,o,{kind:"circle",x:r,y:l,r:a},e,()=>ue(n,o,t,false,isFireBurst(s)),()=>Fe(n,s,r,l,a));let m=0;return n.addFx({view:new be,update(f){if(o.dead)return o.sprite.y=0,!0;m+=f;const g=(m-(e-h))/h;if(g<=0)return!1;const y=Math.min(1,g);return o.x=c+(r-c)*y,o.y=u+(l-u)*y,o.sprite.y=-Q(y*Math.PI)*110,y<1?!1:(o.sprite.y=0,o.setState("attack"),!0)}}),e/1e3+.3}}function Qa(a,e,t,s,n="dust",o={}){const{trailFire:i,darkTrail:dk,acidTrail:ac}=o;return(r,l,c)=>{const u=c.aim(),h=Ne(u.y-l.y,u.x-l.x),m=l.x,f=l.y;const distance=pyramidChargeDistance(r,m,f,h,a);Ze(l,u.x,u.y);const g=280;return ke(r,l,{kind:"line",x:m,y:f,ang:h,len:distance,w:e},t,()=>canPyramidMeleeHit(r,l,r.player)&&ue(r,l,s,false,isFireBurst(n)),()=>{let y=0,p=0;const b=Math.max(2,Math.round(distance/(e*1.6)));l.setState("attack"),o.streak&&r.fx3d(m,f,new oi({len:distance,w:e,angle:h,reveal:g,fade:900})),r.addFx({view:new be,update(v){if(l.dead)return!0;y+=v;const x=Math.min(1,y/g),k=m+ee(h)*distance*x,M=f+Q(h)*distance*x;for([l.x,l.y]=r.walk?(usesSweptMovement(r)?r.walk.resolveSwept(l.x,l.y,k,M):r.walk.resolve(l.x,l.y,k,M)):[k,M];p<b&&x>=(p+.5)/b;)p++,Fe(r,n,l.x,l.y,e*.5,p>1),i&&g1(r,l,l.x,l.y,e*.55,i.secs,i.mult),dk&&darkTrail(r,l,l.x,l.y,e*.55,dk.secs,dk.mult),ac&&antAcidTrail(r,l,l.x,l.y,e*.55,ac.secs,ac.mult);return!(x<1)}})}),(t+g)/1e3+.2}}function dO(a,e,t,s,n,o,i){return(r,l,c)=>{let u=a;const h=c.aim(),m=Ne(h.y-l.y,h.x-l.x),f=c.rnd()<.5?-1:1,g=[l.x],y=[l.y],p=[];for(let k=0;k<u*2;k++){const M=k>=u,E=M?k-u:k,$=m+(M?Math.PI:0)+t*(E%2===0?f:-f);p.push($),g.push(g[k]+ee($)*e),y.push(y[k]+Q($)*e)}u*=2,Ze(l,g[1],y[1]);const b=n/1e3/u;for(let k=0;k<u;k++){const[M,E,$]=[g[k],y[k],p[k]];r.schedule(k*b,()=>{l.dead||ke(r,l,{kind:"line",x:M,y:E,ang:$,len:e,w:s},n+(k+1)*o-k*b*1e3,()=>ue(r,l,i,false,true),()=>{r.fx3d(M,E,new oi({len:e,w:s,angle:$,reveal:o,fade:700,fire:!0})),Fe(r,"fire",g[k+1],y[k+1],s*.7,k>0)})})}let v=-n,x=-1;return r.addFx({view:new be,update(k){if(l.dead)return!0;if(v+=k,v<0)return!1;const M=Math.min(u-1,Math.floor(v/o));M!==x&&(x=M,l.setState("attack"),Ze(l,g[M+1],y[M+1]));const E=Math.min(1,(v-M*o)/o),$=g[M]+(g[M+1]-g[M])*E,C=y[M]+(y[M+1]-y[M])*E;return[l.x,l.y]=r.walk?r.walk.resolve(l.x,l.y,$,C):[$,C],v>=u*o}}),(n+u*o)/1e3+.3}}function ba(a,e,t,s="dust"){return(n,o)=>{const i=o.x,r=o.y;return ke(n,o,{kind:"circle",x:i,y:r,r:a},e,()=>ue(n,o,t,isMagicBurst(s),isFireBurst(s)),()=>{o.setState("attack"),Fe(n,s,i,r,a)}),e/1e3+.2}}// Without a strike radius the boss only reappears in sight of its target.
 function wp(a,e,t,s="dark",near=55,fixedWarning=!1){return(o,i,r)=>{const phase=i.tierFury,rate=bossAttackRate(i);o.addFx(ze("fx_smoke",i.x,i.y,{add:!1,scale:.9*(i.def.scale??1)}));let l=0,c=!1;return o.addFx({view:new be,update(u){if(i.dead||phase!==i.tierFury)return i.sprite.alpha=1,!0;if(l+=u*rate,!c){if(i.sprite.alpha=Math.max(0,1-l/320),l<320)return!1;const h=r.aim();
   // The target may have moved behind a wall during the fade.
@@ -4677,13 +4678,10 @@ function acidusPillars(game, boss, { rnd }) {
     game.schedule(ring * .55 / rate, () => {
       if (boss.dead || boss.removed || boss.tierFury !== phase) return;
       let hit = false;
+      const pillar=raidSpell(game,boss,1.8,()=>{if(!hit){hit=true;ue(game,boss,1.8,true,true)}});
       for (let i = 0; i < count; i++) {
         const angle = turn + i / count * Math.PI * 2, px = x + ee(angle) * distance, py = y + Q(angle) * distance;
-        ke(game, boss, { kind: "circle", x: px, y: py, r: 72 }, warning, () => {
-          if (hit) return;
-          hit = true;
-          ue(game, boss, 1.8, true, true);
-        }, () => {
+        ke(game, boss, { kind: "circle", x: px, y: py, r: 72 }, warning, pillar, () => {
           je(game, ze("fx_firepillar", px, py + 2, { add: !1, scale: 1.75, speed: 1.6 }));
           i || H.play("ef_firewall", .5, 2);
         });
@@ -4708,22 +4706,16 @@ function hydrolancerBreath(game, boss, { aim }) {
   const target = aim();
   let hit = false;
   Ze(boss, target.x, target.y);
+  const breath=raidSpell(game,boss,HEADS.damage,()=>{if(!hit){hit=true;ue(game,boss,HEADS.damage,true)}});
   headAngles(Ne(target.y - boss.y, target.x - boss.x)).forEach((angle, head) =>
-    darkBreathLane(game, boss, bossLane(game, boss, angle, HEADS.reach, HEADS.width), HEADS.warning, head > 0, () => {
-      if (hit) return;
-      hit = true;
-      ue(game, boss, HEADS.damage, true);
-    }));
+    darkBreathLane(game, boss, bossLane(game, boss, angle, HEADS.reach, HEADS.width), HEADS.warning, head > 0, breath));
   return HEADS.warning / 1000 + .4;
 }
 
 function detaleDarkBreath(game, boss, { aim }) {
   const target = aim(), { reach, width, warning, damage } = DARK_BREATH;
   Ze(boss, target.x, target.y);
-  darkBreathLane(game, boss, bossLane(game, boss, Ne(target.y - boss.y, target.x - boss.x), reach, width), warning, false, () => {
-    ue(game, boss, damage, true);
-    game.shake(.25, 6);
-  });
+  darkBreathLane(game, boss, bossLane(game, boss, Ne(target.y - boss.y, target.x - boss.x), reach, width), warning, false, raidSpell(game,boss,damage,()=>{ue(game,boss,damage,true);game.shake(.25,6)}));
   return warning / 1000 + .4;
 }
 
@@ -5159,11 +5151,8 @@ const sameCast = (boss, phase = boss.tierFury) => () => !(boss.dead || boss.remo
 // The zones of one cast hit the hero only once.
 function singleHit(game, boss, damage, magic = true) {
   let hit = false;
-  return () => {
-    if (hit) return;
-    hit = true;
-    ue(game, boss, damage, magic);
-  };
+  const strike=()=>{if(!hit){hit=true;ue(game,boss,damage,magic)}};
+  return magic?raidSpell(game,boss,damage,strike):strike;
 }
 
 // Lightning on a grid around the target: corners and middle, then the squares between.
@@ -5206,10 +5195,10 @@ function necromancerMire(game, boss, { aim, rnd }) {
   boss.setState("attack");
   for (let i = 0; i < 4; i++) {
     const x = target.x + (i && ee(turn + i * Math.PI * 2 / 3) * 190), y = target.y + (i && Q(turn + i * Math.PI * 2 / 3) * 190);
-    ke(game, boss, { kind: "circle", x, y, r: 96 }, 1300, () => {
+    ke(game, boss, { kind: "circle", x, y, r: 96 }, 1300, raidSpell(game,boss,.8,() => {
       ue(game, boss, .8, true);
       game.buffValue("slow") <= .4 && game.addBuff("slow", .4, 2.5);
-    }, () => Fe(game, "ink", x, y, 96, i > 0));
+    }), () => Fe(game, "ink", x, y, 96, i > 0));
   }
   return 1.7;
 }
@@ -5238,7 +5227,7 @@ function bishopCross(game, boss, { aim, rnd }) {
 function hellJudgement(game, boss) {
   const { x, y } = boss, { safe, reach, warning, damage } = HELL_JUDGEMENT;
   boss.setState("attack");
-  ke(game, boss, { kind: "ring", x, y, r0: safe, r: reach, purple: true }, warning, () => ue(game, boss, damage, true), () => {
+  ke(game, boss, { kind: "ring", x, y, r0: safe, r: reach, purple: true }, warning, singleHit(game,boss,damage), () => {
     for (let i = 0; i < 14; i++) {
       const ang = i / 14 * Math.PI * 2, far = i % 2 ? reach * .8 : (safe + reach) / 2.2;
       Fe(game, "dark", x + ee(ang) * far, y + Q(ang) * far, 95, i > 0);
@@ -6950,7 +6939,7 @@ dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(this.wbRun?.prizes===false&&HUNT_ITEMS
       const schoolFactor = 1 - ((magic ? this.stats.ext.magicResist : this.stats.ext.physicalResist) ?? 0);
       return Math.max(1, Math.round(mitigated * taken * physicalFactor * schoolFactor));
     };
-    let l=r();if(!s&&t&&this.soloSquad)l=Math.round(this.soloSquad.guard(l));for(const g of ns.hurt)l=g(this,l,t);if(l<=0)return;this.hp-l<this.stats.maxHp*o7&&this.weapons.some(g=>this.canUseRunWeapon(g)&&g.onLowHp(this))&&(l=r()),!(this.timeStopUntil>this.time)&&t&&!t.dead&&this.buffValue("brace")>0&&this.runItems.deityLevel("enlarge_weight")&&(this.applyStatus(t,{knock:320,fromX:n.x,fromY:n.y}),this.addFx(hd(gc(t.x,t.y),40)),Kn(this,t,34,16765802,260));const c=this.bastion;if(c&&c.hp>0){const g=Math.min(l,c.hp);if(c.hp-=g,c.absorbed+=g,l-=g,c.dome.hit(),this.addNumber(g,n.x-12,n.y,100,JS,1.2),l<=0)return}
+    let l=r();if(!s&&t&&this.soloSquad)l=Math.round(this.soloSquad.guard(l,t,magic));for(const g of ns.hurt)l=g(this,l,t);if(l<=0)return;this.hp-l<this.stats.maxHp*o7&&this.weapons.some(g=>this.canUseRunWeapon(g)&&g.onLowHp(this))&&(l=r()),!(this.timeStopUntil>this.time)&&t&&!t.dead&&this.buffValue("brace")>0&&this.runItems.deityLevel("enlarge_weight")&&(this.applyStatus(t,{knock:320,fromX:n.x,fromY:n.y}),this.addFx(hd(gc(t.x,t.y),40)),Kn(this,t,34,16765802,260));const c=this.bastion;if(c&&c.hp>0){const g=Math.min(l,c.hp);if(c.hp-=g,c.absorbed+=g,l-=g,c.dome.hit(),this.addNumber(g,n.x-12,n.y,100,JS,1.2),l<=0)return}
     if (!s && this.stats.ext.clockGuard) {
       const guarded = clockGuardDamage(this,l,reduction,cap);
       if (guarded < l) {
@@ -6961,6 +6950,7 @@ dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(this.wbRun?.prizes===false&&HUNT_ITEMS
       }
     }
     this.hp -= l;
+    if(this.hp<=0&&this.raid&&this._m7Q)raidLoss(this,t,l,magic,this.raidPoolTick===true);
     if (!(this.timeStopUntil > this.time)) {
       this.castDarkLordMeteor(t);
       this.applyNightmareCurse(t);

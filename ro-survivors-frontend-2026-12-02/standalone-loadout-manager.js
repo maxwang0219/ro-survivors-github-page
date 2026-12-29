@@ -69,7 +69,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
-import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel } from "./play-tools.js";
+import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const RECENT_KEY = "ro-survivors.loadout-recent.v1";
@@ -228,6 +228,14 @@ const customOnlyRecipes = new Set([
   "huuma", "kunai", "shuriken", "lightning_strike", "tracking", "desperado",
   "spread_attack", "triple_action", "tornado_kick", "heel_drop"
 ]);
+export function raidBlue(pair,slot,mode,job,history){
+  if(mode!=="raid"||history?.n<3||history?.style!=="防禦"||!pair.includes("b.hp.4"))return pair;
+  // Conversion still passes through the actual post-card DR cap in both paths.
+  if(slot==="armor"&&job==="star_gladiator"||slot==="garment"&&job!=="star_gladiator"&&history.rx?.[3]>=2){
+    const copy=pair.slice();copy[copy.indexOf("b.hp.4")]="b.dr.4";return copy;
+  }
+  return pair;
+}
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
   // Keep the build's damage gems independent of the fallback affix.
   const fixedSkill = spec?.gearSkill === "basic" && spec.gearSkills?.includes("axe_tornado")
@@ -353,7 +361,7 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
     group.options=[stat];
     if(stat==="vit"&&history?.style==="防禦")continue;
     if(slots.length>1&&spec.primaryStats.includes(stat)&&!anchored){anchored=true;continue;}
-    group.options=[...new Set([...spec.primaryStats,...stats,stat])].slice(0,4);
+    group.options=[...new Set([...spec.primaryStats,...(mode==="raid"&&history?.style==="防禦"?["vit"]:[]),...stats,stat])].slice(0,4);
   }
   let best=-Infinity,plan=defaults;
   function evaluate(index){
@@ -721,7 +729,20 @@ export function scoringProfile(mode,config,history){
   const label=({clear:"清怪生存",hybrid:"推圖 80%＋打王 20%",boss:"單體排名與尾刀",raid:"清怪、魔防與走位"})[mode]+
     (mode==="boss"?" · 不計虛擬隊友":" · "+party.count+"人"+(party.tank?" 主坦":"")+
       party.members.map(r=>" "+(roles[r.role]||"隊友")+(r.stance?"盾":"")).join(""));
-  return {...b,area,cycle,life,party,label};
+  const base={...b,area,cycle,life,party,label};
+  if(mode!=="raid")return base;
+  const [mob,mini,mvp,heavy,pool,spell]=history?.n>=3&&history.rx||[];
+  if(!(mob||mini||mvp||heavy||pool||spell))return base;
+  // Lethal hits can have both a source and a damage type. Do not add these counts together.
+  const total=Math.max(1,mob+mini+mvp),pressure=Math.min(1,total/history.n);
+  const weight=pressure*(party.count===1?1:has("heal")?.75:.9);
+  const boss=(mini+mvp)/total;
+  return {...base,raidLoss:true,spikes:heavy>=2,pools:pool>=2,
+    life:life+weight*(.25*heavy/total+.18*boss),
+    magic:Math.min(.9,b.magic+.3*spell/total),
+    move:b.move+weight*(.55*pool/total+.18*spell/total),
+    crowd:b.crowd+.2*mob/total,area:area+.12*mob/total,boss:b.boss+.12*boss,
+    label:label+" · "+(pool>=2?"持續傷害，優先移速":heavy>=2?"重擊，優先生命與減傷":spell?"魔法防護":mob>mini+mvp?"優先清怪":"王戰生存")};
 }
 function activeParty(hero,mode,ctx){
   return mode==="boss"?null:ctx?.scoringParty??readPref("squad."+hero?.id,null);
@@ -888,6 +909,10 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
     if(!groups.has(key))groups.set(key,{key,stage:r.stage,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
     const group=groups.get(key);
     if(group.n>=10)continue;
+    if(mode==="raid"&&r.rx){
+      const a=raidRecord([r]),sum=group.rx??=[0,0,0,0,0,0];
+      for(let i=0;i<6;i++)sum[i]+=a[i];
+    }
     group.n++;group.deaths+=r.deaths;group.wins+=Number(!!r.win);
     if(Number.isFinite(r.seconds)&&r.seconds>0){
       for(const k of ["seconds","kills","control","meat"])if(Number.isFinite(r[k])&&r[k]>0)group[k]=(group[k]||0)+r[k];
@@ -900,7 +925,7 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
   }
   return [...groups.values()].map(g=>{
     const style=g.n<3?"均衡":g.deaths/g.n>=.5?"防禦":g.n>=5&&g.deaths/g.n<=.1&&g.wins===g.n?"攻擊":"均衡";
-    return {...g,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style};
+    return {...g,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style+(g.rx?" · "+raidReason(g.rx):"")};
   });
 }
 function selectedHistory(ctx,hero,job,mode){
@@ -1175,9 +1200,9 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     // Alice amplifies incoming mob hits and reduces boss hits. Boss-only fights have no waves.
     const mobShare=profile.crowd/(profile.crowd+bossShare);
     const physical=(1-(s.ext?.physicalResist||0))*(1+(2*mobShare-1)*(s.ext?.aliceGuard||0));
-    const magical=(1-(s.ext?.magicResist||0))*(1-(s.ext?.magicWardChance||0));
+    const magical=(1-(s.ext?.magicResist||0))*(1-(s.ext?.magicWardChance||0))*(mode==="raid"?1-(s.ext?.spellBreakChance||0):1);
     const exposure=Math.max(.05,physical*(1-profile.magic)+magical*profile.magic);
-    const life=s.maxHp/((1-Math.min(.6,s.damageReduction))*(1-Math.min(.5,s.flee))*exposure);
+    const life=s.maxHp/((1-Math.min(.6,s.damageReduction))*(1-Math.min(.5,s.flee)*(mode==="raid"?1-profile.magic:1))*exposure);
     const coverage=profile.area*Math.log(s.areaMult??1)+profile.move*Math.log(s.speedMult??1);
     const boss=Math.log(s.bossUndeadMult??1)+Math.log(s.bossEliteMult??1)+
       physicalShare*Math.log1p(s.ext?.physicalBossDamage||0);
@@ -1224,7 +1249,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const row=cards[slot]||[];
     for(let i=0;i<row.length;i++){
       const original=row[i];
-      if(mode==="raid"&&slot==="armor"&&i===0)continue;
+      if(mode==="raid"&&((slot==="armor"&&i===0)||slot==="acc1"&&[4144,4384].includes(original)||slot==="shoes"&&original===4123))continue;
       let options=[];
       if(!original || (scan.changes.has(original)&&!measurable(ctx.cardsRegistry[original])))continue;
       if(defend&&slot==="shoes"&&original===300297)options=[4123,4378];
@@ -1234,6 +1259,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       }
       if(slot==="weapon"&&original===4625)options=[fallback];
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
+      if(mode==="raid"&&slot==="garment"&&original===4415&&job.id==="paladin"&&i===0&&profile.spikes)options=[4174];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
       const lockedSplit=(katar||stalkerBoss||venomSpec(spec))&&[4331,4225].includes(original);
@@ -1726,11 +1752,13 @@ function outfitRules(spec,mode,job,profile,history){
   const safe=!risk&&(history?.style==="攻擊"||support);
   if(mode!=="boss"){
     const reason=risk?"近期死亡，提高生存權重":safe?"隊伍支援或穩定通關":"依單人及隊伍生存需求";
-    const fur=["lord_knight","paladin","high_priest"].includes(job);
+    const fur=(mode==="raid"&&risk)||["lord_knight","paladin","high_priest"].includes(job);
     add("armor",fur?[2353,2311,2367]:[2353,2367],fur?reason+"，比較生命、護甲、回血與減傷上限":reason);
     const head=spec.gear?.head_top?.[0];
     const flexible=["clown","gypsy","high_priest","champion","whitesmith","creator","soul_linker"].includes(job);
-    if(head===5013||flexible&&[5038,2234].includes(head))
+    if(mode==="raid"&&job==="gypsy"&&(risk||profile.spikes))
+      add("head_top",[5038,18893],"王戰重擊，比較龍之爪頭盔的有效減傷");
+    else if(head===5013||flexible&&[5038,2234].includes(head))
       add("head_top",[5013,5038,2234],"範圍輸出占比、清怪效率、爆擊及冷卻");
     add("garment",[2527,2507,2515],reason);
     for(const r of rules)if(["armor","garment"].includes(r.slot))r.safe=safe;
@@ -1823,7 +1851,8 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
       tried.add(old);
       for(const key of options(h)){
         if(key===old||!(bag[key]>0)||ctx.parseJewel&&!ctx.parseJewel(key))continue;
-        if(old==="g.vit.4"&&danger)continue;
+        if(old==="g.vit.4"&&(danger||mode==="raid"&&job==="ninja"))continue;
+        if(mode==="raid"&&old==="g.dex.4"&&spec.primaryStats.includes("dex")&&holes.filter(v=>v.copy.jewels[v.index]===old).length<=2)continue;
         if(old==="o.area.4"&&profile.crowd>=.7&&holes.filter(x=>x.copy.jewels[x.index]===old).length<=2)continue;
         h.copy.jewels[h.index]=key;
         const next=ctx.stats(draft);
@@ -1947,6 +1976,8 @@ function compareGear(ctx,hero,spec,profile,used,rules,job,mode){
     const old=hero.inventory.find(x=>x.uid===hero.equipped[slot]);
     if(!old||old.locked||!Array.isArray(old.cards))continue;
     if(alternate&&![primary,alternate].includes(old.itemId))continue;
+    if(mode==="raid"&&ids&&slot==="armor"&&old.itemId===2311&&!ids.includes(2311))ids.push(2311);
+    if(mode==="raid"&&ids&&slot==="head_top"&&job==="gypsy"&&old.itemId===18893&&!ids.includes(18893))ids.push(18893);
     if(ids&&(!ids.includes(old.itemId)||old.tier!==4||old.quality!==5))continue;
     let best=null,threshold=1e-8;
     let before;
@@ -1965,6 +1996,7 @@ function compareGear(ctx,hero,spec,profile,used,rules,job,mode){
         // Defensive preset stays in place until supported or consistently safe.
         if(safe===false&&[2353,2527,2515].includes(primary)&&[2367,2507].includes(id))continue;
         if(slot==="garment"&&mode==="raid"&&id===2507&&after.damageReduction<.6-1e-9)continue;
+        if(mode==="raid"&&slot==="shoes"&&profile.raidLoss&&(after.speedMult??1)<(before.speedMult??1))continue;
         const gain=outfitValue(after,profile,mastery,job)-outfitValue(before,profile,mastery,job);
         if(!(gain>threshold))continue;
         threshold=gain;
@@ -2504,7 +2536,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   orange.forEach((hole,i)=>put(hole,picks.length===orange.length?picks[i].key:hole.k));
   let dr=stats.damageReduction;
   const blueBase=blue.filter(h=>desired[h.slot]?.[h.i]==="b.dr.4").length;
-  const goal=history?.style==="防禦"?Math.min(blue.length,blueBase+Math.ceil(history.deaths/history.n)):blueBase;
+  const goal=mode==="raid"&&job.id==="star_gladiator"&&history?.style==="防禦"?Math.max(3,blueBase):history?.style==="防禦"?Math.min(blue.length,blueBase+Math.ceil(history.deaths/history.n)):blueBase;
   // Refill occupied legendary sockets before upgrading lower grades or filling gaps.
   blue.sort((a,b)=>Number(!!b.k?.endsWith(".4"))-Number(!!a.k?.endsWith(".4")) || Number(!!b.k)-Number(!!a.k));
   let allocated=0;
@@ -2748,7 +2780,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const item = target.inventory.find(candidate => candidate.uid === equipped[slot]);
     const allowed = slotSkills(spec,slot).map(canonicalSkill);
     const actualSkill = item?.affixes?.map(affixId).find(id => allowed.includes(id));
-    return recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, actualSkill);
+    return raidBlue(recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, actualSkill),slot,mode,jobEntry.id,history);
   };
 
   const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);

@@ -925,6 +925,7 @@ export function realRun(game,hero,win,api,points=0){
       squad:party.count,
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
   }
+  if(row.auto&&row.mode==="raid"&&game.raidLosses&&trainingLearningEnabled())row.rx=game.raidLosses.slice(0,6);
   if(row.auto&&game.soloSquad?.members?.length){
     const {job,mode}=teamFlow(hero),cfg=readPref("squad."+hero.id,null);
     if(job){row.job=job.id;row.mode=mode}
@@ -978,6 +979,7 @@ function analytics(hero,api){
   rows.forEach((r,i)=>{
     const d=el("details",body,null,"pt-block");d.open=i===0;
     el("summary",d,(api.stageName(r.stage)||r.stage)+" · "+fmt(Math.round(r.dps))+" DPS");
+    if(r.rx)note(d,raidReason(raidRecord([r])));
     note(d,new Date(r.at).toLocaleString()+" · "+(r.win?"勝利":"未通關")+" · "+fmt(r.seconds)+" 秒");
     for(const [k,v] of r.sums)note(d,(api.skillsDB[k]?api.skill(k):k)+" · "+pct(v/r.total)+" · "+fmt(Math.round(v)));
   });
@@ -1789,7 +1791,14 @@ export function planTeam(config,job,mode,options={}){
     const old=history.filter(r=>r.at<batch[4].at).slice(0,5);
     const danger=batch.reduce((v,r)=>v+Math.max(r.revives||0,r.deaths||0),0);
     const bossTime=sum("mvpSeconds")/5;
-    if(danger>=2||batch.filter(r=>r.win===false).length>=2){
+    const loss=raidRecord(batch);
+    if(raid&&loss[4]>=2){
+      intent="safe";priority=["heal","cover","wall","wave"];signal="danger";reason="毒池倒地，補續航並分散撤離";
+    }else if(raid&&(loss[1]+loss[2]>=2||loss[5]>=2)){
+      intent="safe";priority=["heal","wall","cover","burst"];signal="danger";reason="王戰重擊或魔法倒地，優先補坦與協防";
+    }else if(raid&&loss[0]>=2){
+      intent="safe";priority=["heal","wave","wall","aid"];signal="wave";reason="怪群倒地，補清怪與治療";
+    }else if(danger>=2||batch.filter(r=>r.win===false).length>=2){
       intent="safe";priority=["heal","wall","cover"];signal="danger";reason="近期死亡、復活或失敗偏多";
     }else if(sum("shieldMiss")>0){
       priority=["burst","heal","wall","burst"];signal="burst";reason="破盾失敗，補單體爆發";
@@ -2087,7 +2096,8 @@ function squadHud(members){
 import { critWithBonus } from "./standalone-stealth.js";
 import { HIT_DRAIN_FRACTION, NIGHTMARE_CURSE, BLEED_ON_HIT } from "./standalone-card-triggers.js";
 import { PUMPKIN, COOKIE_FEAST, GOBLIN_SNOWBALL } from "./standalone-xmas-cards.js";
-import { clockCardDamage } from "./standalone-clock-tower-cards.js";
+import { magicWarded } from "./standalone-abyss-lake.js";
+import { clockCardDamage, clockGuardDamage } from "./standalone-clock-tower-cards.js";
 // All timings are simulation seconds. No browser timers or per-projectile sprites.
 export function squadBuff(m,id,values,end){
   (m.effects??=new Map()).set(id,{values,end});
@@ -2162,18 +2172,106 @@ function squadWound(game,m,e,kind,dps,seconds,source){
     m.dealt=(m.dealt||0)+Math.max(0,hp-Math.max(0,e.hp));
   },kind+"/"+source+"/"+stamps.get(e));
 }
-export function squadIncoming(game,m,amount,attacker,stance){
+
+// One short summary per run, carried by the normal combat record.
+export function raidLoss(game,enemy,amount,magic,pool=false){
+  if(!game._m7Q||!game.raid||game.coop)return;
+  const a=game.raidLosses??=[0,0,0,0,0,0];
+  const rank=pool?"mvp":enemy?.def?.boss;
+  a[rank==="mvp"?2:rank==="mini"?1:0]++;
+  if(pool)a[4]++;
+  else if(amount>=game.stats.maxHp*.2)a[3]++;
+  if(magic)a[5]++;
+}
+export function raidRecord(rows){
+  const a=[0,0,0,0,0,0];
+  for(const r of rows)if(Array.isArray(r?.rx))for(let i=0;i<6;i++){
+    const v=r.rx[i];if(Number.isInteger(v)&&v>0&&v<=100)a[i]+=v;
+  }
+  return a;
+}
+export function raidReason(a){
+  return "倒地 小怪 "+a[0]+"／小王 "+a[1]+"／MVP "+a[2]+" · 重擊 "+a[3]+"／毒池 "+a[4]+"／魔法 "+a[5];
+}
+// The game supplies the exact telegraph shape and hit predicate. No wall clock timers.
+const zones=new WeakMap(), routes=new WeakMap();
+export function raidWarning(g,b,shape,seconds,contains){
+  if(!g._m7Q||g.coop||!g.raid||!b.def?.boss)return;
+  const list=zones.get(g)||[];
+  if(list.length>=48)list.splice(0,list.length-47);
+  list.push({b,phase:b.tierFury,end:g.time+seconds,shape,contains});
+  zones.set(g,list);
+}
+export function raidExit(g,p,x,y,walk,index=0){
+  if(!g._m7Q||g.coop||!g.raid||g.raid.state?.gateAt)return;
+  const list=zones.get(g),pools=g.raid.pools,r=g.script?.raidPools?.radius||0;
+  if(!list?.length&&!pools?.length)return;
+  const now=g.time;
+  if(list&&list.checkedAt!==now){list.checkedAt=now;for(let i=list.length-1;i>=0;i--){
+    const w=list[i];if(w.end<now||w.b.dead||w.b.removed||w.phase!==w.b.tierFury)list.splice(i,1);
+  }
+  }
+  if(!list?.length&&!pools?.length)return;
+  const prev=routes.get(p);
+  if(prev&&prev.game===g&&prev.at<=now&&now-prev.at<.12&&prev.last===list?.at(-1)&&prev.pool===pools?.at(-1)){
+    if(!prev.goal||Math.hypot(prev.goal[0]-p.x,prev.goal[1]-p.y)>15)return prev.goal;
+  }
+  const cache={game:g,at:now,last:list?.at(-1),pool:pools?.at(-1)};
+  routes.set(p,cache);
+  const unsafe=(a,b)=>{
+    if(r&&pools)for(const v of pools)if((a-v.x)**2+(b-v.y)**2<(r+12)**2)return true;
+    if(list)for(const w of list)if(w.contains(w.shape,a,b))return true;
+    return false;
+  };
+  const dir=Math.atan2(y-p.y,x-p.x);
+  if(!unsafe(p.x,p.y)&&!unsafe(p.x+55*Math.cos(dir),p.y+55*Math.sin(dir)))return;
+  const base=index?index*2.4:dir;
+  for(const step of [55,115,205,315,470,620]){
+    let best=-Infinity,goal;
+    for(let i=0;i<12;i++){
+      const angle=base+i*Math.PI/6,a=p.x+step*Math.cos(angle),b=p.y+step*Math.sin(angle);
+      if(unsafe(a,b)||!walk(a,b))continue;
+      let score=Math.cos(angle-dir)+.6*Math.cos(angle-base);
+      if(index&&Math.hypot(a-g.player.x,b-g.player.y)<64)score-=2;
+      if(g.soloSquad?.members)for(const m of g.soloSquad.members)if(m.hp&&m.mid!==index&&Math.hypot(a-m.x,b-m.y)<64)score-=2;
+      if(score>best){goal=[a,b];best=score}
+    }
+    if(goal)return cache.goal=goal;
+  }
+}
+export function raidSpell(game,boss,amount,fn){
+  let mask=0;
+  fn.raidImpact=(shape,contains)=>{
+    if(!game.raid||game.coop||!game.soloSquad?.members)return;
+    for(const m of game.soloSquad.members){
+      const bit=1<<m.mid;
+      if(m.hp&&!(mask&bit)&&contains(shape,m.x,m.y)){
+        mask|=bit;m.hit(boss.damage*amount,boss,true);
+      }
+    }
+  };
+  return fn;
+}
+
+
+export function squadIncoming(game,m,amount,attacker,stance,magic=false,roll=Math.random){
   const now=game.time,v=m.build?.stats,active=squadBonuses(m,now),ext=v?.ext||{};
   const direct=attacker?.def&&!attacker.dead&&!attacker.removed;
-  if(direct&&((v?.flee||active.flee)&&Math.random()<Math.min(.5,1-(1-(v?.flee||0))*(1-(active.flee||0)))||
+  if(magic&&magicWarded(m,ext,now,roll))return 0;
+  if(!magic&&direct&&((v?.flee||active.flee)&&Math.random()<Math.min(.5,1-(1-(v?.flee||0))*(1-(active.flee||0)))||
     active.autoguard&&Math.random()<active.autoguard)){
     m.avoided=(m.avoided||0)+1;return 0;
   }
   const low=m.hp<m.max*.4?(ext.xmasLowHpGuard||0):0;
   const reduction=Math.min(.6,(v?.damageReduction||0)+(active.reduction||0)+low);
   const def=(v?.armor||0)+(v?.def||0)+(active.armor||0);
-  const taken=amount*(m.guardUntil>now?.85:1)*(stance?.85:1)*(1-reduction)*100/(100+def);
-  if(direct){
+  let taken=amount*(m.guardUntil>now?.85:1)*(stance?.85:1)*(1-reduction)*100/(100+def);
+  if(magic)taken*=1-(ext.magicResist||0);
+  if(ext.clockGuard){
+    const state={time:now,clockReadyAt:m.clockReadyAt,stats:{ext,maxHp:m.max}};
+    taken=clockGuardDamage(state,taken,reduction,.75);m.clockReadyAt=state.clockReadyAt;
+  }
+  if(!magic&&direct){
     if(ext.nightmareCurseChance&&Math.random()<ext.nightmareCurseChance)game.applyStatus?.(attacker,NIGHTMARE_CURSE);
     if(ext.killerMantisChance&&Math.random()<ext.killerMantisChance)squadWound(game,m,attacker,"流血",m.max*BLEED_ON_HIT.maxHpPerSecond,BLEED_ON_HIT.seconds,"殺人螳螂");
   }
@@ -2189,9 +2287,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const member={actor,mid:index+1,stance,job,role,level,style,build,baseHp,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,returnIn:Number.isFinite(returnIn)?Math.min(15,Math.max(0,returnIn)):15,immune:hp>0&&Number.isFinite(immune)?Math.min(3,Math.max(0,immune)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
       stuck:0,escapeUntil:0,escapeHeading:null,
       get x(){return actor.x},get y(){return actor.y},
-      hit(amount,attacker){
+      hit(amount,attacker,magic=false){
         if(!this.hp||this.immune>1e-6||!Number.isFinite(amount)||amount<=0)return;
-        this.hp=Math.max(0,this.hp-squadIncoming(game,this,amount,attacker,stance));
+        this.hp=Math.max(0,this.hp-squadIncoming(game,this,amount,attacker,stance,magic));
         if(!this.hp){this.effects?.clear();this.buffDirty=true;if(this.tasks)this.tasks.length=0;this.targets=this.echo=0}
         if(!this.hp){this.falls=(this.falls||0)+1;this.down=3;this.returnIn=15;actor.hold="dead"}
       }};
@@ -2330,6 +2428,8 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     }
     // Regi-style optimized pathing: A* detour around walls + multi-angle crowd/wall steering + smooth heading.
     const walkable=(wx,wy)=>(!game.bounds||wx>=game.bounds.x0&&wx<=game.bounds.x1&&wy>=game.bounds.y0&&wy<=game.bounds.y1)&&(!game.walk||game.walk.lineClear(p.x,p.y,wx,wy));
+    const exit=!shelter&&raidExit(game,p,x,y,walkable,m.mid);
+    if(exit){[x,y]=exit;m.path=null;m.escapeUntil=0;m.heading=null;m.action="避開範圍攻擊"}
     const destination=shelter||m.rescue||(retreat?anchor:target||anchor);
     if(m.destination!==destination){
       resetRoute(m);
@@ -2364,7 +2464,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
         let sc=2*Math.cos(off)-spacing+(m.heading!=null?.85*Math.cos(cand-m.heading):0);
         if(m.escapeHeading!=null&&game.time<m.escapeUntil)sc+=2.3*Math.cos(cand-m.escapeHeading);
         if(!walkable(p.x+ca*44,p.y+sa*44))sc-=m.path?.length?.5:2.5;
-        if(!front){
+        if(!front&&!exit){
           const avoid=safeMode?135:85;
           for(const w of nearThreats){
             if(w===target)continue;
@@ -2707,9 +2807,9 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       const dx=enemy.x-tank.x,dy=enemy.y-tank.y;
       if(dx*dx+dy*dy<180*180)return tank;
     },
-    guard(amount,attacker){
+    guard(amount,attacker,magic=false){
       if(!tank?.hp||!Number.isFinite(amount)||amount<=0||dist(tank,player)>200)return amount;
-      const share=Math.min(amount*.25,tank.hp);tank.hit(share,attacker);return amount-share;
+      const share=Math.min(amount*.25,tank.hp);tank.hit(share,attacker,magic);return amount-share;
     },
     selfTank,snapshot(){syncLevel();return members.map(({job,role,hp,down,stance,returnIn,immune,build})=>({job,role,hp,down,stance,...build?.kit?{kit:build.kit}:{},...(!hp?{returnIn}:immune>0?{immune}:{})}))}
   };

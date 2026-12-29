@@ -216,7 +216,8 @@ export class AbyssRaid extends DarkLordRaid {
       || !this.pools.some(pool => Math.hypot(pool.x - player.x, pool.y - player.y) < rules.radius)) return;
     this.burnAt = g.time + rules.tick;
     // Direct damage: it can't be dodged, and defense does not lower it.
-    g.hurtPlayer(Math.round(g.stats.maxHp * rules.share), undefined, true);
+    g.raidPoolTick=true;
+    try{g.hurtPlayer(Math.round(g.stats.maxHp * rules.share), undefined, true)}finally{g.raidPoolTick=false}
     if (g.buffValue("slow") <= rules.slow) g.addBuff("slow", rules.slow, rules.tick + .2);
   }
   sync(frame) {

@@ -1953,7 +1953,7 @@ test("Abbey: evaluate the whole dagger pair, preserve sockets and exclude locked
  assert.equal(new Set(Object.values(hero.equipped)).size,2);
  assert.equal(swap(),"");
 });
-test("Abbey: fur is a conditional alternative for nine defensive profiles, not overflow reduction",async()=>{
+test("Abbey: fur is conditional for all raids and six non-raid defensive profiles, not overflow reduction",async()=>{
  const {adaptOutfit,scoringProfile,slotSkills}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  let switches=0;
  for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
@@ -1967,9 +1967,9 @@ test("Abbey: fur is a conditional alternative for nine defensive profiles, not o
    assert.equal(swap(),"");
    capped=false;
    if(swap())switches++;
-   assert.equal(hero.equipped.armor==="fur",["lord_knight","paladin","high_priest"].includes(j.id)&&mode!=="boss");
+   assert.equal(hero.equipped.armor==="fur",mode==="raid"||["lord_knight","paladin","high_priest"].includes(j.id)&&mode!=="boss");
  }
- assert.equal(switches,9);
+ assert.equal(switches,23);
 });
 test("Abbey: measured area damage and density adjust coverage while single-target MVP ignores it",async()=>{
  const {abbeyHeadProfile,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");

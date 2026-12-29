@@ -1,4 +1,4 @@
-import { displayFlowLabel } from "./play-tools.js";
+import { displayFlowLabel,raidExit } from "./play-tools.js";
 const canonicalId=id=>id==="beast_strafe"?"beast_strafing":id;
 function normalizeSkills(plan){
   if(!plan||typeof plan!=="object")return plan;
@@ -751,6 +751,10 @@ function Ot(t){
   if(t._m7Q&&t.raid?.state?.gateAt){
     const heading=gateHeading(t);
     if(heading)return heading;
+  }
+  if(t._m7Q&&t.raid&&!t.coop&&!t.moonBell?.open){
+    const p=t.player,b=t.raid.boss||p,exit=raidExit(t,p,b.x,b.y,(x,y)=>Z(t,x,y));
+    if(exit){const x=exit[0]-p.x,y=exit[1]-p.y,d=Math.hypot(x,y);if(d>1)return [x/d,y/d]}
   }
   if(t._m7Q&&t.moonBell&&!t.moonBell.owner.dead){
     const move=moonHeading(t,t.moonBell);
