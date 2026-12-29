@@ -707,7 +707,49 @@ function abyssHeading(game){
     }
   }
 }
+// A floor portal takes priority over loot, rescue and combat until the raid advances.
+const gateRoutes=new WeakMap();
+function gateHeading(game){
+  const raid=game.raid,s=raid.state,p=game.player;
+  if(s.moveAt||p.dead)return [0,0];
+  let route=gateRoutes.get(game);
+  const now=game.time;
+  if(!route||route.floor!==s.floor||route.until!==s.gateAt||now<route.at){
+    const gate=raid.gate;
+    if(!gate)return;
+    route={floor:s.floor,until:s.gateAt,gate,at:now,retry:now,check:now+.5,x:p.x,y:p.y};
+    gateRoutes.set(game,route);
+    game._m7Q.releaseFocus?.();
+    st.delete(game);
+  }
+  const goal=route.gate;
+  if(J(p,goal)<=goal.r&&raid.inGate(p))return [0,0];
+  if(now>=route.check){
+    if(J(p,route)<4)route.path=null;
+    route.x=p.x;route.y=p.y;route.check=now+.5;
+  }
+  let step=goal;
+  if(!Z(game,goal.x,goal.y)){
+    if(!route.path?.length&&now>=route.retry){
+      const walk=game.walk,end=walk?.nearestWalkable(goal.x,goal.y);
+      route.path=end&&walk.pathTo(p.x,p.y,...end);
+      route.retry=now+.35;
+    }
+    const path=route.path;
+    if(!path?.length)return [0,0];
+    while(path.length>1&&Z(game,path[1].x,path[1].y))path.shift();
+    step=path[0];
+    if(!Z(game,step.x,step.y)||J(p,step)<1){route.path=null;return [0,0]}
+  }
+  const distance=J(p,step);
+  if(!distance)return [0,0];
+  return [(step.x-p.x)/distance,(step.y-p.y)/distance];
+}
 function Ot(t){
+  if(t._m7Q&&t.raid?.state?.gateAt){
+    const heading=gateHeading(t);
+    if(heading)return heading;
+  }
   if(t._m7Q&&t.moonBell&&!t.moonBell.owner.dead){
     const move=moonHeading(t,t.moonBell);
     if(move){st.delete(t);return move}
