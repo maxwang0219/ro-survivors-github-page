@@ -1560,3 +1560,49 @@ test("Assassin hybrid and raid alternate keep venom talents and independent samp
  assert.equal(learnFlow({}, {},alt,"raid",{n:6,key},[...v,...k]),alt.modes.raid);
  assert.equal(learnFlow({}, {},alt,"raid",{n:6,key},[...v,...v,...k]).calibration.samples,6);
 });
+
+test("68 plans score solo and active parties; MVP ignores all virtual teammates",async()=>{
+ const {scoringProfile,flowFactor}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const members=["tank","heal","aid","strike"].map((role,i)=>({role,job:"j"+i,stance:!i}));
+ let n=0;
+ for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes)){
+   const base=scoringProfile(mode,null);
+   assert.equal(base.boss,{clear:.05,hybrid:.2,boss:1,raid:.3}[mode]);
+   for(let count=1;count<=5;count++){
+     const config={enabled:true,count,members},score=scoringProfile(mode,config);
+     if(mode==="boss"||count===1)assert.deepEqual(score,base);
+     else{
+       assert.equal(score.party.members.length,count-1);
+       assert.ok(score.life<base.life);
+       assert.ok(scoringProfile(mode,{...config,stance:true}).life>score.life);
+       assert.ok(scoringProfile(mode,config,{style:"防禦",n:4,deaths:3}).life>base.life);
+     }
+     n++;
+   }
+ }
+ assert.equal(n,340);
+ const skill="advanced_sharpshot";
+ assert.ok(Math.abs(flowFactor(skill,"hybrid")-.8*flowFactor(skill,"clear")-.2*flowFactor(skill,"boss"))<1e-8);
+ assert.ok(scoringProfile("raid").magic>scoringProfile("clear").magic);
+});
+test("Learning uses exact active team, jobs and stance, keeps legacy solo and excludes unclassified parties",async()=>{
+ const {scoreParty}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+ const {cardHistory}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const party={enabled:true,count:3,members:[{job:"knight",role:"tank",stance:true},{job:"priest",role:"heal"}]};
+ const key=scoreParty(party).key;
+ assert.equal(key,scoreParty({...party,members:party.members.slice().reverse()}).key);
+ const prev=globalThis.localStorage;
+ const row={auto:true,job:"sniper",mode:"raid",stage:"abyss",cardDifficulty:"普通",squad:3,win:true,deaths:0};
+ const rows=[{...row,party:key},row,{...row,squad:1},{...row,party:key,mode:"hybrid"},{...row,party:key,mode:"boss"}];
+ globalThis.localStorage={getItem:k=>k.endsWith("combat.t")?JSON.stringify(rows):null};
+ try{
+   const events=(scoringParty,mode="raid")=>cardHistory({scoringParty},{id:"t"},"sniper",mode);
+   assert.equal(events(party)[0].n,1);
+   assert.equal(events(null)[0].n,1);
+   for(const change of [{job:"monk"},{role:"aid"},{stance:true}]){
+     assert.equal(events({...party,members:[party.members[0],{...party.members[1],...change}]}).length,0);
+   }
+   assert.equal(events({...party,stance:true}).length,0);
+   assert.equal(events(party,"boss").length,0);
+ }finally{if(prev===undefined)delete globalThis.localStorage;else globalThis.localStorage=prev}
+});

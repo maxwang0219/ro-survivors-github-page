@@ -28,6 +28,14 @@ export function writePref(k,v){
     return true;
   } catch {return false}
 }
+// Record only the active party, never the full editor roster or character names.
+export function scoreParty(config){
+  const count=config?.enabled?Math.max(1,Math.min(5,Math.trunc(config.count)||1)):1;
+  const members=(Array.isArray(config?.members)?config.members:[]).slice(0,count-1).filter(Boolean);
+  const tank=config?.stance===true;
+  const key=members.map(r=>[r.job,r.role,r.stance?1:0].join("/")).sort().join(",");
+  return {count,members,tank,key:(tank?"T:":"")+key};
+}
 export function trainingLearningEnabled(){return readPref("learning",true)!==false}
 function el(tag,parent,text,cls){
   const node=document.createElement(tag);
@@ -886,10 +894,9 @@ export function realRun(game,hero,win,api){
   const total=sums.reduce((n,x)=>n+x[1],0),k="combat."+hero.id;
   const row={at:Date.now(),stage:game.stageId,win,seconds:game.time,dps:total/Math.max(1,game.time),total,sums:sums.sort((a,b)=>b[1]-a[1])};
   if(trainingLearningEnabled()){
-    let loadout=null,plan=null,squad=null;
+    let loadout=null,plan=null;
     try{loadout=JSON.parse(localStorage.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}
     try{plan=JSON.parse(localStorage.getItem("leiji.plan.v1."+hero.id)||"null")}catch{}
-    try{squad=JSON.parse(localStorage.getItem("ro.custom.tools.v1.squad."+hero.id)||"null")}catch{}
     const flow=readPref("flow."+hero.id,null);
     if(flow?.jobId&&flow?.mode)loadout=flow;
     const runState=game._m7Q??{};
@@ -906,9 +913,12 @@ export function realRun(game,hero,win,api){
       row.cardDifficulty=d.raid!=null?"副本等級 "+d.raid:game.raid?"固定":d.easy===1?"簡單":"普通";
       row.stageTitle=String(api?.stageName?.(game.stageId)||game.stageId);
     }
+    const live=game.soloSquad;
+    const party=scoreParty({enabled:!!live,count:1+(live?.members?.length||0),members:live?.members,stance:!!live?.selfTank||d.raidTank===true});
+    if(party.key)row.party=party.key;
     Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(loadout?.mode??""),build:buildSignature(hero),
       auto:Boolean(game._m7Q),distance:["melee","ranged","auto"].includes(plan?.distance)?plan.distance:"auto",
-      squad:squad?.enabled?Math.max(1,Math.min(5,Number(squad.count)||1)):1,
+      squad:party.count,
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
   }
   const history=readPref(k,[]);
@@ -958,7 +968,7 @@ function analytics(hero,api){
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
-    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk"])delete copy[key];return copy}).slice(0,10);
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk","party"])delete copy[key];return copy}).slice(0,10);
     if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
   });
 }
