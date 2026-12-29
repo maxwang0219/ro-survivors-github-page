@@ -402,7 +402,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       const src=["iPad","iPhone","Android","電腦"].includes(cloud.sourceDevice)?cloud.sourceDevice:"舊備份未記錄";
       notice("上次成功備份 v"+remote.revision+" · "+date(remote.history[0].at)+" · 來源 "+src+" · "+storageSize(new Blob([remote.payload]).size)+" · 已保留 "+remote.history.length+" 版");
     }
-    if(local)notice("配裝、技能、掛機排程、販售門檻與統計隨進度同步。畫面及鎖定偏好留在此裝置。");
+    if(local)notice("配裝、各流派武器偏好與手動鎖定、技能、掛機排程、販售門檻與統計隨進度同步。畫面與螢幕鎖定留在此裝置。");
     for(const [name,save] of [["本機",local],["雲端",cloud]]){
       if(!save)continue;
       const a=inspectProgress(save),issues=[...a.errors,...a.warn];

@@ -2884,8 +2884,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       at: Date.now(),
     }));
     if(!ctx.preview&&selection.key){
-      if(selection.choice)ls?.setItem?.(selection.key,selection.choice.key);
-      else ls?.removeItem?.(selection.key);
+      ls?.setItem?.(selection.key,selection.choice?.key??"auto");
     }
     if(!ctx.preview&&jobEntry.id==="assassin_cross"&&mode==="raid"&&ctx.raidVariant==null)
       ls?.setItem?.(raidWeaponKey(target.id),handChoice);

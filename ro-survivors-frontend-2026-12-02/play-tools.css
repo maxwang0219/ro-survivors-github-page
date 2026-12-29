@@ -418,3 +418,27 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 .lj-seal-slots button{min-height:44px;padding:5px 2px;background:#e8dfff;border:1px solid #997acf;border-radius:9px;font:600 13px/1.35 system-ui;color:#492779;-webkit-text-fill-color:currentColor;opacity:1;overflow-wrap:anywhere;white-space:normal}
 .lj-seal-slots button:enabled{border:2px dashed #754ba4;background:white}
 .lj-seal-actions .inv-chip{flex:1;white-space:normal;min-height:44px;height:auto;padding:4px}
+
+/* Character attributes: fit the controls to the panel, including split-screen. */
+#cp-tab-stats #cp-prim { container-type:inline-size; min-width:0; width:100%; }
+#cp-tab-stats #cp-prim .prim-row {
+  grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"name value cost" "adjust adjust adjust" "effect effect effect";
+  gap:6px 8px; padding:8px 0;
+}
+#cp-prim .prim-name {grid-area:name}
+#cp-prim .prim-val {grid-area:value;overflow-wrap:anywhere}
+#cp-prim .prim-cost {grid-area:cost}
+#cp-prim .prim-effect {grid-area:effect}
+#cp-prim .prim-adjust {grid-area:adjust;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#cp-prim .prim-adjust .prim-btn {width:100%;height:44px;font-size:15px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#cp-prim .prim-adjust .prim-btn[data-d^="-"] {color:#334d81}
+#cp-prim .prim-adjust .prim-btn[data-d="10"] {
+  color:white;background:linear-gradient(#799ce2,#3859a5);border-color:#2f4a8a;box-shadow:0 2px #2f4a8a;text-shadow:1px 1px 0 #1d2d57;
+}
+@container (min-width:426px) {
+  #cp-tab-stats #cp-prim .prim-row {
+    grid-template-columns:auto minmax(0,1fr) minmax(194px,46%) auto;
+    grid-template-areas:"name value adjust cost" "effect effect effect effect";
+  }
+}

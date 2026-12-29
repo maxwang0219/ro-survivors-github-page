@@ -8681,9 +8681,11 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   } : null;
   Se("cp-tab-stats").classList.toggle("status-zh",!!statEffects);
   Z.innerHTML=da.map(({id:de,name:le,desc:Ge})=>{const Pe=t.stats[de],Je=P[de]-Pe,Ye=Pe<ul?lw(Pe):0;return`<div class="prim-row" title="${ot(Ge)}"><b class="prim-name">${le}${statEffects?" <span>"+statEffects[de][0]+"</span>":""}</b><span class="prim-val">${Pe}${Je?`<span class="prim-bonus"> +${Je}</span>`:""}</span>
-        <button class="prim-btn" data-s="${de}" data-d="-1" ${Pe>el?"":"disabled"}>−</button>
-        <button class="prim-btn" data-s="${de}" data-d="1" ${bu(t.level,t.stats,de)?"":"disabled"}>+</button>
-        <span class="prim-cost">${Ye?`${d("coste")} ${Ye}`:d("máx.")}</span><span class="prim-effect">${ot(statEffects?.[de]?.[1] ?? Ge)}</span></div>`}).join(""),Z.querySelectorAll(".prim-btn").forEach(de=>{const le=de.dataset.s,Ge=Number(de.dataset.d);de.onclick=()=>Fh(le,Ge),de.oncontextmenu=Pe=>{Pe.preventDefault(),Fh(le,Ge*10)}});const ae=zA(P),pe=I>0?"up":"down";Se("cp-derived").innerHTML=ae.map(([de,le])=>I!==0&&Ug.has(de)&&Ug.get(de)!==le?`<span class="hit ${pe}">${statLabel(de,P)}</span><b class="hit ${pe}">${I>0?"▲":"▼"} ${le}</b>`:`<span>${statLabel(de,P)}</span><b>${le}</b>`).join(""),Ug=new Map(ae);
+        <div class="prim-adjust">${[-10,-1,1,10].map(delta=>{
+          const label=(delta>0?"+":"−")+Math.abs(delta);
+          return `<button type="button" class="prim-btn" data-s="${de}" data-d="${delta}" aria-label="${ot(le)} ${label}" ${(delta>0?bu(t.level,t.stats,de):Pe>el)?"":"disabled"}>${label}</button>`;
+        }).join("")}</div>
+        <span class="prim-cost">${Ye?`${d("coste")} ${Ye}`:d("máx.")}</span><span class="prim-effect">${ot(statEffects?.[de]?.[1] ?? Ge)}</span></div>`}).join(""),Z.querySelectorAll(".prim-btn").forEach(de=>{const le=de.dataset.s,Ge=Number(de.dataset.d);de.onclick=()=>Fh(le,Ge),de.oncontextmenu=Pe=>{Pe.preventDefault(),Fh(le,Math.sign(Ge)*10)}});const ae=zA(P),pe=I>0?"up":"down";Se("cp-derived").innerHTML=ae.map(([de,le])=>I!==0&&Ug.has(de)&&Ug.get(de)!==le?`<span class="hit ${pe}">${statLabel(de,P)}</span><b class="hit ${pe}">${I>0?"▲":"▼"} ${le}</b>`:`<span>${statLabel(de,P)}</span><b>${le}</b>`).join(""),Ug=new Map(ae);
   const rawCaps={readCaps:true};K5(t,rawCaps);
   for(const msg of statOverflow({...P,...rawCaps})){const warn=document.createElement("b");warn.className="pt-bad";warn.textContent=msg;Se("cp-derived").append(warn)}
   if (statEffects) Se("cp-derived").insertAdjacentHTML("beforeend", '<span class="prim-note">STR、INT、DEX 各自超過 50 點後，攻擊力加成逐點遞減。裝備的 ATK、MATK 仍全額計算。</span>');

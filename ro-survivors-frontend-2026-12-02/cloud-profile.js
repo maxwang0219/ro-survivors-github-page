@@ -10,12 +10,45 @@ const validId=x=>typeof x==="string"&&/^[\w-]{1,40}$/.test(x);
 const scalar=x=>typeof x==="string"||Number.isSafeInteger(x);
 const count=x=>Number.isSafeInteger(x)&&x>=0;
 const ids=save=>(save.data["ro-survivors.characters.v1"]??[]).map(c=>c.id).filter(validId).sort();
+// Pack only the four preferences of the saved character's class. No equipment
+// objects, inventory IDs, device locks or arbitrary localStorage keys travel.
+const weaponClasses=new Map(Object.entries({
+  knight:"lord_knight",crusader:"paladin",wizard:"high_wizard",sage:"professor",
+  hunter:"sniper",priest:"high_priest",monk:"champion",assassin:"assassin_cross",
+  rogue:"stalker",blacksmith:"whitesmith",alchemist:"creator",star_gladiator:"star_gladiator",
+  soul_linker:"soul_linker",ninja:"ninja",gunslinger:"gunslinger"
+}));
+const weaponJobs=new Set([...weaponClasses.values(),"gypsy","clown"]);
+const weaponModes=["clear","hybrid","boss","raid"];
+const weaponPrefix="ro-survivors.weapon.v1.",handPrefix="ro-survivors.raid-weapon.v1.";
+function weaponKeys(hero){
+  const job=hero.job==="bard"?(hero.look?.gender==="f"?"gypsy":"clown"):
+    weaponJobs.has(hero.advancedJob)?hero.advancedJob:weaponClasses.get(hero.job)??hero.job;
+  if(!weaponJobs.has(job))return null;
+  return weaponModes.map(mode=>job==="assassin_cross"&&mode==="raid"?handPrefix+hero.id:
+    weaponPrefix+hero.id+"."+job+"."+mode);
+}
+function validWeapon(key,v){
+  if(v==="auto")return true;
+  if(key.startsWith(handPrefix))return v==="katar"||v==="dual";
+  if(/\.assassin_cross\.(clear|hybrid)$/.test(key))return ["1265-1219","1265-1265","1219-1219"].includes(v);
+  return typeof v==="string"&&/^[1-9][0-9]{2,5}$/.test(v);
+}
 function entries(save){
   const all=Object.entries(globals).map(([type,key])=>[type,"",key]);
   for(const id of ids(save))for(const [type,prefix] of Object.entries(names))all.push([type,id,prefix+id]);
+  for(const hero of [...(save.data["ro-survivors.characters.v1"]??[])].filter(h=>validId(h.id)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)){
+    const keys=weaponKeys(hero);
+    if(keys)all.push(["weapons",hero.id,keys]);
+  }
   return all;
 }
 export function isProfileKey(k){
+  if(k.startsWith(handPrefix))return validId(k.slice(handPrefix.length));
+  if(k.startsWith(weaponPrefix)){
+    const [id,job,mode,...rest]=k.slice(weaponPrefix.length).split(".");
+    return !rest.length&&validId(id)&&weaponJobs.has(job)&&weaponModes.includes(mode)&&!(job==="assassin_cross"&&mode==="raid");
+  }
   return Object.values(globals).includes(k)||Object.values(names).some(p=>k.startsWith(p)&&validId(k.slice(p.length)));
 }
 function validTeam(v){
@@ -91,7 +124,7 @@ export function checkProfile(save){
   return rows.map(row=>{
     if(!Array.isArray(row)||row.length!==3)throw Error("自訂資料欄位錯誤");
     const [type,id,v]=row,k=type+":"+id,key=allowed.get(k);
-    if(typeof type!=="string"||typeof id!=="string"||!key||!valid(type,v))throw Error("自訂資料檢查失敗");
+    if(typeof type!=="string"||typeof id!=="string"||!key||(type==="weapons"?!(Array.isArray(v)&&v.length===4&&v.some(x=>x!==null)&&v.every((x,i)=>x===null||validWeapon(key[i],x))):!valid(type,v)))throw Error("自訂資料檢查失敗");
     allowed.delete(k);
     return [type,key,v];
   });
@@ -106,6 +139,15 @@ function localValue(type,raw){
 export function withProfile(save,storage,recovery=[]){
   const rows=[];
   for(const [type,id,key] of entries(save)){
+    if(type==="weapons"){
+      const values=key.map(k=>{
+        const raw=storage.getItem(k);
+        if(raw===null||validWeapon(k,raw))return raw;
+        recovery.push({type,id,raw});return null;
+      });
+      if(values.some(v=>v!==null))rows.push([type,id,values]);
+      continue;
+    }
     const raw=storage.getItem(key);
     if(raw===null)continue;
     const v=localValue(type,raw);
@@ -124,6 +166,11 @@ export function withProfile(save,storage,recovery=[]){
 // Counters are snapshots, never deltas. Reapplying a version is idempotent.
 export function profileChanges(save,storage){
   return checkProfile(save).flatMap(([type,key,value])=>{
+    if(type==="weapons")return key.flatMap((k,i)=>{
+      if(value[i]===null)return [];
+      const old=storage.getItem(k);
+      return old!==null&&!validWeapon(k,old)?[]:[[k,value[i]]];
+    });
     const raw=storage.getItem(key);
     // A newer or malformed local setting must survive even an explicit restore.
     if(raw!==null&&localValue(type,raw)===undefined)return [];
@@ -161,7 +208,7 @@ export function runPreferences(save,storage){
 
 // Local-only export. Do not expand the cloud allowlist or enumerate auth storage.
 export function rescueSettings(save,storage){
-  const keys=entries(save).map(([, ,key])=>key);
+  const keys=entries(save).flatMap(([, ,key])=>key);
   const heroes=ids(save);
   if(!heroes.length)throw Error("Invalid characters");
   for(const id of heroes)keys.push(session+".loadout.v1."+id);
