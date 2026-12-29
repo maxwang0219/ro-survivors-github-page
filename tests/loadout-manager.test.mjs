@@ -1638,3 +1638,53 @@ test("MVP middle is fixed for all jobs and head swaps retain sockets at effectiv
   assert.ok(value({haste:.84})>value({}));
   assert.ok(value({critMult:2.12})>value({}));
 });
+
+test("Adaptive gear protects both hands, respects caps, support, deaths and available stock",async()=>{
+  const {adaptOutfit,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const j=LOADOUT_JOBS.find(x=>x.id==="lord_knight"),spec=j.modes.clear;
+  const h=matchingGear(j,"clear");
+  h.job=j.baseJob;
+  h.equipped=Object.fromEntries(h.inventory.map(it=>[it.uid.slice(6),it.uid]));
+  const get=(hero,slot)=>hero.inventory.find(x=>x.uid===hero.equipped[slot]);
+  const add=(slot,id)=>h.inventory.push({...structuredClone(get(h,slot)),uid:"alt"+id,itemId:id});
+  add("shield",2115);add("shoes",2419);add("armor",2367);add("acc2",2678);add("garment",2527);
+  const hands=h.equipped.weapon;
+  get(h,"shield").cards=[4138,4138];get(h,"shield").jewels=["b.hp.4","b.hp.4"];
+  let cap=true,blocked=true;
+  const ctx={gearRules:{pool:()=>[spec.gearSkill]},unequipHolder:(hero,id)=>blocked&&id==="alt2678",
+    equipItem:(hero,id,s)=>{hero.equipped[s]=id;},
+    stats:hero=>{
+      const has=(slot,id)=>get(hero,slot).itemId===id;
+      return {maxHp:1000,armor:has("shield",2115)?1.6:0,
+        damageReduction:cap?.6:(has("shield",2110)?.04:0)+(has("garment",2527)?.04:0),
+        critChance:has("armor",2367)?.5:.2,critMult:2,haste:has("acc2",2679)?.04:0,
+        damageMult:has("acc2",2678)?1.2:1,speedMult:has("shoes",2419)?1.1:1};
+    }};
+  const run=(team,history)=>adaptOutfit(ctx,h,j.id,"clear",spec,scoringProfile("clear",team,history),history);
+  const team={enabled:true,count:3,members:[{role:"tank"},{role:"heal"}]};
+  h.inventory.find(x=>x.uid==="alt2419").locked=true;
+  run();
+  assert.equal(get(h,"shield").itemId,2115);
+  assert.equal(get(h,"armor").itemId,2353);
+  assert.equal(get(h,"acc2").itemId,2679);
+  assert.equal(get(h,"shoes").itemId,2418);
+  h.inventory.find(x=>x.uid==="alt2419").locked=false;
+  cap=false;blocked=false;
+  run(team);
+  assert.equal(get(h,"armor").itemId,2367);
+  assert.equal(get(h,"shoes").itemId,2419);
+  assert.equal(get(h,"acc2").itemId,2678);
+  assert.equal(get(h,"shield").itemId,2110);
+  assert.deepEqual(get(h,"shield").cards,[4138,4138]);
+  assert.deepEqual(get(h,"shield").jewels,["b.hp.4","b.hp.4"]);
+  assert.equal(h.equipped.weapon,hands);
+  assert.equal(get(h,"garment").itemId,2527);
+  assert.equal(run(team),"");
+  cap=true;
+  run(team,{style:"防禦",n:5,deaths:6});
+  assert.equal(get(h,"shield").itemId,2115);
+  const rogue=LOADOUT_JOBS.find(x=>x.id==="assassin_cross").modes.clear;
+  const before=h.equipped.shield;
+  adaptOutfit(ctx,h,"assassin_cross","clear",rogue,scoringProfile("clear",null));
+  assert.equal(h.equipped.shield,before);
+});
