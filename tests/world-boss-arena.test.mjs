@@ -455,3 +455,24 @@ test("a shared swallow locks the same aim for all players and stops movement thr
   assert.equal(a.of("cast").length,1);
   assert.deepEqual(a.frames.slice(-19).map(f=>[f.x,f.y]),Array(19).fill([cast.x,cast.y]));
 });
+
+test("the shared map opens a tuned swallow at full health and keeps its original duration",()=>{
+  const {enter,worldBoss,run}=setup({random:()=>0});
+  const change=patch=>{
+    const {rules,version}=worldBoss.manage("operator",{mode:"read"});
+    assert.ok(worldBoss.manage("operator",{mode:"now",version,rules:{...rules,...patch}}).open);
+  };
+  change({phreeoniPhase2:100,swallowSecs:8,swallowDamage:4.5,swallowCd:22,swallowPull:75});
+  const a=enter("anon:a"),b=enter("anon:b");
+  const fight=()=>{a.at(HOME.x+90,HOME.y);b.at(HOME.x+190,HOME.y);};
+  for(let i=0;i<25&&!a.of("cast").length;i++)run(1,fight);
+  const cast=a.of("cast")[0];
+  assert.equal(cast.i,4);
+  assert.deepEqual(cast.move,{cd:22,secs:8,pull:.75,damage:4.5});
+  assert.deepEqual(cast,b.of("cast")[0]);
+  change({swallowSecs:1});
+  run(36,fight);
+  assert.equal(a.of("cast").length,1);
+  run(12,fight);
+  assert.ok(a.of("cast").length>1);
+});

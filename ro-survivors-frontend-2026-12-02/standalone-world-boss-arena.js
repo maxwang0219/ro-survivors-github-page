@@ -181,7 +181,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
   // Choosing a card does not stop the fight. Only a pause or a hidden tab does.
   const active = () => g.state === "playing" || g.state === "levelup";
   const watching = () => active() && !boss.dead && !boss.removed && !(boss.hiddenUntil > g.time);
-  function cast({ i, seed, x, y, to, aims }) {
+  function cast({ i, seed, x, y, to, aims, move }) {
     // Nothing can land on a player who has paused or finished.
     if (!watching() || !ARENA_SKILLS[i]) return;
     boss.x = boss.netX = x; boss.y = boss.netY = y; boss.netVx = boss.netVy = 0;
@@ -190,7 +190,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
       let cursor = n;
       const aim = aims?.[n] ? () => aims[ARENA_SKILLS[i].landings ? cursor++ : n] ?? aims[n] : spot(slot);
       if (n && (!spread || Math.hypot(aim().x - g.player.x, aim().y - g.player.y) > TREMOR_VIEW)) return;
-      native.cast(boss, i, seed + n, aim);
+      native.cast(boss, i, seed + n, aim, move);
     });
   }
   function show(person, [skill, level, shot]) {

@@ -1,8 +1,4 @@
-// Client of the two boss events (BOSS_MODES in standalone-world-boss-protocol.js):
-// the world boss on a shared map and the dungeon boss, each player's or party's
-// own copy. The player's id, status requests, and a run that batches hunt points
-// to the battle service. Without a mode everything here is the dungeon boss.
-// The service is the party battle service (standalone-party-config.json).
+// Hunt reports for the shared world map and solo or party dungeon (default).
 import { leaveBattle } from "./standalone-battle-entry.js";
 import { BOSS_MODES, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints } from "./standalone-world-boss-protocol.js";
 
@@ -208,12 +204,8 @@ function runId(random = globalThis.crypto) {
   return Array.from(random.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// A hunt. add() collects points and burrow() counts the times the
-// queen burrowed; flush() sends them as one numbered report. A report that got no
-// answer is resent with the same number, so the service counts it once. settle()
-// waits for a report in flight and sends what is left, for the end of a run.
-// endpoint may be a promise (a party battle looks it up as it starts); a run
-// made without a view belongs to the first event it hears about.
+// Batch damage and burrows. Retry the same report number to avoid double
+// counting. settle() drains pending reports. Parties can join before a view.
 export function createWorldBossRun({ endpoint, access = null, pid, name, job, view = null, mode = "dungeon", fetchImpl = globalThis.fetch, random = globalThis.crypto }) {
   if (access) {
     pid = access.pid;
@@ -243,7 +235,7 @@ export function createWorldBossRun({ endpoint, access = null, pid, name, job, vi
     },
     burrow() { if (!run.closed) burrows = Math.min(WORLD_BOSS_MAX_BURROWS, burrows + 1); },
     share() { const event = run.state?.event; return event ? event.share ?? worldBossShare(event.left, event.max) : 1; },
-    phase() { return worldBossPhase(run.share()); },
+    phase() { return run.state?.event?.phase ?? worldBossPhase(run.share()); },
     open() { const event = run.state?.event; return !!run.state?.active && !!event && !event.result && run.ours(); },
     // Whether this run's event gives items. The dashboard can turn them off for a test.
     prizes: view?.event?.prizes !== false,
