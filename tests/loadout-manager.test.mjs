@@ -769,11 +769,11 @@ test("loadout source status fingerprint tracks the exact published builds.html",
   assert.equal(LOADOUT_SOURCE.sha256,crypto.createHash("sha256").update(fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html")).digest("hex").slice(0,16));
 });
 
-test("Soul linker uses a legal rod in all four guides and preserves the Phreeoni socket", () => {
+test("Soul linker uses a legal rod in all four guides and equips one Time Holder per flow", () => {
   const job = LOADOUT_JOBS.find(j => j.id === "soul_linker");
   for (const mode of ["clear","hybrid","boss","raid"]) {
     assert.deepEqual(job.modes[mode].gear.weapon,[1648]);
-    assert.equal(job.modes[mode].cards.weapon.includes(4121),mode==="clear");
+    assert.equal(job.modes[mode].cards.weapon.filter(id=>id===4625).length,1);
   }
 });
 
@@ -1063,9 +1063,9 @@ test("All built-in jobs exclude custom-only skill recipes including alternative 
 
 test("wizard weapons follow the skill and raid presets",()=>{
   const modes=LOADOUT_JOBS.find(j=>j.id==="high_wizard").modes;
-  assert.deepEqual(modes.clear.cards.weapon,[4147,4121,4121,4318]);
-  assert.deepEqual(modes.hybrid.cards.weapon,[4137,4137,4137,4147]);
-  assert.deepEqual(modes.raid.cards.weapon,[4137,4137,4137,4137]);
+  assert.deepEqual(modes.clear.cards.weapon,[4147,4121,4625,4318]);
+  assert.deepEqual(modes.hybrid.cards.weapon,[4137,4137,4625,4147]);
+  assert.deepEqual(modes.raid.cards.weapon,[4137,4137,4137,4625]);
 });
 
 test("card update compatibility across the staged builds",async()=>{
@@ -1687,4 +1687,49 @@ test("Adaptive gear protects both hands, respects caps, support, deaths and avai
   const before=h.equipped.shield;
   adaptOutfit(ctx,h,"assassin_cross","clear",rogue,scoringProfile("clear",null));
   assert.equal(h.equipped.shield,before);
+});
+
+test("Time Holder and Golden Thief Bug presets preserve the other sockets and dual daggers",()=>{
+  let time=0,gold=0;
+  for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
+    const w=spec.cards.weapon.filter(id=>id===4625).length;
+    const g=(spec.cards.shield||[]).filter(id=>id===4128).length;
+    assert.equal(w,Number(["high_wizard","professor","high_priest","soul_linker"].includes(j.id)));
+    if(g){
+      assert.ok(["clear","hybrid"].includes(mode));
+      assert.deepEqual(spec.cards.shield,[4128,4138]);
+      assert.equal(spec.gear.shield[0],2110);
+    }
+    time+=w;gold+=g;
+  }
+  assert.deepEqual([time,gold],[16,20]);
+});
+
+test("Leiji scores shield exposure before reallocating capped blue and orange sockets",async()=>{
+  const {adjustTrainingSockets}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const job=LOADOUT_JOBS.find(j=>j.id==="lord_knight"),spec=job.modes.clear;
+  for(const dr of [.45,.60]){
+    const hero={id:"cardTrial",job:"knight",advancedJob:job.id,stats:{str:85,vit:80,luk:1},
+      cards:{4128:1,4138:2},equipped:{shield:"s",head_top:"h",armor:"a"},
+      inventory:[{uid:"s",itemId:2110,cards:[4138,4138],jewels:[]},
+        {uid:"h",itemId:spec.gear.head_top[0],cards:[],jewels:["o.crit.4"]},
+        {uid:"a",itemId:2367,cards:[],jewels:["b.dr.4"]}].map(x=>({...x,tier:4,quality:5,affixes:[]}))};
+    let stash={jewels:{"b.hp.4":1,"o.critDmg.4":1}};
+    const ctx={storage:{getItem:()=>JSON.stringify({jobId:job.id,mode:"clear",gearSkill:spec.gearSkill})},
+      readAccount:()=>stash,saveCharacterWithStash:(h,a)=>{stash=a},jewelHoles:()=>1,
+      cardsRegistry:{4128:{compound:"shield"},4138:{compound:"shield"}},
+      socketCard:(h,u,i,id)=>{const it=h.inventory.find(x=>x.uid===u);h.cards[it.cards[i]]++;it.cards[i]=id;h.cards[id]--;},
+      stats:h=>{
+        const ids=h.inventory[0].cards;
+        return {powerMelee:100,damageMult:1,areaMult:1,speedMult:1,maxHp:1000,critChance:1,critMult:2,
+          haste:0,flee:0,damageReduction:Math.min(.6,dr+(ids.includes(4128)?.15:0)),
+          ext:{physicalResist:.1*ids.filter(x=>x===4138).length}};
+      }};
+    assert.ok(adjustTrainingSockets(ctx,hero,"prt_castle",{}));
+    assert.deepEqual(hero.inventory[0].cards,[dr===.6?4138:4128,4138]);
+    assert.equal(hero.inventory[1].jewels[0],"o.critDmg.4");
+    assert.equal(hero.inventory[2].jewels[0],"b.hp.4");
+    assert.equal(stash.jewels["b.dr.4"],1);
+    assert.equal(stash.jewels["o.crit.4"],1);
+  }
 });

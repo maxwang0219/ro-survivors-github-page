@@ -846,6 +846,11 @@ export function indexCardUpdates(registry,jobs=LOADOUT_JOBS){
 }
 
 // Only built-in loadouts use this draft. No inventory writes or crafts during scoring.
+// Compare only the intended sockets. A dual-wield offhand has weapon cards.
+const shieldPool=[4128,4138,4253];
+const hasFlowCards=spec=>spec.cards?.weapon?.includes(4625)||
+  spec.cards?.shield?.some(id=>shieldPool.includes(id));
+
 function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   if (!ctx.stats || !ctx.cardsRegistry || !target.stats) return spec.cards;
@@ -876,6 +881,17 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       else row[i]=worn||null;
     }
     free[row[i]]=(free[row[i]]||0)-1;
+  }
+  // A Time Holder already occupying another hole counts toward the same limit.
+  const fallback=mode==="clear"?4121:4137;
+  let timeHeld=false;
+  for(const row of Object.values(cards))for(const [i,id] of row.entries()){
+    if(id!==4625)continue;
+    if(timeHeld){
+      row[i]=ctx.isOwner||free[fallback]>0?fallback:null;
+      free[4625]++;
+      if(row[i])free[fallback]=(free[fallback]||0)-1;
+    }else timeHeld=true;
   }
   const available=want=>{
     const prefix=want.slice(0,-1);
@@ -932,7 +948,9 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const atk=s[power]*s.damageMult*Math.pow(1+Math.max(0,s.haste),profile.cycle)*crit*
       (ranged?1+(s.ext?.xmasRangedPhysicalDamage||0):1);
     const bossShare=profile.boss;
-    const physical=(1-(s.ext?.physicalResist||0))*(1+(1-2*bossShare)*(s.ext?.aliceGuard||0));
+    // Alice amplifies incoming mob hits and reduces boss hits. Boss-only fights have no waves.
+    const mobShare=profile.crowd/(profile.crowd+bossShare);
+    const physical=(1-(s.ext?.physicalResist||0))*(1+(2*mobShare-1)*(s.ext?.aliceGuard||0));
     const magical=(1-(s.ext?.magicResist||0))*(1-(s.ext?.magicWardChance||0));
     const exposure=Math.max(.05,physical*(1-profile.magic)+magical*profile.magic);
     const life=s.maxHp/((1-Math.min(.6,s.damageReduction))*(1-Math.min(.5,s.flee))*exposure);
@@ -974,7 +992,11 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       let options=[];
       if(!original || (scan.changes.has(original)&&!measurable(ctx.cardsRegistry[original])))continue;
       if(defend&&slot==="shoes"&&original===300297)options=[4123,4378];
-      if(slot==="shield"&&mode!=="boss"&&original===4253)options=[4138];
+      if(slot==="shield"&&shieldPool.includes(original)&&expectedCardCompound(ctx,slot,gear[slot])==="shield"){
+        // score() rebuilds DR gems for each trial and caps mitigation at 60%.
+        if(mode!=="boss"&&i===0)options=[4138,4128];
+      }
+      if(slot==="weapon"&&original===4625)options=[fallback];
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
@@ -992,6 +1014,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       }
       let chosen=original,high=original===4303&&!whisper?-Infinity:best;
       for(const id of new Set(options)){
+        if(id===4128&&(mode==="boss"||row.includes(4128)))continue;
+        if(id===4625&&(!magic&&!hybrid||Object.values(cards).some(row=>row.includes(4625))))continue;
         const fresh=scan.changes.has(id);
         if(fresh&&(!measurable(ctx.cardsRegistry[id])||(!ctx.makeOwnerItem&&!(free[id]>0))||!measurable(ctx.cardsRegistry[original])))continue;
         if(id===original||ctx.cardsRegistry[id]?.compound!==expectedCardCompound(ctx,slot,gear[slot])||(!ctx.isOwner&&!(free[id]>0)))continue;
@@ -1575,7 +1599,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const compareCrit=katar||stalkerBoss||venomSpec(spec);
-  if(!adapt && !compareCrit && !craft && !ctx.makeOwnerItem && !(ctx.gearRules&&ctx.equipItem) && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
+  const compareFlow=!!ctx.cardsRegistry&&hasFlowCards(spec)&&
+    (mode!=="boss"||spec.cards.weapon?.includes(4625));
+  const rescoreGems=adapt||compareFlow;
+  if(!rescoreGems && !compareCrit && !craft && !ctx.makeOwnerItem && !(ctx.gearRules&&ctx.equipItem) && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
   const rolls=new Map();
   const missing=new Map();
   const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,missing);
@@ -1609,7 +1636,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       }
       if(craft && want && !k?.endsWith(".4") && (!ctx.parseJewel||ctx.parseJewel(want))){
         const recipe=k?k.slice(0,-1)+"4":want;
-        if(adapt && /^b\.(dr|hp)\.4$/.test(recipe)){
+        if(rescoreGems && /^b\.(dr|hp)\.4$/.test(recipe)){
           blue.push({item,i,slot,k});continue;
         }
         const next=take(recipe);
@@ -1619,15 +1646,32 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
           changed=true;
         }
       }
-      if(!adapt&&!compareCrit)continue;
+      if(!rescoreGems&&!compareCrit)continue;
       const gem=item.jewels[i];
-      if(adapt&&/^b\.(dr|hp)\.4$/.test(gem))blue.push({item,i,slot,k:gem});
+      if(rescoreGems&&/^b\.(dr|hp)\.4$/.test(gem))blue.push({item,i,slot,k:gem});
       if(critGem(gem,spec))orange.push({item,i,slot,k:gem});
     }
   }
   const allowCards=!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=adapt||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!adapt)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
-  if(compareCrit&&!adapt)for(const slot of Object.keys(plan))if(slot!=="acc1"&&slot!=="acc2")delete plan[slot];
+  const plan=rescoreGems||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  // Before three samples, leave all unrelated hand-picked cards alone.
+  if(!adapt&&(compareCrit||compareFlow))for(const slot of Object.keys(plan)){
+    if(compareCrit&&(slot==="acc1"||slot==="acc2"))continue;
+    const shield=mode!=="boss"&&slot==="shield"&&spec.cards.shield?.some(id=>shieldPool.includes(id));
+    const time=slot==="weapon"&&spec.cards.weapon?.includes(4625);
+    if(!compareFlow||(!shield&&!time)){delete plan[slot];continue;}
+    const worn=items[slot]?.cards||[];
+    if(time&&worn.includes(4625)&&spec.cards.weapon.indexOf(4625)!==worn.indexOf(4625)){
+      delete plan[slot];continue;
+    }
+    plan[slot]=plan[slot].map((id,i)=>{
+      const prior=worn[i];
+      if(!prior)return id;
+      if(shield&&shieldPool.includes(prior))return id;
+      if(time&&spec.cards.weapon[i]===4625&&[4121,4137,4625].includes(prior))return id;
+      return prior;
+    });
+  }
   if(allowCards)for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
       const prior=item.cards[i];
@@ -1644,6 +1688,12 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       if(ctx.socketCard(draft,item.uid,i,id)||item.cards[i]!==id)return false;
       changed=true;
     }
+  }
+  if(meta&&compareFlow){
+    const notes=[];
+    if(items.weapon?.cards.includes(4625))notes.push("時間支配者 ×1 · 魔法輸出");
+    if(items.shield?.cards.some(id=>shieldPool.includes(id)))notes.push("盾卡依怪群、物理／魔法及 60% 減傷上限評估");
+    if(notes.length)meta.note+=" · "+notes.join("、");
   }
   // Credit each removed gem once. A failed replacement can reclaim the original.
   for(const {item,i,k} of [...blue,...orange]){
