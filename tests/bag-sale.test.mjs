@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBagSale } from "../ro-survivors-frontend-2026-12-02/bag-sale.js";
+import { createBagSale, createStatSkillMatcher } from "../ro-survivors-frontend-2026-12-02/bag-sale.js";
+import { LOADOUT_JOBS } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
 
 function makeDom() {
   const mk = (tag = "div") => {
@@ -117,4 +118,81 @@ test("bag-sale supports force-unprotect for protected/non-class gear while alway
   assert.deepEqual(soldArgs, { ids: ["u-other-crown", "u-other-normal"], force: true });
   // Exiting sale mode automatically resets forceUnprotect back to false
   assert.equal(dom.forceInput.checked, false);
+});
+
+test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with venom_knife) with 0 false positives on all 68 BiS builds", async () => {
+  const matcher = createStatSkillMatcher(LOADOUT_JOBS);
+  const mkGear = (s1, s2, skill) => ({
+    uid: `${s1}-${s2}-${skill}`,
+    itemId: 1219,
+    tier: 4,
+    quality: 5,
+    affixes: [
+      { stat: s1, value: 4 },
+      { stat: s2, value: 4 },
+      { stat: "cd", value: 0.04 },
+      { stat: "armor", value: 1.6 },
+      { stat: "skill", skill, value: 0.2 },
+    ],
+  });
+  // Exact user example: +INT +DEX with +20% venom_knife -> mismatched!
+  const badVenom = matcher(mkGear("int", "dex", "venom_knife"));
+  assert.ok(badVenom);
+  assert.deepEqual(badVenom.primary, ["str"]);
+  // Missing primary STR (AGI+VIT with venom_knife) -> mismatched!
+  assert.ok(matcher(mkGear("agi", "vit", "venom_knife")));
+  // Valid STR+LUK with venom_knife -> NOT mismatched!
+  assert.equal(matcher(mkGear("str", "luk", "venom_knife")), null);
+  // Valid DEX+INT with acid_terror / arrow_vulcan -> NOT mismatched!
+  assert.equal(matcher(mkGear("dex", "int", "acid_terror")), null);
+  assert.equal(matcher(mkGear("dex", "int", "arrow_vulcan")), null);
+  // Mismatched STR+AGI with magnus_exorcismus -> mismatched!
+  assert.ok(matcher(mkGear("str", "agi", "magnus_exorcismus")));
+  // Unidentified or basic-only items -> NOT flagged
+  assert.equal(matcher({ uid: "unid", unid: true, affixes: [{ stat: "int", value: 4 }, { stat: "skill", skill: "venom_knife", value: 0.2 }] }), null);
+  assert.equal(matcher({ uid: "basic", affixes: [{ stat: "int", value: 4 }, { stat: "dex", value: 4 }, { stat: "basic", value: 0.2 }] }), null);
+
+  // Zero false positives across all 17 jobs x 4 modes (68 builds)
+  for (const job of LOADOUT_JOBS) {
+    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+      const spec = job.modes[mode];
+      const p0 = spec.primaryStats[0];
+      const s0 = spec.secondaryStats[0] || spec.primaryStats[1];
+      for (const sk of [...(spec.gearSkills || []), ...(spec.weaponSkills || [])]) {
+        if (!sk || sk === "basic") continue;
+        assert.equal(matcher(mkGear(p0, s0, sk)), null, `False positive on ${job.id}/${mode} (${p0}+${s0} + ${sk})`);
+      }
+    }
+  }
+
+  // Batch sale quick-pick "mismatch" selects ONLY mismatched items
+  const dom = makeDom();
+  const goodItem = mkGear("str", "luk", "venom_knife");
+  const badItem = mkGear("int", "dex", "venom_knife");
+  const inv = [goodItem, badItem];
+  let soldIds = null;
+  let lastConfirm = null;
+  const bag = createBagSale({
+    protect: () => false,
+    isMismatch: item => !!matcher(item),
+    price: () => 500,
+    stash: () => ({ inventory: inv }),
+    equipped: () => new Map(),
+    character: "hero1",
+    confirmSale: (_t, _b, _o, onConfirm) => { lastConfirm = onConfirm; },
+    label: i => i.uid,
+    describe: i => i.uid,
+    online: () => false,
+    sell: async ids => { soldIds = [...ids]; return 500; },
+    refresh: () => {},
+    coin: () => {},
+  });
+  const cells = inv.map(item => { const c = dom.mk("div"); c.dataset.uid = item.uid; return c; });
+  bag.bind(cells, inv, inv);
+  dom.mode.onclick();
+  dom.quickBar.onclick({ target: { closest: () => ({ dataset: { pick: "mismatch" } }) } });
+  dom.submit.onclick();
+  assert.ok(lastConfirm);
+  await lastConfirm();
+  assert.deepEqual(soldIds, [badItem.uid]);
 });

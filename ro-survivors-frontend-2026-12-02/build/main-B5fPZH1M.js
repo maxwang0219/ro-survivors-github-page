@@ -70,7 +70,7 @@ import { castMarionetteOnDodge, MARIONETTE_MIRROR, decoyFor as mirrorDecoyFor$, 
 import { jobLevelCap as awakenJobCap$, awakenedLook as awakened$, awakenedRank as awakenRank$, applyAwakenedBody as awakenBody$, isAwakeningJob as awakeningJob$, trimStats } from "../standalone-awakening.js";
 import { createStandalonePresets, STANDALONE_PRESET_SLOTS, standalonePresetHelp } from "../standalone-presets.js";
 import { createItemPages } from "../standalone-item-pages.js";
-import { createBagSale } from "../bag-sale.js";
+import { createBagSale, createStatSkillMatcher } from "../bag-sale.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { encodeLocal, decodeLocal } from "../tower-storage.js";
 import { saveKey, sessionSave } from "../save-slots.js";
@@ -7078,7 +7078,7 @@ function EG(a,e,t){
   };
   compact.addEventListener("change", expeditionResize);
 }
-const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;let onlyMySkills = false;
+const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;let onlyMySkills = false, onlyStatMismatch = false;
 function inventorySkillsFor(character) {
   // Include inherited and unselected branches, independent of weapon or point allocation.
   const jobs = ao(character.job);
@@ -7422,7 +7422,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   const prefs=readPref("bag."+a),tools=playerTools();
   prefs.multi??=[];
   let qualityMask=Number.isInteger(prefs.qualityMask)&&prefs.qualityMask>0&&prefs.qualityMask<63?prefs.qualityMask:0;
-  S0=prefs.category||"all";pi=prefs.tier||0;M0=!!prefs.job;t$=!!prefs.newOnly;onlyMySkills=!!prefs.mine;zd=prefs.sort||"gs";
+  S0=prefs.category||"all";pi=prefs.tier||0;M0=!!prefs.job;t$=!!prefs.newOnly;onlyMySkills=!!prefs.mine;onlyStatMismatch=false;zd=prefs.sort||"gs";
   const inventoryPages = createItemPages(Se("cp-inventory"), S);
   const equipmentPages = createItemPages(Se("cp-eq-list"), S, 24);
   const Ie = new Set, rt = (tab, render) => () => {
@@ -7551,10 +7551,12 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <div class="muted">${d("Para refinar, habla con el herrero Hollgrehenn en la plaza.")}</div>
     </div></div>`},
   bagRules = gearSkillOptions(t),
+  checkStatMismatch = createStatSkillMatcher(LOADOUT_JOBS, bagRules.catalogue),
   bagSale = createBagSale({
     protect:protectedGear,
     forceProtect:item=>!!item.jewels?.some(key=>key && (en() || !na(key))),
     canEquip:item=>!!(Ae[item.itemId] && Ao(t, Ae[item.itemId])),
+    isMismatch:item=>!!checkStatMismatch(item),
     describe: item => gl(item, "", t),
     price: Kd, stash: Pt, equipped: Zm, character: a, confirmSale: ga,
     label(item) {
@@ -7591,7 +7593,9 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   },
   J=rt("inv",()=>{const stash=Pt();Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),P=t.inventory.filter(xe=>(!prefs.loved||favorite(xe.uid))&&Lo(t,xe)&&Ae[xe.itemId]&&passes(xe,prefs.multi)),jobItems=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,
   skillIds=onlyMySkills ? inventorySkillsFor(t) : null,
-  X=skillIds ? jobItems.filter(item=>item.affixes?.some(affix=>affix?.stat==="skill" && skillIds.has(affix.skill))) : jobItems,
+  skillMatched=skillIds ? jobItems.filter(item=>item.affixes?.some(affix=>affix?.stat==="skill" && skillIds.has(affix.skill))) : jobItems,
+  mismatchCount=skillMatched.reduce((n,item)=>n+(checkStatMismatch(item)?1:0),0),
+  X=onlyStatMismatch ? skillMatched.filter(item=>!!checkStatMismatch(item)) : skillMatched,
   Z=X.reduce((xe,At)=>listedAsNew(At)?xe+1:xe,0),ae=t$&&(Z>0||onlyMySkills),pe=new Map;let de=0;for(const xe of X){const At=En(xe);pe.set(xe.uid,At),de|=1<<At}const le=[];for(let xe=1;xe<31;xe++)de&1<<xe&&le.push(xe);pi&&!(de&1<<pi)&&(pi=0);const newMatches=ae?X.filter(listedAsNew):X,Ge=qualityMask?newMatches.filter(item=>qualityMask&(1<<(item.quality??0))):newMatches,Pe=pi?Ge.filter(xe=>pe.get(xe.uid)===pi):Ge,Ye=k0.find(xe=>xe.id===S0)??k0[0];
   const matchesCategory = (category, item) => {
     const definition = Ae[item.itemId];
@@ -7653,6 +7657,16 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     checkbox.onchange = () => { onlyMySkills = checkbox.checked; J(); };
     label.append(checkbox, S("Solo mis habilidades","My skills only","僅限我的技能組","Só minhas habilidades","自分のスキルのみ"));
     bagChecks.append(label);
+    const mmLabel = document.createElement("label");
+    mmLabel.className = "inv-mine" + (mismatchCount || onlyStatMismatch ? "" : " off");
+    const mmBox = document.createElement("input");
+    mmBox.type = "checkbox";
+    mmBox.id = "cp-only-mismatch";
+    mmBox.checked = onlyStatMismatch;
+    mmBox.disabled = !mismatchCount && !onlyStatMismatch;
+    mmBox.onchange = () => { onlyStatMismatch = mmBox.checked; _ = null; J(); };
+    mmLabel.append(mmBox, `屬性與技能錯配 (${mismatchCount})`);
+    bagChecks.append(mmLabel);
   }
   const qualityRow=Se("cp-inv-quality");
   qualityRow.classList.toggle("hidden",jn);
@@ -7728,7 +7742,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       }
       t=st(a);t.equipped=gear;n();Ja();return true;
     }});
-  const scope = [a,prefs.loved,prefs.multi.join(","),S0, headSlot, qualityMask, pi, M0, t$, onlyMySkills, zd, inventorySkills.scope,JSON.stringify(query)].join("/");
+  const scope = [a,prefs.loved,prefs.multi.join(","),S0, headSlot, qualityMask, pi, M0, t$, onlyMySkills, onlyStatMismatch, zd, inventorySkills.scope,JSON.stringify(query)].join("/");
   bagSale.prepare(scope, jn);
   if (jn) {
     inventorySkills.hide();
@@ -7827,6 +7841,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   const canSocket=isStandaloneGame()&&!P.owner&&!P.unid&&ub(P.tier,P.quality)>0;
   const canDispose=!Z&&!ae&&!P.safe;
   const canForceSell=!Z&&!ae&&bagSale.canForceSellOne(P);
+  const statMismatch=checkStatMismatch(P);
   const preventDiscard=favorite(P.uid)||matchesKeep(P);
   I.innerHTML=`<div class="box-title inv-detail-heading">${d("Detalle")}<span>${tt&&rG()?`<button class="ro-btn small" id="cp-chatlink">${d("Al chat")}</button>`:""}<button class="ro-btn small" id="cp-safe">${d(P.safe?"Quitar protección":"Proteger")}</button></span></div><div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
       <div class="eq-name"><b style="color:${c(P)}">${ot(l(P))}</b>${y(m(P))}</div>
@@ -7836,6 +7851,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       ${P.cards.length?`${x(P,Z?"":"cp-inv-sockets")}<div class="muted">${de.length?`${d("Cartas")}: ${de.join(", ")}`:d("{n} huecos para cartas libres",{n:P.cards.length})}</div>`:`<div class="muted">${d("Sin huecos para cartas.")}</div>`}
       ${le}
       ${P.safe?`<div class="safe-note">${d("Protegido: el vendedor no lo compra y no se puede tirar.")}</div>`:""}
+      ${statMismatch?`<div class="safe-note">⚠️ 主／次屬性與技能詞條不搭（此技能建議主屬：${statMismatch.primary.map(s=>s.toUpperCase()).join("/")}；次屬：${statMismatch.secondary.map(s=>s.toUpperCase()).join("/")||"—"}）</div>`:""}
     </div></div>
     <div class="inv-item-actions">
       <button type="button" class="ro-btn small" id="cp-inv-cards" ${P.cards.length&&!Z?"":"disabled"}>${d("Cartas")}</button>

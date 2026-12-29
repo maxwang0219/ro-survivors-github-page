@@ -1,4 +1,97 @@
-export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,canEquip=null,price, stash, equipped, character, confirmSale, label, describe, online, sell, refresh, coin}) {
+const STAT_KEYS = new Set(["str", "agi", "vit", "int", "dex", "luk"]);
+const JOB_LINEAGE_MAP = {
+  swordsman: ["lord_knight", "paladin"],
+  knight: ["lord_knight"],
+  crusader: ["paladin"],
+  mage: ["high_wizard", "professor"],
+  wizard: ["high_wizard"],
+  sage: ["professor"],
+  archer: ["sniper", "clown", "gypsy"],
+  hunter: ["sniper"],
+  bard: ["clown", "gypsy"],
+  dancer: ["gypsy"],
+  acolyte: ["high_priest", "champion"],
+  priest: ["high_priest"],
+  monk: ["champion"],
+  thief: ["assassin_cross", "stalker"],
+  assassin: ["assassin_cross"],
+  rogue: ["stalker"],
+  merchant: ["whitesmith", "creator"],
+  blacksmith: ["whitesmith"],
+  alchemist: ["creator"],
+  taekwon: ["star_gladiator", "soul_linker"],
+};
+const canonSkillId = id => (id === "beast_strafe" ? "beast_strafing" : id);
+
+export function createStatSkillMatcher(loadoutJobs = [], catalogue = null) {
+  const jobProfiles = new Map();
+  const skillProfiles = new Map();
+  const pushProfile = (map, key, prof) => {
+    if (!key) return;
+    let list = map.get(key);
+    if (!list) { list = []; map.set(key, list); }
+    list.push(prof);
+  };
+  for (const job of loadoutJobs || []) {
+    for (const mode of Object.values(job.modes || {})) {
+      const pStats = (mode.primaryStats || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
+      const sStats = (mode.secondaryStats || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
+      if (!pStats.length) continue;
+      const prof = { primary: new Set(pStats), allowed: new Set([...pStats, ...sStats]) };
+      pushProfile(jobProfiles, job.id, prof);
+      const skills = new Set([
+        mode.skill, mode.gearSkill,
+        ...(mode.gearSkills || []),
+        ...(mode.weaponSkills || []),
+        ...(mode.skillIds || []),
+      ].filter(id => id && id !== "basic").map(canonSkillId));
+      for (const sk of skills) pushProfile(skillProfiles, sk, prof);
+    }
+  }
+  const profilesForJob = jobId => {
+    if (!jobId) return [];
+    if (jobProfiles.has(jobId)) return jobProfiles.get(jobId);
+    const mapped = JOB_LINEAGE_MAP[jobId];
+    return mapped ? mapped.flatMap(id => jobProfiles.get(id) || []) : [];
+  };
+  if (catalogue) {
+    for (const [rawId, info] of catalogue.entries()) {
+      const id = canonSkillId(rawId);
+      if (!id || id === "basic" || skillProfiles.has(id)) continue;
+      const profs = profilesForJob(info?.jobId);
+      for (const prof of profs) pushProfile(skillProfiles, id, prof);
+    }
+  }
+  return function checkStatSkillMismatch(item) {
+    if (!item || item.unid || !Array.isArray(item.affixes)) return null;
+    const itemStats = [...new Set(item.affixes
+      .filter(a => a && STAT_KEYS.has(a.stat) && a.value > 0)
+      .map(a => a.stat))];
+    if (!itemStats.length) return null;
+    const itemSkills = [...new Set(item.affixes
+      .filter(a => a?.stat === "skill" && a.skill)
+      .map(a => canonSkillId(a.skill)))];
+    if (!itemSkills.length) return null;
+    let firstMismatch = null;
+    for (const sk of itemSkills) {
+      const profs = skillProfiles.get(sk);
+      if (!profs?.length) return null;
+      const ok = profs.some(p =>
+        itemStats.every(s => p.allowed.has(s)) &&
+        (itemStats.length < 2 || itemStats.some(s => p.primary.has(s)))
+      );
+      if (ok) return null;
+      if (!firstMismatch) {
+        const primary = [...new Set(profs.flatMap(p => [...p.primary]))];
+        const secondary = [...new Set(profs.flatMap(p => [...p.allowed].filter(s => !primary.includes(s))))];
+        firstMismatch = { skill: sk, itemStats, primary, secondary };
+      }
+    }
+    return firstMismatch;
+  };
+}
+
+export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,canEquip=null,isMismatch=null,price, stash, equipped, character, confirmSale, label, describe, online, sell, refresh, coin}) {
   const bar = document.getElementById("bag-sale");
   const detail = document.getElementById("cp-inv-detail");
   bar.innerHTML = `
@@ -9,6 +102,7 @@ export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,ca
     <div class="bag-quick" hidden>
       <button type="button" class="inv-chip" data-pick="low">勾選 T1–T3</button>
       <button type="button" class="inv-chip" data-pick="noskill">勾選無技能</button>
+      ${isMismatch ? '<button type="button" class="inv-chip" data-pick="mismatch">勾選屬性錯配</button>' : ""}
       ${canEquip ? '<button type="button" class="inv-chip" data-pick="otherjob">勾選非本職</button>' : ""}
       <button type="button" class="inv-chip" data-pick="clear">清空勾選</button>
       <label class="bag-all"><input type="checkbox" data-keep-filter checked>跨篩選保留已選</label>
@@ -191,6 +285,7 @@ export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,ca
     for (const [id, item] of eligible) {
       if (act === "low" && (item.tier ?? 1) <= 3) selected.set(id, item);
       else if (act === "noskill" && !item.unid && !item.affixes?.some(a => a.stat === "skill" || a.stat === "basic")) selected.set(id, item);
+      else if (act === "mismatch" && isMismatch && isMismatch(item)) selected.set(id, item);
       else if (act === "otherjob" && canEquip && !canEquip(item)) selected.set(id, item);
     }
     render();
