@@ -1363,11 +1363,11 @@ test("68 flows calibrate with matching history only and deliver each missing rec
   assert.equal(checked,68);
 });
 
-test("Assassin Cross presets: clear uses dual Long-Handle Daggers + Venom Knife, Katar modes stay capped",()=>{
+test("Assassin Cross presets: clear uses Blood and Long-Handle Daggers + Venom Knife, Katar modes stay capped",()=>{
   const ac=LOADOUT_JOBS.find(j=>j.id==="assassin_cross");
   const clear=ac.modes.clear;
   assert.equal(clear.twoHand,false);
-  assert.deepEqual(clear.gear.weapon,[1219]);
+  assert.deepEqual(clear.gear.weapon,[1265]);
   assert.deepEqual(clear.gear.shield,[1219]);
   assert.equal(clear.cards.weapon.length,4);
   assert.equal(clear.cards.shield.length,4);
@@ -1461,7 +1461,7 @@ test("applyBuiltInLoadout sockets weapon cards (including Baphomet #4147) into d
   assert.deepEqual(spec.cards.shield, [4305, 4305, 4140, 4147]);
   const fixture = matchingGear(job, "clear");
   fixture.itemsRegistry[1219] = { id: 1219, slot: "weapon", slots: 4, weaponType: "dagger", twoHanded: false };
-  const daggers = fixture.inventory.filter(i => i.itemId === 1219);
+  const daggers = [1265,1219].map(id=>fixture.inventory.find(i=>i.itemId===id));
   const [mainDagger, offDagger] = daggers;
   mainDagger.cards = [4147, 4305, 4318, 4115];
   offDagger.cards = [4305, 4305, 4140, null];
@@ -1919,4 +1919,63 @@ test("Abbey decisions separate cast, spell tags, race, control, recovery and par
   assert.equal(b.score({...s,ext:{killHeal:3},potionMult:1.2}),0);
   const heal=get("clear",{enabled:true,count:2,members:[{role:"heal"}]});
   assert.ok(c.score({...s,potionMult:1.2})>heal.score({...s,potionMult:1.2}));
+});
+
+test("Abbey: six weapon and ten head defaults, no armor override",()=>{
+ const targets={clear:["paladin","high_wizard","professor","sniper","stalker","star_gladiator","gunslinger"],hybrid:["professor","sniper","star_gladiator"]};
+ for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
+   assert.equal(s.gear.weapon[0]===1265,j.id==="stalker"||j.id==="assassin_cross"&&["clear","hybrid"].includes(mode));
+   assert.equal(s.gear.head_top[0]===5013,!!targets[mode]?.includes(j.id));
+   assert.notEqual(s.gear.armor[0],2311);
+ }
+});
+test("Abbey: evaluate the whole dagger pair, preserve sockets and exclude locked spares",async()=>{
+ const {adaptOutfit,scoringProfile,raidHands}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const spec=LOADOUT_JOBS.find(j=>j.id==="assassin_cross").modes.clear;
+ const make=(uid,itemId,card)=>({uid,itemId,tier:4,quality:5,refine:10,affixes:[{stat:"skill",skill:"venom_knife",value:.2},{stat:"cd",value:.04}],cards:[card,null,null,null],jewels:[card?"g.dex.4":null]});
+ const hero={equipped:{weapon:"a",shield:"b"},inventory:[make("a",1265,4147),make("b",1219,4305),make("c",1265,null),make("d",1219,null)]};
+ const ctx={gearRules:{pool:()=>["venom_knife"]},unequipHolder:()=>false,equipItem(h,id,k){h.equipped[k]=id;return true;},
+ stats(h){const n=h.inventory.filter(x=>Object.values(h.equipped).includes(x.uid)&&x.itemId===1265).length;
+ return {critChance:0,critMult:1.5,damageMult:[1,2,3][n],damageReduction:0,haste:0}}};
+ const swap=()=>adaptOutfit(ctx,hero,"assassin_cross","clear",spec,scoringProfile("clear"));
+ assert.equal(raidHands(hero),1);
+ hero.inventory[2].locked=true;assert.equal(swap(),"");hero.inventory[2].locked=false;
+ assert.match(swap(),/血拳刃＋血拳刃/);
+ assert.equal(raidHands(hero),1);
+ assert.equal(hero.inventory[2].cards[0],4305);
+ assert.equal(hero.inventory[1].cards[0],null);
+ assert.equal(hero.inventory[2].jewels[0],"g.dex.4");
+ const stats=ctx.stats;
+ ctx.stats=h=>({...stats(h),damageMult:4-stats(h).damageMult});
+ assert.match(swap(),/長柄短劍＋長柄短劍/);
+ assert.equal(raidHands(hero),1);
+ assert.equal(hero.inventory.flatMap(i=>i.jewels).filter(Boolean).length,2);
+ assert.equal(new Set(Object.values(hero.equipped)).size,2);
+ assert.equal(swap(),"");
+});
+test("Abbey: fur is a conditional alternative for nine defensive profiles, not overflow reduction",async()=>{
+ const {adaptOutfit,scoringProfile,slotSkills}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ let switches=0;
+ for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
+   const skill=slotSkills(spec,"armor")[0];
+   const make=(uid,itemId)=>({uid,itemId,quality:5,tier:4,cards:[null,null],affixes:[{stat:"cd",value:.04},skill==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill,value:.2}]});
+   const hero={equipped:{armor:"old"},inventory:[make("old",spec.gear.armor[0]),make("fur",2311)]};
+   let capped=true;
+   const ctx={gearRules:{pool:()=>[skill]},unequipHolder:()=>false,equipItem(h,id,k){h.equipped[k]=id;return true;},stats(h){return {maxHp:2000,armor:h.equipped.armor==="old"?1:0,damageReduction:(capped?.6:.2)+(h.equipped.armor==="fur"?.068:0),critChance:.3,critMult:1.5,haste:0,damageMult:1}}};
+   const history={style:"防禦",n:5,deaths:4};
+   const swap=()=>adaptOutfit(ctx,hero,j.id,mode,spec,scoringProfile(mode,null,history),history);
+   assert.equal(swap(),"");
+   capped=false;
+   if(swap())switches++;
+   assert.equal(hero.equipped.armor==="fur",["lord_knight","paladin","high_priest"].includes(j.id)&&mode!=="boss");
+ }
+ assert.equal(switches,9);
+});
+test("Abbey: measured area damage and density adjust coverage while single-target MVP ignores it",async()=>{
+ const {abbeyHeadProfile,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const ctx={skillRegistry:{a:{tags:["area"]},b:{tags:["melee"]}}},spec={skillIds:["a","b"],skill:"a"};
+ const area=(mode,a,kills)=>abbeyHeadProfile(ctx,spec,scoringProfile(mode),{n:4,seconds:100,kills,damage:new Map([["a",a],["b",100-a]])}).area;
+ assert.ok(area("clear",90,5000)>area("clear",90,500));
+ assert.ok(area("clear",90,500)>area("clear",10,500));
+ assert.equal(area("boss",90,5000),0);
 });

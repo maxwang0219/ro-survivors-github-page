@@ -963,7 +963,8 @@ export function realRun(game,hero,win,api,points=0){
   // Only tag runs played with this build. Old unclassified rows stay in the report.
   if(row.job==="assassin_cross"&&["clear","hybrid","raid"].includes(row.mode)){
     const hands=["weapon","shield"].map(slot=>hero.equipped?.[slot]);
-    if(row.mode!=="raid"||hero.inventory?.some(i=>i.uid===hands[0]&&i.itemId===1262)||hands.every(uid=>uid&&hero.inventory?.some(i=>i.uid===uid&&i.itemId===1219)))row.vk=hands[0]&&hands[0]!==hands[1]&&hands.every(uid=>uid&&hero.inventory?.some(i=>i.uid===uid&&i.itemId===1219))?1:0;
+    const dual=hands[0]&&hands[0]!==hands[1]&&hands.every(uid=>uid&&hero.inventory?.some(i=>i.uid===uid&&(i.itemId===1219||i.itemId===1265)));
+    if(row.mode!=="raid"||dual||hero.inventory?.some(i=>i.uid===hands[0]&&i.itemId===1262))row.vk=dual?1:0;
   }
   writePref(k,[row,...(Array.isArray(history)?history:[])].slice(0,trainingLearningEnabled()?30:10))
 }

@@ -685,7 +685,7 @@ const priorityArmor = {
 };
 function fixedLoadoutWeapon(job, mode) {
   if (["champion","star_gladiator"].includes(job.id) && ["boss","raid"].includes(mode)) return {id:1812, name:"鷹爪拳套"};
-  if (job.id === "stalker" && ["hybrid","boss","raid"].includes(mode)) return {id:1219, name:"長柄短劍"};
+  if (job.id === "stalker" || venomFlow(job.id,mode)) return {id:1265, name:"血拳刃"};
   if (job.id === "ninja" && mode === "boss") return {id:13303,name:"風魔熱火飛鏢"};
   if (job.id === "sniper" && ["hybrid","boss","raid"].includes(mode)) return {id:1722,name:"貝利斯塔強弩"};
   if (job.id !== "high_priest") return null;
@@ -735,7 +735,7 @@ const venomFlow=(job,mode)=>job==="assassin_cross"&&["clear","hybrid"].includes(
 export function raidHands(hero){
   const ids=["weapon","shield"].map(k=>hero?.equipped?.[k]);
   const items=ids.map(uid=>uid&&hero.inventory?.find(i=>i.uid===uid)?.itemId);
-  return items[0]===1262?0:ids[0]!==ids[1]&&items.every(id=>id===1219)?1:null;
+  return items[0]===1262?0:ids[0]!==ids[1]&&items.every(id=>id===1219||id===1265)?1:null;
 }
 function raidRow(r){
   if(r.vk===0||r.vk===1)return r.vk;
@@ -1631,7 +1631,12 @@ function outfitRules(spec,mode,job,profile,history){
   const safe=!risk&&(history?.style==="攻擊"||support);
   if(mode!=="boss"){
     const reason=risk?"近期死亡，提高生存權重":safe?"隊伍支援或穩定通關":"依單人及隊伍生存需求";
-    add("armor",[2353,2367],reason);
+    const fur=["lord_knight","paladin","high_priest"].includes(job);
+    add("armor",fur?[2353,2311,2367]:[2353,2367],fur?reason+"，比較生命、護甲、回血與減傷上限":reason);
+    const head=spec.gear?.head_top?.[0];
+    const flexible=["clown","gypsy","high_priest","champion","whitesmith","creator","soul_linker"].includes(job);
+    if(head===5013||flexible&&[5038,2234].includes(head))
+      add("head_top",[5013,5038,2234],"範圍輸出占比、清怪效率、爆擊及冷卻");
     add("garment",[2527,2507,2515],reason);
     for(const r of rules)if(["armor","garment"].includes(r.slot))r.safe=safe;
   }
@@ -1743,9 +1748,92 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
 }
 
 
+// A dagger pair is one decision. Never apply half a trial or borrow a socketed spare.
+function compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used){
+  const dual=job==="assassin_cross"&&venomSpec(spec);
+  if(!dual&&job!=="stalker"||!ctx.stats||!ctx.equipItem||!ctx.gearRules||!ctx.unequipHolder)return "";
+  if(dual&&raidHands(hero)!==1)return "";
+  const slots=dual?["weapon","shield"]:["weapon"];
+  const equipped=slots.map(slot=>hero.inventory.find(x=>x.uid===hero.equipped[slot]));
+  if(equipped.some(x=>!x||x.locked||x.unid||x.tier!==4||x.quality!==5||![1219,1265].includes(x.itemId)||!Array.isArray(x.cards)))return "";
+  // Both ID families have the same base ATK. K5 includes refine, crit caps and the actual hand rules.
+  const value=trial=>{
+    const s=ctx.stats(trial);
+    if(s?.critChanceScale===2)return NaN;
+    return headValue(s,profile,false)+Math.log(s.powerMelee??1);
+  };
+  let best=value(hero),winner=null;
+  for(const pair of dual?[[1265,1219],[1265,1265],[1219,1219]]:[[1265],[1219]]){
+    let trial=hero;
+    for(const [i,slot] of slots.entries()){
+      if(equipped[i].itemId===pair[i])continue;
+      const candidate=gearTrial(ctx,trial,spec,slot,equipped[i],pair[i],true);
+      if(!candidate){trial=null;break;}
+      trial=candidate.trial;
+    }
+    if(!trial||trial===hero)continue;
+    const score=value(trial);
+    if(score>best+1e-8){best=score;winner={trial,pair};}
+  }
+  if(!winner)return "";
+  for(const item of equipped)used?.delete(item.uid);
+  for(const slot of slots)used?.add(winner.trial.equipped[slot]);
+  hero.inventory=winner.trial.inventory;
+  hero.equipped=winner.trial.equipped;
+  return "短劍改用 "+winner.pair.map(id=>id===1265?"血拳刃":"長柄短劍").join("＋")+"（比較傷害、有效爆擊與爆傷）";
+}
+
+// Weight actual area hits by damage, not by the number of skills in a build.
+// Until there is enough history use the chosen focus and deity as a prior.
+export function abbeyHeadProfile(ctx,spec,profile,history){
+  const registry=ctx.skillRegistry||{};
+  const area=id=>registry[id]?.tags?.includes("area")||registry[id]?.type==="aoe";
+  let total=0,aoe=0;
+  if(history?.n>=3)for(const [id,n] of history.damage||[]){
+    if(!(n>0)||!Number.isFinite(n))continue;
+    total+=n;
+    if(area(id))aoe+=n;
+  }
+  if(!total)for(const id of spec.skillIds||[]){
+    const w=1+3*Number(id===spec.skill)+Number(id===spec.deity);
+    total+=w;
+    if(area(id))aoe+=w;
+  }
+  const kps=history?.n>=3&&history.seconds>0&&history.kills>0?history.kills/history.seconds:0;
+  const pressure=kps?Math.min(1.2,.85+kps/150):1;
+  return {...profile,area:profile.area*(total?aoe/total:0)*pressure};
+}
+
+function gearTrial(ctx,hero,spec,slot,old,id,strict){
+  const skills=slotSkills(spec,slot).map(canonicalSkill);
+  const rank=x=>skills.findIndex(k=>x.affixes?.some(a=>affixId(a)===k&&a.value>=.2));
+  const stat=x=>(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats?.includes(a.stat)?2:spec.secondaryStats?.includes(a.stat)?1:0)*a.value,0);
+  const pool=ctx.gearRules.pool(id,hero.job,4)??[];
+  const win=hero.inventory.filter(x=>x.itemId===id&&x.tier===4&&x.quality===5&&!x.locked&&!x.unid&&
+    !Object.values(hero.equipped).includes(x.uid)&&!ctx.unequipHolder(hero,x.uid)&&
+    x.cards?.length===old.cards.length&&!x.cards.some(Boolean)&&!x.jewels?.some(Boolean)&&
+    x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04)&&rank(x)>=0&&
+    (skills[rank(x)]==="basic"||pool.includes(skills[rank(x)]))&&
+    (!strict||((x.refine||0)>=(old.refine||0)&&stat(x)>=stat(old)&&
+      (rank(old)<0||rank(x)<=rank(old)))))
+    .sort((a,b)=>rank(a)-rank(b)||stat(b)-stat(a)||(b.refine||0)-(a.refine||0))[0];
+  if(!win)return null;
+  const trial={...hero,equipped:{...hero.equipped},inventory:hero.inventory.slice()};
+  delete trial.equipped[slot];
+  if(!trySlot(ctx,trial,trial.equipped,slot,[win]))return null;
+  // Compare with the same sockets and only commit the winning inventory.
+  trial.inventory[hero.inventory.indexOf(old)]={...old,cards:win.cards.slice(),jewels:[...(win.jewels||[])]};
+  trial.inventory[hero.inventory.indexOf(win)]={...win,cards:old.cards.slice(),jewels:[...(old.jewels||[])]};
+  return {trial,win};
+}
+
 export function adaptOutfit(ctx,hero,job,mode,spec,profile,history,used){
   const rules=outfitRules(spec,mode,job,profile,history);
-  return compareGear(ctx,hero,spec,profile,used,rules,job,mode);
+  const daggers=compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used);
+  const hats=rules.filter(r=>r.slot==="head_top");
+  const clothes=compareGear(ctx,hero,spec,profile,used,rules.filter(r=>r.slot!=="head_top"),job,mode);
+  const head=hats.length?compareGear(ctx,hero,spec,abbeyHeadProfile(ctx,spec,profile,history),used,hats,job,mode):"";
+  return [daggers,clothes,head].filter(Boolean).join("、");
 }
 
 export function adaptHeads(ctx,hero,job,mode,spec,profile,used){
@@ -1770,28 +1858,12 @@ function compareGear(ctx,hero,spec,profile,used,rules,job,mode){
     for(const id of ids||[old.itemId===primary?alternate:primary]){
       if(id===old.itemId)continue;
       if(!id)continue;
-      const skills=slotSkills(spec,slot).map(canonicalSkill);
-      const rank=x=>skills.findIndex(k=>x.affixes?.some(a=>affixId(a)===k&&a.value>=.2));
-      const stat=x=>(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats?.includes(a.stat)?2:spec.secondaryStats?.includes(a.stat)?1:0)*a.value,0);
-      const pool=ctx.gearRules.pool(id,hero.job,4)??[];
-      const win=hero.inventory.filter(x=>x.itemId===id&&x.tier===4&&x.quality===5&&!x.locked&&!x.unid&&
-        !Object.values(hero.equipped).includes(x.uid)&&!ctx.unequipHolder(hero,x.uid)&&
-        x.cards?.length===old.cards.length&&!x.cards.some(Boolean)&&!x.jewels?.some(Boolean)&&
-        x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04)&&rank(x)>=0&&
-        (skills[rank(x)]==="basic"||pool.includes(skills[rank(x)]))&&
-        (!(alternate||ids)||((x.refine||0)>=(old.refine||0)&&stat(x)>=stat(old)&&
-          (rank(old)<0||rank(x)<=rank(old)))))
-        .sort((a,b)=>rank(a)-rank(b)||stat(b)-stat(a)||(b.refine||0)-(a.refine||0))[0];
-      if(!win){
+      const option=gearTrial(ctx,hero,spec,slot,old,id,!!(alternate||ids));
+      if(!option){
         if(!alternate&&!ids)notes.push("缺少可直接換上的哥布靈首領面具，請回配裝 NPC 檢查");
         continue;
       }
-      const trial={...hero,equipped:{...hero.equipped},inventory:hero.inventory.slice()};
-      delete trial.equipped[slot];
-      if(!trySlot(ctx,trial,trial.equipped,slot,[win]))continue;
-      // Compare with the same sockets and only commit the winning inventory.
-      trial.inventory[hero.inventory.indexOf(old)]={...old,cards:win.cards.slice(),jewels:[...(win.jewels||[])]};
-      trial.inventory[hero.inventory.indexOf(win)]={...win,cards:old.cards.slice(),jewels:[...(old.jewels||[])]};
+      const {trial,win}=option;
       if(ids){
         before??=ctx.stats(hero);
         const after=ctx.stats(trial);
@@ -2074,12 +2146,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   let job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
   const mode=rec?.mode;let base=job?.modes[mode];
   if(!base || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
-  if(venomFlow(job.id,mode)){
-    const hands=["weapon","shield"].map(slot=>hero.equipped?.[slot]);
-    if(hands[0]===hands[1]||!hands.every(uid=>uid&&hero.inventory?.some(i=>i.uid===uid&&i.itemId===1219))){
-      if(meta)meta.note="請先套用雙長柄短劍毒刃流";
-      return false;
-    }
+  if(venomFlow(job.id,mode)&&raidHands(hero)!==1){
+    if(meta)meta.note="請先套用血拳刃或長柄短劍雙持毒刃流";
+    return false;
   }
   const squad=activeParty(hero,mode,ctx);
   if(mode!=="boss"&&raid&&typeof diff.raidTank==="boolean")ctx={...ctx,scoringParty:{...squad,stance:diff.raidTank}};
@@ -2362,7 +2431,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const expectedItemSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
     const fixed = slot === "head_mid" && mode === "boss" && spec.gear.head_mid?.[0] === 5090
       ? {id:5090,name:"哥布靈首領面具"} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
-      ? {id:2288,name:"整人面具"} : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
+      ? {id:2288,name:"整人面具"} : venomSpec(spec)&&slot==="shield" ? {id:1219,name:"長柄短劍"}
+      : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
       if (fixed && item.itemId !== fixed.id) return false;
@@ -2426,7 +2496,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         return s;
       };
       const priority = item => allowed.indexOf(affixId(match(item)));
-      const preferred = (slot==="shield"&&preferredIds[0]===2110 ||
+      const preferred = (slot==="head_top"&&preferredIds[0]===5013 || slot==="shield"&&preferredIds[0]===2110 ||
         slot==="shoes"&&preferredIds[0]===2418 || slot==="acc2"&&mode==="boss"&&preferredIds[0]===2678)
         ? preferredIds[0] : priorityArmor[jobEntry.id+"/"+mode]?.[slot];
       if (preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
