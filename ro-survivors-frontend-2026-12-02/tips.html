@@ -464,7 +464,7 @@
             <button type="button" class="chip-btn active" data-m="clear">通關推圖</button>
             <button type="button" class="chip-btn" data-m="hybrid">推圖打王兼顧</button>
             <button type="button" class="chip-btn" data-m="boss">極限打王MVP</button>
-            <button type="button" class="chip-btn" data-m="raid">大型副本（深淵湖 3F）</button>
+            <button type="button" class="chip-btn" data-m="raid">特殊副本（深淵湖 3F）</button>
           </div>
           <div class="chip-group" id="sizeChips">
             <button type="button" class="chip-btn" data-n="2">2 人團</button>
@@ -486,7 +486,7 @@
                 <th>通關推圖流</th>
                 <th>推圖打王兼顧流</th>
                 <th>極限打王MVP流</th>
-                <th>大型副本（深淵湖 3F）</th>
+                <th>特殊副本（深淵湖 3F）</th>
               </tr>
             </thead>
             <tbody id="squadTableBody"></tbody>
@@ -764,8 +764,8 @@
       raid: "深淵湖 3F 必備雙破盾輸出（神射手）或主坦＋補師＋雙射手，確保 10 秒內擊破 Boss 4% MaxHP 護盾。",
     };
     const JOB_SQUAD_ROWS = [
-      { id: "lord_knight", name: "騎士領主", clear: "補巫獵舞", hybrid: "補獵舞巫", boss: "補獵舞刺", raid: "補獵獵舞", selfTankModes: ["hybrid", "boss", "raid"], tip: "通關推圖關姿態全攻清圖（補巫獵舞）；兼顧／打王／大型副本自己開坦克姿態吸王，深淵湖配「補獵獵舞」破盾最穩。" },
-      { id: "paladin", name: "聖殿十字軍", clear: "補巫獵舞", hybrid: "補獵舞巫", boss: "補獵舞刺", raid: "補獵獵舞", selfTankModes: ["hybrid", "boss", "raid"], tip: "推圖關姿態靠聖音＋十字星清圖；兼顧／打王／大型副本開坦克姿態穩穩扛王，深淵湖配「補獵獵舞」扛吐息＋破盾。" },
+      { id: "lord_knight", name: "騎士領主", clear: "補巫獵舞", hybrid: "補獵舞巫", boss: "補獵舞刺", raid: "補獵獵舞", selfTankModes: ["hybrid", "boss", "raid"], tip: "通關推圖關姿態全攻清圖（補巫獵舞）；兼顧／打王／特殊副本自己開坦克姿態吸王，深淵湖配「補獵獵舞」破盾最穩。" },
+      { id: "paladin", name: "聖殿十字軍", clear: "補巫獵舞", hybrid: "補獵舞巫", boss: "補獵舞刺", raid: "補獵獵舞", selfTankModes: ["hybrid", "boss", "raid"], tip: "推圖關姿態靠聖音＋十字星清圖；兼顧／打王／特殊副本開坦克姿態穩穩扛王，深淵湖配「補獵獵舞」扛吐息＋破盾。" },
       { id: "high_wizard", name: "超魔導師", clear: "聖補獵舞", hybrid: "聖補獵舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "你清怪速度最快，全程關坦克姿態；一般／打王帶「聖補獵舞」，深淵湖 3F 配「聖補獵獵」補齊破盾。" },
       { id: "professor", name: "智者", clear: "聖補巫獵", hybrid: "聖補獵舞", boss: "聖補獵刺", raid: "聖補獵獵", selfTankModes: [], tip: "推圖帶超魔導＋神射手清場；兼顧帶「聖補獵舞」，極限打王帶「聖補獵刺」，深淵湖 3F 帶「聖補獵獵」。" },
       { id: "sniper", name: "神射手", clear: "聖補巫舞", hybrid: "聖補巫舞", boss: "聖補獵舞", raid: "聖補獵獵", selfTankModes: [], tip: "你本身是頂級遠程輸出手，推圖／兼顧帶「聖補巫舞」最快；極限打王帶「聖補獵舞」，深淵湖帶「聖補獵獵」。" },
