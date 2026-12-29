@@ -1,3 +1,4 @@
+import { showDirectoryVersion } from "./equipment-guide.js";
 import { skillDamageFactor, poisonDamageFactor } from "./standalone-skill-damage.js";
 
 // Values are read from isolated weapon definitions. Random rolls never touch the player.
@@ -129,28 +130,28 @@ function skillInfo(id,api){
     stats.push("直接傷害額外加成 · 初始 +"+bonus(1)+"%，強化 "+(max-1)+" 次 +"+bonus(max)+"%，強化 10 次達上限 +"+bonus(11)+"%（不重複計算最終傷害）。");
   }
   if(v214.kind==="flat"){
-    stats.push("v2.14.0 平衡倍率 ×"+fmt(v214.solo)+"（同步套用至 PvE／公會戰／PK 場）");
-    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害 "+fmt(dmg*v214.solo)+(dmg!==base?"（Lv.1 "+fmt(base*v214.solo)+"，原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+    stats.push("平衡倍率 ×"+fmt(v214.solo)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("實戰基礎傷害 "+fmt(dmg*v214.solo)+(dmg!==base?"（Lv.1 "+fmt(base*v214.solo)+"，原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
   }else if(v214.kind==="crowd"){
-    stats.push("v2.14.0 平衡倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪（4+ 鄰怪）×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
-    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 孤立 "+fmt(base*v214.solo)+" ／ 群怪 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+    stats.push("平衡倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪（4+ 鄰怪）×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 孤立 "+fmt(base*v214.solo)+" ／ 群怪 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
   }else if(v214.kind==="spiral"){
-    stats.push("v2.14.0 平衡倍率 · 孤立（無鄰怪）×"+fmt(v214.solo)+" ／ 有鄰怪 ×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
-    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 有鄰怪 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 孤立 "+fmt(base*v214.solo)+" ／ 有鄰怪 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+    stats.push("平衡倍率 · 孤立（無鄰怪）×"+fmt(v214.solo)+" ／ 有鄰怪 ×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 有鄰怪 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 孤立 "+fmt(base*v214.solo)+" ／ 有鄰怪 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
   }else if(v214.kind==="pierce"){
-    stats.push("v2.14.0 平衡倍率 · 首發目標 ×"+fmt(v214.solo)+" ／ 穿透目標 ×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
-    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 首發 "+fmt(dmg*v214.solo)+" ／ 穿透 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 首發 "+fmt(base*v214.solo)+" ／ 穿透 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
+    stats.push("平衡倍率 · 首發目標 ×"+fmt(v214.solo)+" ／ 穿透目標 ×"+fmt(v214.crowd)+"（同步套用至 PvE／公會戰／PK 場）");
+    if(base>0&&dmg>0)stats.push("實戰基礎傷害（Lv."+max+"）· 首發 "+fmt(dmg*v214.solo)+" ／ 穿透 "+fmt(dmg*v214.crowd)+(dmg!==base?"（Lv.1 首發 "+fmt(base*v214.solo)+" ／ 穿透 "+fmt(base*v214.crowd)+"；原始 Lv."+max+" "+fmt(dmg)+"）":"（原始 "+fmt(dmg)+"）"));
   }else if(v214.kind==="bowling"){
-    stats.push("v2.14.0 平衡倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（二次碰撞再 ×1.75 → 孤立 ×"+fmt(v214.soloCol)+" ／ 群怪 ×"+fmt(v214.crowdCol)+"）");
-    if(base>0&&dmg>0)stats.push("v2.14.0 實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+"（碰撞 "+fmt(dmg*v214.soloCol)+"／"+fmt(dmg*v214.crowdCol)+"；原始 "+fmt(dmg)+"）");
+    stats.push("平衡倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（二次碰撞再 ×1.75 → 孤立 ×"+fmt(v214.soloCol)+" ／ 群怪 ×"+fmt(v214.crowdCol)+"）");
+    if(base>0&&dmg>0)stats.push("實戰基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+"（碰撞 "+fmt(dmg*v214.soloCol)+"／"+fmt(dmg*v214.crowdCol)+"；原始 "+fmt(dmg)+"）");
   }else if(v214.kind==="finisher"){
-    stats.push("v2.14.0 平衡倍率 · 終結技 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（一般段數 ×1）");
-    if(base>0&&dmg>0)stats.push("v2.14.0 終結技基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+"（一般段數 "+fmt(dmg)+"）");
+    stats.push("平衡倍率 · 終結技 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（一般段數 ×1）");
+    if(base>0&&dmg>0)stats.push("終結技基礎傷害（Lv."+max+"）· 孤立 "+fmt(dmg*v214.solo)+" ／ 群怪 "+fmt(dmg*v214.crowd)+"（一般段數 "+fmt(dmg)+"）");
   }else if(v214.kind==="poison"){
-    stats.push("v2.14.0 毒傷倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（新上毒時套用一次）");
+    stats.push("毒傷倍率 · 孤立 ×"+fmt(v214.solo)+" ／ 群怪 ×"+fmt(v214.crowd)+"（新上毒時套用一次）");
     if(base>0&&dmg>0)stats.push("基礎傷害 "+fmt(dmg)+(dmg!==base?"（較 Lv.1 "+(dmg>base?"+":"")+fmt((dmg/base-1)*100)+"%）":""));
   }else{
-    if(base>0&&dmg>0)stats.push("基礎傷害 "+fmt(dmg)+(dmg!==base?"（Lv.1 "+fmt(base)+"，較 Lv.1 "+(dmg>base?"+":"")+fmt((dmg/base-1)*100)+"%）":"")+" · v2.14.0 倍率 ×1（維持原值）");
+    if(base>0&&dmg>0)stats.push("基礎傷害 "+fmt(dmg)+(dmg!==base?"（Lv.1 "+fmt(base)+"，較 Lv.1 "+(dmg>base?"+":"")+fmt((dmg/base-1)*100)+"%）":"")+" · 倍率 ×1（維持原值）");
   }
   for(const [key,label,unit] of [["volleys","輪數"," 輪"],["ticks","作用次數"," 次"],["duration","持續"," 秒"],["count","基礎數量",""],["pierce","貫穿",""]]){
     const v=value(c[key],max);
@@ -190,11 +191,12 @@ export function openSkillGuide(api){
   const box=document.createElement(api.mount?"div":"dialog");
   box.id="skill-guide";
   box.setAttribute("aria-label","技能查詢員");
-  box.innerHTML=`<header><b>◆ 技能查詢員 · v2.14.0</b><button type="button">關閉</button></header>
+  box.innerHTML=`<header><b>◆ 技能查詢員</b><button type="button">關閉</button></header>
     <nav aria-label="轉職階段"></nav>
     <section><select aria-label="職業"></select><select aria-label="技能方式"><option value="">全部技能</option><option>主動</option><option>被動</option></select>
     <select aria-label="效果類型"><option value="">全部效果</option></select><select aria-label="專精"><option value="">全部專精</option></select></section>
     <main><div class="sg-list"></div><article aria-live="polite"></article></main>`;
+  void showDirectoryVersion(box.querySelector("header b"));
   const find=q=>box.querySelector(q), list=find(".sg-list"), panel=find("article");
   const [jobs,mode,kind,spec]=box.querySelectorAll("select");
   let job=api.jobs.find(j=>j.id===api.current)||api.jobs[0],rows=[];

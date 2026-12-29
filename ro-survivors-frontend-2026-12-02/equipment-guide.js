@@ -1,3 +1,17 @@
+import {standaloneLatestRelease} from "./standalone-news.js";
+
+// The game already reads release.json. The read-only directory shares one fallback request.
+let directoryVersion;
+export async function showDirectoryVersion(title){
+  let version=standaloneLatestRelease()?.version;
+  if(!version){
+    directoryVersion??=fetch(new URL("./release.json",import.meta.url),{cache:"no-cache"})
+      .then(r=>r.ok?r.json():null).then(r=>r?.version).catch(()=>null);
+    version=await directoryVersion;
+    if(!version)directoryVersion=null;
+  }
+  if(typeof version==="string"&&version.trim())title.append(" · v"+version.trim().replace(/^v/i,""));
+}
 import { registerGearPreviewCatalog } from "./stage-guide.js";
 // Rebuild from the loaded game on every visit. No saved or generated item list.
 const AWAKENED_EXTENDED={
@@ -72,6 +86,7 @@ export function openEquipmentGuide({mount,items,jobs,slots,skillName,rules,quali
       <div class="eg-bar"><b data-count aria-live="polite"></b><button type="button" data-reset>重設</button></div>
     </section>
     <main tabindex="0"><p data-hint></p><div data-list></div><button type="button" data-more>顯示更多</button></main>`;
+  void showDirectoryVersion(dialog.querySelector("header strong"));
   const find=k=>dialog.querySelector("[data-"+k+"]");
   const el=(tag,text)=>{const a=document.createElement(tag);a.textContent=text;return a};
   const job=find("job"),skill=find("skill"),slot=find("slot"),search=find("search"),list=find("list");
