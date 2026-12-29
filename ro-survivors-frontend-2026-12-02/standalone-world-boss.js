@@ -3,6 +3,7 @@
 // own copy. The player's id, status requests, and a run that batches hunt points
 // to the battle service. Without a mode everything here is the dungeon boss.
 // The service is the party battle service (standalone-party-config.json).
+import { leaveBattle } from "./standalone-battle-entry.js";
 import { BOSS_MODES, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints } from "./standalone-world-boss-protocol.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
@@ -182,6 +183,7 @@ export async function askWorldBoss(endpoint, body, fetchImpl = globalThis.fetch)
   if (!endpoint) return { error: "server" };
   try {
     const response = await fetchImpl(endpoint, { method: "POST", signal: globalThis.AbortSignal?.timeout?.(4000), headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (response.status === 409) return {error:"battle_expired"};
     if (response.status === 429) {
       const seconds = Number(response.headers?.get("Retry-After"));
       return { error: "rate", retryAfter: Number.isFinite(seconds) && seconds > 0 ? seconds : WORLD_BOSS_REPORT_SECS };
@@ -212,11 +214,16 @@ function runId(random = globalThis.crypto) {
 // waits for a report in flight and sends what is left, for the end of a run.
 // endpoint may be a promise (a party battle looks it up as it starts); a run
 // made without a view belongs to the first event it hears about.
-export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode = "dungeon", fetchImpl = globalThis.fetch, random = globalThis.crypto }) {
+export function createWorldBossRun({ endpoint, access = null, pid, name, job, view = null, mode = "dungeon", fetchImpl = globalThis.fetch, random = globalThis.crypto }) {
+  if (access) {
+    pid = access.pid;
+    // The signed device proof and admission token are never player ids.
+    try { localStorage.setItem(PLAYER_KEY, JSON.stringify({pid})); } catch {}
+  }
   let pending = 0, pendingDamage = 0, burrows = 0, batch = null, seq = 0, busy = null;
   const listeners = new Set();
   const run = {
-    id: runId(random), mode, pid, name, state: view, receivedAt: Date.now(), replaced: false, earned: 0, sent: 0, failures: 0, game: null, closed: false,
+    id: access?.run ?? runId(random), entry:access?.entry, mode, pid, name, state: view, receivedAt: Date.now(), replaced: false, earned: 0, sent: 0, failures: 0, game: null, closed: false,
     // Set by the battle: seconds left in this run, and how it ended ("time",
     // "escaped", "defeated", "dead", or why the shared map let go), for the HUD and the result screen.
     left: null, ended: null, landedLastHit: false, lastHitReward: null, participation: null, rankReward: null,
@@ -226,7 +233,7 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
     get outstanding() { return pending + (batch?.points ?? 0); },
     joined: !!view?.active && !!view.event && !view.event.result, finished: false,
     // The event this run belongs to; points never go to a later one.
-    eventId: view?.event?.id ?? null,
+    eventId: access?.eventId ?? view?.event?.id ?? null,
     // Burrow bonuses grant points without removing HP. Keep the damage and
     // points together when a batch is retried while combat continues.
     add(points, damage = 0) {
@@ -246,6 +253,23 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
     // How this run's event ended, if it has: a newer event means its time ran out.
     over() { const event = run.state?.event; return !event ? null : !run.ours() ? "escaped" : event.result; },
     claimRankReward() { return claimRankReward(run, endpoint, fetchImpl); },
+    async confirmParticipation() {
+      if (!run.entry || !run.prizes || run.ended!=="defeated" || !run.joined || run.replaced) return;
+      run.participationConfirmed = false;
+      const base = await endpoint;
+      const body = JSON.stringify({kind:"anon",id:run.pid,eventId:run.eventId,run:run.id,entry:run.entry,claimId:runId()});
+      for (let i=0; i<2 && !run.closed; i++) {
+        try {
+          const response = await fetchImpl(base+"/participation",{method:"POST",body,
+            headers:{"content-type":"application/json"},signal:AbortSignal.timeout(3500)});
+          if (response.status===503) continue;
+          if (!response.ok) return;
+          const {status} = await response.json();
+          run.participationConfirmed = status==="granted" || (i>0 && status==="replayed");
+          return;
+        } catch { /* one retry with the original receipt id */ }
+      }
+    },
     onChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     flush() {
       if (run.finished || run.closed || Date.now() < run.retryAt) return Promise.resolve();
@@ -258,12 +282,20 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
           pending = 0; pendingDamage = 0; burrows = 0;
         }
         const who = { kind: "anon", id: pid, name, job, boss: BOSS_MODES[mode].boss };
+        if (access && (mode === "dungeon" || batch)) {
+          Object.assign(who,{entry:run.entry,liveRun:run.id,eventId:run.eventId});
+        }
         const body = batch ? { ...who, run: run.id, ...batch } : who;
         const answer = await askWorldBoss(await endpoint, body, fetchImpl);
         if (run.finished) return;
         run.error = answer.error ?? null;
         run.retryAt = answer.error === "rate" ? Date.now() + answer.retryAfter * 1000 : 0;
         if (run.error) {
+          if (run.error === "battle_expired") {
+            run.expired = run.replaced = true;
+            run.joined = run.prizes = false;
+            batch = null;
+          }
           run.failures++;
           if (run.error === "rejected") batch = null;
           for (const listener of listeners) listener(run);
@@ -336,11 +368,18 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
         }
       })();
     },
+    release() {
+      if (!run.entry || run.released) return;
+      run.released = true;
+      run.arena?.destroy();
+      void Promise.resolve(endpoint).then(base=>leaveBattle(base,run.entry));
+    },
     close() {
       if (run.closed) return;
       const flushed = run.flush();
       run.closed = true;
       listeners.clear();
+      if (run.entry) void flushed.finally(run.release);
       return flushed;
     },
   };
@@ -351,7 +390,7 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
 // new hunt is armed before loading. Resumed local saves must never report.
 let armed = null, current = null;
 export function armWorldBossRun(run) { armed = run; }
-export function disarmWorldBossRun() { armed = null; }
+export function disarmWorldBossRun() { armed?.release(); armed = null; }
 // The next battle there is a boss event run: it starts at the fixed standard
 // difficulty, without the difficulty dialog, so every player's queen is the same.
 export function worldBossRunArmed() { return armed !== null; }
@@ -415,7 +454,7 @@ async function claimRankReward(run, endpoint, fetchImpl) {
   const base = await endpoint;
   if (!base) return null;
   const claimId = runId();
-  const body = JSON.stringify({ kind: "anon", id: run.pid, eventId: run.eventId, run: run.id, claimId });
+  const body = JSON.stringify({ kind: "anon", id: run.pid, eventId: run.eventId, run: run.id, entry:run.entry, claimId });
   // Only this settlement knows the nonce. A second tab must start a new claim.
   for (let attempt = 0; attempt < 2 && !run.closed; attempt++) {
     try {
@@ -437,6 +476,7 @@ async function claimRankReward(run, endpoint, fetchImpl) {
 // The local marker and Web Lock still coordinate tabs. Missing storage must
 // neither bypass the service nor block saving unrelated loot.
 export async function saveWorldBossRewards(run, save) {
+  if (run.entry) await run.confirmParticipation();
   if (!eligibleRank(run)) return save(null);
   const key = `ro-survivors.${BOSS_MODES[run.mode].path}.rank.v1.${run.pid}`;
   const commit = async () => {

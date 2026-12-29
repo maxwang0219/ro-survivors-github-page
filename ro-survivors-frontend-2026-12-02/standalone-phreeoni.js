@@ -1,8 +1,8 @@
-// Sograt Desert (moc_fild17) and Phreeoni, a dungeon boss for the hourly hunt.
+// Sograt Desert (moc_fild17) and Phreeoni, shared and dungeon hunts.
 // Design: docs/phreeoni-boss-design.md. The rules of the hunt itself (shared HP,
 // points, burrows, prizes) are in standalone-world-boss.js.
 
-import { BOSSES, WORLD_BOSS_PHASES, WORLD_BOSS_RUN_SECS } from "./standalone-world-boss-protocol.js";
+import { BOSSES, PHREEONI, SOGRAT_BOSS_AT, WORLD_BOSS_PHASES, WORLD_BOSS_RUN_SECS } from "./standalone-world-boss-protocol.js";
 import { ANT_NEST_SCRIPT } from "./standalone-ant-hell.js";
 
 export const SOGRAT_STAGE = BOSSES.phreeoni.stage;
@@ -50,8 +50,8 @@ export const SOGRAT_WAVES = Object.freeze([
   { from: 0, to: 1e9, pool: Object.freeze(["hode", "hode", "scorpion", "scorpion", "frilldora", "magnolia"]), perSecond: 2.5, maxAlive: 60 },
 ].map(Object.freeze));
 
-// Cells of the exported map (it starts at native column 94, 76 rows from the north).
-const HERO_AT = Object.freeze([80, 115]), BOSS_AT = Object.freeze([92, 115]);
+// Start 12 cells west of the fixed spawn, even on a late join after the boss has moved.
+const HERO_AT = Object.freeze([SOGRAT_BOSS_AT[0] - 12, SOGRAT_BOSS_AT[1]]);
 export const SOGRAT_SCRIPT = {
   ...ANT_NEST_SCRIPT,
   map: "moc_fild17", bgm: SOGRAT_STAGE, start: [...HERO_AT], waves: SOGRAT_WAVES, mobLevels: SOGRAT_MOB_LEVELS,
@@ -59,30 +59,11 @@ export const SOGRAT_SCRIPT = {
 };
 export const SOGRAT_WORLD_LAYOUT = Object.freeze({
   runLength: WORLD_BOSS_RUN_SECS,
-  start: HERO_AT, mvpAt: BOSS_AT, bosses: Object.freeze([{ t: 0, id: "phreeoni" }]),
+  start: HERO_AT, mvpAt: SOGRAT_BOSS_AT, bosses: Object.freeze([{ t: 0, id: "phreeoni" }]),
   waves: SOGRAT_WAVES, mobHp: .35, fullStart: true, keepWaves: true, eliteEvery: 15, worldRun: true,
 });
 
-// Times are game seconds. A hunt runs at a fixed 2x pace, so they pass twice as fast.
-export const PHREEONI = Object.freeze({
-  tongue: Object.freeze({ cooldown: 6, reach: 550, width: 90, warning: 1, damage: 1.8, slowSecs: .8, perHode: .1, maxHodes: 3 }),
-  quake: Object.freeze({ cooldown: 11, radius: 58, gap: 130, warning: 1, second: .8, damage: 1.7 }),
-  burrow: Object.freeze({ cooldown: 14, warning: 1.1, dive: .45, open: .35, sink: .25, rest: 1.5, bursts: Object.freeze([
-    Object.freeze({ radius: 95, damage: 1.6 }), Object.freeze({ radius: 95, damage: 1.6 }), Object.freeze({ radius: 130, damage: 2.2 }),
-  ]) }),
-  stone: Object.freeze({ cooldown: 20, radius: 200, warning: 4, secs: 6 }),
-  // The fan opens `back` px behind his middle, so that all of his body is inside:
-  // standing on him is no way out. reach and bite are measured from his middle.
-  swallow: Object.freeze({
-    cooldown: 16, secs: 4, reach: 480, half: 40 * Math.PI / 180, back: 122, bite: 170, damage: 8, push: 180,
-    pull: .6, hodePull: 300, mouth: 1.5, blink: 1,
-  }),
-  whirl: Object.freeze({ cooldown: 12, warning: 1, secs: 6, radius: 190, tick: .5, damage: 1.7, dizzy: 2 }),
-  fury: Object.freeze({ damage: 1.3, speed: 1.3, haste: .7, tint: 0xff9a90 }),
-  // No swallow or whirlwind right after the tongue slowed someone. A hero turned to
-  // stone gets no such mercy: he follows up with whatever is ready.
-  guard: 2,
-});
+export { PHREEONI };
 
 export function phreeoniPhase(boss) {
   const share = boss.worldShare ?? boss.hp / boss.maxHp;
@@ -99,8 +80,10 @@ export function quakeBoard(x, y, gap = PHREEONI.quake.gap) {
 
 const angleBetween = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-const swallowFan = ({ x, y }, angle, reach) => {
-  const { back, half } = PHREEONI.swallow;
+const swallowFan = ({ x, y, def }, angle, reach) => {
+  const { half } = PHREEONI.swallow;
+  // A world hunt can enlarge the body. Keep its full radius inside the warning.
+  const back = Math.max(PHREEONI.swallow.back, (def?.radius ?? 0) / Math.sin(half));
   return { kind: "cone", x: x - Math.cos(angle) * back, y: y - Math.sin(angle) * back, ang: angle, r: reach + back, half };
 };
 
@@ -273,7 +256,8 @@ export function createPhreeoniSkills(native) {
     // Eaten, not killed: no experience and no drops.
     for (const enemy of caught) enemy.setState("dead");
     const count = Math.min(PHREEONI.tongue.maxHodes, caught.length);
-    if (count) follow(game, boss, MEALS[count - 1])?.(game.bossTarget(boss));
+    if (game.wbRun?.arena) boss.eaten = count;
+    else if (count) follow(game, boss, MEALS[count - 1])?.(game.bossTarget(boss));
   }
 
   function whirl(game, boss) {

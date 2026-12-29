@@ -18,9 +18,9 @@ const map = json(folder + "map.json"), provenance = json(folder + "import-proven
 const main = readFileSync(new URL("../build/main-B5fPZH1M.js", assets), "utf8");
 const data = readFileSync(new URL("../build/soul_linker-JI7_ZzFw.js", assets), "utf8");
 
-test("the dungeon boss is Phreeoni in his desert, and the world boss is still Maya", () => {
+test("both hunts feature Phreeoni on Sograt Desert", () => {
   assert.equal(BOSS_MODES.dungeon.boss, "phreeoni");
-  assert.equal(BOSS_MODES.world.boss, "maya");
+  assert.equal(BOSS_MODES.world.boss, "phreeoni");
   assert.equal(SOGRAT_STAGE, "sograt_desert");
   assert.doesNotMatch(main, /\{id:"sograt_desert"/, "not an expedition stage");
   assert.deepEqual(SOGRAT_WORLD_LAYOUT.bosses, [{ t: 0, id: "phreeoni" }]);
@@ -48,6 +48,12 @@ test("every shipped file of the desert is covered by the client import provenanc
 test("the fight starts on open sand, with every resident drawn, named and typed", () => {
   const walk = read(folder + "walk.bin"), { w, h } = map.collision;
   assert.equal(walk.length, w * h);
+  const minimap = ([x, y]) => [x, h - 1 - y];
+  assert.deepEqual(minimap(SOGRAT_WORLD_LAYOUT.mvpAt), [98, 90]);
+  assert.deepEqual(minimap(SOGRAT_WORLD_LAYOUT.start), [86, 90]);
+  assert.deepEqual(SOGRAT_SCRIPT.start, SOGRAT_WORLD_LAYOUT.start);
+  const [west, row] = SOGRAT_WORLD_LAYOUT.start;
+  for (let x = west; x <= SOGRAT_WORLD_LAYOUT.mvpAt[0]; x++) assert.equal(walk[row * w + x], 1);
   for (const [x, y] of [SOGRAT_WORLD_LAYOUT.start, SOGRAT_WORLD_LAYOUT.mvpAt])
     for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) assert.equal(walk[(y + dy) * w + x + dx], 1, `${x + dx},${y + dy}`);
   const registered = {};
