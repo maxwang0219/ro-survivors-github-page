@@ -1417,7 +1417,7 @@ function adventureDesk(hero,api,commands){
   const state=$("google-cloud-save");
   if(state)note(summary,state.textContent+" "+(state.dataset?.synced||""));
   const rec=readLoadoutRecord(hero.id);
-  if(rec?.label)note(summary,"最近套用 · "+rec.label);
+  if(rec?.label)note(summary,"最近套用 · "+displayFlowLabel(rec));
   touchSettings(body);
   el("b",body,"今日冒險 · "+new Date().toLocaleDateString("zh-TW"));
   const stats=el("div",body,null,"adv-totals");
@@ -1723,7 +1723,12 @@ function rate(rows,key,clock="seconds"){
 }
 
 // Five new completed runs per decision. Samples are already scoped to one character.
-export const kitModes={auto:"跟隨配團",clear:"群攻清怪",hybrid:"攻守平衡",boss:"單體爆發",raid:"特殊副本",safe:"生存保護"};
+export function displayFlowLabel(record){
+  const label=record?.label;
+  return record?.mode==="raid"&&record.kind!=="apply-custom"&&typeof label==="string"
+    ?label.replace(/大型副本(?:推圖流?|流派?)?/g,"特殊副本推圖流"):label;
+}
+export const kitModes={auto:"跟隨配團",clear:"群攻清怪",hybrid:"攻守平衡",boss:"單體爆發",raid:"特殊副本推圖流",safe:"生存保護"};
 function defaultKit(strategy,mode,raid){
   return strategy==="auto"?(raid?"raid":mode):({safe:"safe",speed:"clear",balance:"hybrid",raid:"raid"})[strategy]||mode;
 }

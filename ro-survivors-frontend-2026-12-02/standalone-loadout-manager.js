@@ -69,7 +69,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
-import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes } from "./play-tools.js";
+import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel } from "./play-tools.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const RECENT_KEY = "ro-survivors.loadout-recent.v1";
@@ -2908,7 +2908,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentPointsPending = Math.max(0, target.jobLevel - after);
   return {
     jobName: jobEntry.name,
-    cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: mode==="raid"&&ctx.raidStage?(ctx.floorRaids?.find(r=>r.id===ctx.raidStage)?.name||spec.label):spec.label,
+    cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: mode==="raid"&&ctx.raidStage?["特殊副本推圖流",ctx.floorRaids?.find(r=>r.id===ctx.raidStage)?.name].filter(Boolean).join(" · "):spec.label,
     equippedCount,flow:spec,added,history,variant,
     talentTotal,
     before,after,
@@ -3615,7 +3615,7 @@ export function openLoadoutManager(ctx) {
     analysisPanel(dialog.querySelector("#lm-analysis"),ctx.hero?.id);
     dialog.querySelector("#lm-undo").hidden=!(previousGear.has(ctx.hero?.id)||previousPets.has(ctx.hero?.id));
     const recent=readRecentLoadouts(ctx);
-    dialog.querySelector("#lm-recent").innerHTML=recent.length?`最近使用：${recent.slice(0,5).map(x=>`<button type="button" class="lm-btn" data-act="apply-recent" data-kind="${x.kind}" data-job="${esc(x.job)}" data-mode="${esc(x.mode||"")}" data-slot="${Number(x.slot)||0}">${esc(x.label||x.job)}</button>`).join("")}`:"最近使用：尚無紀錄";
+    dialog.querySelector("#lm-recent").innerHTML=recent.length?`最近使用：${recent.slice(0,5).map(x=>`<button type="button" class="lm-btn" data-act="apply-recent" data-kind="${x.kind}" data-job="${esc(x.job)}" data-mode="${esc(x.mode||"")}" data-slot="${Number(x.slot)||0}">${esc(displayFlowLabel(x)||x.job)}</button>`).join("")}`:"最近使用：尚無紀錄";
     const customStore = readCustomStore(ctx);
     const listEl = dialog.querySelector("#lm-list");
     const expanded = listEl.children.length ? [...listEl.children].map(row => row.open) : null;
