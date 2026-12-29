@@ -1242,7 +1242,7 @@ test("Leiji five-slot skills, focus and Lv20 deity match the selected flow", () 
       "advanced_palm_strike",
       "asura_strike",
       "fury",
-      "advanced_steel_body"
+      "advanced_zen"
     ],
     "asura_strike"
   ],
@@ -1824,5 +1824,26 @@ test("Talent adjustment skips progression, unrelated presets and insufficient hi
    const hero={id:"a",jobLevel:level,talents:{manual:2}};
    assert.equal(tuneFlowTalents({stats(){throw Error("should not score")}},hero,{id},mode,{calibration:{}},{key:"a",n},{}),"");
    assert.deepEqual(hero.talents,{manual:2});
+ }
+});
+
+test("Reviewed skill presets protect the five slots and adapt to danger and clearing",async()=>{
+ const {learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ for(const [id,mode,skill] of [
+  ...["clear","hybrid","boss","raid"].map(mode=>["paladin",mode,"spear_quicken"]),
+  ["champion","boss","advanced_zen"],["professor","raid","heavens_drive"],["high_wizard","raid","meteor_storm"],
+  ["lord_knight","hybrid","advanced_spiral"],["lord_knight","raid","advanced_spiral"]]){
+  const job=LOADOUT_JOBS.find(j=>j.id===id),base=job.modes[mode];
+  assert.ok(base.skillIds.includes(skill));
+  if(!["champion","paladin"].includes(id)){assert.equal(base.skill,skill);assert.equal(base.deity,skill)}
+  const def=id==="champion"?"advanced_steel_body":"advanced_defender";
+  const available=new Map([...base.skillIds,def].map(k=>[k,{deity:true}]));
+  const ctx={flowSkills:()=>available},h={n:6,key:JSON.stringify(["sample","普通",1]),deaths:3,style:"防禦"};
+  const rows=Array(6).fill({job:id,mode,auto:true,stage:"sample",cardDifficulty:"普通",squad:1,total:100,sums:id==="lord_knight"?[["bowling_bash",45],[skill,39]]:[[base.skill,50]]});
+  const run=()=>learnFlow(ctx,{inventory:[]},job,mode,h,rows);
+  const result=run();
+  assert.equal(result.skill,result.deity);assert.ok(result.skillIds.includes(result.skill));assert.equal(new Set(result.skillIds).size,5);
+  if(mode==="boss"){assert.ok(result.skillIds.includes(def));available.delete(def);assert.ok(run().skillIds.includes(skill))}
+  if(id==="lord_knight"){assert.equal(result.skill,"bowling_bash");rows[0].sums=[[skill,80],["bowling_bash",10]];assert.equal(run().skill,skill)}
  }
 });
