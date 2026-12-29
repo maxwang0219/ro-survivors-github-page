@@ -1,4 +1,4 @@
-export function createBagSale({protect=item=>item.safe,price, stash, equipped, character, confirmSale, label, describe, online, sell, refresh, coin}) {
+export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,canEquip=null,price, stash, equipped, character, confirmSale, label, describe, online, sell, refresh, coin}) {
   const bar = document.getElementById("bag-sale");
   const detail = document.getElementById("cp-inv-detail");
   bar.innerHTML = `
@@ -9,18 +9,32 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     <div class="bag-quick" hidden>
       <button type="button" class="inv-chip" data-pick="low">勾選 T1–T3</button>
       <button type="button" class="inv-chip" data-pick="noskill">勾選無技能</button>
+      ${canEquip ? '<button type="button" class="inv-chip" data-pick="otherjob">勾選非本職</button>' : ""}
       <button type="button" class="inv-chip" data-pick="clear">清空勾選</button>
-      <label class="bag-all"><input type="checkbox" checked>跨篩選保留已選</label>
+      <label class="bag-all"><input type="checkbox" data-keep-filter checked>跨篩選保留已選</label>
+      <label class="bag-all bag-force-label"><input type="checkbox" id="bag-force-unprotect">強制取消保護</label>
     </div>`;
   const [mode, allLabel, status, submit, quickBar] = bar.children;
   const all = allLabel.querySelector("input");
-  const keepCrossFilter = quickBar.querySelector("input");
+  const keepCrossFilter = quickBar.querySelector("[data-keep-filter]");
+  const forceUnprotect = quickBar.querySelector("#bag-force-unprotect");
   let matches = [];
   const eligible = new Map();
   function rebuildEligible() {
     eligible.clear();
     for (const item of matches) if (allowed(item)) eligible.set(item.uid,item);
   }
+  forceUnprotect.onchange = () => {
+    if (!active || busy) return;
+    swipe = null;
+    worn = equipped();
+    rebuildEligible();
+    for (const id of selected.keys()) {
+      const cur = items.get(id);
+      if (!cur || !allowed(cur)) selected.delete(id);
+    }
+    render(forceUnprotect.checked ? "已啟用強制取消保護（僅跳過穿戴中裝備）" : "已恢復保護規則");
+  };
   all.onchange = () => {
     if (!active || busy) return;
     swipe = null;
@@ -35,7 +49,8 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
   let active = false, busy = false, scope, cells = [], items = new Map(), worn = new Map();
   const total = rows => rows.reduce((sum, item) => sum + price(item), 0);
   const points = value => value.toLocaleString("zh-TW") + " 卡普拉點數";
-  const allowed = item => item && !protect(item) && !worn.has(item.uid) && (!item.owner || item.owner === character);
+  const allowedWith = (item, force) => item && !(force ? forceProtect(item) : protect(item)) && !worn.has(item.uid) && (!item.owner || item.owner === character);
+  const allowed = item => allowedWith(item, forceUnprotect.checked);
   const row = item => `<div>${label(item)} · T${item.tier ?? 1} · +${item.refine || 0}　${points(price(item))}</div>`;
 
   // Lock to the starting row and test the entire path between pointer events.
@@ -111,11 +126,12 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     quickBar.hidden = !active;
     for (const b of quickBar.querySelectorAll("button")) b.disabled = busy;
     keepCrossFilter.disabled = busy;
+    forceUnprotect.disabled = busy;
     status.textContent = note || (active ? rows.length ? `已選 ${rows.length} 件 · ${points(total(rows))}` : "點選或橫滑勾選" : "");
     if (active) {
       const item = rows[rows.length - 1];
       detail.innerHTML = `<div class="box-title">最新勾選的裝備</div>
-        <div class="muted">全選包含目前篩選的所有頁面。橫滑可勾選或取消。穿戴中或受保護的裝備會跳過。${keepCrossFilter.checked ? "已啟用跨篩選累加勾選。" : "切換篩選或排序會清空勾選。"}</div>
+        <div class="muted">全選包含目前篩選的所有頁面。橫滑可勾選或取消。${forceUnprotect.checked ? "<b>已啟用強制取消保護</b>：可勾選非本職、皇冠、精煉、流派與鎖定裝備（仍跳過穿戴中裝備）。" : "穿戴中或受保護的裝備會跳過。"}${keepCrossFilter.checked ? "已啟用跨篩選累加勾選。" : "切換篩選或排序會清空勾選。"}</div>
         <div class="bag-inspect">${item ? `<article>
           ${describe(item)}
           ${item.jewels?.some(Boolean) ? '<div class="warn-note">出售時寶石會退回寶石袋</div>' : ""}
@@ -144,6 +160,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     if (!active) return false;
     active = false;
     swipe = null;
+    forceUnprotect.checked = false;
     selected.clear();
     render();
     return true;
@@ -174,15 +191,21 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     for (const [id, item] of eligible) {
       if (act === "low" && (item.tier ?? 1) <= 3) selected.set(id, item);
       else if (act === "noskill" && !item.unid && !item.affixes?.some(a => a.stat === "skill" || a.stat === "basic")) selected.set(id, item);
+      else if (act === "otherjob" && canEquip && !canEquip(item)) selected.set(id, item);
     }
     render();
   };
   function canSellOne(item) {
     if(active || busy || bar.hidden) return false;
     worn = equipped();
-    return allowed(item);
+    return allowedWith(item, false);
   }
-  function review(rows, single = false) {
+  function canForceSellOne(item) {
+    if(active || busy || bar.hidden) return false;
+    worn = equipped();
+    return !allowedWith(item, false) && allowedWith(item, true);
+  }
+  function review(rows, single = false, force = forceUnprotect.checked) {
     const ids = new Set(rows.map(item => item.uid));
     const signature = list => JSON.stringify(list.map(item => [item.uid, item]));
     const snapshot = signature(rows), amount = total(rows), remote = online();
@@ -190,6 +213,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
     const count=k=>rows.reduce((n,i)=>n+(i[k]||[]).filter(Boolean).length,0);
     const cardsTotal = count("cards"), jewelsTotal = count("jewels");
     const rare = rows.filter(item => item.quality >= 3).length;
+    const protectedCount = rows.filter(item => protect(item)).length;
     const qNames = ["普通", "精良", "稀有", "史詩", "傳說", "聖物"];
     const summaryMap = new Map();
     for (const item of rows) {
@@ -197,22 +221,26 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
       summaryMap.set(k, (summaryMap.get(k) ?? 0) + 1);
     }
     const summaryText = [...summaryMap.entries()].map(([k, n]) => `${k} ×${n}`).join(" · ");
+    const forceWarn = force && protectedCount
+      ? `<div class="warn-note"><b>⚠️ 已啟用強制取消保護：</b>本次包含 <b>${protectedCount} 件</b>原本受保護的裝備（鎖定／皇冠／精煉／流派／非本職等），確認後將強制解除保護並出售。</div>`
+      : "";
     const socketWarn = (cardsTotal || jewelsTotal)
       ? `<div class="warn-note"><b>⚠️ 注意：</b>所選裝備鑲有 ${[cardsTotal ? `${cardsTotal} 張卡片` : "", jewelsTotal ? `${jewelsTotal} 顆寶石` : ""].filter(Boolean).join("、")}，出售後將自動拔除並完整退回相簿／寶石袋。</div>`
       : "";
-    confirmSale("出售裝備", `確定出售 <b>${rows.length} 件</b>裝備，獲得 <b>${points(amount)}</b>？` +
+    confirmSale(force && protectedCount ? "強制解除保護並出售" : "出售裝備", `確定出售 <b>${rows.length} 件</b>裝備，獲得 <b>${points(amount)}</b>？` +
       `<div class="muted">${summaryText}</div>` +
+      forceWarn +
       socketWarn +
       `<div class="bag-review">${rows.map(row).join("")}</div>` +
       (rare ? `<div class="warn-note">包含 ${rare} 件史詩或更高品質裝備。</div>` : "") +
-      "確認後立即出售。", "確認出售", async () => {
+      "確認後立即出售。", force && protectedCount ? "確認強制出售" : "確認出售", async () => {
         if (busy || !bar.contains(mode)) return;
         if (single ? active : !active || snapshot !== signature([...selected.values()])) return;
         const stock = stash().inventory.filter(item => ids.has(item.uid));
         const current = new Map(stock.map(item => [item.uid, item]));
         worn = equipped();
         if (remote !== online() || stock.length !== ids.size || current.size !== ids.size ||
-            !stock.every(allowed) || snapshot !== signature([...ids].map(id => current.get(id))) || total(stock) !== amount) {
+            !stock.every(item => allowedWith(item, force)) || snapshot !== signature([...ids].map(id => current.get(id))) || total(stock) !== amount) {
           reset();
           refresh();
           render("裝備已變動，請重新勾選。");
@@ -222,7 +250,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
         render("出售中…");
         let message;
         try {
-          const gain = await sell(ids);
+          const gain = await sell(ids, { force });
           message = `已出售 ${ids.size} 件 · +${points(gain)}`;
           coin();
         } catch (error) {
@@ -239,7 +267,9 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
   }
   return {
     canSellOne,
-    sellOne(item) { if (canSellOne(item)) review([item], true); },
+    canForceSellOne,
+    sellOne(item) { if (canSellOne(item)) review([item], true, false); },
+    forceSellOne(item) { if (canForceSellOne(item)) review([item], true, true); },
     active: () => active, reset,
     pick(rows){
       if(busy||bar.hidden)return;
@@ -284,7 +314,7 @@ export function createBagSale({protect=item=>item.safe,price, stash, equipped, c
       }
       if (busy) return true;
       const id = cell.dataset.uid, item = items.get(id);
-      if (!allowed(item)) render("穿戴、鎖定、更換裝備員流派、T4 聖物皇冠、精煉或鑲傳說寶石的裝備受保護");
+      if (!allowed(item)) render(forceUnprotect.checked ? "穿戴中或他角綁定的裝備無法出售" : "穿戴、鎖定、更換裝備員流派、T4 聖物皇冠、精煉或鑲傳說寶石的裝備受保護（可勾選「強制取消保護」）");
       else {
         if (selected.has(id)) selected.delete(id);
         else selected.set(id, item);

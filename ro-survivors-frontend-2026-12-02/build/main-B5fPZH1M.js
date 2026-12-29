@@ -7552,7 +7552,10 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     </div></div>`},
   bagRules = gearSkillOptions(t),
   bagSale = createBagSale({
-    protect:protectedGear, describe: item => gl(item, "", t),
+    protect:protectedGear,
+    forceProtect:item=>!!item.jewels?.some(key=>key && (en() || !na(key))),
+    canEquip:item=>!!(Ae[item.itemId] && Ao(t, Ae[item.itemId])),
+    describe: item => gl(item, "", t),
     price: Kd, stash: Pt, equipped: Zm, character: a, confirmSale: ga,
     label(item) {
       const skills = [...itemBonuses(item, bagRules.rules)].map(([id, value]) =>
@@ -7560,7 +7563,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       return [ot(ea(item)), ...skills].join(" / ");
     },
     online: en,
-    sell: ids => en() ? CB([...ids], []) : sellStashItems(ids, new Map(),a),
+    sell: (ids, opts) => en() ? CB([...ids], []) : sellStashItems(ids, new Map(), a, !!opts?.force),
     refresh() { t = st(a); _ = null; Ja(); },
     coin() { H.ui("ef_coin", .5); },
   }),
@@ -7823,6 +7826,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   }).join("");
   const canSocket=isStandaloneGame()&&!P.owner&&!P.unid&&ub(P.tier,P.quality)>0;
   const canDispose=!Z&&!ae&&!P.safe;
+  const canForceSell=!Z&&!ae&&bagSale.canForceSellOne(P);
   const preventDiscard=favorite(P.uid)||matchesKeep(P);
   I.innerHTML=`<div class="box-title inv-detail-heading">${d("Detalle")}<span>${tt&&rG()?`<button class="ro-btn small" id="cp-chatlink">${d("Al chat")}</button>`:""}<button class="ro-btn small" id="cp-safe">${d(P.safe?"Quitar protección":"Proteger")}</button></span></div><div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
       <div class="eq-name"><b style="color:${c(P)}">${ot(l(P))}</b>${y(m(P))}</div>
@@ -7838,6 +7842,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <button type="button" class="ro-btn small" id="cp-inv-jewels" ${canSocket?"":"disabled"}>${S("Gemas","Jewels","寶石","Gemas","宝石")}</button>
       <button type="button" class="ro-btn small" ${canDispose&&!preventDiscard?'id="cp-discard"':"disabled"}>${d("Tirar")}</button>
       <button type="button" class="ro-btn small inv-sale" ${canDispose?'id="cp-sell-one"':""} ${canDispose&&bagSale.canSellOne(P)?"":"disabled"}>販售</button>
+      ${canForceSell?'<button type="button" class="ro-btn small inv-sale" id="cp-force-sell">強制取消保護並販售</button>':""}
     </div>
     ${targetSlots.length ? `<div class="inv-equip-options">${equipButtons}</div>` : ""}`;
   markFavorite(I.querySelector(".inv-detail-heading > span"),P,J);
@@ -7869,10 +7874,12 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     if(saleButton.disabled){
       const note=document.createElement("div");
       note.className="safe-note";
-      note.textContent=P.jewels?.some(key=>key&&na(key)?.quality===4)?"鑲有傳說寶石，請先點「寶石」拔除再販售。":P.refine>0?"已精煉的裝備無法販售。":P.tier===4&&P.quality===5&&rollRank(P)==="👑"?"T4 聖物皇冠裝備無法販售。":"這件裝備目前無法販售。";
+      note.textContent=P.jewels?.some(key=>key&&na(key)?.quality===4)?"鑲有傳說寶石（可點「強制取消保護並販售」自動拔除退回寶石袋，或先點「寶石」手動拔除）。":P.refine>0?"已精煉的裝備受保護（可點「強制取消保護並販售」）。":P.tier===4&&P.quality===5&&rollRank(P)==="👑"?"T4 聖物皇冠裝備受保護（可點「強制取消保護並販售」）。":"這件裝備目前受保護（可點「強制取消保護並販售」）。";
       (I.querySelector(".inv-equip-options")||saleButton.parentElement).after(note);
     }else saleButton.onclick=()=>bagSale.sellOne(P);
-  }const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};let oe=null;const ht=rt("cards",()=>{Se("pt-guide").onclick=()=>tools.guide(t,"建議");const I=Object.entries(t.cards).map(([Pe,Je])=>({id:Number(Pe),n:Je})).filter(({id:Pe,n:Je})=>Je>0&&Zt[Pe]),P=(Pe,Je)=>!Pe.slot||Zt[Je].compound===Pe.slot,X=x0.find(Pe=>Pe.id===e$)??x0[0];Se("cp-card-filters").innerHTML=x0.map(Pe=>{const Je=I.filter(Ye=>P(Pe,Ye.id)).length;return`<button class="inv-chip${Pe.id===X.id?" active":""}" data-f="${Pe.id}"${Je||Pe.id==="all"?"":" disabled"}>${d(Pe.name)} <small>${Je}</small></button>`}).join(""),Se("cp-card-filters").querySelectorAll(".inv-chip").forEach(Pe=>{Pe.onclick=()=>{e$=Pe.dataset.f,ht()}});const Z=I.filter(Pe=>P(X,Pe.id)).sort((Pe,Je)=>Wl(Je.id,t.job)-Wl(Pe.id,t.job)),ae=Se("cp-cards");I.length?Z.length?(ae.innerHTML=Z.map(({id:Pe,n:Je})=>`<div class="item-cell card-cell${oe===Pe?" sel":""}" data-card="${Pe}"><img src="${menuCard(Pe)}"><span class="qty">${Je}</span></div>`).join(""),ae.querySelectorAll(".item-cell").forEach(Pe=>{Pe.onclick=()=>{oe=Number(Pe.dataset.card),ht()}})):ae.innerHTML=`<div class="empty-note">${d("Nada de este tipo.")}</div>`:ae.innerHTML=`<div class="empty-note">${d("Sin cartas. Cada monstruo puede soltar la suya.")}</div>`;filterRows(ae,"[data-card]",Z.map(x=>({rank:inventoryCardRank(x.id),text:jt(x.id)+" "+wn(Zt[x.id].bonuses||[]).join(" ")})),"card");const pe=Se("cp-card-detail"),de=oe!==null?Zt[oe]:void 0,le=oe!==null?t.cards[oe]??0:0,Ge=oe!==null?t.inventory.filter(Pe=>Lo(t,Pe)).reduce((Pe,Je)=>Pe+Je.cards.filter(Ye=>Ye===oe).length,0):0;if(!de||oe===null||!le&&!Ge){oe=null,pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona una carta para ver lo que da.")}</div>`;return}pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="card-art" src="${menuCard(oe)}"><div class="eq-info">
+  }
+  const forceSaleButton=I.querySelector("#cp-force-sell");
+  if(forceSaleButton)forceSaleButton.onclick=()=>bagSale.forceSellOne(P);const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};let oe=null;const ht=rt("cards",()=>{Se("pt-guide").onclick=()=>tools.guide(t,"建議");const I=Object.entries(t.cards).map(([Pe,Je])=>({id:Number(Pe),n:Je})).filter(({id:Pe,n:Je})=>Je>0&&Zt[Pe]),P=(Pe,Je)=>!Pe.slot||Zt[Je].compound===Pe.slot,X=x0.find(Pe=>Pe.id===e$)??x0[0];Se("cp-card-filters").innerHTML=x0.map(Pe=>{const Je=I.filter(Ye=>P(Pe,Ye.id)).length;return`<button class="inv-chip${Pe.id===X.id?" active":""}" data-f="${Pe.id}"${Je||Pe.id==="all"?"":" disabled"}>${d(Pe.name)} <small>${Je}</small></button>`}).join(""),Se("cp-card-filters").querySelectorAll(".inv-chip").forEach(Pe=>{Pe.onclick=()=>{e$=Pe.dataset.f,ht()}});const Z=I.filter(Pe=>P(X,Pe.id)).sort((Pe,Je)=>Wl(Je.id,t.job)-Wl(Pe.id,t.job)),ae=Se("cp-cards");I.length?Z.length?(ae.innerHTML=Z.map(({id:Pe,n:Je})=>`<div class="item-cell card-cell${oe===Pe?" sel":""}" data-card="${Pe}"><img src="${menuCard(Pe)}"><span class="qty">${Je}</span></div>`).join(""),ae.querySelectorAll(".item-cell").forEach(Pe=>{Pe.onclick=()=>{oe=Number(Pe.dataset.card),ht()}})):ae.innerHTML=`<div class="empty-note">${d("Nada de este tipo.")}</div>`:ae.innerHTML=`<div class="empty-note">${d("Sin cartas. Cada monstruo puede soltar la suya.")}</div>`;filterRows(ae,"[data-card]",Z.map(x=>({rank:inventoryCardRank(x.id),text:jt(x.id)+" "+wn(Zt[x.id].bonuses||[]).join(" ")})),"card");const pe=Se("cp-card-detail"),de=oe!==null?Zt[oe]:void 0,le=oe!==null?t.cards[oe]??0:0,Ge=oe!==null?t.inventory.filter(Pe=>Lo(t,Pe)).reduce((Pe,Je)=>Pe+Je.cards.filter(Ye=>Ye===oe).length,0):0;if(!de||oe===null||!le&&!Ge){oe=null,pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona una carta para ver lo que da.")}</div>`;return}pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="card-art" src="${menuCard(oe)}"><div class="eq-info">
       <div class="eq-name"><b>${ot(jt(oe))}</b>${y(Wl(oe,t.job))}</div>
       <span class="muted">${d("Se encaja en")}: ${a$(de.compound)}</span>${AM(oe,le)}
       ${g(de.bonuses)}${cardSetNote(de)}${de.uniquePerCharacter?`<div class="muted">${uniqueCardNote(de)}</div>`:""}
@@ -8291,11 +8298,12 @@ document.querySelectorAll("#chronicle .tab-btn").forEach(f=>f.onclick=()=>u(f.da
   return protectedByRules(item) || !!item.jewels?.some(key=>key && (en() || !na(key)));
 }
 let lastGearSale=null;
-function sellStashItems(o,i,heroId){
+function sellStashItems(o,i,heroId,force=false){
   const stash=Pt(),worn=Zm(),cards={...stash.cards},jewels={...stash.jewels};
   let gain=0;
   const inventory=stash.inventory.filter(item=>{
-    if(!o.has(item.uid)||worn.has(item.uid)||protectedGear(item))return true;
+    const blocked=force?!!item.jewels?.some(key=>key&&(en()||!na(key))):protectedGear(item);
+    if(!o.has(item.uid)||worn.has(item.uid)||blocked)return true;
     for(const key of item.jewels??[]){
       if(!key)continue;
       const count=jewels[key]??0;
