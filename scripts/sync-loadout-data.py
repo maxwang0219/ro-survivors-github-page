@@ -647,13 +647,13 @@ def main():
                     spec.setdefault(key, {})[slot] = [f"y.{target}.{effect}.4"] * 2
             count = source_build.get("blueDrCount")
             if count is not None:
-                if count not in (2, 3, 4):
+                if count not in (1, 2, 3, 4):
                     raise ValueError(f"Invalid blue jewel count for {jid}/{mode}")
                 key = "recommendedJewels" if "recommendedJewels" in spec else "testedJewels"
                 blue = spec.setdefault(key, {})
                 blue["armor"] = ["b.dr.4", "b.dr.4" if count == 4 else "b.hp.4"]
-                blue["garment"] = ["b.dr.4", "b.hp.4"]
-                blue["shoes"] = ["b.hp.4" if count == 2 else "b.dr.4", "b.hp.4"]
+                blue["garment"] = ["b.hp.4" if count == 1 else "b.dr.4", "b.hp.4"]
+                blue["shoes"] = ["b.hp.4" if count <= 2 else "b.dr.4", "b.hp.4"]
             orange = source_build.get("orangePreset")
             if orange is not None:
                 allowed = {"o.crit.4", "o.critDmg.4", "o.cd.4", "o.area.4"}

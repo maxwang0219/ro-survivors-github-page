@@ -14,7 +14,7 @@ const {LOADOUT_JOBS,LOADOUT_SOURCE}=await import(process.env.RO_STAGED_GAME
   : "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js");
 import {
   readCustomStore, previewOutfit, resolveLoadoutJobId, recommendedPetsForMode, applyRecommendedPet,
-  recommendedJewelsForSlot,
+  refineGemSet, recommendedJewelsForSlot,
   visibleCustomSlotCount, readRecentLoadouts, rememberRecentLoadout,
   applyBuiltInLoadout,
   captureCustomLoadout,
@@ -1381,7 +1381,7 @@ test("Assassin Cross presets: clear uses dual Long-Handle Daggers + Venom Knife,
     assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4225],mode);
     assert.deepEqual(spec.cards.acc2,[4225,4225],mode);
     for(const slot of ["head_top","head_mid","head_low"]){
-      assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),["o.cd.4","o.critDmg.4"],mode+" "+slot);
+      assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),[mode==="boss"&&slot!=="head_low"?"o.critDmg.4":"o.cd.4","o.critDmg.4"],mode+" "+slot);
     }
   }
 });
@@ -1761,4 +1761,24 @@ test("Raid presets reserve boss damage, MVP accessories keep revival, and caster
       assert.deepEqual([...c.acc1,...c.acc2],[4144,4331,4331,4331]);
     }
   }
+});
+
+test("Full-set gem pass returns removed gems, respects DR and repeats without cost",()=>{
+  const spec=LOADOUT_JOBS.find(j=>j.id==="ninja").modes.boss;
+  const hero={equipped:{weapon:"w",armor:"a",head_top:"h"},inventory:[
+    {uid:"w",jewels:["g.luk.4","g.luk.4"]},{uid:"a",jewels:["b.dr.4","b.hp.4"]},
+    {uid:"h",jewels:["o.crit.4","o.cd.4"]}]};
+  const stock={"g.dex.4":2,"b.hp.4":1,"o.critDmg.4":1};
+  const ctx={skillJewels:{},stats:h=>{
+    const gems=h.inventory.flatMap(x=>x.jewels);
+    return {powerRanged:100+gems.filter(x=>x==="g.dex.4").length*5,maxHp:100+gems.filter(x=>x==="b.hp.4").length,
+      critChance:1,critMult:gems.includes("o.critDmg.4")?2.15:2,damageReduction:.6,damageMult:1,haste:gems.includes("o.cd.4")?.06:0};
+  }};
+  const run=()=>refineGemSet(ctx,hero,"ninja","boss",spec,{life:.1,boss:1,cycle:1,move:0,area:0},null,stock);
+  assert.ok(run());
+  assert.equal(stock["g.luk.4"],2);assert.equal(stock["b.dr.4"],1);assert.equal(stock["o.crit.4"],1);
+  const prior=JSON.stringify({hero,stock});assert.equal(run(),"");assert.equal(JSON.stringify({hero,stock}),prior);
+  ctx.stats=()=>({maxHp:120,damageReduction:.59,critChance:1,critMult:2,damageMult:1,haste:0});
+  hero.inventory[1].jewels[0]="b.dr.4";stock["b.hp.4"]=1;
+  run();assert.equal(hero.inventory[1].jewels[0],"b.dr.4");
 });

@@ -1120,6 +1120,8 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
   // Recorded damage already includes multipliers. Only break close rankings
   // (at most one percentage point). All eligibility thresholds use raw shares.
   const factors=new Map([...scores.keys()].map(id=>[id,flowFactor(id,mode)]));
+  const flowProfile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
+  const coverage=id=>ctx.skillJewels?.lookup?.(id)?.utils?.includes("area")?flowProfile.area:0;
   const rank=id=>score(id)+Math.min(.01,score(id)*.05)*Math.min(1,Math.max(0,Math.log2(factors.get(id)??1)/3));
   const order=ids=>[...ids].sort((a,b)=>rank(b)-rank(a));
   const prefer=ids=>{
@@ -1151,11 +1153,17 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
     const old=recommendedJewelsForSlot(base,mode,slot,ctx.skillJewels);
     if(old.length!==2||!old.every(k=>/^[ry]\./.test(k)))continue;
     const before=old[0].split(".")[1];
-    const pick=attacks.find(id=>{
+    const ranked=attacks.slice().sort((a,b)=>rank(b)*(1+coverage(b)*.2)-rank(a)*(1+coverage(a)*.2));
+    const pick=ranked.find(id=>{
       if(customOnlyRecipes.has(id)||score(id)<.15||score(id)<=score(before)+.06)return false;
       const recipe=ctx.skillJewels?.lookup?.(id);
       return old[0][0]==="r"?recipe?.dmg:recipe?.utils?.length;
     });
+    if(slot==="acc2"&&flowProfile.crowd>=.7&&history.style==="防禦"){
+      const areaId=ranked.find(id=>coverage(id)&&score(id)>=.15&&!customOnlyRecipes.has(id));
+      const key="y."+areaId+".area.4";
+      if(areaId&&(!ctx.parseJewel||ctx.parseJewel(key))){tuned[slot]=[key,key];continue;}
+    }
     if(!pick)continue;
     const pair=recommendedJewelsForSlot({...spec,testedJewels:null,recommendedJewels:null,gearSkills:[]},mode,slot,ctx.skillJewels,pick);
     if(pair.length===2&&pair.every(k=>k.startsWith(old[0][0]+"."+pick+".")&&(!ctx.parseJewel||ctx.parseJewel(k))))tuned[slot]=pair;
@@ -1264,6 +1272,82 @@ function outfitValue(s,profile,mastery,job){
     profile.move*Math.log(s.speedMult??1)+profile.area*Math.log(s.areaMult??1)+
     (job==="paladin"?hp:0);
 }
+
+
+// Final pass after cards, talents and equipment. Only compare owned legendary
+// gems. Each trial uses the entire outfit and never touches the live stash.
+export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
+  if(!ctx.stats||!ctx.skillJewels||!stock)return "";
+  const draft={...hero,inventory:hero.inventory.slice()},holes=[];
+  for(const slot of SLOTS){
+    const uid=hero.equipped[slot];if(!uid)continue;
+    const i=hero.inventory.findIndex(x=>x.uid===uid),item=hero.inventory[i];
+    if(!item?.jewels?.length)continue;
+    const copy=draft.inventory[i]={...item,jewels:item.jewels.slice()};
+    const wants=recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels);
+    for(const [index,key] of copy.jewels.entries()){
+      if(!key?.endsWith(".4")||key[0]!==wants[index]?.[0])continue;
+      holes.push({copy,index,slot,want:wants[index]});
+    }
+  }
+  const mastery=usesMastery(ctx,spec),tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
+  const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")?"powerMagic":
+    spec.primaryStats?.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
+  const score=s=>outfitValue(s,profile,mastery,job)+Math.log(s[power]||1);
+  const bag={...stock},moves=[];
+  const danger=history?.style==="防禦";
+  // Skill-specific haste/area are not represented in the global stat block.
+  // Use the learned recipe and leave one cooldown pair for burst windows.
+  const options=h=>{
+    const key=h.copy.jewels[h.index];
+    switch(key[0]){
+      case "o":return ["o.crit.4","o.critDmg.4","o.cd.4",...(profile.area>0?["o.area.4"]:[])];
+      case "b":return ["b.dr.4","b.hp.4"];
+      case "g":return [...new Set([...(spec.primaryStats||[]),...(spec.secondaryStats||[])])].map(x=>"g."+x+".4");
+      default:return [];
+    }
+  };
+  const put=(h,key)=>{
+    const old=h.copy.jewels[h.index];
+    bag[old]=(bag[old]||0)+1;bag[key]--;h.copy.jewels[h.index]=key;
+    moves.push([old,key]);
+  };
+  for(const h of holes){
+    const key=h.copy.jewels[h.index];
+    if(!/^[ry]\./.test(key)||venomSpec(spec)||!spec.calibration?.tuned?.[h.slot])continue;
+    if(h.want!==key&&bag[h.want]>0&&(!ctx.parseJewel||ctx.parseJewel(h.want)))put(h,h.want);
+  }
+  // Revisit prior colours when a later change alters a cap or crit return.
+  let current=ctx.stats(draft);
+  if(!Number.isFinite(score(current)))return "";
+  for(let round=0;round<12;round++){
+    let best,rank=score(current)+1e-7;
+    const tried=new Set();
+    for(const h of holes){
+      const old=h.copy.jewels[h.index];
+      if(tried.has(old))continue;
+      tried.add(old);
+      for(const key of options(h)){
+        if(key===old||!(bag[key]>0)||ctx.parseJewel&&!ctx.parseJewel(key))continue;
+        if(old==="g.vit.4"&&danger)continue;
+        if(old==="o.area.4"&&profile.crowd>=.7&&holes.filter(x=>x.copy.jewels[x.index]===old).length<=2)continue;
+        h.copy.jewels[h.index]=key;
+        const next=ctx.stats(draft);
+        h.copy.jewels[h.index]=old;
+        if(old==="b.dr.4"&&next.damageReduction<.6-1e-9)continue;
+        const value=score(next);
+        if(value>rank){rank=value;best={h,key,next};}
+      }
+    }
+    if(!best)break;
+    put(best.h,best.key);current=best.next;
+  }
+  if(!moves.length)return "";
+  Object.assign(stock,bag);
+  hero.inventory=draft.inventory;
+  return "配卡後五色重算 · "+moves.length+" 次調整";
+}
+
 
 export function adaptOutfit(ctx,hero,job,mode,spec,profile,history,used){
   const rules=outfitRules(spec,mode,job,profile,history);
@@ -1793,9 +1877,18 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     changed ||= Object.keys(draft.equipped).some(slot=>draft.equipped[slot]!==hero.equipped[slot]);
     if(meta)meta.note+=" · "+headNote;
   }
+  if(rescoreGems||compareCrit||ctx.skillJewels){
+    const note=refineGemSet(ctx,draft,job.id,mode,spec,profile,history,stock);
+    if(note){changed=true;if(meta)meta.note+=" · "+note;}
+  }
   if(meta)meta.short=!!missing.size;
   trainingPlan(ctx,rec,spec,base);
   if(!changed && !rolls.size)return false;
+  // A preliminary allocation can be undone by the final pass. Skip a no-op save.
+  if(!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
+    SLOTS.every(s=>draft.equipped[s]===hero.equipped[s])&&
+    draft.inventory.every((item,i)=>item===hero.inventory[i]||
+      JSON.stringify(item)===JSON.stringify(hero.inventory[i])))return false;
   hero.equipped=draft.equipped;
   // Keep the original character's revision token for the shared stash writer.
   hero.inventory=draft.inventory;
@@ -2119,6 +2212,15 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if(headNote)cardNote+=" · "+headNote;
   const outfitNote=adaptOutfit(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(outfitNote)cardNote+=" · "+outfitNote;
+  const gemNote=refineGemSet(ctx,target,jobEntry.id,mode,spec,profile,history,stashJewels);
+  if(gemNote){
+    const keys=SLOTS.flatMap(slot=>target.inventory.find(it=>it.uid===target.equipped[slot])?.jewels||[]);
+    const summary=color=>Object.entries(keys.filter(k=>k?.startsWith(color+".")).reduce((a,k)=>{
+      const type=k.split(".")[1];a[type]=(a[type]||0)+1;return a;
+    },{})).map(([k,n])=>({cd:"冷卻",area:"範圍",crit:"爆擊",critDmg:"爆傷",hp:"HP",dr:"減傷"}[k]||k.toUpperCase())+" ×"+n).join("、");
+    greenNote=summary("g")?"綠寶石 · "+summary("g"):"";
+    orangeNote=gemNote+" · "+summary("o")+" · "+summary("b");
+  }
   // Inspect the actual result, including preserved gems and failed crafts.
   for (const slot of SLOTS) {
     const item = target.inventory.find(x => x.uid === target.equipped[slot]);
