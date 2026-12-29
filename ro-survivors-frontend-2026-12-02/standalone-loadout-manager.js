@@ -759,7 +759,9 @@ export function raidChoice(rows,key){
   return deaths(three)>=2&&(previous.length<3||better)?1:0;
 }
 export function raidVariant(job,variant){
-  if(job.id!=="assassin_cross"||variant!==1)return job;
+  if(job.id!=="assassin_cross")return job;
+  if(variant===0&&venomSpec(job.modes.raid))return LOADOUT_JOBS.find(j=>j.id===job.id);
+  if(variant!==1||venomSpec(job.modes.raid))return job;
   const {hybrid,raid}=job.modes;
   return {...job,trees:{...job.trees,raid:job.trees.hybrid,raid_first:job.trees.clear_first},
     modes:{...job.modes,raid:{...hybrid,label:raid.label+" · 雙短劍毒刃",squad:raid.squad,
@@ -826,6 +828,9 @@ function raidWeapon(ctx,hero){
   let value=ctx.raidWeapon;
   if(value==null)try{value=(ctx.storage??globalThis.localStorage)?.getItem(raidWeaponKey(hero.id))}catch{}
   return value==="dual"||value==="katar"?value:"auto";
+}
+function raidBuildText(dual){
+  return dual?"雙刀毒刃 · 天賦 1＋2 · 毒刃（近戰）":"拳刃 · 天賦 0＋1 · 心靈震波（混合）";
 }
 function raidWeaponText(choice,dual){
   return (choice==="auto"?"AI 自動 · 本次":"手動固定 · ")+(dual?"雙刀毒刃":"拳刃");
@@ -2521,8 +2526,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
 }
 
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
-  if(target&&jobEntry.id==="assassin_cross"&&mode==="raid"&&ctx.raidVariant==null)
-    jobEntry=raidVariant(jobEntry,pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx));
+  const variant=target&&jobEntry.id==="assassin_cross"&&mode==="raid"
+    ?ctx.confirmedHands??ctx.raidVariant??pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;
+  if(variant!=null)jobEntry=raidVariant(jobEntry,variant);
   const handChoice=target&&jobEntry.id==="assassin_cross"&&mode==="raid"?raidWeapon(ctx,target):"auto";
   const history=ctx.raidVariant!=null?ctx.raidHistory:target?selectedHistory(ctx,target,jobEntry.id,mode):null;
   const selection=flowWeapons(ctx,target,jobEntry.id,mode,learnFlow(ctx,target,jobEntry,mode,history));
@@ -2664,6 +2670,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   }
   if (!equipped.weapon && !ctx.preview) throw Error(noWeapon);
 
+  if(variant!=null&&!missingSlots.length&&raidHands({...target,equipped})!==variant)
+    throw Error("武器與所選天賦不符，已取消套用。請檢查主手與副手。");
   const {validatedTalents,before,after}=planTalents(ctx,jobEntry,mode,target);
   target.equipped = equipped;
 
@@ -2901,7 +2909,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   return {
     jobName: jobEntry.name,
     cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: mode==="raid"&&ctx.raidStage?(ctx.floorRaids?.find(r=>r.id===ctx.raidStage)?.name||spec.label):spec.label,
-    equippedCount,flow:spec,added,history,
+    equippedCount,flow:spec,added,history,variant,
     talentTotal,
     before,after,
     talentPointsPending,
@@ -3186,7 +3194,7 @@ function validStats(rules, level, values) {
 }
 
 // Evaluate complete loadouts with the game calculator. Only the search weights
-// come from the NPC. A valid current allocation is always one of the choices.
+// come from the NPC. Keep a current allocation only when it also respects the selected build.
 export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   const rules=ctx.statRules, level=hero.level, spec=job.modes[mode];
   if (!rules || !spec || !validStats(rules,level,hero.stats)) throw Error("等級或現有配點異常，已取消調整。");
@@ -3205,9 +3213,9 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
   const pri=spec.primaryStats?.length?spec.primaryStats:job.primaryStats||[];
   const sec=spec.secondaryStats?.length?spec.secondaryStats:job.secondaryStats||[];
-  const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&pri.includes("int"))?"powerMagic":
+  const power=job.id==="assassin_cross"&&venomSpec(spec)?"powerMelee":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&pri.includes("int"))?"powerMagic":
     tags.includes("ranged")||pri.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
-  const mastery=usesMastery(ctx,spec);
+  const mastery=job.id==="assassin_cross"&&mode==="raid"?spec.skillIds.includes("advanced_katar_mastery"):usesMastery(ctx,spec);
   const projected={...hero};
   if (ctx.applyPet && ctx.readPets) {
     const rec=recommendedPetsForMode(job,mode,ctx.petCatalog,ctx.readPets()?.pets||{},ctx.petName,ctx.petEffects,ctx.petScore);
@@ -3224,10 +3232,16 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
       crit:Math.min(1,s.critChance),cd:1-rules.cooldown(s.haste),single,area};
   }
   const origin=evaluate(hero.stats);
-  const fits=v=>ATTRS.every(k=>v[k]>=floor[k]&&v[k]<=ceiling[k]);
+  const order=[...new Set([...pri,...sec])].filter(k=>ATTRS.includes(k));
+  if(!order.length||!pri.some(k=>order.includes(k)))throw Error("流派缺少主屬性，保留原配點。");
+  // Manual limits win. Never recycle a high-scoring off-build allocation.
+  for(const k of ATTRS)if(!order.includes(k))ceiling[k]=floor[k];
+  const primary=order.filter(k=>pri.includes(k)&&locks[k]?.kind!=="fixed");
+  const allowed=(v,k)=>!primary.length||pri.includes(k)||v[k]<Math.max(...primary.map(p=>v[p]));
+  const fits=v=>ATTRS.every(k=>v[k]>=floor[k]&&v[k]<=ceiling[k]&&
+    (!primary.length||pri.includes(k)||v[k]<=Math.max(floor[k],...primary.map(p=>v[p]))));
   const spend=v=>rules.left(level,v);
-  const can=(v,k)=>v[k]<ceiling[k]&&rules.can(level,v,k);
-  const order=[...new Set([...pri,...sec,...ATTRS])].filter(k=>ATTRS.includes(k));
+  const can=(v,k)=>v[k]<ceiling[k]&&allowed(v,k)&&rules.can(level,v,k);
   // Start with a level-scaled guide allocation. Try the current build too.
   const guide={...floor};
   for (;;) {
@@ -3256,6 +3270,7 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
         }
         if(v[k]===base[k])continue;
         if(donor)while(v[donor]<base[donor]&&can(v,donor))v[donor]++;
+        if(!fits(v))continue;
         const next=evaluate(v);
         if(next.score>best.score+1e-8)best=next;
       }
@@ -3273,13 +3288,13 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   }
   if(!validStats(rules,level,final)||!fits(final))throw Error("配點驗證失敗。");
   const result=evaluate(final);
-  return {origin,result,remaining:spend(final),pet:projected.pet,power};
+  return {origin,result,remaining:spend(final),pet:projected.pet,power,pri,sec};
 }
 
 function statPreview(p) {
   const a=p.origin,b=p.result,pct=x=>(x*100).toFixed(1)+"%",sec=x=>x.toFixed(2)+" 秒";
   const row=(label,k,fmt=Math.round)=>label+" "+fmt(a[k])+" → "+fmt(b[k]);
-  return ["動態配點 · 同一套預估裝備與寵物",attrLine(a.stats),"→ "+attrLine(b.stats),
+  return ["動態配點 · 主屬性 "+p.pri.join("、").toUpperCase()+" · 次屬性 "+p.sec.join("、").toUpperCase(),attrLine(a.stats),"→ "+attrLine(b.stats),
     "剩餘 "+p.remaining+" 點 · "+row("攻擊能力","power")+" · "+row("HP","hp"),
     row("護甲","armor")+" · "+row("減傷","dr",pct)+" · "+row("暴擊","crit",pct),
     row("冷卻縮減","cd",pct)+" · "+row("單體詠唱","single",sec)+" · "+row("範圍詠唱","area",sec)];
@@ -3302,7 +3317,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
     readAccount:()=>stock,saveCharacterWithStash:(_,v)=>{next=v},
     loadoutJeweler:(read,write)=>ctx.previewJeweler(read,write,copy)};
   const result=preset?applyCustomLoadout(sim,job,preset,copy):applyBuiltInLoadout(sim,job,mode,copy);
-  const allocation=!preset && ctx.statLocks ? planDynamicStats(ctx,copy,job,mode,ctx.statLocks) : null;
+  const allocation=!preset && ctx.statLocks ? planDynamicStats(ctx,copy,result.variant!=null?raidVariant(job,result.variant):job,mode,ctx.statLocks) : null;
   if(allocation) {
     copy.stats={...allocation.result.stats};
     copy.pet=allocation.pet;
@@ -3310,7 +3325,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   const before=ctx.stats(target),after=ctx.stats(copy);
   const lines=[target.name+" ｜ "+result.modeLabel,"套用前 → 預估套用後"];
   if(!preset&&ctx.bagBlocked&&ctx.isOwner)lines.push("整理四流派隨身裝備，多餘裝備回倉。預計補發 "+result.added.length+" 件。");
-  if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("大型副本武器："+raidWeaponText(raidWeapon(ctx,target),raidHands(copy)===1));
+  if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("大型副本武器："+raidBuildText(result.variant===1));
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
   const format=n=>Math.round(n).toLocaleString("zh-TW");
   for(const [k,label] of [["atk","近戰 ATK"],["atkRanged","遠程 ATK"],["matk","魔攻"],["maxHp","HP"],["haste","冷卻"]]){
@@ -3359,7 +3374,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(result.noRecipe)lines.push("部分技能沒有對應寶石配方。");
   if(allocation)lines.splice(1,0,...statPreview(allocation));
   if(ctx.restoreStats)lines.splice(1,0,"復原屬性 · "+attrLine(ctx.restoreStats));
-  return {lines,copy,count,dust,points,allocation};
+  return {lines,copy,count,dust,points,allocation,variant:result.variant};
 }
 const previousGear=new Map();
 const previousPets=new Map();
@@ -3502,7 +3517,7 @@ export function openLoadoutManager(ctx) {
       ${ctx.statRules?`<details style="background:#101c32;border:1px solid #375578;border-radius:10px;padding:10px;margin:6px 0;color:#e2edff">
         <summary style="cursor:pointer;font-weight:700">六大屬性 <span id="lm-stat-state">· 保留現有配點</span></summary>
         <label style="display:block;padding:10px 0"><input type="checkbox" id="lm-dynamic"> 套用內建流派時一併調整</label>
-        <div class="lm-meta">只在本次開啟 NPC 時生效。依等級、預估裝備、天賦與寵物試算，按「套用」可先預覽。固定值與最低值皆為基礎點數。</div>
+        <div class="lm-meta">只在本次開啟 NPC 時生效。依等級、預估裝備、天賦與寵物試算，按「套用」可先預覽。自動只分配流派主、次屬性，其他屬性回到基礎值。手動固定值與最低值優先，均不含裝備加成。</div>
         <fieldset id="lm-limits" disabled style="border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px;padding:6px 0">
         ${ATTRS.map(k=>`<label style="display:flex;flex-wrap:wrap;align-items:center;gap:4px"><b>${k.toUpperCase()}</b>
         <select aria-label="${k} 配點方式" data-attr="${k}" style="min-height:34px;color:#eef5ff;background:#243855"><option value="">自動</option><option value="min">最低</option><option value="fixed">固定</option></select>
@@ -3619,7 +3634,7 @@ export function openLoadoutManager(ctx) {
         const m=options.spec;
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
         const raidInfo=mode==="raid"&&raids.length?(raidTitle()||"大型遠征")+" · 共用大型副本流派，依所選關卡校準":null;
-        const isEquipped = activeKey === mode;
+        const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         const deityId = m.deity || m.skill;
@@ -3648,7 +3663,7 @@ export function openLoadoutManager(ctx) {
             ${m.calibration?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
             ${mode==="clear"&&target?supplyHistory(ctx,target):""}
             <h4><span>${esc(mode==="raid"&&raids.length?"大型副本推圖流":m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
-            <div class="lm-meta"><b>專精：</b>${esc(raidInfo || m.spec || "標準雙專精")}</div>
+            <div class="lm-meta"><b>專精：</b>${esc(hands!=null?raidBuildText(hands===1):raidInfo || m.spec || "標準雙專精")}</div>
             ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
@@ -3766,7 +3781,7 @@ export function openLoadoutManager(ctx) {
     if(!preview.copy.equipped.weapon)throw Error(noWeapon);
     if(!window.confirm(preview.lines.join("\n")+"\n"+(link?"同步雷基":"不變更雷基")+" · 確認套用？"))return null;
     const previous=captureCustomLoadout(target,"上次穿戴",ctx.storage);
-    if(job.id==="assassin_cross"&&mode==="raid")previous.raidWeapon=raidWeapon({...ctx,raidWeapon:null},target);
+    if(job.id==="assassin_cross"&&mode==="raid"){previous.raidWeapon=raidWeapon({...ctx,raidWeapon:null},target);previous.confirmedHands=preview.variant;}
     if(preview.allocation){
       previous.beforeStats={...target.stats};
       previous.confirmedStats={...preview.allocation.result.stats};
@@ -3830,7 +3845,9 @@ export function openLoadoutManager(ctx) {
     try {
       if (act === "talents-only") {
         const copy={...target};
-        const {before,after}=planTalents(ctx,btn.dataset.mode==="raid"?raidVariant(job,raidHands(copy)):job,btn.dataset.mode,copy,true);
+        const hands=job.id==="assassin_cross"&&btn.dataset.mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;
+        if(hands!=null&&hands!==raidHands(copy))throw Error("所選武器與身上不同。請用一鍵套用切換武器與天賦，勾選六大屬性可一起重新配點。");
+        const {before,after}=planTalents(ctx,hands==null?job:raidVariant(job,hands),btn.dataset.mode,copy,true);
         if(after===before){
           showStatus(after===target.jobLevel ? "目前職業的天賦點數已用完。" : "目前專精沒有可補的節點。",after!==target.jobLevel);
           return;
@@ -3848,7 +3865,7 @@ export function openLoadoutManager(ctx) {
       if (act === "apply-builtin") {
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const startState=analysisState(ctx,target,planForAudit(ctx,target));
-        const res = applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),confirmedStats:prior.confirmedStats}, job, btn.dataset.mode, target);
+        const res = applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),confirmedHands:prior.confirmedHands,confirmedStats:prior.confirmedStats}, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
         const petRes = autoSwitchRecommendedPet(ctx, job, btn.dataset.mode, target);
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
@@ -3875,6 +3892,7 @@ export function openLoadoutManager(ctx) {
           });
         }catch(error){console.warn("無法寫入配裝紀錄",error)}
         const extra = [
+          res.variant!=null?"<br>"+raidBuildText(res.variant===1):"",
           prior.confirmedStats?"<br>已調整 · "+attrLine(target.stats):"",
           petRes?.switched ? `<br>🐾 已自動更換推薦寵物：<b>${esc(petRes.name)}</b>` : "",
           petRes?.already ? `<br>🐾 寵物維持推薦：${esc(petRes.name)}` : "",
