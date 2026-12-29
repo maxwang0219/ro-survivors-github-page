@@ -78,12 +78,12 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 54, "Stone Shooter count including five capped Katar slots (clear uses dual daggers)");
+  assert.equal(replacedCards, 52, "Stone Shooter count after hybrid dual daggers");
   for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 76, "Fire Turtle count after five capped Katar replacements");
+  assert.equal(fireTurtleCards, 78, "Fire Turtle count after hybrid dual daggers");
 });
 
 test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -114,7 +114,7 @@ test("all 68 focus and Lv20 deity presets match the skill recommended by builds.
       checked++;
     }
     const raid = job.modes.raid;
-    const baseMode = ["hybrid", "boss", "clear"].find(mode => JSON.stringify(job.modes[mode].slots5) === JSON.stringify(raid.slots5));
+    const baseMode = job.id==="assassin_cross"&&JSON.stringify(source.katar.slots5)===JSON.stringify(raid.slots5)?"katar":["hybrid", "boss", "clear"].find(mode => JSON.stringify(job.modes[mode].slots5) === JSON.stringify(raid.slots5));
     assert.ok(baseMode, `${job.name} raid must reuse a documented flow`);
     const raidGuide = JSON.parse(html.match(/const RAID_BUILDS = (.*?);/)[1]).abyss_03.jobs[job.id];
     const expected = recommendedSkill({...source[baseMode], skills: raidGuide.skills || source[baseMode].skills});
@@ -1344,8 +1344,8 @@ test("68 flows calibrate with matching history only and deliver each missing rec
     const hero={inventory:[],job:job.baseJob},account={};
     assert.equal(supplyGear(ctx,hero,spec,account).length,0);
     assert.equal(learnFlow(ctx,hero,job,mode,history,Array(5).fill({...row,squad:2})),spec);
-    const locked=job.id==="assassin_cross"&&mode==="clear";
-    if(locked)row.vk=1;
+    const locked=job.id==="assassin_cross"&&["clear","hybrid"].includes(mode);
+    if(locked)row.vk=1;else if(job.id==="assassin_cross"&&mode==="raid")row.vk=0;
     const learned=learnFlow(ctx,hero,job,mode,history,Array(5).fill(row));
     assert.equal(learned.skill,locked?spec.skill:next);assert.equal(learned.deity,locked?spec.deity:next);
     if(locked)assert.deepEqual(learned.skillIds,spec.skillIds);
@@ -1376,7 +1376,7 @@ test("Assassin Cross presets: clear uses dual Long-Handle Daggers + Venom Knife,
   assert.deepEqual(clear.cards.acc1,[4144,4331]);
   assert.deepEqual(clear.cards.acc2,[4331,4225]);
   assert.ok(ac.trees.clear_first && ac.trees.clear_first.nodes.reduce((s, n) => s + n[3], 0) === 50);
-  for(const mode of ["hybrid","boss","raid"]){
+  for(const mode of ["boss","raid"]){
     const spec=ac.modes[mode];
     assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4225],mode);
     assert.deepEqual(spec.cards.acc2,[4225,4225],mode);
@@ -1539,4 +1539,24 @@ test("Venom orange choices cap crit, honor limited stocks and account for splash
  assert.deepEqual(pick(.05,3),Array(3).fill("o.crit.4"));
  assert.deepEqual(pick(.01,1.1),Array(3).fill("o.area.4"));
  assert.equal(pick(.2,1.7,{"o.area.4":1}).length,1);
+});
+
+test("Assassin hybrid and raid alternate keep venom talents and independent samples",async()=>{
+ const {raidChoice,raidVariant,learnFlow,recommendedJewelsForSlot}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const j=LOADOUT_JOBS.find(j=>j.id==="assassin_cross"),alt=raidVariant(j,1),h=j.modes.hybrid;
+ assert.deepEqual(h.skillIds,j.modes.clear.skillIds);
+ assert.deepEqual(j.trees.hybrid,j.trees.clear);
+ assert.deepEqual(alt.trees.raid_first,j.trees.clear_first);
+ assert.deepEqual(alt.modes.raid.cards.acc1,[4144,4384]);
+ assert.deepEqual(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4140).length,3);
+ for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"hybrid",slot,{}),Array(2).fill("y.venom_knife.haste.4"));
+ const key=JSON.stringify(["abyss","普通",1]);
+ const batch=(vk,deaths,win)=>Array.from({length:3},()=>({auto:true,job:j.id,mode:"raid",stage:"abyss",cardDifficulty:"普通",vk,deaths,win,total:100,sums:[["venom_knife",90]]}));
+ const k=batch(0,1,false),v=batch(1,0,true),fail=batch(1,0,false);
+ assert.equal(raidChoice(k.slice(1),key),0);assert.equal(raidChoice(k,key),1);
+ assert.equal(raidChoice([...v,...k],key),1);assert.equal(raidChoice([...fail,...k],key),0);
+ assert.equal(raidChoice(k,JSON.stringify(["abyss","普通",2])),0);
+ assert.equal(raidChoice(k.map(r=>({...r,deaths:0,revives:1})),key),1);
+ assert.equal(learnFlow({}, {},alt,"raid",{n:6,key},[...v,...k]),alt.modes.raid);
+ assert.equal(learnFlow({}, {},alt,"raid",{n:6,key},[...v,...v,...k]).calibration.samples,6);
 });

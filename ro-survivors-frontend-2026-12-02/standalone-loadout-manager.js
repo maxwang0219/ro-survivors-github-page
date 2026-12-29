@@ -14,7 +14,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
     }
   };
 
-  const firstTree = (mode === "clear" && jobEntry.trees.clear_first) || (mode === "boss" && jobEntry.trees.boss_first) || (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
+  const firstTree = ((mode === "clear" || (jobEntry.id==="assassin_cross"&&mode==="hybrid")) && jobEntry.trees.clear_first) || (mode === "boss" && jobEntry.trees.boss_first) || (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
   if (firstTree && firstJobId && firstJobId !== target.job) {
     assignTree(firstTree, firstJobId);
   }
@@ -235,6 +235,7 @@ export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkil
     : mode === "clear" && spec?.gearSkill === "estin" && spec.gearSkills?.includes("esma") ? "esma" : null;
   const affix = fixedSkill || gearSkillOverride || spec?.gearSkill || spec?.skill;
   // The generator only emits slot-validated universal, head and armor pairs.
+  if(venomSpec(spec)&&["acc1","acc2"].includes(slot))return ["y.venom_knife.haste.4","y.venom_knife.haste.4"];
   const pair = spec?.testedJewels?.[slot] ?? spec?.recommendedJewels?.[slot];
   if (pair?.length === 2) return [...pair];
   // Basic attacks have no cooldown. Enhance the build's active attack instead.
@@ -595,7 +596,7 @@ export function validateRecommendation(ctx, entry, mode, target) {
     if (!skills.has(id) || !ctx.skillRegistry[id]) issues.push("技能 " + id);
   const nodes = Object.values(ctx.talentsRegistry);
   const allowed = new Set(ctx.advancedTalentIdsFor(ctx.promoted(target)));
-  const first = (mode === "clear" && entry.trees.clear_first) || (mode === "boss" && entry.trees.boss_first) || (mode === "raid" && entry.trees.raid_first) || entry.trees.first;
+  const first = ((mode === "clear" || (entry.id==="assassin_cross"&&mode==="hybrid")) && entry.trees.clear_first) || (mode === "boss" && entry.trees.boss_first) || (mode === "raid" && entry.trees.raid_first) || entry.trees.first;
   if (!entry.trees[mode]) issues.push("缺少天賦樹");
   for (const [tree, job] of [[first,ctx.lineage(target.job)[0]], [entry.trees[mode],target.job]]) {
     for (const [b,r,c,pts] of tree?.nodes ?? []) {
@@ -693,21 +694,64 @@ function fixedLoadoutWeapon(job, mode) {
   return null;
 }
 
-const venomFlow=(job,mode)=>job==="assassin_cross"&&mode==="clear";
-function matchingRun(r,job,mode){
+const venomFlow=(job,mode)=>job==="assassin_cross"&&["clear","hybrid"].includes(mode);
+export function raidHands(hero){
+  const ids=["weapon","shield"].map(k=>hero?.equipped?.[k]);
+  const items=ids.map(uid=>uid&&hero.inventory?.find(i=>i.uid===uid)?.itemId);
+  return items[0]===1262?0:ids[0]!==ids[1]&&items.every(id=>id===1219)?1:null;
+}
+function raidRow(r){
+  if(r.vk===0||r.vk===1)return r.vk;
+  return r.activeSkills?.includes("advanced_katar_mastery")&&!r.activeSkills.includes("venom_knife")?0:null;
+}
+// Rows are newest first. Require three consecutive observations for this encounter
+// after a switch. Do not infer a failed shield check from a single defeat.
+export function raidChoice(rows,key){
+  const recent=rows.filter(r=>r?.auto&&r.job==="assassin_cross"&&r.mode==="raid"&&raidRow(r)!=null&&
+    JSON.stringify([r.stage,r.cardDifficulty,r.squad||1])===key&&Number.isSafeInteger(r.deaths)&&r.deaths>=0&&r.deaths<=100);
+  const current=raidRow(recent[0]||{})??0,three=recent.slice(0,3);
+  if(three.length<3||three.some(r=>raidRow(r)!==current))return current;
+  const deaths=a=>a.reduce((n,r)=>n+Math.max(r.deaths,Number(r.revives)||0),0);
+  const wins=a=>a.filter(r=>r.win).length;
+  const previous=recent.filter(r=>raidRow(r)!==current).slice(0,3);
+  const better=previous.length===3&&(wins(previous)>wins(three)||
+    wins(previous)===wins(three)&&deaths(previous)<deaths(three));
+  if(current===1)return better||three.filter(r=>!r.win&&!deaths([r])).length>=2?0:1;
+  return deaths(three)>=2&&(previous.length<3||better)?1:0;
+}
+export function raidVariant(job,variant){
+  if(job.id!=="assassin_cross"||variant!==1)return job;
+  const {hybrid,raid}=job.modes;
+  return {...job,trees:{...job.trees,raid:job.trees.hybrid,raid_first:job.trees.clear_first},
+    modes:{...job.modes,raid:{...hybrid,label:raid.label+" · 雙短劍毒刃",squad:raid.squad,
+      cards:{...hybrid.cards,acc1:raid.cards.acc1}}}};
+}
+function pickRaid(hero,key){
+  if(!trainingLearningEnabled()||!readPref("autoSockets",true))return 0;
+  const rows=readPref("combat."+hero.id,[]);
+  if(!Array.isArray(rows))return 0;
+  if(!key){
+    const r=rows.find(r=>r?.auto&&r.job==="assassin_cross"&&r.mode==="raid"&&r.cardDifficulty&&raidRow(r)!=null);
+    if(!r)return 0;
+    key=JSON.stringify([r.stage,r.cardDifficulty,r.squad||1]);
+  }
+  return raidChoice(rows,key);
+}
+function matchingRun(r,job,mode,variant=0){
+  if(job==="assassin_cross"&&mode==="raid")return raidRow(r)===variant;
   if(!venomFlow(job,mode))return true;
   if(r.vk!=null)return r.vk===1;
   // Existing saves have active skills but no weapon marker. Exclude ambiguous older runs.
   return Array.isArray(r.activeSkills)&&r.activeSkills.includes("venom_knife")&&
     !r.activeSkills.some(id=>["grimtooth","advanced_katar_mastery","advanced_soul_rend"].includes(id));
 }
-export function cardHistory(ctx, hero, job, mode) {
+export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
   if(!hero?.id || !trainingLearningEnabled())return [];
   const rows=readPref("combat."+hero.id,[]);
   if(!Array.isArray(rows))return [];
   const groups=new Map();
   for(const r of rows){
-    if(!r?.auto||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||!matchingRun(r,job,mode)||
+    if(!r?.auto||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||!matchingRun(r,job,mode,variant)||
        !Number.isSafeInteger(r.deaths)||r.deaths<0||r.deaths>100)continue;
     const key=JSON.stringify([r.stage,r.cardDifficulty,r.squad||1]);
     if(!groups.has(key))groups.set(key,{key,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
@@ -721,8 +765,8 @@ export function cardHistory(ctx, hero, job, mode) {
   });
 }
 function selectedHistory(ctx,hero,job,mode){
-  const rows=cardHistory(ctx,hero,job,mode);
   const selected=ctx.cardSelections?.[job+"/"+mode];
+  const rows=cardHistory(ctx,hero,job,mode,job==="assassin_cross"&&mode==="raid"?pickRaid(hero,selected):0);
   return selected===undefined?rows[0]:rows.find(g=>g.key===selected);
 }
 
@@ -788,7 +832,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const worn=current[slot][i];
     if(worn && scan.changes.has(worn) && !measurable(ctx.cardsRegistry[worn]))row[i]=worn;
     if(!ctx.isOwner && !(free[row[i]]>0)){
-      if((stalkerBoss||venomFlow(job.id,mode)) && (slot==="acc1"||slot==="acc2") && row[i]===4331 && !worn && free[4225]>0)row[i]=4225;
+      if((stalkerBoss||venomSpec(spec)) && (slot==="acc1"||slot==="acc2") && row[i]===4331 && !worn && free[4225]>0)row[i]=4225;
       else row[i]=worn||null;
     }
     free[row[i]]=(free[row[i]]||0)-1;
@@ -889,7 +933,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
-      if((katar||stalkerBoss||venomFlow(job.id,mode))&&[4331,4225].includes(original))continue;
+      if((katar||stalkerBoss||venomSpec(spec))&&[4331,4225].includes(original))continue;
       if([4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
@@ -911,7 +955,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     }
   }
   // Re-evaluate the complete crit/damage split after other cards are settled.
-  if(stalkerBoss||venomFlow(job.id,mode))optimizeAccessories(3);
+  if(stalkerBoss||venomSpec(spec))optimizeAccessories(3);
   return cards;
 }
 
@@ -940,11 +984,11 @@ export function flowFactor(id,mode){
 export function learnFlow(ctx, hero, job, mode, history, source) {
   const base=job.modes[mode];
   if (!base || !history || history.n<5) return base;
-  const rows=(source??readPref("combat."+hero.id,[])).filter(r=>r?.auto&&r.job===job.id&&r.mode===mode&&matchingRun(r,job.id,mode)&&
+  const rows=(source??readPref("combat."+hero.id,[])).filter(r=>r?.auto&&r.job===job.id&&r.mode===mode&&matchingRun(r,job.id,mode,Number(venomSpec(base)))&&
     JSON.stringify([r.stage,r.cardDifficulty,r.squad||1])===history.key&&r.total>0&&Array.isArray(r.sums)).slice(0,10);
   if(rows.length<5)return base;
   // Cloaking, Hiding and both buffs must not compete with direct damage.
-  if(venomFlow(job.id,mode)){
+  if(venomSpec(base)){
     const share=rows.reduce((sum,r)=>sum+(r.sums.find(x=>canonicalSkill(x[0])===base.skill)?.[1]||0)/r.total,0)/rows.length;
     return {...base,calibration:{samples:rows.length,top:base.skill,share,tuned:{}}};
   }
@@ -1241,8 +1285,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(built&&ctx.session.plan.skills?.every(id=>built.skillIds.includes(id))&&ctx.session.plan.skills.length===5)
       rec={jobId:last.job,mode:last.mode,gearSkill:built.gearSkill};
   }
-  const job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
-  const mode=rec?.mode,base=job?.modes[mode];
+  let job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
+  const mode=rec?.mode;let base=job?.modes[mode];
   if(!base || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
   if(venomFlow(job.id,mode)){
     const hands=["weapon","shield"].map(slot=>hero.equipped?.[slot]);
@@ -1255,6 +1299,47 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const count=squad?.enabled?Math.max(1,Math.min(5,Number(squad.count)||1)):1;
   const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
   const key=JSON.stringify([stage,difficulty,count]);
+  if(raid&&job.id==="assassin_cross"&&mode==="raid"){
+    const current=raidHands(hero),next=pickRaid(hero,key);
+    if(current==null){if(meta)meta.note="保留手動武器";return false;}
+    const currentSpec=raidVariant(job,current).modes.raid;
+    job=raidVariant(job,next);base=job.modes.raid;
+    const p=ctx.session?.plan;
+    if(current!==next){
+      const managed=p&&[rec.synced,rec,ctx.session.flowLast,{skills:currentSpec.skillIds,focus:currentSpec.skill,deity:currentSpec.deity}].some(s=>
+        s&&s.skills?.length===5&&p.skills?.length===5&&p.skills.every(id=>s.skills.includes(id))&&p.focus===(s.focus??s.skill)&&p.deity===s.deity);
+      if(!managed||!ctx.talentsRegistry){if(meta)meta.note="保留手動技能或目前天賦";return false;}
+      const raidHistory=cardHistory(ctx,hero,job.id,mode,next).find(row=>row.key===key);
+      try{
+        const copy=structuredClone(hero);
+        const result=applyBuiltInLoadout({...ctx,raidVariant:next,raidHistory,session:null,
+          readAccount:()=>structuredClone(ctx.readAccount()),
+          makeOwnerItem:readPref("flowSupply",true)?ctx.makeOwnerItem:null,
+          isOwner:ctx.isOwner&&readPref("flowSupply",true),
+          loadoutJeweler:readPref("autoLegendary",true)?ctx.loadoutJeweler:undefined,
+          saveCharacterWithStash:(c,a)=>{
+            const allowed=ctx.flowSkills?.(c);
+            if(raidHands(c)!==next||allowed&&base.skillIds.some(id=>!allowed.has(id)))throw Error("武器或技能尚未解鎖");
+            ctx.saveCharacterWithStash(c,a);
+          }},job,mode,copy);
+        const spec=result.flow;
+        Object.assign(hero,copy);
+        const patch={skills:spec.skillIds.slice(),slots5:spec.slots5.slice(),focus:spec.skill,deity:spec.deity};
+        Object.assign(p,patch);ctx.session.flowLast=patch;
+        try{
+          const planKey="leiji.plan.v1."+hero.id;
+          const prior=JSON.parse(ctx.storage.getItem(planKey)||"null");
+          if(prior){
+            if(prior.profiles?.[stage])Object.assign(prior.profiles[stage],patch);
+            if(!prior.stage||prior.stage===stage)Object.assign(prior,patch);
+            ctx.storage.setItem(planKey,JSON.stringify(prior));
+          }
+        }catch{if(meta)meta.syncFailed=true;}
+        if(meta)Object.assign(meta,{spec,history:raidHistory,job:job.name,difficulty,note:next?"拳刃近期死亡偏多，切換雙短劍毒刃":"依近期通關與死亡紀錄切回拳刃"});
+        return true;
+      }catch(err){if(meta)meta.note="保留原配置 · "+err.message;return false;}
+    }
+  }
   const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
   const spec=learnFlow(ctx,hero,job,mode,history);
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:""});
@@ -1262,7 +1347,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
-  const compareCrit=katar||stalkerBoss||venomFlow(job.id,mode);
+  const compareCrit=katar||stalkerBoss||venomSpec(spec);
   if(!adapt && !compareCrit && !craft && !ctx.makeOwnerItem)return false;
   const rolls=new Map();
   const missing=new Map();
@@ -1314,7 +1399,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     }
   }
   const allowCards=!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=adapt||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomFlow(job.id,mode))&&!adapt)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const plan=adapt||compareCrit?{...planCards({...ctx,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!adapt)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
   if(compareCrit&&!adapt)for(const slot of Object.keys(plan))if(slot!=="acc1"&&slot!=="acc2")delete plan[slot];
   if(allowCards)for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
@@ -1391,7 +1476,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
 }
 
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
-  const history=target?selectedHistory(ctx,target,jobEntry.id,mode):null;
+  if(target&&jobEntry.id==="assassin_cross"&&mode==="raid"&&ctx.raidVariant==null)
+    jobEntry=raidVariant(jobEntry,pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"]));
+  const history=ctx.raidVariant!=null?ctx.raidHistory:target?selectedHistory(ctx,target,jobEntry.id,mode):null;
   const spec=learnFlow(ctx,target,jobEntry,mode,history);
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
@@ -2048,7 +2135,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(talentChanged)lines.push(`天賦：${talentChanged} 個節點調整 · ${talentBefore} → ${talentAfter} 點`);
   try {
     const plan=JSON.parse(ctx.storage?.getItem?.(`leiji.plan.v1.${target.id}`)||"null");
-    const nextPlan=preset?.leiji||(mode?job.modes[mode]:null);
+    const nextPlan=preset?.leiji||result.flow||(mode?job.modes[mode]:null);
     if(nextPlan?.slots5){const current=(plan?.slots5||[]).join("、"),next=nextPlan.slots5.join("、");if(current!==next)lines.push(`雷基技能：${current||"未設定"} → ${next}`)}
   } catch {}
   const dust=(stock.dust||0)-(next.dust||0),points=(stock.kafra||0)-(next.kafra||0);
@@ -2074,7 +2161,7 @@ function trainingEvidence(hero,jobId,mode){
   if(!hero)return "";
   if(!trainingLearningEnabled())return "實戰校準紀錄已關閉。";
   const signature=buildSignature(hero);
-  const saved=readPref("combat."+hero.id,[]),all=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&matchingRun(row,jobId,mode)&&row.build&&Number.isFinite(row.dps));
+  const saved=readPref("combat."+hero.id,[]),all=(Array.isArray(saved)?saved:[]).filter(row=>row.job===jobId&&row.mode===mode&&matchingRun(row,jobId,mode,raidHands(hero)??0)&&row.build&&Number.isFinite(row.dps));
   const rows=all.filter(row=>row.build===signature),latest=rows[0];
   const contextKey=row=>JSON.stringify([row.stage??"",row.distance??"auto",row.squad??1,row.strategy??"",row.pace??""]);
   const comparable=latest?all.filter(row=>contextKey(row)===contextKey(latest)):all;
@@ -2270,7 +2357,8 @@ export function openLoadoutManager(ctx) {
       const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null, null];
 
       const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
-        const m=target?learnFlow(ctx,target,job,mode,selectedHistory(ctx,target,job.id,mode)):job.modes[mode];
+        const shown=target&&job.id==="assassin_cross"&&mode==="raid"?raidVariant(job,pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"])):job;
+        const m=target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):job.modes[mode];
         const isEquipped = activeKey === mode;
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
@@ -2430,7 +2518,7 @@ export function openLoadoutManager(ctx) {
     try {
       if (act === "talents-only") {
         const copy={...target};
-        const {before,after}=planTalents(ctx,job,btn.dataset.mode,copy,true);
+        const {before,after}=planTalents(ctx,btn.dataset.mode==="raid"?raidVariant(job,raidHands(copy)):job,btn.dataset.mode,copy,true);
         if(after===before){
           showStatus(after===target.jobLevel ? "目前職業的天賦點數已用完。" : "目前專精沒有可補的節點。",after!==target.jobLevel);
           return;

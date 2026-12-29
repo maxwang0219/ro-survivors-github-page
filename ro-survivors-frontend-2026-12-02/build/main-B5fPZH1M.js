@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { openLoadoutManager, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import { openLoadoutManager, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -15317,7 +15317,7 @@ function sealBuildSkills(hero,details=null){
     try{
       const rec=JSON.parse(localStorage.getItem(key+hero.id));
       if(rec?.jobId===job.id && Array.isArray(job.modes[rec.mode]?.skillIds)){
-        const spec=job.modes[rec.mode];
+        const spec=rec.mode==="raid"?raidVariant(job,raidHands(hero)).modes.raid:job.modes[rec.mode];
         if(details)Object.assign(details,{label:job.name+" · "+spec.label,mode:rec.mode,job:job.id});
         return spec.skillIds;
       }
@@ -15411,7 +15411,7 @@ const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:
 let traceError=false;
 if(between && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(adjustTrainingSockets({trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
+    if(adjustTrainingSockets({talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
        isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n)))t=st(e.id);
   }catch(error){traceError=true;console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
