@@ -585,7 +585,7 @@ li{margin:3px 0}
         <button type="button" class="btn active" data-stat-mode="clear">🌊 通關推圖流</button>
         <button type="button" class="btn" data-stat-mode="hybrid">⚡ 推圖打王兼顧流</button>
         <button type="button" class="btn" data-stat-mode="boss">👑 極限打王 MVP 流</button>
-        <button type="button" class="btn" data-stat-mode="raid">🐉 大型副本推圖流</button>
+        <button type="button" class="btn" data-stat-mode="raid">🐉 特殊副本推圖流</button>
       </div>
       <div id="stat-job-reco" class="card" style="padding:10px 12px;border-left:4px solid var(--gold);background:rgba(245,197,99,.07);font-size:13px;line-height:1.6"></div>
 
@@ -746,7 +746,7 @@ function renderPartyBadges(code){
 function renderPartyCard(jobId, mode){
   const preset = PARTY_PRESETS[JOB_PARTY_KEY[jobId] || "melee_dps"];
   const m = preset[mode] || preset.hybrid;
-  const modeTitle = mode === "raid" ? "🐉 大型副本推圖流" : (mode === "boss" ? "👑 極限打王 MVP 流" : (mode === "hybrid" ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流"));
+  const modeTitle = mode === "raid" ? "🐉 特殊副本推圖流" : (mode === "boss" ? "👑 極限打王 MVP 流" : (mode === "hybrid" ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流"));
   const stancePill = preset.selfTank
     ? '<span class="pill pill-gold">✅ 自己開坦克姿態（隊友全關）</span>'
     : '<span class="pill" style="background:rgba(56,189,248,.16);color:#0284c7;border-color:rgba(56,189,248,.4)">❌ 自己關姿態 · 只讓「聖殿」開坦克姿態</span>';
@@ -1262,7 +1262,7 @@ function renderDetail(){
       <button type="button" class="btn ${currentMode==="clear"?"active":""}" data-mode="clear">🌊 通關推圖流</button>
       <button type="button" class="btn ${currentMode==="hybrid"?"active":""}" data-mode="hybrid">⚡ 推圖打王兼顧流</button>
       <button type="button" class="btn ${currentMode==="boss"?"active":""}" data-mode="boss">👑 極限打王 MVP 流</button>
-      <button type="button" class="btn ${currentMode==="raid"?"active":""}" data-mode="raid">🐉 大型副本推圖流</button>
+      <button type="button" class="btn ${currentMode==="raid"?"active":""}" data-mode="raid">🐉 特殊副本推圖流</button>
     </div>
     ${currentMode==="raid" ? `
     <div class="raid-subbar">
@@ -1335,7 +1335,7 @@ function renderDetail(){
   if(jumpStat99) jumpStat99.onclick = () => { statSimMode = currentMode; loadStatPreset(j.id, currentMode, 99); setView("stats"); };
   const copyBtn = document.getElementById("copy-build-btn");
   if(copyBtn) copyBtn.onclick = async () => {
-    const modeName = currentMode === "raid" ? `🐉 大型副本推圖流（${raidMeta.label}）` : (currentMode === "boss" ? "👑 極限打王 MVP 流" : (currentMode === "hybrid" ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流"));
+    const modeName = currentMode === "raid" ? `🐉 特殊副本推圖流（${raidMeta.label}）` : (currentMode === "boss" ? "👑 極限打王 MVP 流" : (currentMode === "hybrid" ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流"));
     const af = AFFIX_POOLS[j.id]?.[affixMode];
     const jw = JEWEL_GUIDES[j.id];
     const exactGems = jewelTextFor(j.id,currentMode);
@@ -1838,7 +1838,7 @@ function renderSimulator(){
     simSummary.textContent = "💡 一轉跨線思路（不點無用主動技，全搶永久被動；註：服事「六合拳」在 RO 倖存者為全域被動 +5% 雙重詠唱）：" + tree.summary;
     simSummary.classList.remove("hidden");
   } else {
-    const modeLabel = isRaidMain ? ("🐉 大型副本推圖流（" + raidMeta.label + "）") : (isBoss ? "👑 打王 MVP 流" : (isHybrid ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流"));
+    const modeLabel = isRaidMain ? ("🐉 特殊副本推圖流（" + raidMeta.label + "）") : (isBoss ? "👑 打王 MVP 流" : (isHybrid ? "⚡ 推圖打王兼顧流" : "🌊 通關推圖流"));
     const modeObj = isRaidMain ? (j.hybrid || j.clear) : (isBoss ? j.boss : (isHybrid ? j.hybrid : j.clear));
     const slotsText = (modeObj?.slots5 || []).map(x => Array.isArray(x) ? x[0] : x).join(" ＋ ");
     simTitle.textContent = modeLabel + " · " + j.name + "（" + tree.total + " / " + tree.cap + " 點）";

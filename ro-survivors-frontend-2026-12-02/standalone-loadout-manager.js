@@ -3662,7 +3662,7 @@ export function openLoadoutManager(ctx) {
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             ${m.calibration?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
             ${mode==="clear"&&target?supplyHistory(ctx,target):""}
-            <h4><span>${esc(mode==="raid"&&raids.length?"大型副本推圖流":m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
+            <h4><span>${esc(mode==="raid"&&raids.length?"特殊副本推圖流":m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(hands!=null?raidBuildText(hands===1):raidInfo || m.spec || "標準雙專精")}</div>
             ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>

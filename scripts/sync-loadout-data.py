@@ -516,7 +516,7 @@ def main():
             "modes": {},
             "petGuide": pet_guides[jid],
         }
-        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流"), ("raid", "大型副本推圖流（深淵湖 3F）")]:
+        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流"), ("raid", "特殊副本推圖流（深淵湖 3F）")]:
             if mode == "raid":
                 rj = raid_abyss.get(jid, {"base": "hybrid", "role": "大型遠征"})
                 base_mode = rj["base"]
