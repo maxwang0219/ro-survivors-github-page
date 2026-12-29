@@ -468,11 +468,14 @@ def main():
     raid_abyss = {}
     if raid_m:
         parsed_raid = json.loads(subprocess.check_output(
-            ["node", "-e", "const fs=require('fs');const h=fs.readFileSync(process.argv[1],'utf8');const m=h.match(/const RAID_BUILDS = (\\{[\\s\\S]*?\\});\\s*let currentRaid/);const R=eval('('+m[1]+')');console.log(JSON.stringify(R.abyss_03.jobs));", str(BUILDS_HTML)],
+            ["node", "-e", "const fs=require('fs');const h=fs.readFileSync(process.argv[1],'utf8');const m=h.match(/const RAID_BUILDS = (\\{[\\s\\S]*?\\});\\s*let currentRaid/);const R=eval('('+m[1]+')');for(const raid of Object.values(R))for(const [id,j] of Object.entries(raid.jobs))if(!j.armor?.split('｜')[0].includes('#4386'))throw Error(raid.id+':'+id+' missing #4386');console.log(JSON.stringify({abyss:R.abyss_03.jobs,abbey:R.abbey_03.jobs}));", str(BUILDS_HTML)],
             text=True,
             encoding="utf-8",
         ))
-        raid_abyss = parsed_raid
+        raid_abyss = parsed_raid["abyss"]
+        raid_abbey = parsed_raid["abbey"]
+        if len(raid_abbey) != 17 or set(raid_abbey) != set(raid_abyss):
+            raise ValueError("Incomplete Abbey builds")
     all_trees = json.loads(re.search(r"const ALL_TREES = (\{.*?\});", txt).group(1))
     hybrid_trees = json.loads(re.search(r"const HYBRID_TREES = (\{.*?\});", txt).group(1))
     boss_trees = json.loads(re.search(r"const BOSS_TREES = (\{.*?\});", txt).group(1))
@@ -516,7 +519,7 @@ def main():
             "modes": {},
             "petGuide": pet_guides[jid],
         }
-        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流"), ("raid", "特殊副本推圖流（深淵湖 3F）")]:
+        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流"), ("raid", "特殊副本推圖流（深淵湖地下洞穴）")]:
             if mode == "raid":
                 rj = raid_abyss.get(jid, {"base": "hybrid", "role": "大型遠征"})
                 base_mode = rj["base"]
@@ -543,7 +546,7 @@ def main():
                 gear_skills = recommended_gear_skills(pools[jid].get("raid", pools[jid][base_mode]), skill_ids)
                 entry["modes"][mode] = {
                     "label": label,
-                    "spec": f"深淵湖 3F 專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
+                    "spec": f"深淵湖地下洞穴專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
                     "slots5": [x[0] if isinstance(x, list) else x for x in b.get("slots5", [])],
                     "skill": recommended_focus_skill(b, skill_ids),
                     "deity": recommended_focus_skill(b, skill_ids),
@@ -556,6 +559,14 @@ def main():
                     "cards": cards_from_builds(jid, "raid", two_hand, rj, card_names, card_map, cards_for(jid, "raid", two_hand)),
                     "squad": squad_for(jid, "raid", builds_squad),
                 }
+                abbey = raid_abbey[jid]
+                if any(abbey.get(k) != rj.get(k) for k in ("base", "weapon", "shield", "head", "acc", "redJewelSkill", "yellowJewels", "orangePreset", "blueDrCount")):
+                    raise ValueError(f"Review new Abbey gear/skill differences: {jid}")
+                abbey_cards = cards_from_builds(jid, "raid", two_hand, abbey, card_names, card_map, cards_for(jid, "raid", two_hand))
+                if abbey_cards != {**entry["modes"][mode]["cards"], "armor": [4386, 4299]} or gear_from_builds(abbey, fb_gear, two_hand) != entry["modes"][mode]["gear"]:
+                    raise ValueError(f"Invalid Abbey cards or gear: {jid}")
+                entry["raidStages"] = {"abbey_03": {"label": "特殊副本推圖流（無名島修道院）",
+                    "spec": f"無名島修道院專用（{abbey['role']}）｜{abbey['tip']}", "armor": abbey_cards["armor"]}}
                 continue
             b = j[mode]
             is_boss = mode == "boss"

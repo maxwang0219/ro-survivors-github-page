@@ -32,7 +32,7 @@ function matchingGear(job, mode) {
     inventory.push({
       uid: `valid-${slot}`, itemId, tier: 4, quality: 5, refine: 0,
       affixes: [spec.gearSkill === "basic" ? {stat:"basic",value:.2} : { stat: "skill", skill: spec.gearSkill, value: .20 }, { stat: "cd", value: .04 }],
-      cards: Array.from({ length: spec.cards[slot]?.length ?? (slot === "weapon" ? 4 : 2) }, () => null),
+      cards: mode==="raid"&&slot==="armor"?[4386,null]:Array.from({ length: spec.cards[slot]?.length ?? (slot === "weapon" ? 4 : 2) }, () => null),
     });
     itemsRegistry[itemId] ??= { id: itemId, slot: slot === "acc1" || slot === "acc2" ? "acc" : slot };
   }
@@ -388,7 +388,7 @@ test("applyBuiltInLoadout caps talents to jobLevel and preserves prerequisites f
     hero,
     isOwner: false,
     itemsRegistry: fixture.itemsRegistry,
-    cardsRegistry: {},
+    cardsRegistry: {4386:{compound:"armor"}},
     talentsRegistry,
     equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
     unequipHolder: () => false,
@@ -641,7 +641,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       const item=fixture.inventory.find(candidate=>candidate.uid==="valid-weapon");
       item.jewels=["original"];
       const hero={id,job:job.baseJob,inventory:fixture.inventory,cards:{},talents:{},level:99,jobLevel:70};
-      const ctx={storage,hero,isOwner:true,itemsRegistry:fixture.itemsRegistry,cardsRegistry:{},
+      const ctx={storage,hero,isOwner:true,itemsRegistry:fixture.itemsRegistry,cardsRegistry:mode==="raid"?{4386:{compound:"armor"}}:{},
         talentsRegistry:{},lineage:()=>[job.baseJob],specializationLimit:()=>2,talentSelection:()=>[],
         activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),unequipHolder:()=>null,
         equipItem:(h,k,s)=>h.equipped[s]=k,loadoutJeweler,readAccount:()=>({jewels:{},dust:100,kafra:1000}),saveCharacterWithStash(){},
@@ -967,7 +967,7 @@ test("Gunslinger raid resolves equally refined duplicate gear to Tracking withou
     if(!both)inventory.shift();
     inventory.unshift(backup);
     const hero={id:"gun",job:"gunslinger",inventory,cards:{},talents:{},level:99,jobLevel:100,equipped:{}};
-    const ctx={hero,itemsRegistry,cardsRegistry:{},talentsRegistry:{},lineage:()=>[job.baseJob],
+    const ctx={hero,itemsRegistry,cardsRegistry:{4386:{compound:"armor"}},talentsRegistry:{},lineage:()=>[job.baseJob],
       specializationLimit:()=>2,talentSelection:()=>[],activeAdvancedTalents:()=>new Set(),
       validateTalents:()=>({}),unequipHolder:()=>null,equipItem:(h,k,s)=>h.equipped[s]=k,
       readAccount:()=>({jewels:{}}),saveCharacterWithStash(){},jewelHoles:()=>0,cardName:String};

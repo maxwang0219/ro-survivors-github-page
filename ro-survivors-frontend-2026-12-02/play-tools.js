@@ -1726,7 +1726,7 @@ function rate(rows,key,clock="seconds"){
 export function displayFlowLabel(record){
   const label=record?.label;
   return record?.mode==="raid"&&record.kind!=="apply-custom"&&typeof label==="string"
-    ?label.replace(/大型副本(?:推圖流?|流派?)?/g,"特殊副本推圖流"):label;
+    ?label.replace(/大型副本(?:推圖流?|流派?)?/g,"特殊副本推圖流").replace(/深淵湖(?:地下洞穴)?\s*3(?:F| 樓)/g,"深淵湖地下洞穴"):label;
 }
 export const kitModes={auto:"跟隨配團",clear:"群攻清怪",hybrid:"攻守平衡",boss:"單體爆發",raid:"特殊副本推圖流",safe:"生存保護"};
 function defaultKit(strategy,mode,raid){
@@ -2032,7 +2032,7 @@ export function squadPanel(parent,hero,jobs,build){
       update();
       details.ontoggle=()=>{
         if(!details.open||details.childElementCount>1||!build)return;
-        const {c,stats,lines,tier,attack}=build(hero,{...entry,kit:memberKit(entry,config,hero)},i);
+        const {c,stats,lines,tier,attack}=build(hero,{...entry,raidStage:teamFlow(hero).mode==="raid"?(config.context?.stage||"raid"):undefined,kit:memberKit(entry,config,hero)},i);
         el("strong",details,"Job Lv "+c.jobLevel+" · T"+tier+" · HP "+stats.maxHp+" · 攻擊 "+Math.round(attack)+" · DEF "+Math.round(stats.def));
         el("div",details,Object.entries(c.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "));
         for(const line of lines)el("div",details,line);

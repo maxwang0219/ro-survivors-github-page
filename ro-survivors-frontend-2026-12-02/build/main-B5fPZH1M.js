@@ -2701,7 +2701,7 @@ function v2150StalkerBloodyInbox(){
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:v2150FurCoatId,kind:"gift",at:1798167000000,read:true,claimed:false,
     title:text("v2.15.0 無名島修道院毛皮大衣（#2311）×3（未精鍊 T4 聖物）"),
-    body:text("共 3 件未精鍊 T4 聖物 #2311 毛皮大衣（固定詞條：+60 最大 HP、-4% 受到傷害），統一附帶 +4% 冷卻縮減、+1.6 護甲（排除掉寶率）：\n① 騎士領主（推圖／兼顧／大型副本）：+4 STR / +4 VIT / +4% 冷卻縮減 / +1.6 護甲 / +20% 怪物互擊\n② 聖殿十字軍（推圖／兼顧／大型副本）：+4 VIT / +4 STR / +4% 冷卻縮減 / +1.6 護甲 / +20% 聖十字審判\n③ 神官（推圖／兼顧／大型副本）：+4 INT / +4 VIT / +4% 冷卻縮減 / +1.6 護甲 / +20% 十字驅魔攻擊\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    body:text("共 3 件未精鍊 T4 聖物 #2311 毛皮大衣（固定詞條：+60 最大 HP、-4% 受到傷害），統一附帶 +4% 冷卻縮減、+1.6 護甲（排除掉寶率）：\n① 騎士領主（推圖／兼顧／特殊副本）：+4 STR / +4 VIT / +4% 冷卻縮減 / +1.6 護甲 / +20% 怪物互擊\n② 聖殿十字軍（推圖／兼顧／特殊副本）：+4 VIT / +4 STR / +4% 冷卻縮減 / +1.6 護甲 / +20% 聖十字審判\n③ 神官（推圖／兼顧／特殊副本）：+4 INT / +4 VIT / +4% 冷卻縮減 / +1.6 護甲 / +20% 十字驅魔攻擊\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:v2150FurCoatGear()}});
   inbox.pending++;
   return inbox;
@@ -2836,7 +2836,7 @@ function v2114PhreeoniInbox(){
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:v2107HeadgearV2Id,kind:"gift",at:1798156000000,read:true,claimed:false,
     title:text("T4 聖物 v2.10.7 實機頭飾補齊組 · 32 件（2212 / 5113 / 18893）"),
-    body:text("已排除上游未註冊的 #2260，僅派送上游實機存在且尚未派送過的 3 種 T4 聖物頭飾（共 32 件，保留固定詞條、附 +4% 冷卻縮減、對應流派主次屬性 +4 與技能 +20%、不含掉寶率）：\n① 獨眼龍眼罩（#2212）×13：全 13 個物理系通關推圖流\n② 5113 頭下 ×2：十字刺客通關／兼顧／打王\n③ 龍之爪頭盔（#18893）×17：全 17 職業大型副本（深淵湖 3F）專用\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    body:text("已排除上游未註冊的 #2260，僅派送上游實機存在且尚未派送過的 3 種 T4 聖物頭飾（共 32 件，保留固定詞條、附 +4% 冷卻縮減、對應流派主次屬性 +4 與技能 +20%、不含掉寶率）：\n① 獨眼龍眼罩（#2212）×13：全 13 個物理系通關推圖流\n② 5113 頭下 ×2：十字刺客通關／兼顧／打王\n③ 龍之爪頭盔（#18893）×17：全 17 職業特殊副本（深淵湖 3F）專用\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:v2107HeadgearV2Gear()}});
   inbox.pending++;
   return inbox;
@@ -2859,8 +2859,8 @@ function v2100TurtleInbox(){
   if(parcelData().account.unlocks?.includes(v2914RaidGearKey))return inbox;
   const text=zh=>({zh,es:zh,en:zh});
   inbox.mail.unshift({id:v2914RaidGearId,kind:"gift",at:1798153000000,read:true,claimed:false,
-    title:text("T4 聖物 v2.9.0 大型副本推圖流補齊組 · 5 把武器＋200 張新卡"),
-    body:text("補齊 builds.html v2.9.0＋大型副本推圖流新增推薦武器與卡片（均為未精鍊 T4 聖物、保留固定詞條、符合上游詞條池規則、附 +4% 冷卻縮減與對應技能 +20%、不含掉寶率）：\n① 法老王專屬書本（1558）×3：智者（崩裂術 +20% / 地震術 +20%）、神官（十字驅魔攻擊 +20%）\n② 風魔手裡劍（13301）×2：覺醒忍者（投擲風魔飛鏢 +20% / 雷擊碎 +20%）\n③ 帕莎納卡片（#4099）×100 ＋ 馬爾杜克卡片（#4112）×100\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
+    title:text("T4 聖物 v2.9.0 特殊副本推圖流補齊組 · 5 把武器＋200 張新卡"),
+    body:text("補齊 builds.html v2.9.0＋特殊副本推圖流新增推薦武器與卡片（均為未精鍊 T4 聖物、保留固定詞條、符合上游詞條池規則、附 +4% 冷卻縮減與對應技能 +20%、不含掉寶率）：\n① 法老王專屬書本（1558）×3：智者（崩裂術 +20% / 地震術 +20%）、神官（十字驅魔攻擊 +20%）\n② 風魔手裡劍（13301）×2：覺醒忍者（投擲風魔飛鏢 +20% / 雷擊碎 +20%）\n③ 帕莎納卡片（#4099）×100 ＋ 馬爾杜克卡片（#4112）×100\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
     attach:{gear:v2914RaidGear(),cards:{4099:100,4112:100}}});
   inbox.pending++;
   return inbox;
@@ -16698,7 +16698,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null,huntStage=null)
 });
 const squadCache=new Map();
 function squadBuild(hero,row,index){
-  const key=[Be.lang,hero.level,hero.jobLevel,hero.advancedJob,row.job,row.role,row.kit,row.stance,index].join("/");
+  const key=[Be.lang,hero.level,hero.jobLevel,hero.advancedJob,row.job,row.role,row.kit,row.raidStage,row.stance,index].join("/");
   if(!squadCache.has(key)){
     const value=makeSquadBuild(hero,row,index);
     if(squadCache.size>=12)squadCache.delete(squadCache.keys().next().value);
@@ -16714,6 +16714,8 @@ function makeSquadBuild(hero,row,index,alternate=false,promotedGear=false){
   const c={...OI(job),job,advancedJob,id:"npc-"+index,level,jobLevel:Math.max(1,Math.min(hero.jobLevel||1,second?100:50)),look:{gender:gender??(index?"f":"m"),hair:index?3:1,hairColor:index?2:0,cloth:0},record:II()};
   const kit=row.kit&&row.kit!=="auto"?row.kit:"hybrid",defensive=kit==="safe",mode=defensive?"raid":kit;
   const entry=LOADOUT_JOBS.find(j=>j.id===row.job),spec=entry.modes[mode];
+  const lockRaidArmor=kit==="raid"||!!row.raidStage;
+  const raidPair=entry.raidStages?.[row.raidStage]?.armor||entry.modes.raid.cards.armor;
   const tank=role==="tank"||row.stance===true,heal=role==="heal"||role==="reserve",cover=role==="cover"||role==="aid";
   const magic=["mage","wizard","sage","priest","acolyte","soul_linker","alchemist"].includes(job);
   const primary=magic?"int":["hunter","archer","bard","gunslinger","ninja"].includes(job)?"dex":"str";
@@ -16759,9 +16761,10 @@ function makeSquadBuild(hero,row,index,alternate=false,promotedGear=false){
     const item={itemId:d.id,uid:c.id+"-"+id,quality,tier,refine:au(d)?refine:0,affixes:[],cards:[],jewels:[]};
     const pool=cards.get(LE(gear))||[];
     const score=t=>t.value-25*(counts.get(t.id)||0)+
-      (spec.cards?.[id]?.includes(t.id)?(tank||defensive||heal?12:80):0);
+      ((lockRaidArmor&&id==="armor"?raidPair:spec.cards?.[id])?.includes(t.id)?(tank||defensive||heal?12:80):0);
     for(let i=0;i<ig(d.id,quality);i++){
-      const pick=pool.filter(t=>!Zt[t.id].uniquePerCharacter||!counts.has(t.id)).sort((a,b)=>score(b)-score(a))[0];
+      const pick=lockRaidArmor&&id==="armor"&&i===0?pool.find(t=>t.id===4386):
+        pool.filter(t=>!(lockRaidArmor&&id==="armor"&&t.id===4386)&&(!Zt[t.id].uniquePerCharacter||!counts.has(t.id))).sort((a,b)=>score(b)-score(a))[0];
       if(!pick)break;
       counts.set(pick.id,(counts.get(pick.id)||0)+1);item.cards.push(pick.id);
     }
@@ -16848,14 +16851,14 @@ const squadJobs=()=>LOADOUT_JOBS.map(({id,baseJob:base,name,gender})=>({id,base,
 function squadSetup(node,hero){
   if(node&&isStandaloneGame()&&!en()&&!ce?.inParty())squadPanel(node,hero,squadJobs(),squadBuild);
 }
-async function prepareSquad(hero,saved){
+async function prepareSquad(hero,saved,stage){
   const jobs=squadJobs(),config=saved?{enabled:true,members:saved.soloSquad}:readPref("squad."+hero.id,null);
   const rows=soloRoster(config,jobs);
   const stance=saved?saved.squadStance===true:config?.stance===true; if(!rows.length&&!stance)return;
   const builds=[];
   for(const [i,row] of rows.entries()){
     const before=performance.now();
-    builds.push(squadBuild(hero,{...row,kit:memberKit(row,config,hero)},i));
+    builds.push(squadBuild(hero,{...row,raidStage:FLOOR_RAIDS.includes(stage)?stage:undefined,kit:memberKit(row,config,hero)},i));
     // Yield between expensive cold builds, never in the battle loop.
     if(i+1<rows.length&&performance.now()-before>12)await new Promise(resolve=>setTimeout(resolve,0));
   }
@@ -17020,7 +17023,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   }
   const onlineHunt=stageScript.worldRun||(s===ANT_NEST_STAGE&&worldBossRunArmed());
   const joinSquad=standalone&&!en()&&!n&&!i&&!c&&!b&&!localParty&&(!m.arena||s===Ou)&&!onlineHunt&&!stageScript.guildWar&&!a.dev&&a.id!=="dev"
-    ?await prepareSquad(a,e).catch(err=>{console.warn("Squad unavailable",err);return false}):null;
+    ?await prepareSquad(a,e,s).catch(err=>{console.warn("Squad unavailable",err);return false}):null;
   ve("loading"),Gt.hide(),Ht=a,Js=!1;const E={...expeditionProgressionEvents(),onLoot:(T,q)=>yt==null?void 0:yt.toast(T,q),onDrop:T=>W?._m7Q?(W.state==="reveal"&&(W.state="playing")):yt==null?void 0:yt.reveal(T,()=>{(W==null?void 0:W.state)==="reveal"&&(W.state="playing")}),onGameOver:T=>{Ko||(closeSharedHuntPick(W),Ot==null||Ot.gameOver(T),Pc(T))},onBosses:T=>yt==null?void 0:yt.bosses(T),onAnnounce:T=>!er&&(yt==null?void 0:yt.announce(T)),onBanhammer:()=>!er&&(yt==null?void 0:yt.banhammer())};if(c){const T=a.id,q=(u==null?void 0:u.last)??Math.max(1,Wc(a));gE=(u==null?void 0:u.wave)??Math.min(o,q),yE=u?{char:a,wave:u.wave,seed:u.seed,preset:u.preset??null}:{char:a,wave:gE,seed:(i==null?void 0:i.seed)??Gk(),tune:(i==null?void 0:i.tune)??QA()};const j=()=>{const D=W,R=()=>window.setTimeout(()=>W===D&&(W==null?void 0:W.endless)&&Pc(!0),4e3),B=D==null?void 0:D.endless;B&&!B.failed?q3(B.wave.n,R):R()},N={onStart:()=>{},onCleared:()=>{},onComplete:()=>{}};if(W=t9(Es,M,E,yE,i?N:u?{...N,onComplete:j,onPick:D=>{!er&&Qt?.local&&Qt.checkpoint();Rm(D)},onStart:()=>{!er&&Qt?.local&&Qt.checkpoint()},onCleared:(D,R)=>{!er&&Qt?.local&&Qt.clearFloor(D,R)}}:{onPick:Rm,onStart:D=>qu(T,R=>R.reached=Math.max(R.reached,D)),onCleared:(D,R)=>qu(T,B=>{B.best=Math.max(B.best,D),B.earned+=R,B.reached=Math.max(B.reached,Math.min(D+1,q))}),onComplete:j}),Qt==null||Qt.attach(W,D=>Gg(D.endless)),Qt){const D=W;Qt.onGone=()=>W===D&&!Js&&Pc(!1,!0)}!i&&W.endless&&rW(W.endless,u?u.best??0:Xn(a).best),!i&&!h&&((C=W.endless)!=null&&C.offer)&&Rm(W.endless)}else{
     sw(Gk());
     const pvpMapStart = localParty?.room.mode === "pvp";

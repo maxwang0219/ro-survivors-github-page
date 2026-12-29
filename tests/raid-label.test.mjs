@@ -16,7 +16,7 @@ test("raid display labels preserve job, stage, variant and user-named presets",(
   const record={kind:"apply-builtin",job:job.id,mode:"raid",label:job.name+" · "+old+"（深淵湖 3F） · 雙短劍毒刃"};
   const raw=JSON.stringify([record,{...record,kind:"apply-custom"}]);
   const [builtin,custom]=readRecentLoadouts({storage:{getItem:()=>raw}});
-  assert.equal(displayFlowLabel(builtin),record.label.replace(old,name));
+  assert.equal(displayFlowLabel(builtin),record.label.replace(old,name).replace("深淵湖 3F","深淵湖地下洞穴"));
   assert.equal(displayFlowLabel(custom),record.label);
   assert.equal(displayFlowLabel({...record,label:job.modes.raid.label}),job.modes.raid.label);
   assert.equal(displayFlowLabel({...record,label:old.slice(0,-1)}),name);
@@ -36,4 +36,25 @@ test("cloud round trip keeps the raid key, stage, skills and dual weapon lock",a
  const restored=new Map(profileChanges(verified,device(new Map())));
  assert.deepEqual(restored,entries);
  assert.equal(await fingerprint(withProfile(save,device(restored))),hash);
+});
+
+import {raidArmor,stageBuild,raidVariant} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+test("raid armor stays locked across stages, weapon variants and future raids",()=>{
+ for(const job of LOADOUT_JOBS){
+  for(const stage of ["abyss_03","abbey_03","future"]){
+   for(const dual of job.id==="assassin_cross"?[0,1]:[0]){
+    const variant=raidVariant(job,dual);
+    const build=stageBuild(variant,"raid",stage);
+    const spec=build.modes.raid;
+    assert.equal(spec.cards.armor[0],4386);
+    assert.deepEqual(spec.skillIds,variant.modes.raid.skillIds);
+    if(stage==="abbey_03"){assert.equal(spec.cards.armor[1],4299);assert.match(spec.label,/無名島修道院/)}
+    if(stage==="abyss_03")assert.deepEqual(spec.cards.armor,[4386,4099]);
+   }
+  }
+  assert.deepEqual(job.modes.raid.cards.armor,[4386,4099]);
+  assert.equal(stageBuild(job,"boss","abbey_03"),job);
+ }
+ assert.deepEqual(raidArmor([4299,4386]),[4386,4299]);
+ assert.deepEqual(raidArmor([4099,4417]),[4386,4099]);
 });

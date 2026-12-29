@@ -758,6 +758,22 @@ export function raidChoice(rows,key){
   if(current===1)return better||three.filter(r=>!r.win&&!deaths([r])).length>=2?0:1;
   return deaths(three)>=2&&(previous.length<3||better)?1:0;
 }
+export function raidArmor(cards=[]){
+  const other=cards.find(id=>id&&id!==4386);
+  return other?[4386,other]:[4386];
+}
+export function stageBuild(job,mode,stage){
+  const patch=mode==="raid"&&job?.raidStages?.[stage];
+  if(mode!=="raid"||!job?.modes?.raid)return job;
+  if(!patch){
+    const old=job.modes.raid;
+    if(old.cards?.armor?.[0]===4386)return job;
+    return {...job,modes:{...job.modes,raid:{...old,cards:{...old.cards,armor:raidArmor(old.cards?.armor)}}}};
+  }
+  const raid=job.modes.raid;
+  const label=patch.label+(venomSpec(raid)?" · 雙短劍毒刃":"");
+  return {...job,modes:{...job.modes,raid:{...raid,label,spec:patch.spec,cards:{...raid.cards,armor:raidArmor(patch.armor)}}}};
+}
 export function raidVariant(job,variant){
   if(job.id!=="assassin_cross")return job;
   if(variant===0&&venomSpec(job.modes.raid))return LOADOUT_JOBS.find(j=>j.id===job.id);
@@ -765,7 +781,7 @@ export function raidVariant(job,variant){
   const {hybrid,raid}=job.modes;
   return {...job,trees:{...job.trees,raid:job.trees.hybrid,raid_first:job.trees.clear_first},
     modes:{...job.modes,raid:{...hybrid,label:raid.label+" · 雙短劍毒刃",squad:raid.squad,
-      cards:{...hybrid.cards,acc1:raid.cards.acc1}}}};
+      cards:{...hybrid.cards,armor:raidArmor(raid.cards.armor),acc1:raid.cards.acc1}}}};
 }
 const weaponKey=(hero,job,mode)=>"ro-survivors.weapon.v1."+hero.id+"."+job+"."+mode;
 function savedWeapon(ctx,key){
@@ -1056,6 +1072,7 @@ export function raidLargeShare(ctx,stageId,bossShare){
 
 function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
+  if(mode==="raid")spec={...spec,cards:{...spec.cards,armor:raidArmor(spec.cards.armor)}};
   if (!ctx.stats || !ctx.cardsRegistry || !target.stats) return spec.cards;
   const scan=indexCardUpdates(ctx.cardsRegistry);
   const extra=scan.profiles.get(job.id+"/"+mode)||{};
@@ -1078,6 +1095,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   }
   for(const [slot,row] of Object.entries(cards))for(const [i,id] of row.entries()){
     const worn=current[slot][i];
+    if(mode==="raid"&&slot==="armor"&&i===0){row[i]=4386;continue}
     if(worn && scan.changes.has(worn) && !measurable(ctx.cardsRegistry[worn]))row[i]=worn;
     if(!ctx.isOwner && !(free[row[i]]>0)){
       if((stalkerBoss||venomSpec(spec)) && (slot==="acc1"||slot==="acc2") && row[i]===4331 && !worn && free[4225]>0)row[i]=4225;
@@ -1206,6 +1224,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const row=cards[slot]||[];
     for(let i=0;i<row.length;i++){
       const original=row[i];
+      if(mode==="raid"&&slot==="armor"&&i===0)continue;
       let options=[];
       if(!original || (scan.changes.has(original)&&!measurable(ctx.cardsRegistry[original])))continue;
       if(defend&&slot==="shoes"&&original===300297)options=[4123,4378];
@@ -1263,6 +1282,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   // Re-evaluate the complete crit/damage split after other cards are settled.
   if(!accessoriesOnly)optimizeSplit(["head_top","head_mid","head_low"],4330,4148,6);
   optimizeSplit(["acc1","acc2"],4331,4225,katar?(mode==="raid"?1:2):3);
+  if(mode==="raid"&&cards.armor)cards.armor=raidArmor(cards.armor);
   return cards;
 }
 
@@ -2271,7 +2291,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       rec={jobId:last.job,mode:last.mode,gearSkill:built.gearSkill};
   }
   let job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
-  const mode=rec?.mode;let base=job?.modes[mode];
+  const mode=rec?.mode;
+  if(mode==="raid")ctx={...ctx,raidStage:stage,flowStage:stage};
+  job=stageBuild(job,mode,stage);let base=job?.modes[mode];
   if(!base || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
   if(venomFlow(job.id,mode)&&raidHands(hero)!==1){
     if(meta)meta.note="請先套用血拳刃或長柄短劍雙持毒刃流";
@@ -2287,7 +2309,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(raidWeapon(ctx,hero)!=="auto"&&current!==next){if(meta)meta.note="固定武器與穿戴不同，請重新套用特殊副本推圖流";return false;}
     if(current==null){if(meta)meta.note="保留手動武器";return false;}
     const currentSpec=raidVariant(job,current).modes.raid;
-    job=raidVariant(job,next);base=job.modes.raid;
+    job=stageBuild(raidVariant(job,next),mode,stage);base=job.modes.raid;
     const p=ctx.session?.plan;
     if(current!==next){
       const managed=p&&[rec.synced,rec,ctx.session.flowLast,{skills:currentSpec.skillIds,focus:currentSpec.skill,deity:currentSpec.deity}].some(s=>
@@ -2394,6 +2416,12 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(compareCrit&&(slot==="acc1"||slot==="acc2"))continue;
     const shield=mode!=="boss"&&slot==="shield"&&spec.cards.shield?.some(id=>shieldPool.includes(id));
     const time=slot==="weapon"&&spec.cards.weapon?.includes(4625);
+    if(slot==="armor"&&mode==="raid"&&job.raidStages){
+      const worn=items.armor?.cards||[];
+      if(worn[0]===4386&&[4099,4299].includes(worn[1]))plan.armor=spec.cards.armor.slice();
+      else delete plan.armor;
+      continue;
+    }
     const raidWeapon=slot==="weapon"&&mode==="raid"&&!venomSpec(spec);
     const head=slot.startsWith("head_");
     if(!compareFlow||(!shield&&!time&&!raidWeapon&&!head)){delete plan[slot];continue;}
@@ -2411,7 +2439,21 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       return prior;
     });
   }
-  if(allowCards)for(const [slot,item] of Object.entries(items)){
+  if(mode==="raid"&&items.armor){
+    const worn=items.armor.cards;
+    if(!worn.length||ctx.cardsRegistry?.[4386]?.compound!=="armor"){
+      if(meta)meta.note="護甲無可用卡槽或缺少迪塔勒泰晤勒斯卡片資料，保留原配裝";
+      return false;
+    }
+    const next=plan.armor||worn;
+    if(!allowCards&&worn.includes(4386))plan.armor=worn.slice();
+    else {
+      if(!allowCards&&!(draft.cards[4386]>0)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
+      plan.armor=allowCards?raidArmor(next).slice(0,worn.length):[4386,...worn.slice(1)];
+    }
+  }
+  for(const [slot,item] of Object.entries(items)){
+    if(!allowCards&&!(mode==="raid"&&slot==="armor"&&!item.cards.includes(4386)&&draft.cards[4386]>0))continue;
     for(const [i,id] of (plan[slot]||[]).entries()){
       const prior=item.cards[i];
       if(!id||i>=item.cards.length||prior===id||ctx.cardsRegistry[id]?.compound!==expectedCardCompound(ctx,slot,item))continue;
@@ -2428,6 +2470,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       changed=true;
     }
   }
+  if(mode==="raid"&&items.armor&&!items.armor.cards.includes(4386))return false;
   if(meta&&compareFlow){
     const notes=[];
     if(Object.values(items).some(item=>item?.cards?.some(id=>abbeyEffects.has(id))))notes.push("無名島卡片 · "+(history?.n>=3?"同關卡輸出與生存紀錄":"依技能及隊伍預估"));
@@ -2498,6 +2541,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const note=refineGemSet(ctx,draft,job.id,mode,spec,profile,history,stock);
     if(note){changed=true;if(meta)meta.note+=" · "+note;}
   }
+  if(mode==="raid"&&!draft.inventory.find(it=>it.uid===draft.equipped.armor)?.cards?.includes(4386)){
+    if(meta)meta.note="未能保留迪塔勒泰晤勒斯卡片，取消本次自動換裝";
+    return false;
+  }
   if(meta)meta.short=!!missing.size;
   if(skillPolicyFor(job.id,mode)||reviewedFlows.has(job.id+"/"+mode)){
     if(spec.calibration)Object.assign(spec,applySkillPolicy(ctx,draft,job,mode,spec,history));
@@ -2529,6 +2576,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const variant=target&&jobEntry.id==="assassin_cross"&&mode==="raid"
     ?ctx.confirmedHands??ctx.raidVariant??pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;
   if(variant!=null)jobEntry=raidVariant(jobEntry,variant);
+  jobEntry=stageBuild(jobEntry,mode,ctx.raidStage||ctx.flowStage);
   const handChoice=target&&jobEntry.id==="assassin_cross"&&mode==="raid"?raidWeapon(ctx,target):"auto";
   const history=ctx.raidVariant!=null?ctx.raidHistory:target?selectedHistory(ctx,target,jobEntry.id,mode):null;
   const selection=flowWeapons(ctx,target,jobEntry.id,mode,learnFlow(ctx,target,jobEntry,mode,history));
@@ -2704,6 +2752,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   };
 
   const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);
+  if(mode==="raid"){
+    const armor=target.inventory.find(item=>item.uid===target.equipped.armor);
+    if((!ctx.preview||armor)&&(!armor?.cards?.length||ctx.cardsRegistry?.[4386]?.compound!=="armor"))throw Error("特殊副本護甲需要可用的迪塔勒泰晤勒斯卡槽，已取消換裝。");
+  }
   const changes=[];
   for(const [slot,row] of Object.entries(planned))row.forEach((id,i)=>{
     if(id!==spec.cards[slot]?.[i])changes.push((SLOT_LABELS[slot]||slot)+" "+(ctx.cardName?.(id)||"#"+id));
@@ -2869,6 +2921,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   }
   if(reserve)account.kafraBag=supplyAccount.kafraBag;
   else if(added.length)account.unlocks=supplyAccount.unlocks;
+  if(mode==="raid"&&(!ctx.preview||target.equipped.armor)&&!target.inventory.find(item=>item.uid===target.equipped.armor)?.cards?.includes(4386))
+    throw Error("特殊副本推圖流必備迪塔勒泰晤勒斯卡片（#4386），未能裝上，已取消換裝。");
   persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.confirmedStats);
   notifySupply(ctx,target,added,deliveredCards);
   if (ctx.hero && target.id === ctx.hero.id) {
@@ -2882,6 +2936,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       jobName: jobEntry.name,
       mode,
       label: spec.label,
+      ...(mode==="raid"&&ctx.raidStage?{raidStage:ctx.raidStage}:{}),
       skill: spec.skill ?? null,
       deity: spec.deity ?? spec.skill ?? null,
       gearSkill: spec.gearSkill ?? spec.skill ?? null,
@@ -3139,7 +3194,10 @@ export function syncTraining(storage,id,settings,squad){
   const prefs={skills,slots5:settings.slots5||[],focus:canonicalSkill(settings.focus)||"",
     deity:canonicalSkill(settings.deity)||"",strategy:settings.strategy||"boss"};
   const plan=syncLeijiPlan(prev,prefs);
-  if(settings.raidStage)plan.stage=settings.raidStage;
+  if(settings.raidStage){
+    plan.stage=settings.raidStage;
+    if(prev.profiles)plan.profiles={...prev.profiles,[plan.stage]:{...prev.profiles[plan.stage],...prefs}};
+  }
   const changes=[[key,JSON.stringify(plan)]];
   if(squad)changes.push([squadKey,JSON.stringify(syncSquadConfig(JSON.parse(storage.getItem(squadKey)||"null"),squad))]);
   changes.push([current,JSON.stringify({...rec,synced:prefs})]);
@@ -3615,7 +3673,7 @@ export function openLoadoutManager(ctx) {
     analysisPanel(dialog.querySelector("#lm-analysis"),ctx.hero?.id);
     dialog.querySelector("#lm-undo").hidden=!(previousGear.has(ctx.hero?.id)||previousPets.has(ctx.hero?.id));
     const recent=readRecentLoadouts(ctx);
-    dialog.querySelector("#lm-recent").innerHTML=recent.length?`最近使用：${recent.slice(0,5).map(x=>`<button type="button" class="lm-btn" data-act="apply-recent" data-kind="${x.kind}" data-job="${esc(x.job)}" data-mode="${esc(x.mode||"")}" data-slot="${Number(x.slot)||0}">${esc(displayFlowLabel(x)||x.job)}</button>`).join("")}`:"最近使用：尚無紀錄";
+    dialog.querySelector("#lm-recent").innerHTML=recent.length?`最近使用：${recent.slice(0,5).map(x=>`<button type="button" class="lm-btn" data-act="apply-recent" data-kind="${x.kind}" data-raid-stage="${esc(x.raidStage||"")}" data-job="${esc(x.job)}" data-mode="${esc(x.mode||"")}" data-slot="${Number(x.slot)||0}">${esc(displayFlowLabel(x)||x.job)}</button>`).join("")}`:"最近使用：尚無紀錄";
     const customStore = readCustomStore(ctx);
     const listEl = dialog.querySelector("#lm-list");
     const expanded = listEl.children.length ? [...listEl.children].map(row => row.open) : null;
@@ -3629,11 +3687,11 @@ export function openLoadoutManager(ctx) {
 
       const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
         const hands=target&&job.id==="assassin_cross"&&mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):undefined;
-        const shown=hands==null?job:raidVariant(job,hands);
-        const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):job.modes[mode]);
+        const shown=stageBuild(hands==null?job:raidVariant(job,hands),mode,ctx.raidStage);
+        const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):shown.modes[mode]);
         const m=options.spec;
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
-        const raidInfo=mode==="raid"&&raids.length?(raidTitle()||"大型遠征")+" · 共用特殊副本推圖流，依所選關卡校準":null;
+        const raidInfo=mode==="raid"&&raids.length?(shown.raidStages?.[ctx.raidStage]?.spec||((raidTitle()||"深淵湖地下洞穴")+" · 依所選關卡校準")):null;
         const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
@@ -3682,6 +3740,7 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
             <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
             <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
+            ${mode==="raid"?'<div class="lm-meta">🔒 護甲必備 · 迪塔勒泰晤勒斯卡片 #4386（受到魔法傷害 −10%）</div>':""}
             ${job.id===activeJobId&&mode==="raid"?raidSelector():""}
             ${picker}
             ${hands!=null?handSelector(raidWeapon(ctx,target),hands===1):""}
@@ -3852,7 +3911,7 @@ export function openLoadoutManager(ctx) {
           showStatus(after===target.jobLevel ? "目前職業的天賦點數已用完。" : "目前專精沒有可補的節點。",after!==target.jobLevel);
           return;
         }
-        if(!confirm(`${target.name || job.name} · ${job.modes[btn.dataset.mode].label}\n職業天賦 ${before} → ${after} / ${target.jobLevel} 點。保留原有天賦、裝備及雷基設定，確認補點？`))return;
+        if(!confirm(`${target.name || job.name} · ${stageBuild(job,btn.dataset.mode,ctx.raidStage).modes[btn.dataset.mode].label}\n職業天賦 ${before} → ${after} / ${target.jobLevel} 點。保留原有天賦、裝備及雷基設定，確認補點？`))return;
         ctx.refreshInventory?.(target);
         target.talents=copy.talents;
         target.spec=copy.spec;
@@ -3863,13 +3922,17 @@ export function openLoadoutManager(ctx) {
         return;
       }
       if (act === "apply-builtin") {
+        if(btn.dataset.act==="apply-recent"&&btn.dataset.mode==="raid"&&raids.some(r=>r.id===btn.dataset.raidStage)){
+          ctx.raidStage=btn.dataset.raidStage;
+          delete ctx.cardSelections[job.id+"/raid"];
+        }
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const startState=analysisState(ctx,target,planForAudit(ctx,target));
         const res = applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),confirmedHands:prior.confirmedHands,confirmedStats:prior.confirmedStats}, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
         const petRes = autoSwitchRecommendedPet(ctx, job, btn.dataset.mode, target);
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
-        rememberRecentLoadout(ctx,{kind:"apply-builtin",job:job.id,mode:btn.dataset.mode,label:`${job.name} · ${job.modes[btn.dataset.mode].label}`,at:Date.now()});
+        rememberRecentLoadout(ctx,{kind:"apply-builtin",job:job.id,mode:btn.dataset.mode,label:`${job.name} · ${res.flow.label}`,...(btn.dataset.mode==="raid"&&ctx.raidStage?{raidStage:ctx.raidStage}:{}),at:Date.now()});
         setActiveLoadoutKey(target, btn.dataset.mode);
         let sealRes = null,teamPreview;
         if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target) {
