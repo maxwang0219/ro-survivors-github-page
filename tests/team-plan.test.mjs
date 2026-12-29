@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {prepareTrainingTeam,realRun,planTeam,scoreParty,teamModes,soloRoster} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {memberKit,prepareTrainingTeam,realRun,planTeam,scoreParty,teamModes,soloRoster} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
 import {LOADOUT_JOBS as jobs} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
 import {withProfile,profileChanges} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
 const opt={stage:"ice",difficulty:"普通"},job=jobs.find(j=>j.id==="sniper");
@@ -57,9 +57,35 @@ test("five synthetic results survive restore and update next party once",()=>{
     mem.clear();
     for(const [k,v] of profileChanges(save,storage))storage.setItem(k,v);
     const first=JSON.parse(mem.get("ro.custom.tools.v1.combat.A"))[0];
+    assert.equal(first.kitLog.length,4);
+    assert.equal(first.kitLog[0][3],1);
     assert.deepEqual([first.baseXP,first.salePoints,first.mvpSeconds,first.allyDown],[650,123,13,1]);
     assert.match(prepareTrainingTeam(hero,"ice",{},false),/復活/);
     assert.equal(JSON.parse(mem.get(key)).members[0].role,"heal");
     assert.match(prepareTrainingTeam(hero,"ice",{},false),/0\/5/);
   }finally{delete globalThis.localStorage}
+});
+test("individual survival tuning, fixed kits and lock protection",()=>{
+  const members=base.members.map(m=>({...m}));
+  members[1].kit="boss";members[1].manualKit=true;
+  const input={...base,members,locks:[false,false,true,false]};
+  const log=members.map((m,i)=>[m.job,m.role,m.kit,i===0?1:0,1200,0]);
+  const first=planTeam(input,job,"clear",opt).config;
+  const rows=samples({party:scoreParty(first).key,kitLog:log,allyDown:1});
+  const next=planTeam(first,job,"clear",{...opt,rows}).config;
+  assert.deepEqual(next.members[2],first.members[2]);
+  assert.equal(next.members[1].kit,"boss");
+  assert.equal(next.members[1].manualKit,true);
+  const stable=planTeam({...base,autoRole:false,autoJob:false},job,"clear",opt).config;
+  const kept=planTeam(stable,job,"clear",{...opt,rows:samples({party:scoreParty(stable).key,kitLog:log,allyDown:1})}).config;
+  assert.equal(kept.members[0].kit,"safe");
+  assert.equal(memberKit({kit:"hybrid"},base,{job:"hunter"}),"hybrid");
+});
+test("five modes keep each teammate's selection across a cloud restore",()=>{
+  for(const kit of ["clear","hybrid","boss","raid","safe"]){
+    const v={...base,members:base.members.map(m=>({...m,kit,manualKit:true}))};
+    const key="ro.custom.tools.v1.squad.A",save={data:{"ro-survivors.characters.v1":[{id:"A"}]}};
+    const restored=withProfile(save,{getItem:k=>k===key?JSON.stringify(v):null});
+    assert.deepEqual(profileChanges(restored,{getItem:()=>null}),[[key,JSON.stringify(v)]]);
+  }
 });

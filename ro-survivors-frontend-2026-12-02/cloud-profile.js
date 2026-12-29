@@ -21,7 +21,9 @@ export function isProfileKey(k){
 function validTeam(v){
   const roster=a=>Array.isArray(a)&&a.length<=4&&a.every(m=>record(m)&&validId(m.job)&&
     ["tank","heal","aid","cover","reserve","strike"].includes(m.role)&&(m.stance===undefined||typeof m.stance==="boolean")&&
-    Object.keys(m).every(k=>["job","role","stance"].includes(k)));
+    Object.keys(m).every(k=>["job","role","stance","kit","manualKit"].includes(k))&&
+    (!m.kit||["auto","clear","hybrid","boss","raid","safe"].includes(m.kit))&&
+    (m.manualKit===undefined||typeof m.manualKit==="boolean"));
   return record(v)&&Object.keys(v).every(k=>["strategy","enabled","count","stance","members","manual","autoJob","autoRole","autoTank","adapt","locks","context","reviewed"].includes(k))&&
     (!v.strategy||["auto","manual","safe","speed","balance","raid"].includes(v.strategy))&&
     typeof v.enabled==="boolean"&&count(v.count)&&v.count>=1&&v.count<=5&&roster(v.members)&&v.members.length>=v.count-1&&
@@ -51,6 +53,7 @@ function valid(type,v){
     (x.job===undefined||typeof x.job==="string"&&x.job.length<=40)&&(x.mode===undefined||typeof x.mode==="string"&&x.mode.length<=32)&&
     (x.build===undefined||typeof x.build==="string"&&/^[a-f0-9]{8}$/.test(x.build))&&(x.auto===undefined||typeof x.auto==="boolean")&&
     (x.distance===undefined||["auto","melee","ranged"].includes(x.distance))&&(x.squad===undefined||count(x.squad)&&x.squad>=1&&x.squad<=5)&&
+    (x.kitLog===undefined||Array.isArray(x.kitLog)&&x.kitLog.length<=4&&x.kitLog.every(a=>Array.isArray(a)&&a.length===6&&a.slice(0,3).every(validId)&&a.slice(3).every(count)))&&
     (x.teamMode===undefined||["auto","manual","safe","speed","balance","raid"].includes(x.teamMode))&&
     [x.allyDown,x.mvpSeconds,x.baseXP,x.salePoints,x.elapsed,x.shieldMiss].every(n=>n===undefined||count(n))&&
     [x.revives,x.deaths].every(n=>n===undefined||count(n)&&n<=100));

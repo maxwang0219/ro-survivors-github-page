@@ -69,7 +69,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
-import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam } from "./play-tools.js";
+import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes } from "./play-tools.js";
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const RECENT_KEY = "ro-survivors.loadout-recent.v1";
@@ -1885,6 +1885,19 @@ export function analysisPanel(host,id){
     const rows=readTrace(id);
     const body=node(box,"section");
     body.style.cssText="padding:0 10px 10px;max-height:42dvh;overflow:auto;overscroll-behavior:contain";
+    const combat=readPref("combat."+id,[]);
+    const recent=Array.isArray(combat)&&combat.filter(r=>r?.kitLog?.length).slice(0,5);
+    if(recent?.length){
+      const stats=node(body,"details");
+      node(stats,"summary","隊友戰報 · 最近 "+recent.length+" 場");
+      for(const r of recent){
+        node(stats,"strong",new Date(r.at).toLocaleTimeString()+" · "+(r.stageTitle||r.stage));
+        for(const [job,role,kit,falls,damage,heal] of r.kitLog){
+          const name=LOADOUT_JOBS.find(j=>j.id===job)?.name||job;
+          node(stats,"div",name+" · "+(kitModes[kit]||kit)+" · 倒地 "+falls+" · 輸出 "+damage.toLocaleString()+" · 治療 "+heal.toLocaleString());
+        }
+      }
+    }
     node(body,"small",rows.length?"依開場或套用時間排序，連續相同結果合併。每角色保留最近 12 KiB。":"尚無紀錄。下次套用流派或開始掛機時會記錄。");
     let offset=0;
     function more(){
@@ -2825,6 +2838,7 @@ export function syncSquadConfig(prev, squadSpec) {
     ? squadSpec.members.slice(0, 4).map(m => ({
         job: m.job,
         role: m.role,
+        ...(m.kit?{kit:m.kit,manualKit:!!m.manualKit}:{}),
         ...(m.stance === true ? { stance: true } : {}),
       }))
     : (Array.isArray(base.members) ? base.members : []);
@@ -3187,7 +3201,7 @@ export function openLoadoutManager(ctx) {
   const renderTeam=()=>{
     if(!ctx.hero||!squadHost)return;
     squadHost.replaceChildren();
-    squadPanel(squadHost,ctx.hero,LOADOUT_JOBS.map(j=>({id:j.id,base:j.baseJob,name:j.name,gender:j.gender})));
+    squadPanel(squadHost,ctx.hero,LOADOUT_JOBS.map(j=>({id:j.id,base:j.baseJob,name:j.name,gender:j.gender})),ctx.squadBuild);
   };
   if(squadHost)squadHost.parentElement.ontoggle=()=>{if(squadHost.parentElement.open)renderTeam()};
   const infoEl = dialog.querySelector("#lm-hero-info");

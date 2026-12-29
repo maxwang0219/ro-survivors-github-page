@@ -1,4 +1,5 @@
 // Custom published edition. Portable exports remain separate from cloud preferences.
+import { skillDamageFactor as squadDamageFactor } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
 
 const loadoutGearSkills=new Map();
@@ -926,6 +927,7 @@ export function realRun(game,hero,win,api,points=0){
     const {job,mode}=teamFlow(hero),cfg=readPref("squad."+hero.id,null);
     if(job){row.job=job.id;row.mode=mode}
     row.teamMode=teamStrategy(cfg);
+    row.kitLog=game.soloSquad.members.map(m=>[m.job,m.role,m.build?.kit||"auto",m.falls||0,Math.round(m.dealt||0),Math.round(m.healed||0)]);
     row.allyDown=game.soloSquad.members.reduce((n,m)=>n+(m.falls||0),0);
     row.shieldMiss=game.raid?.teamShieldMiss||0;
     row.mvpSeconds=Math.round(game.teamBossTime||0);
@@ -1002,7 +1004,7 @@ function analytics(hero,api){
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;
-    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk","party","pulseStats","teamMode","allyDown","shieldMiss","mvpSeconds","baseXP","salePoints","elapsed"])delete copy[key];return copy}).slice(0,10);
+    const saved=readPref("combat."+hero.id,[]),current=(Array.isArray(saved)?saved:[]).map(row=>{const copy={...row};for(const key of ["job","mode","build","auto","distance","squad","revives","deaths","stageTitle","cardDifficulty","activeSkills","basicId","vk","party","pulseStats","kitLog","teamMode","allyDown","shieldMiss","mvpSeconds","baseXP","salePoints","elapsed"])delete copy[key];return copy}).slice(0,10);
     if(writePref("combat."+hero.id,current)){note(body,"已清除校準欄位；保留原有傷害分析記錄。")}else alert("清除失敗，請確認裝置儲存空間。")
   });
 }
@@ -1709,7 +1711,7 @@ function teamSlot(m){
 }
 const teamStrategy=c=>Object.hasOwn(teamModes,c?.strategy)?c.strategy:c?.members?.length?"manual":"auto";
 const teamCount=c=>c?.enabled?Math.max(2,Math.min(5,Math.trunc(c.count)||5)):1;
-const teamLabel=c=>scoreParty(c).members.map(m=>(teamJobs.get(m.job)?.name||m.job)+"·"+squadRoles[m.role]+(m.stance?"盾":"")).join("、")||"單人";
+const teamLabel=c=>kitSummary(scoreParty(c).members)||"單人";
 const teamType=(mode,raid)=>raid||mode==="raid"?"raid":mode==="clear"?"speed":"balance";
 function rate(rows,key,clock="seconds"){
   const valid=rows.filter(r=>Number.isFinite(r[key])&&r[clock]>0);
@@ -1718,6 +1720,36 @@ function rate(rows,key,clock="seconds"){
 }
 
 // Five new completed runs per decision. Samples are already scoped to one character.
+export const kitModes={auto:"跟隨配團",clear:"群攻清怪",hybrid:"攻守平衡",boss:"單體爆發",raid:"大型副本",safe:"生存保護"};
+function defaultKit(strategy,mode,raid){
+  return strategy==="auto"?(raid?"raid":mode):({safe:"safe",speed:"clear",balance:"hybrid",raid:"raid"})[strategy]||mode;
+}
+export function memberKit(member,config,hero){
+  if(member.kit&&member.kit!=="auto")return member.kit;
+  const {mode}=teamFlow(hero);
+  return defaultKit(teamStrategy(config),mode,false);
+}
+function tuneMembers(cfg,batch,mode,raid,signal){
+  for(let i=0;i<cfg.count-1;i++){
+    const m=cfg.members[i];
+    if(!m||cfg.locks?.[i]||m.manualKit)continue;
+    const baseline=defaultKit(cfg.strategy,mode,raid);
+    let next=baseline;
+    const personal=batch.map(r=>r.kitLog?.[i]).filter(a=>a?.[0]===m.job&&a[1]===m.role);
+    const downs=personal.reduce((s,a)=>s+a[3],0);
+    if(personal.length===5&&downs>=2)next="safe";
+    else if(signal==="danger"&&m.role!=="strike")next="safe";
+    else if(m.role==="strike"&&signal==="burst")next="boss";
+    else if(m.role==="strike"&&signal==="wave")next="clear";
+    else if(m.role==="strike"&&signal==="stable"&&baseline!=="safe"&&baseline!=="boss")next=raid?"raid":"clear";
+    else if(m.role==="strike"&&baseline==="raid"&&teamSlot(m)==="burst")next="boss";
+    else if(m.role==="tank"&&baseline!=="safe")next="raid";
+    m.kit=next;
+  }
+}
+export function kitSummary(members){
+  return members.map(m=>squadRoles[m.role]+" "+(teamJobs.get(m.job)?.name||m.job)+"·"+kitModes[m.kit||"auto"]+(m.manualKit?"（指定）":"")).join("、");
+}
 export function planTeam(config,job,mode,options={}){
   const {raid=false,blocked=false,rows=[],stage,difficulty,learning=true}=options;
   const strategy=teamStrategy(config),count=blocked?1:teamCount(config);
@@ -1729,7 +1761,7 @@ export function planTeam(config,job,mode,options={}){
   const locks=cfg.locks||[],preset=job.modes[mode].squad;
   const policy=strategy==="auto"?teamType(mode,raid):strategy;
   const context=JSON.stringify([job.id,mode,stage,difficulty,raid,count,strategy,locks,cfg.autoJob,cfg.autoRole,cfg.autoTank,cfg.adapt]);
-  let intent=policy,reason="依流派及職業互補",priority=[];
+  let signal="",intent=policy,reason="依流派及職業互補",priority=[];
   const same=stage&&context===cfg.context;
   if(!Array.isArray(rows))return done("紀錄無法讀取，保留原隊伍");
   const history=rows.filter(r=>r?.auto&&r.stage===stage&&r.mode===mode&&r.job===job.id&&r.squad===count&&
@@ -1749,15 +1781,15 @@ export function planTeam(config,job,mode,options={}){
     const danger=batch.reduce((v,r)=>v+Math.max(r.revives||0,r.deaths||0),0);
     const bossTime=sum("mvpSeconds")/5;
     if(danger>=2||batch.filter(r=>r.win===false).length>=2){
-      intent="safe";priority=["heal","wall","cover"];reason="近期死亡、復活或失敗偏多";
+      intent="safe";priority=["heal","wall","cover"];signal="danger";reason="近期死亡、復活或失敗偏多";
     }else if(sum("shieldMiss")>0){
-      priority=["burst","heal","wall","burst"];reason="破盾失敗，補單體爆發";
+      priority=["burst","heal","wall","burst"];signal="burst";reason="破盾失敗，補單體爆發";
     }else if(sum("allyDown")>=3){
-      intent="safe";priority=["heal","cover","backup"];reason="隊友頻繁倒地，增加協防及後援";
+      intent="safe";priority=["heal","cover","backup"];signal="danger";reason="隊友頻繁倒地，增加協防及後援";
     }else if(bossTime>30||old.length===5&&bossTime>10&&bossTime>1.25*old.reduce((v,r)=>v+(r.mvpSeconds||0),0)/5&&old.every(r=>r.mvpSeconds>0)){
-      priority=["burst","heal","aid"];reason="MVP 耗時偏長，補單體輸出";
+      priority=["burst","heal","aid"];signal="burst";reason="MVP 耗時偏長，補單體輸出";
     }else if(batch.every(r=>Number.isFinite(r.kills))&&rate(old,"kills")&&rate(batch,"kills")<rate(old,"kills")*.85){
-      priority=["wave","aid","wave"];reason="清怪效率下降超過 15%";
+      priority=["wave","aid","wave"];signal="wave";reason="清怪效率下降超過 15%";
     }else{
       const groups=new Map();
       for(const r of history)if(r.win&&!(r.revives||r.deaths||r.shieldMiss||r.allyDown)){
@@ -1776,11 +1808,14 @@ export function planTeam(config,job,mode,options={}){
         reason="優先採用每小時經驗及售裝收益較高的分工";
       }else if(!danger&&batch.every(r=>r.win&&r.deaths===0&&!r.allyDown)&&strategy!=="safe"){
         priority=raid||policy==="raid"?["heal","burst","wave","aid"]:["wave","burst","aid","wave"];
-        reason="連續五場零死亡，增加輸出";
+        signal="stable";reason="連續五場零死亡，增加輸出";
       }
     }
   }
-  if(same&&!priority.length)return done("近期表現穩定，維持隊伍");
+  if(same&&!priority.length){
+    tuneMembers(cfg,batch,mode,raid,"");
+    return done("依個別倒地紀錄檢查配裝");
+  }
   const orders={speed:["wave","wave","aid","burst"],safe:["heal","wall","wave","aid"],
     balance:["heal","wave","burst","aid"],raid:["heal","wall","burst","wave"]};
   const tankHero=["paladin","lord_knight"].includes(job.id);
@@ -1819,8 +1854,11 @@ export function planTeam(config,job,mode,options={}){
     const next={job:cfg.autoJob===false&&old?old.job:chosen,role:cfg.autoRole===false&&old?old.role:role};
     next.stance=autoTank?next.role==="tank"&&!tank:!!old?.stance;
     if(next.stance)tank=true;
-    used.add(next.job);cfg.members[i]=next;
+    used.add(next.job);if(old?.manualKit){next.kit=old.kit;next.manualKit=true}
+    cfg.members[i]=next;
   }
+  tuneMembers(cfg,learning&&cfg.adapt!==false&&batch.length===5?batch:[],mode,raid,signal);
+  if(cfg.members.some((m,i)=>i<count-1&&m.kit==="safe"&&batch.filter(r=>r.kitLog?.[i]?.[0]===m.job&&r.kitLog[i][3]>0).length>=2))reason+="，個別倒地偏多改生存裝";
   return done(reason);
 }
 export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false){
@@ -1831,7 +1869,7 @@ export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false){
   const result=planTeam(saved,job,mode,{stage,difficulty,raid,rows:readPref("combat."+hero.id,[]),learning:trainingLearningEnabled()});
   if(JSON.stringify(saved)!==JSON.stringify(result.config)&&!writePref(key,result.config))return "隊伍未儲存，保留現有設定";
   if(raid)diff.raidTank=result.config.stance===true;
-  return scoreParty(saved).key===scoreParty(result.config).key?result.summary:"原隊伍 "+teamLabel(saved)+" → "+result.summary;
+  return teamLabel(saved)===teamLabel(result.config)&&scoreParty(saved).key===scoreParty(result.config).key?result.summary:"原隊伍 "+teamLabel(saved)+" → "+result.summary;
 }
 export function squadReadiness(config={},level=1){
   const count=Math.max(1,Math.min(5,Number(config.count)||1)),warnings=[],roles=[];
@@ -1857,6 +1895,7 @@ function squadStyle(id){
   return "fast";
 }
 function squadChoice(job,index,jobs){
+  if(typeof job==="string"&&job.startsWith("awakened_")&&jobs.some(j=>j.id===job.slice(9)))job=job.slice(9);
   const exact=jobs.find(j=>j.id===job);
   if(exact)return exact.id;
   // Migrate legacy first jobs and classes without a promotion without shifting party slots.
@@ -1870,7 +1909,7 @@ function squadChoice(job,index,jobs){
 export function soloRoster(config,jobs){
   if(config?.enabled!==true||!Array.isArray(config.members))return [];
   return config.members.slice(0,Number.isInteger(config.count)?Math.min(4,Math.max(0,config.count-1)):4).map((row,i)=>row&&({...row,job:squadChoice(row.job,i,jobs)})).filter(row=>row&&jobs.some(j=>j.id===row.job)&&Object.hasOwn(squadRoles,row.role))
-    .map(({job,role,stance})=>stance===true?{job,role,stance:true}:{job,role});
+        .map(({job,role,stance,kit,manualKit})=>({job,role,...stance?{stance:true}:{},...kit&&Object.hasOwn(kitModes,kit)?{kit,...manualKit?{manualKit:true}:{}}:{}}));
 }
 export function squadPanel(parent,hero,jobs,build){
   if(!parent||parent.querySelector(".solo-squad"))return;
@@ -1922,7 +1961,7 @@ export function squadPanel(parent,hero,jobs,build){
     Object.assign(config,planTeam(config,job,mode).config);
     draw();save();
   }
-  function edited(i){if(i>=0&&config.strategy!=="manual")config.locks[i]=true;delete config.context;draw();save()}
+  function edited(i){if(i>=0&&config.strategy!=="manual"){config.locks[i]=true;config.members[i].kit=memberKit(config.members[i],config,hero)}delete config.context;draw();save()}
   const group=el("div",area,null,"squad-count");
   function stance(parent,row,name){
     const label=el("label",parent,null,"squad-stance"),input=el("input",label);
@@ -1959,7 +1998,15 @@ export function squadPanel(parent,hero,jobs,build){
       const row=el("div",box,null,"solo-row");
       const job=select(row,"隊友 "+(i+1)+" · 職業",jobs.map(j=>[j.id,j.name]),entry.job);
       const role=select(row,"分工",Object.entries(squadRoles),entry.role);
-      toggle(box,"鎖定隊友",!!config.locks[i],v=>{config.locks[i]=v;delete config.context;draw();save()});
+      const kit=select(box,"個人配裝",Object.entries(kitModes),entry.manualKit?entry.kit:"auto");
+      kit.disabled=!!config.locks[i];
+      kit.onchange=()=>{
+        if(kit.value==="auto"){delete entry.manualKit;delete entry.kit}
+        else{entry.manualKit=true;entry.kit=kit.value}
+        refresh();
+      };
+      el("small",box,"目前配裝 · "+kitModes[memberKit(entry,config,hero)]);
+      toggle(box,"鎖定隊友",!!config.locks[i],v=>{if(v)entry.kit=memberKit(entry,config,hero);config.locks[i]=v;delete config.context;draw();save()});
       job.disabled=role.disabled=!!config.locks[i];
       stance(box,entry,"");
       const note=el("small",box);
@@ -1976,7 +2023,7 @@ export function squadPanel(parent,hero,jobs,build){
       update();
       details.ontoggle=()=>{
         if(!details.open||details.childElementCount>1||!build)return;
-        const {c,stats,lines,tier,attack}=build(hero,entry,i);
+        const {c,stats,lines,tier,attack}=build(hero,{...entry,kit:memberKit(entry,config,hero)},i);
         el("strong",details,"Job Lv "+c.jobLevel+" · T"+tier+" · HP "+stats.maxHp+" · 攻擊 "+Math.round(attack)+" · DEF "+Math.round(stats.def));
         el("div",details,Object.entries(c.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "));
         for(const line of lines)el("div",details,line);
@@ -2040,7 +2087,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       get x(){return actor.x},get y(){return actor.y},
       hit(amount){
         if(!this.hp||this.immune>1e-6||!Number.isFinite(amount))return;
-        this.hp=Math.max(0,this.hp-Math.max(1,amount*(stance?.85:1)*(build?(1-build.stats.damageReduction)*100/(100+build.stats.armor+build.stats.def):1)));
+        this.hp=Math.max(0,this.hp-Math.max(1,amount*(this.guardUntil>game.time?.85:1)*(this.buffUntil>game.time?1-(this.teamBuff?.autoguard||0):1)*(stance?.85:1)*(build?(1-Math.min(.6,build.stats.damageReduction+(this.buffUntil>game.time?this.teamBuff?.reduction||0:0)))*100/(100+build.stats.armor+build.stats.def+(this.buffUntil>game.time?this.teamBuff?.armor||0:0)):1)));
         if(!this.hp){this.falls=(this.falls||0)+1;this.down=3;this.returnIn=15;actor.hold="dead"}
       }};
     if(!member.hp){actor.hold="dead";member.down||=3}
@@ -2076,7 +2123,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     m.cd-=dt;m.aid-=dt;
     const backup=m.role==="reserve",healer=m.role==="heal"||backup,front=m.role==="tank"||m.stance,attack=m.role==="strike",support=m.role==="cover";
     const range=m.style==="ranged"?390:m.style==="magic"?305:m.style==="support"?230:92;
-    const strategy=game._m7Q?.plan?.strategy||"boss";
+    const strategy=m.build?.kit==="clear"?"crowd":m.build?.kit==="safe"?"safe":game._m7Q?.plan?.strategy||"boss";
     const safeMode=strategy==="safe",crowdMode=strategy==="crowd";
     let target=null,best=Infinity,nearest=null,near=Infinity;
     const ally=healer||support||m.role==="aid"?[player,...members.filter(v=>v.hp&&v!==m)].reduce((a,b)=>health(a)<=health(b)?a:b):player;
@@ -2265,7 +2312,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       const low=tank|| (protect?leader:[leader,...members.filter(b=>b.hp>0)].sort((l,r)=>l.hp/l.max-r.hp/r.max)[0]);
       if(low.hp<low.max*(backup?.42:.94)&&dist(m,low.actor?low:player)<300){
         const amount=Math.ceil(low.max*(m.style==="support"?.16:.12)+m.level*.2+(m.build?.stats.int||0)*.5);
-        const effective=Math.min(amount,low.max-low.hp);if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else if(game.healFromSquad)game.healFromSquad(amount,m.mid);else game.healPlayer(amount);
+        const effective=Math.min(amount,low.max-low.hp);m.healed=(m.healed||0)+effective;if(low.actor)low.hp=Math.min(low.max,low.hp+amount);else if(game.healFromSquad)game.healFromSquad(amount,m.mid);else game.healPlayer(amount);
         if(low.actor||!game.healFromSquad)game.raid?.supportThreat?.(effective,m.mid);
         m.aid=(backup?5:3.2)*(m.build?.haste??1);m.action="治療";a.face((low.actor?low:player).x,(low.actor?low:player).y);p.attack();return;
       }
@@ -2276,7 +2323,102 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       m.aid=2.5*(m.build?.haste??1);
     }
     if(!target||m.cd>0||dist(m,target)>range+Number(target.def.radius||0)||game.walk&&!game.walk.lineClear(p.x,p.y,target.x,target.y))return;
-    a.face(target.x,target.y);p.attack();
+    a.face(target.x,target.y);
+    if(m.build?.rotation){
+      const kit=m.build,v=kit.stats,now=game.time,skills=kit.rotation;
+      const ready=m.ready??=new Float64Array(skills.length);
+      let choice=0,score=-1;
+      for(let j=0;j<skills.length;j++){
+        if(ready[j]>now)continue;
+        const s=skills[j];
+        if(s.id==="advanced_martyr"&&health(m)<=.35||s.id==="advanced_berserk"&&health(m)>=.6)continue;
+        if(s.effect==="guard"&&health(m)>.8&&!front)continue;
+        if(s.effect==="heal"&&health(ally)>.9)continue;
+        const priority=s.effect==="guard"||s.effect==="heal"?10:s.effect==="buff"?6:
+          (s.focus?4:0)+(s.area&&!target.def.boss?2:0)+(j?1:0);
+        if(priority>score){choice=j;score=priority}
+      }
+      if(score<0){m.cd=.15;return}
+      p.attack();
+      const s=skills[choice],bless=s.blessings[Math.min(s.blessings.length-1,Math.max(0,Math.floor((m.level-20)/10)+1))];
+      const active=m.buffUntil>now?m.teamBuff:null;
+      ready[choice]=now+s.cd/(1+(bless?.cd||0)+(active?.haste||0)/100)*(members.some(b=>b.hp&&b.role==="aid")?.9:1);
+      m.cd=.35;m.action=s.name;
+      if(!s.native&&s.effect==="guard"){m.guardUntil=now+Math.min(5,s.cd*.7);return}
+      if(!s.native&&s.effect==="heal"){
+        const amount=Math.min((ally===player?game.stats.maxHp:ally.max)*(1-health(ally)),v.int+v.maxHp*.08);
+        if(ally!==player)ally.hp+=amount;
+        else if(game.healFromSquad)game.healFromSquad(amount,m.mid);else game.healPlayer(amount);
+        m.healed=(m.healed||0)+amount;return;
+      }
+      if(!s.native&&s.effect==="buff"){m.boostUntil=now+Math.min(6,s.cd*.8);return}
+      const power=s.damage*v.damageMult*(1+(active?.damage||0))*(1+Math.min(1,v.critChance+(active?.crit||0)+(s.id==="advanced_sharpshot"?.15:0))*(v.critMult+(active?.trueSight||0)-1))*(v.ext.jobDmg??1)*
+        (1+growth.damage*Math.max(0,runLevel-1))*(1+(bless?.dmg||0))*(1+((bless?.count||0)+(bless?.bolts||0))/s.hits)*
+        (m.boostUntil>now?1.15:1)*(healer&&!backup?.55:1);
+      const extra=choice&&m.echo>0&&m.echoUntil>now&&s.effect==="hit";
+      if(extra)m.echo--;
+      const hit=(enemy,scale=1,status={})=>{
+        if(enemy.dead||enemy.removed)return;
+        const before=enemy.hp;
+        if(status&&Object.keys(status).length)game.applyStatus?.(enemy,{...status,fromX:p.x,fromY:p.y});
+        if(!power)return;
+        const factor=squadDamageFactor(game,enemy,{src:s.id,pierced:enemy!==target});
+        game.damageEnemy(enemy,power*factor*scale*(extra?2:1)*(enemy.def.boss||enemy.elite?v.bossEliteMult:1),{final:true,squadMid:m.mid,part:squadRoles[m.role]+" · "+a.jobName+" · "+s.name,fromX:p.x,fromY:p.y});
+        if(s.control&&!enemy.def.boss)enemy.slowUntil=Math.max(enemy.slowUntil||0,now+1.5);
+        m.dealt=(m.dealt||0)+Math.max(0,before-Math.max(0,enemy.hp)||0);
+      };
+      // Route promoted casts to the companion, never the player. Fold repeated pulses
+      // into one hit per target and avoid allocating projectiles or effect sprites.
+      if(s.native&&!m.unsupported?.has(s.id)){
+        const duration=(s.native.duration||5)*(1+(bless?.duration||0));
+        const healPlayer=value=>{
+          const amount=Math.min(m.max-m.hp,value);
+          m.hp+=amount;m.healed=(m.healed||0)+amount;
+        };
+        const proxy={stats:{...v,maxHp:m.max},get hp(){return m.hp},set hp(value){m.hp=value},
+          healPlayer,applyStatus:(e,status)=>game.applyStatus?.(e,status),hidePlayer:seconds=>m.guardUntil=now+seconds};
+        let repeat=1;
+        const area=(point,scale=1,status={},line=false)=>{
+          const radius=s.radius*(1+(bless?.area||0)),dx=target.x-p.x,dy=target.y-p.y;
+          const len=Math.max(1,Math.hypot(dx,dy));
+          const apply=e=>hit(e,repeat*(typeof scale==="function"?scale(e):scale),typeof status==="function"?status(e):status);
+          apply(target);
+          let left=Math.min(8,4+(bless?.targets||0));
+          for(const e of game.enemies){
+            if(e===target||e.dead||e.removed||e.hiddenUntil>now)continue;
+            if(line===true&&s.id==="advanced_sharpshot"){
+              const x=e.x-p.x,y=e.y-p.y,t=(x*dx+y*dy)/len;
+              if(t<0||t>(s.native.length||500)*s.reach||Math.abs(x*dy-y*dx)/len>(s.native.width||64))continue;
+            }else if(dist(e,point)>radius)continue;
+            apply(e);if(!--left)break;
+          }
+        };
+        try{s.native.cast({game:proxy,enemy:target,point:target,duration,show(){},random:Math.random,imitate:()=>false,
+          buff:b=>{
+            m.teamBuff=b;m.buffUntil=now+duration;
+            if(b.regen)healPlayer(b.regen*duration);
+          },
+          charge:(key,n)=>{if(key==="windWalk"){m.echo=n;m.echoUntil=now+duration}else m.targets=n},
+          repeat:(n,delay,fn)=>{repeat=n;fn(0);repeat=1},
+          hit:(e,scale,status)=>hit(e,scale*repeat,status),area,
+          line:point=>area(point,1,{},true),
+          field:(point,n,dt,scale,status)=>{repeat=n;area(point,scale,status);repeat=1}
+        })}catch(error){
+          (m.unsupported??=new Set()).add(s.id);
+          console.warn("隊友技能改用簡化判定",s.id,error);
+        }
+        return;
+      }
+      hit(target,1);
+      if(s.area||bless?.targets||bless?.splash||m.targets>0){
+        if(m.targets>0)m.targets--;
+        let left=Math.min(8,3+(bless?.targets||0));
+        const radius=s.radius*(1+(bless?.area||0));
+        for(const enemy of game.enemies)if(enemy!==target&&!enemy.dead&&!enemy.removed&&!(enemy.hiddenUntil>now)&&dist(enemy,target)<radius){hit(enemy,.55);if(!--left)break}
+      }
+      return;
+    }
+    p.attack();
     m.cd=m.style==="fast"?.48:m.style==="magic"?1.15:.85;
     const kit=m.build,v=kit?.stats;
     m.cd*=(kit?.haste??1)*(members.some(b=>b.hp&&b.role==="aid")?.9:1);
@@ -2358,7 +2500,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
       if(!tank?.hp||!Number.isFinite(amount)||amount<=0||dist(tank,player)>200)return amount;
       const share=Math.min(amount*.25,tank.hp);tank.hit(share);return amount-share;
     },
-    selfTank,snapshot(){syncLevel();return members.map(({job,role,hp,down,stance,returnIn,immune})=>({job,role,hp,down,stance,...(!hp?{returnIn}:immune>0?{immune}:{})}))}
+    selfTank,snapshot(){syncLevel();return members.map(({job,role,hp,down,stance,returnIn,immune,build})=>({job,role,hp,down,stance,...build?.kit?{kit:build.kit}:{},...(!hp?{returnIn}:immune>0?{immune}:{})}))}
   };
 }
 
