@@ -1,3 +1,4 @@
+import { FLOOR_RAIDS } from "./standalone-party-protocol.js";
 export const SOLO_SPEEDS = Object.freeze([1, 2, 3, 4, 5]);
 const SPEEDS = SOLO_SPEEDS;
 const abyssKey = id => "ro.abyss.speed.v1."+id;
@@ -111,7 +112,7 @@ export function canSimplifyBattleDrop(drop) {
 export function battleControlKeys(game) {
   // Party runs and world boss runs keep a fixed speed: no speed button.
   if (game.standaloneParty?.room?.pvpRules === "duel") return [];
-  return game.standaloneParty || game.script?.worldRun || (game.script?.raid && game.stageId!=="abyss_03") || game.script?.guildWar ? ["autoPick", "autoChest", "autoDeity", "autoSell"] : ["speed", "compact", "autoPick", "autoChest", "autoDeity", "autoSell"];
+  return game.standaloneParty || game.script?.worldRun || (game.script?.raid && !FLOOR_RAIDS.includes(game.stageId)) || game.script?.guildWar ? ["autoPick", "autoChest", "autoDeity", "autoSell"] : ["speed", "compact", "autoPick", "autoChest", "autoDeity", "autoSell"];
 }
 
 // The tower has a minimap even though it doesn't use the battle shortcuts.

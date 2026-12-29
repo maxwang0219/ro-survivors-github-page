@@ -161,7 +161,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPets = {}, petName = id => id, petEffects = () => [], petScore = () => 0) {
   const guide = jobEntry?.petGuide ?? {};
   const text = mode === "clear" ? guide.clear : mode === "hybrid" ? [guide.clear, guide.boss].filter(Boolean).join(" ｜ ") : guide.boss;
-  const source = mode === "clear" ? "攻略清圖／跑圖推薦" : mode === "hybrid" ? "攻略清圖＋打王兩類建議（同職業通用說明）" : mode === "raid" ? "攻略打王／深淵湖推薦（同職業通用說明）" : "攻略打王推薦（同職業通用說明）";
+  const source = mode === "clear" ? "攻略清圖／跑圖推薦" : mode === "hybrid" ? "攻略清圖＋打王兩類建議（同職業通用說明）" : mode === "raid" ? "攻略打王／大型遠征推薦（同職業通用說明）" : "攻略打王推薦（同職業通用說明）";
   const catalog = Array.isArray(petCatalog) ? petCatalog : Object.values(petCatalog ?? {});
   const match = value => catalog.map(pet => ({ id: pet.id, name: String(petName(pet.id) ?? pet.id) }))
     .filter(pet => pet.id && pet.name && value?.includes(pet.name))
@@ -765,8 +765,9 @@ export function raidVariant(job,variant){
 }
 function pickRaid(hero,key,ctx){
   if(!trainingLearningEnabled()||!readPref("autoSockets",true))return 0;
-  const rows=readPref("combat."+hero.id,[]);
-  if(!Array.isArray(rows))return 0;
+  const all=readPref("combat."+hero.id,[]);
+  if(!Array.isArray(all))return 0;
+  const rows=ctx.raidStage?all.filter(r=>r?.stage===ctx.raidStage):all;
   const party=scoreParty(activeParty(hero,"raid",ctx));
   if(key&&!rows.some(r=>r?.auto&&sameParty(r,party)&&rowKey(r)===key))return 0;
   if(!key){
@@ -791,7 +792,7 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
   const party=scoreParty(activeParty(hero,mode,ctx));
   const groups=new Map();
   for(const r of rows){
-    if(!r?.auto||!sameParty(r,party)||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||!matchingRun(r,job,mode,variant)||
+    if((mode==="raid"&&ctx.raidStage&&r?.stage!==ctx.raidStage)||!r?.auto||!sameParty(r,party)||!r.stage||!r.cardDifficulty||r.job!==job||r.mode!==mode||!matchingRun(r,job,mode,variant)||
        !Number.isSafeInteger(r.deaths)||r.deaths<0||r.deaths>100)continue;
     const key=rowKey(r);
     if(!groups.has(key))groups.set(key,{key,stage:r.stage,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
@@ -2766,7 +2767,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentPointsPending = Math.max(0, target.jobLevel - after);
   return {
     jobName: jobEntry.name,
-    cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: spec.label,
+    cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: mode==="raid"&&ctx.raidStage?(ctx.floorRaids?.find(r=>r.id===ctx.raidStage)?.name||spec.label):spec.label,
     equippedCount,flow:spec,added,history,
     talentTotal,
     before,after,
@@ -2996,7 +2997,9 @@ export function syncTraining(storage,id,settings,squad){
   const skills=[...new Set((settings.skills||[]).map(canonicalSkill))];
   const prefs={skills,slots5:settings.slots5||[],focus:canonicalSkill(settings.focus)||"",
     deity:canonicalSkill(settings.deity)||"",strategy:settings.strategy||"boss"};
-  const changes=[[key,JSON.stringify(syncLeijiPlan(prev,prefs))]];
+  const plan=syncLeijiPlan(prev,prefs);
+  if(settings.raidStage)plan.stage=settings.raidStage;
+  const changes=[[key,JSON.stringify(plan)]];
   if(squad)changes.push([squadKey,JSON.stringify(syncSquadConfig(JSON.parse(storage.getItem(squadKey)||"null"),squad))]);
   changes.push([current,JSON.stringify({...rec,synced:prefs})]);
   const original=changes.map(([k])=>storage.getItem(k));
@@ -3280,6 +3283,12 @@ globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear
 export function openLoadoutManager(ctx) {
   const scan=indexCardUpdates(ctx.cardsRegistry||{});
   ctx={...ctx,cardSelections:{}};
+  const raids=ctx.floorRaids||[];
+  let savedStage;
+  try{savedStage=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+ctx.hero.id))?.stage}catch{}
+  if(raids.some(r=>r.id===savedStage))ctx.raidStage=savedStage;
+  const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
+  const raidSelector=()=>raids.length?'<label class="lm-meta">大型遠征關卡<select data-raid-stage style="width:100%;font-size:16px;padding:8px;color:#132643;background:white"><option value="">自動 · 保留雷基關卡</option>'+raids.map(r=>'<option value="'+esc(r.id)+'" '+(ctx.raidStage===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join("")+'</select></label>':"";
   function cardSelector(hero,job,mode){
     const rows=cardHistory(ctx,hero,job,mode);
     const key=job+"/"+mode,selected=ctx.cardSelections[key]??rows[0]?.key;
@@ -3359,7 +3368,7 @@ export function openLoadoutManager(ctx) {
         <select aria-label="${k} 配點方式" data-attr="${k}" style="min-height:34px;color:#eef5ff;background:#243855"><option value="">自動</option><option value="min">最低</option><option value="fixed">固定</option></select>
         <input aria-label="${k} 基礎點數" inputmode="numeric" type="number" id="lm-value-${k}" min="${ctx.statRules.min}" max="${ctx.statRules.max}" disabled style="width:54px;min-height:32px;background:#172741;color:#fff" placeholder="點數"></label>`).join("")}
         </fieldset>
-        <div class="lm-meta">清圖偏重範圍與移速，兼顧平衡攻守，打王偏重傷害，深淵提高生存權重。實際傷害依技能與敵人而異。</div>
+        <div class="lm-meta">清圖偏重範圍與移速，兼顧平衡攻守，打王偏重傷害，大型遠征提高生存權重。實際傷害依技能與敵人而異。</div>
       </details>`:""}
       <section id="lm-analysis"></section>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
@@ -3377,6 +3386,11 @@ export function openLoadoutManager(ctx) {
     dialog.remove();
   };
   dialog.addEventListener("change",event=>{
+    if(event.target.matches("[data-raid-stage]")){
+      ctx.raidStage=raids.find(r=>r.id===event.target.value)?.id;
+      delete ctx.cardSelections[activeJobId+"/raid"];
+      render();return;
+    }
     const key=event.target.dataset?.cardKey;
     if(key)ctx.cardSelections[key]=event.target.value;
   });
@@ -3441,7 +3455,7 @@ export function openLoadoutManager(ctx) {
     const listEl = dialog.querySelector("#lm-list");
     const expanded = listEl.children.length ? [...listEl.children].map(row => row.open) : null;
     const query=searchTerm.trim().toLocaleLowerCase();
-    const visibleJobs=orderedJobs.filter(job=>!query||[job.name,job.id,...Object.values(job.modes).flatMap(m=>[m.label,m.spec]),...(Array.isArray(customStore[job.id])?customStore[job.id]:[]).map(p=>p?.name||"")].join(" ").toLocaleLowerCase().includes(query));
+    const visibleJobs=orderedJobs.filter(job=>!query||[job.name,job.id,...raids.map(r=>r.name),...Object.values(job.modes).flatMap(m=>[m.label,m.spec]),...(Array.isArray(customStore[job.id])?customStore[job.id]:[]).map(p=>p?.name||"")].join(" ").toLocaleLowerCase().includes(query));
     listEl.innerHTML = visibleJobs.map((job,index) => {
       const target = resolveTarget(job);
       const isCurrent = job.id === activeJobId;
@@ -3451,6 +3465,7 @@ export function openLoadoutManager(ctx) {
       const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
         const shown=target&&job.id==="assassin_cross"&&mode==="raid"?raidVariant(job,pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx)):job;
         const m=target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):job.modes[mode];
+        const raidInfo=mode==="raid"&&raids.length?(raidTitle()||"大型遠征")+" · 共用大型副本流派，依所選關卡校準":null;
         const isEquipped = activeKey === mode;
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
@@ -3479,8 +3494,8 @@ export function openLoadoutManager(ctx) {
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             ${m.calibration?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
             ${mode==="clear"&&target?supplyHistory(ctx,target):""}
-            <h4><span>${esc(m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
-            <div class="lm-meta"><b>專精：</b>${esc(m.spec || "標準雙專精")}</div>
+            <h4><span>${esc(mode==="raid"&&raids.length?"大型副本推圖流":m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
+            <div class="lm-meta"><b>專精：</b>${esc(raidInfo || m.spec || "標準雙專精")}</div>
             ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
@@ -3488,7 +3503,7 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
             <details class="lm-recommendation">
               <summary>完整配裝、卡片、寶石與推薦思路</summary>
-              <p><b>流派用途：</b>${esc(m.spec || m.label)}。核心技能為 ${esc(focusName)}；主要屬性 ${esc((m.primaryStats||job.primaryStats||[]).map(x=>x.toUpperCase()).join("、")||"依角色")}${m.secondaryStats?.length?`，輔助屬性 ${esc(m.secondaryStats.map(x=>x.toUpperCase()).join("、"))}`:""}。</p>
+              <p><b>流派用途：</b>${esc(raidInfo || m.spec || m.label)}。核心技能為 ${esc(focusName)}；主要屬性 ${esc((m.primaryStats||job.primaryStats||[]).map(x=>x.toUpperCase()).join("、")||"依角色")}${m.secondaryStats?.length?`，輔助屬性 ${esc(m.secondaryStats.map(x=>x.toUpperCase()).join("、"))}`:""}。</p>
               <p><b>裝備候選：</b>${esc(gearLines.join("；")||"未列裝備")}</p>
               <p><b>武器詞綴優先順序</b> ${esc(affixNames("weapon"))}</p>
               <p><b>防具、盾牌與飾品詞綴優先順序</b> ${esc(affixNames("armor"))}</p>
@@ -3499,6 +3514,7 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
             <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
             <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
+            ${job.id===activeJobId&&mode==="raid"?raidSelector():""}
             ${job.id===activeJobId?cardSelector(target,job.id,mode):""}
             ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
             <div class="lm-actions">${petChoices}</div>
@@ -3575,18 +3591,21 @@ export function openLoadoutManager(ctx) {
     const rows=readPref("combat."+target.id,[]);
     let stage;
     try{stage=JSON.parse(localStorage.getItem("leiji.plan.v1."+target.id))?.stage}catch{}
+    if(mode==="raid"&&ctx.raidStage)stage=ctx.raidStage;
     const last=Array.isArray(rows)&&rows.find(r=>r?.auto&&r.job===job.id&&r.mode===mode&&(!stage||r.stage===stage));
     return planTeam(saved,job,mode,{stage:stage||last?.stage,difficulty:last?.cardDifficulty,raid:mode==="raid"||!!last?.cardDifficulty?.startsWith?.("副本"),rows,learning:trainingLearningEnabled()});
   }
   function contextForParty(job,target,mode,preset){
-    if(!mode||mode==="boss"||preset||!dialog.querySelector("#lm-sync-leiji").checked)return ctx;
+    const base=mode==="raid"&&ctx.raidStage?{...ctx,flowStage:ctx.raidStage}:ctx;
+    if(!mode||mode==="boss"||preset||!dialog.querySelector("#lm-sync-leiji").checked)return base;
     const scoringParty=teamFor(job,target,mode).config;
-    return {...ctx,scoringParty};
+    return {...base,scoringParty};
   }
   const rememberBefore=(target,job,mode,preset)=>{
     ctx.refreshInventory?.(target);
     const link=dialog.querySelector("#lm-sync-leiji").checked;
     const preview=previewOutfit({...contextForParty(job,target,mode,preset),statLocks:preset?null:readLimits()},job,target,mode,preset);
+    if(link&&!preset&&mode==="raid"&&raidTitle())preview.lines.push("雷基關卡 → "+raidTitle());
     if(link&&!preset&&mode!=="boss")preview.lines.push(teamFor(job,target,mode).summary);
     if(!preview.copy.equipped.weapon)throw Error(noWeapon);
     if(!window.confirm(preview.lines.join("\n")+"\n"+(link?"同步雷基":"不變更雷基")+" · 確認套用？"))return null;
@@ -3680,7 +3699,7 @@ export function openLoadoutManager(ctx) {
           try {
             const spec=res.flow;
             if(btn.dataset.mode!=="boss")teamPreview=teamFor(job,target,btn.dataset.mode);
-            syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="boss"?"boss":"crowd"},btn.dataset.mode==="boss"?undefined:{prepared:teamPreview.config});
+            syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{raidStage:btn.dataset.mode==="raid"?ctx.raidStage:undefined,skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="boss"?"boss":"crowd"},btn.dataset.mode==="boss"?undefined:{prepared:teamPreview.config});
             if(squadHost?.parentElement.open)renderTeam();
             if (typeof ctx.syncSkillSeals === "function") {
               sealRes = ctx.syncSkillSeals(target, { skills: spec.skillIds, focus: spec.skill, deity: spec.deity });

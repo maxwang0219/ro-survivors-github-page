@@ -15805,7 +15805,7 @@ lobby.$uP10Q=$uP10Q;
       lobby.addNpc("loadout-manager",re.sheetInfo("npc_butler")?"npc_butler":re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","配裝","一鍵切換流派裝備、卡片與天賦",240,584,5,()=>{
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         const hero=st(a);
-        openLoadoutManager({squadBuild,
+        openLoadoutManager({squadBuild,floorRaids:trainingFloorRaids(),
           statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},
           flowSkills,makeOwnerItem:$wQ0Z()&&readPref("flowSupply",true)?makeOwnerItem:null,
           stageCatalog:We,mobTraits:jr,gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
@@ -16044,8 +16044,8 @@ let $uP0Q=!1,syncOwnerNpcs=null;import("../google-cloud-save.js").then(({watchCl
   Pc(false,true);
   if(!game._m7Q)$pX.showStoppedTraining(session,"retreat");
 }
-function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(e.stageId===ABYSS_RAID){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel,stage:Th(e.stageId),
-  difficultyLabel:e.stageId===ABYSS_RAID?uiText((ABYSS_LEVELS[e.difficulty.raid]??ABYSS_LEVELS[1]).name)
+function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(FLOOR_RAIDS.includes(e.stageId)){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel,stage:Th(e.stageId),
+  difficultyLabel:FLOOR_RAIDS.includes(e.stageId)?uiText((ABYSS_LEVELS[e.difficulty.raid]??ABYSS_LEVELS[1]).name)
     :e.raid?"固定":e.difficulty?.easy===1?"簡單":"普通",
   togglePause:()=>{if(W===e)_c()},
   quitRaid:e.raid?()=>quitTrainingRaid(e):null,
@@ -16065,7 +16065,8 @@ function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!ma
     gear:item=>({name:to(item.id,vh(item.affixes)),quality:Ue[item.quality]?.name??"",
       skills:(item.affixes||[]).filter(x=>x.stat==="skill"&&x.skill).map(x=>Wm(x.skill)+" +"+Math.round(x.value*100)+"%").join(" · ")}),
     card:id=>({name:jt(id),rank:inventoryCardRank(id)})
-  },name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q)}function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},{id:ABYSS_RAID,name:uiText(ABYSS_RAID_NAME),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealPlanFor(hero){
+  },name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q)}function trainingFloorRaids(){return FLOOR_RAIDS.map(id=>({id,name:uiText(FLOOR_RAID_NAMES[id]),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}))}
+function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},...trainingFloorRaids()],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealPlanFor(hero){
   try{return JSON.parse(localStorage.getItem("leiji.plan.v1."+hero.id))||{}}catch{return {}}
 }
 function ensureHeroSeals(hero){
@@ -16876,7 +16877,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
     : t.raidTank===true ? [0] : []);
   if (raid) {
     const {raidTank, ...choice}=t;
-    t=s===ABYSS_RAID&&!localParty&&!n&&!i&&!c ? soloAbyssDiff(choice,s,raidTrip,validatePartyTrip) : {...(validatePartyTrip({stage:s,diff:choice}) ?? raidTrip(s)).diff};
+    t=FLOOR_RAIDS.includes(s)&&!localParty&&!n&&!i&&!c ? soloAbyssDiff(choice,s,raidTrip,validatePartyTrip) : {...(validatePartyTrip({stage:s,diff:choice}) ?? raidTrip(s)).diff};
   }
   if (!raid && !pt[s]) s="prontera";
   const m=s === DARK_LORD_RAID ? darkLordStage(localParty?.room.members,localParty?.client.me) : pt[s];r5();const f=document.querySelector("#loading .loading-text");f.textContent=d("Entrando en {stage}…",{stage:Th(s)}),gt("loading");
@@ -17108,13 +17109,13 @@ const battleEffects = typeof rendererEffects === "function"
   : rendererEffects;
 let qc = 1;
 function oW(speed) {
-  if (W?.script?.raid && W.stageId!==ABYSS_RAID) speed = 1;
+  if (W?.script?.raid && !FLOOR_RAIDS.includes(W.stageId)) speed = 1;
   if (W?.script?.worldRun) speed = WORLD_BOSS_PACE;
   const speeds = isStandaloneGame() && !W?.standaloneParty && !W?.coop && !W?.serverDrops ? SOLO_SPEEDS : hh;
   qc = speeds.includes(speed) ? speed : 1;
   if (W && !W.endless && !W.isStory) W.difficulty.pace = qc;
   if (W?._m7Q?.difficulty) W._m7Q.difficulty.pace = qc;
-  if(W?.stageId===ABYSS_RAID && speeds===SOLO_SPEEDS){
+  if(FLOOR_RAIDS.includes(W?.stageId) && speeds===SOLO_SPEEDS){
     if(W._m7Q?.plan) W._m7Q.plan.raidChoice={raid:W.difficulty.raid,pace:qc};
     rememberAbyssSpeed(Ht?.id,qc);
   }
