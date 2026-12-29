@@ -1101,6 +1101,120 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
   return spec;
 }
 
+// Only these presets opt into comparing their previous headgear.
+const headRules=[
+  {
+    "mode": "hybrid",
+    "slot": "head_mid",
+    "primary": 5089,
+    "alternate": 5090,
+    "jobs": [
+      "lord_knight",
+      "paladin",
+      "high_wizard",
+      "professor",
+      "clown",
+      "gypsy",
+      "champion",
+      "stalker",
+      "whitesmith",
+      "creator",
+      "star_gladiator",
+      "soul_linker"
+    ]
+  },
+  {
+    "mode": "boss",
+    "slot": "head_low",
+    "primary": 2288,
+    "alternate": 2292,
+    "jobs": [
+      "paladin",
+      "high_wizard",
+      "professor",
+      "sniper",
+      "clown",
+      "gypsy",
+      "high_priest",
+      "champion",
+      "whitesmith",
+      "star_gladiator",
+      "soul_linker",
+      "ninja",
+      "gunslinger"
+    ]
+  },
+  {
+    "mode": "boss",
+    "slot": "head_top",
+    "primary": 5038,
+    "alternate": 2234,
+    "jobs": [
+      "lord_knight",
+      "high_wizard",
+      "professor",
+      "clown"
+    ]
+  }
+];
+
+// Use final game stats, including its diminishing returns on haste and crit damage.
+export function headValue(s,profile,mastery){
+  if(![s?.critChance,s?.critMult,s?.haste,s?.damageMult,s?.damageReduction].every(Number.isFinite))return NaN;
+  return Math.log(s.damageMult*expectedCrit(s,s.critChance,s.critMult,mastery))+
+    profile.cycle*Math.log1p(Math.max(0,s.haste))+
+    profile.boss*Math.log(s.bossUndeadMult??1)-
+    profile.life*Math.log1p(-Math.min(.6,s.damageReduction));
+}
+
+export function adaptHeads(ctx,hero,job,mode,spec,profile,used){
+  if(!ctx.stats||!ctx.equipItem||!ctx.gearRules||!ctx.unequipHolder)return "";
+  const rules=headRules.filter(r=>r.mode===mode&&r.jobs.includes(job));
+  if(mode==="boss")rules.unshift({slot:"head_mid",primary:5090});
+  const notes=[];
+  const mastery=usesMastery(ctx,spec);
+  for(const {slot,primary,alternate} of rules){
+    if(spec.gear[slot]?.[0]!==primary)continue;
+    const old=hero.inventory.find(x=>x.uid===hero.equipped[slot]);
+    if(!old||old.locked||!Array.isArray(old.cards))continue;
+    if(alternate&&![primary,alternate].includes(old.itemId))continue;
+    const id=old.itemId===primary?alternate:primary;
+    if(!id)continue;
+    const skills=slotSkills(spec,slot).map(canonicalSkill);
+    const rank=x=>skills.findIndex(k=>x.affixes?.some(a=>affixId(a)===k&&a.value>=.2));
+    const stat=x=>(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats?.includes(a.stat)?2:spec.secondaryStats?.includes(a.stat)?1:0)*a.value,0);
+    const pool=ctx.gearRules.pool(id,hero.job,4)??[];
+    const win=hero.inventory.filter(x=>x.itemId===id&&x.tier===4&&x.quality===5&&!x.locked&&!x.unid&&
+      !Object.values(hero.equipped).includes(x.uid)&&!ctx.unequipHolder(hero,x.uid)&&
+      x.cards?.length===old.cards.length&&!x.cards.some(Boolean)&&!x.jewels?.some(Boolean)&&
+      x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04)&&rank(x)>=0&&
+      (skills[rank(x)]==="basic"||pool.includes(skills[rank(x)]))&&
+      (!alternate||((x.refine||0)>=(old.refine||0)&&stat(x)>=stat(old)&&
+        (rank(old)<0||rank(x)<=rank(old)))))
+      .sort((a,b)=>rank(a)-rank(b)||stat(b)-stat(a)||(b.refine||0)-(a.refine||0))[0];
+    if(!win){
+      if(!alternate)notes.push("缺少可直接換上的哥布靈首領面具，請回配裝 NPC 檢查");
+      continue;
+    }
+    const trial={...hero,equipped:{...hero.equipped},inventory:hero.inventory.slice()};
+    delete trial.equipped[slot];
+    if(!trySlot(ctx,trial,trial.equipped,slot,[win]))continue;
+    // Compare with the same sockets and only commit the winning inventory.
+    trial.inventory[hero.inventory.indexOf(old)]={...old,cards:win.cards.slice(),jewels:[...(win.jewels||[])]};
+    trial.inventory[hero.inventory.indexOf(win)]={...win,cards:old.cards.slice(),jewels:[...(old.jewels||[])]};
+    if(alternate){
+      const gain=headValue(ctx.stats(trial),profile,mastery)-headValue(ctx.stats(hero),profile,mastery);
+      if(!(gain>1e-8||Math.abs(gain)<=1e-8&&id===primary))continue;
+    }
+    hero.inventory=trial.inventory;
+    hero.equipped[slot]=win.uid;
+    used?.delete(old.uid);
+    used?.add(win.uid);
+    notes.push(SLOT_LABELS[slot]+"改用 "+(ctx.itemName?.(win)||"#"+id)+(alternate?"（爆擊、爆傷、冷卻與減傷綜合收益）":"（對頭目 +12%）"));
+  }
+  return notes.join("、");
+}
+
 function swapTrainingAffixes(ctx,draft,base,spec){
   if(!ctx.equipItem||!ctx.gearRules||!spec.calibration)return false;
   let changed=false;
@@ -1399,7 +1513,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const compareCrit=katar||stalkerBoss||venomSpec(spec);
-  if(!adapt && !compareCrit && !craft && !ctx.makeOwnerItem)return false;
+  if(!adapt && !compareCrit && !craft && !ctx.makeOwnerItem && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
   const rolls=new Map();
   const missing=new Map();
   const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,missing);
@@ -1513,6 +1627,11 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const k=hole.item.jewels[hole.i];
     if(k?.startsWith("b.dr.")){allocated++;dr+=[.005,.0075,.01,.0125,.015][Number(k.at(-1))];}
   }
+  const headNote=adaptHeads(ctx,draft,job.id,mode,spec,profile);
+  if(headNote){
+    changed ||= Object.keys(draft.equipped).some(slot=>draft.equipped[slot]!==hero.equipped[slot]);
+    if(meta)meta.note+=" · "+headNote;
+  }
   if(meta)meta.short=!!missing.size;
   trainingPlan(ctx,rec,spec,base);
   if(!changed && !rolls.size)return false;
@@ -1559,7 +1678,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     if (spec.twoHand && slot === "shield") continue;
     const dualOffhand = slot === "shield" && (spec.gear.shield ?? []).some(id => ctx.itemsRegistry[id]?.slot === "weapon");
     const expectedItemSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
-    const fixed = slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
+    const fixed = slot === "head_mid" && mode === "boss" && spec.gear.head_mid?.[0] === 5090
+      ? {id:5090,name:"哥布靈首領面具"} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
       ? {id:2288,name:"整人面具"} : slot === "weapon" && fixedLoadoutWeapon(jobEntry, mode);
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
@@ -1590,7 +1710,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     // improve priority so a usable T4 item is not rejected for an off-stat.
     const compatibleCandidates = affixCandidates;
 
-    if (fixed && !compatibleCandidates.length) {
+    if (fixed && !compatibleCandidates.length && !(ctx.preview && slot === "head_mid")) {
       const reason = !target.inventory.some(item=>item.itemId===fixed.id) ? "背包中沒有這件裝備"
         : !candidates.length ? "裝備已由其他角色使用或無法選取"
         : !skillCandidates.length ? "需 T4 聖物與符合流派的詞條（"+allowed.map(id=>id==="basic"?"普攻 +20%":(SKILL_ZH[id] || ctx.skillName?.(id) || id)).join("／")+"）"
@@ -1698,7 +1818,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   for(const [slot,row] of Object.entries(planned))row.forEach((id,i)=>{
     if(id!==spec.cards[slot]?.[i])changes.push((SLOT_LABELS[slot]||slot)+" "+(ctx.cardName?.(id)||"#"+id));
   });
-  const cardNote=profile.label+" · "+(history?history.label:"均衡配卡")+(changes.length?" · 建議 "+changes.join("、"):" · 沿用預設卡片");
+  let cardNote=profile.label+" · "+(history?history.label:"均衡配卡")+(changes.length?" · 建議 "+changes.join("、"):" · 沿用預設卡片");
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
     const keys = desiredJewelsForSlot(slot);
     const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
@@ -1832,6 +1952,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
   }
   restoreUnfilled(stashJewels);
+  const headNote=adaptHeads(ctx,target,jobEntry.id,mode,spec,profile,usedUids);
+  if(headNote)cardNote+=" · "+headNote;
   // Inspect the actual result, including preserved gems and failed crafts.
   for (const slot of SLOTS) {
     const item = target.inventory.find(x => x.uid === target.equipped[slot]);

@@ -1606,3 +1606,35 @@ test("Learning uses exact active team, jobs and stance, keeps legacy solo and ex
    assert.equal(events(party,"boss").length,0);
  }finally{if(prev===undefined)delete globalThis.localStorage;else globalThis.localStorage=prev}
 });
+
+test("MVP middle is fixed for all jobs and head swaps retain sockets at effective caps",async()=>{
+  const {adaptHeads,headValue,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  for(const j of LOADOUT_JOBS)assert.deepEqual(j.modes.boss.gear.head_mid,[5090]);
+  const job=LOADOUT_JOBS.find(j=>j.id==="paladin"),spec=job.modes.boss;
+  const profile=scoringProfile("boss",null),hero=matchingGear(job,"boss");
+  hero.job=job.baseJob;
+  hero.equipped={head_low:"valid-head_low",head_mid:"valid-head_mid"};
+  const low=hero.inventory.find(x=>x.uid===hero.equipped.head_low);
+  assert.equal(low.itemId,2288);
+  const mid=hero.inventory.find(x=>x.uid===hero.equipped.head_mid);
+  hero.inventory.push({...mid,uid:"bossMask"},{...low,uid:"steel",itemId:2292});
+  mid.itemId=5089;
+  low.cards=[4148,4148];low.jewels=["o.cd.4","o.cd.4"];
+  const stats={critChance:1,critMult:2,damageMult:1,damageReduction:0,haste:.8};
+  const ctx={gearRules:{pool:()=>[spec.gearSkill]},unequipHolder:()=>null,equipItem:(h,u,s)=>{h.equipped[s]=u},
+    stats:h=>({...stats,critChance:stats.critChance+(h.equipped.head_low==="steel"?0:.04),damageReduction:h.equipped.head_low==="steel"?.04:0})};
+  const run=()=>adaptHeads(ctx,hero,job.id,"boss",spec,profile);
+  run();
+  assert.equal(hero.equipped.head_mid,"bossMask");
+  assert.equal(hero.equipped.head_low,"steel");
+  stats.critChance=.3;run();
+  assert.equal(hero.equipped.head_low,low.uid);
+  assert.deepEqual(hero.inventory.find(x=>x.uid===low.uid).cards,[4148,4148]);
+  assert.deepEqual(hero.inventory.find(x=>x.uid===low.uid).jewels,["o.cd.4","o.cd.4"]);
+  assert.equal(run(),"");
+  const value=patch=>headValue({...stats,...patch},profile,false);
+  assert.equal(value({damageReduction:.6}),value({damageReduction:.7}));
+  assert.equal(value({critChance:1}),value({critChance:1.1}));
+  assert.ok(value({haste:.84})>value({}));
+  assert.ok(value({critMult:2.12})>value({}));
+});
