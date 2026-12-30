@@ -5,7 +5,7 @@ import {LOADOUT_JOBS as jobs} from "../ro-survivors-frontend-2026-12-02/standalo
 import {withProfile,profileChanges} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
 const opt={stage:"ice",difficulty:"普通"},job=jobs.find(j=>j.id==="sniper");
 const base=planTeam({enabled:true,count:5,strategy:"auto"},job,"clear",opt).config;
-test("17 jobs × 4 flows × 5 sizes × 5 strategies",()=>{
+test("17 jobs × 3 flows × 5 sizes × 5 strategies",()=>{
   let cases=0;
   for(const j of jobs)for(const mode of Object.keys(j.modes))for(let count=1;count<=5;count++)
     for(const strategy of Object.keys(teamModes).filter(k=>k!=="manual")){
@@ -15,7 +15,7 @@ test("17 jobs × 4 flows × 5 sizes × 5 strategies",()=>{
       assert.ok(c.members.filter(m=>m.stance).length+Number(!!c.stance)<=1);
       cases++;
     }
-  assert.equal(cases,1700);
+  assert.equal(cases,1275);
 });
 test("legacy manual, individual locks, controls, no virtual hunts",()=>{
   const old={enabled:true,count:5,members:base.members};
@@ -79,10 +79,10 @@ test("individual survival tuning, fixed kits and lock protection",()=>{
   const stable=planTeam({...base,autoRole:false,autoJob:false},job,"clear",opt).config;
   const kept=planTeam(stable,job,"clear",{...opt,rows:samples({party:scoreParty(stable).key,kitLog:log,allyDown:1})}).config;
   assert.equal(kept.members[0].kit,"safe");
-  assert.equal(memberKit({kit:"hybrid"},base,{job:"hunter"}),"hybrid");
+  assert.notEqual(memberKit({kit:"hybrid"},base,{job:"hunter"}),"hybrid");
 });
-test("five modes keep each teammate's selection across a cloud restore",()=>{
-  for(const kit of ["clear","hybrid","boss","raid","safe"]){
+test("four kits keep each teammate's selection across a cloud restore",()=>{
+  for(const kit of ["clear","boss","raid","safe"]){
     const v={...base,members:base.members.map(m=>({...m,kit,manualKit:true}))};
     const key="ro.custom.tools.v1.squad.A",save={data:{"ro-survivors.characters.v1":[{id:"A"}]}};
     const restored=withProfile(save,{getItem:k=>k===key?JSON.stringify(v):null});

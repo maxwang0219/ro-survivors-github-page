@@ -11,7 +11,7 @@ test("raid display labels preserve job, stage, variant and user-named presets",(
  assert.equal(LOADOUT_JOBS.length,17);
  assert.equal(kitModes.raid,name);
  for(const job of LOADOUT_JOBS){
-  assert.deepEqual(Object.keys(job.modes).sort(),["boss","clear","hybrid","raid"]);
+  assert.deepEqual(Object.keys(job.modes).sort(),["boss","clear","raid"]);
   assert.ok(job.modes.raid.label.startsWith(name));
   const record={kind:"apply-builtin",job:job.id,mode:"raid",label:job.name+" · "+old+"（深淵湖 3F） · 雙短劍毒刃"};
   const raw=JSON.stringify([record,{...record,kind:"apply-custom"}]);

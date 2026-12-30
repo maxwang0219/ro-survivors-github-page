@@ -31,8 +31,8 @@ vm.runInNewContext(
   ctx,
 );
 
-test("syncSocketRows syncs all 68 profiles' 10-slot cards with upper JOBS/RAID_BUILDS presets", () => {
-  const modes = ["clear", "hybrid", "boss", "raid"];
+test("syncSocketRows syncs all 51 profiles' 10-slot cards with upper JOBS/RAID_BUILDS presets", () => {
+  const modes = ["clear", "boss", "raid"];
   let checked = 0;
 
   for (const job of ctx.JOBS) {
@@ -52,7 +52,7 @@ test("syncSocketRows syncs all 68 profiles' 10-slot cards with upper JOBS/RAID_B
       checked++;
     }
   }
-  assert.equal(checked, 68);
+  assert.equal(checked, 51);
 
   // Verify specific previously-stale profiles are now synced to latest cfg cards
   const hpClear = Object.fromEntries(
@@ -132,7 +132,7 @@ test("builds.html 6-stat simulator follows exact upstream main budget and derive
 
   // All 17 jobs x 4 modes load valid presets for Lv 70, 80, 90, 99
   for (const job of ctx.JOBS) {
-    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+    for (const mode of ["clear", "boss", "raid"]) {
       const p70 = simCtx.getPresetStatsFor(job.id, mode, 70);
       const p80 = simCtx.getPresetStatsFor(job.id, mode, 80);
       const p90 = simCtx.getPresetStatsFor(job.id, mode, 90);

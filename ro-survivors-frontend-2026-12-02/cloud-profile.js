@@ -10,7 +10,7 @@ const validId=x=>typeof x==="string"&&/^[\w-]{1,40}$/.test(x);
 const scalar=x=>typeof x==="string"||Number.isSafeInteger(x);
 const count=x=>Number.isSafeInteger(x)&&x>=0;
 const ids=save=>(save.data["ro-survivors.characters.v1"]??[]).map(c=>c.id).filter(validId).sort();
-// Pack only the four preferences of the saved character's class. No equipment
+// Pack only the three preferences of the saved character's class. No equipment
 // objects, inventory IDs, device locks or arbitrary localStorage keys travel.
 const weaponClasses=new Map(Object.entries({
   knight:"lord_knight",crusader:"paladin",wizard:"high_wizard",sage:"professor",
@@ -19,7 +19,40 @@ const weaponClasses=new Map(Object.entries({
   soul_linker:"soul_linker",ninja:"ninja",gunslinger:"gunslinger"
 }));
 const weaponJobs=new Set([...weaponClasses.values(),"gypsy","clown"]);
-const weaponModes=["clear","hybrid","boss","raid"];
+
+// Retired preset migration. Never reinterpret combat samples as a different flow.
+function cleanFlow(type,v){
+  if(type==="flow"&&v?.mode==="hybrid")return null;
+  if(type==="combat"&&Array.isArray(v))return v.filter(x=>x?.mode!=="hybrid");
+  if(type==="analysis"&&Array.isArray(v))return v.filter(x=>!Array.isArray(x)||!/推圖打王兼顧|兼顧流|推圖 80%＋打王 20%/.test(x[3]));
+  if(type==="recent"&&Array.isArray(v))return v.filter(x=>x?.kind!=="apply-builtin"||x.mode!=="hybrid");
+  if(type==="squad"&&record(v)){
+    const roster=a=>Array.isArray(a)?a.map(m=>m?.kit==="hybrid"?{...m,kit:"auto",manualKit:false}:m):a;
+    const team={...v,members:roster(v.members)};
+    if(record(v.manual))team.manual={...v.manual,members:roster(v.manual.members)};
+    if(typeof team.context==="string"&&team.context.includes("hybrid"))delete team.context;
+    return team;
+  }
+  return v;
+}
+export function retireMixedFlow(storage){
+  if(!storage)return;
+  const keys=Array.from({length:storage.length},(_,i)=>storage.key(i));
+  for(const k of keys)try{
+    if(!k)continue;
+    if(k.startsWith(weaponPrefix)&&k.endsWith(".hybrid")&&k.split(".").length===6){storage.removeItem(k);continue}
+    const type=k==="ro-survivors.loadout-recent.v1"?"recent":k.startsWith(session+".loadout.v1.")?"flow":
+      ["flow","combat","squad","analysis"].find(t=>k.startsWith(names[t]));
+    if(!type)continue;
+    const raw=storage.getItem(k);
+    if(!raw||!/hybrid|推圖打王兼顧|兼顧流|推圖 80%＋打王 20%/.test(raw))continue;
+    const old=JSON.parse(raw),next=cleanFlow(type,old);
+    if(next===null&&old?.mode==="hybrid")storage.removeItem(k);
+    else if(JSON.stringify(next)!==JSON.stringify(old))storage.setItem(k,JSON.stringify(next));
+  }catch{/* Keep malformed or inaccessible settings intact. */}
+}
+
+const weaponModes=["clear","boss","raid"];
 const weaponPrefix="ro-survivors.weapon.v1.",handPrefix="ro-survivors.raid-weapon.v1.";
 function weaponKeys(hero){
   const job=hero.job==="bard"?(hero.look?.gender==="f"?"gypsy":"clown"):
@@ -124,9 +157,11 @@ export function checkProfile(save){
   return rows.map(row=>{
     if(!Array.isArray(row)||row.length!==3)throw Error("自訂資料欄位錯誤");
     const [type,id,v]=row,k=type+":"+id,key=allowed.get(k);
-    if(typeof type!=="string"||typeof id!=="string"||!key||(type==="weapons"?!(Array.isArray(v)&&v.length===4&&v.some(x=>x!==null)&&v.every((x,i)=>x===null||validWeapon(key[i],x))):!valid(type,v)))throw Error("自訂資料檢查失敗");
+    const legacy=type==="weapons"&&Array.isArray(v)&&v.length===4&&Array.isArray(key);
+    const keys=legacy?[key[0],key[0].replace(/\.clear$/,".hybrid"),key[1],key[2]]:key;
+    if(typeof type!=="string"||typeof id!=="string"||!key||(type==="weapons"?!(Array.isArray(v)&&v.length===keys.length&&v.some(x=>x!==null)&&v.every((x,i)=>x===null||validWeapon(keys[i],x))):!valid(type,v)))throw Error("自訂資料檢查失敗");
     allowed.delete(k);
-    return [type,key,v];
+    return [type,key,legacy?[v[0],v[2],v[3]]:cleanFlow(type,v)];
   });
 }
 // Only local optional preferences can be isolated. Incoming backups stay strict.
@@ -150,7 +185,8 @@ export function withProfile(save,storage,recovery=[]){
     }
     const raw=storage.getItem(key);
     if(raw===null)continue;
-    const v=localValue(type,raw);
+    const v=cleanFlow(type,localValue(type,raw));
+    if(type==='flow'&&v===null)continue;
     if(v===undefined){
       recovery.push({type,id,raw});
       continue;
@@ -166,6 +202,7 @@ export function withProfile(save,storage,recovery=[]){
 // Counters are snapshots, never deltas. Reapplying a version is idempotent.
 export function profileChanges(save,storage){
   return checkProfile(save).flatMap(([type,key,value])=>{
+    if(type==='flow'&&value===null)return [];
     if(type==="weapons")return key.flatMap((k,i)=>{
       if(value[i]===null)return [];
       const old=storage.getItem(k);

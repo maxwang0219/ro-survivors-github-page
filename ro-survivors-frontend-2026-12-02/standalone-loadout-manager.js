@@ -14,11 +14,11 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
     }
   };
 
-  const firstTree = ((mode === "clear" || (jobEntry.id==="assassin_cross"&&mode==="hybrid")) && jobEntry.trees.clear_first) || (mode === "boss" && jobEntry.trees.boss_first) || (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
+  const firstTree = ((mode === "clear") && jobEntry.trees.clear_first) || (mode === "boss" && jobEntry.trees.boss_first) || (mode === "raid" && jobEntry.trees.raid_first) || jobEntry.trees.first;
   if (firstTree && firstJobId && firstJobId !== target.job) {
     assignTree(firstTree, firstJobId);
   }
-  const mainTree = jobEntry.trees[mode] || jobEntry.trees.hybrid || jobEntry.trees.clear;
+  const mainTree = jobEntry.trees[mode] || jobEntry.trees.clear;
   assignTree(mainTree, target.job);
 
   const chosenSpecs = (mainTree?.specs ?? []).slice(0, ctx.specializationLimit(target));
@@ -160,8 +160,8 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 
 export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPets = {}, petName = id => id, petEffects = () => [], petScore = () => 0) {
   const guide = jobEntry?.petGuide ?? {};
-  const text = mode === "clear" ? guide.clear : mode === "hybrid" ? [guide.clear, guide.boss].filter(Boolean).join(" ｜ ") : guide.boss;
-  const source = mode === "clear" ? "攻略清圖／跑圖推薦" : mode === "hybrid" ? "攻略清圖＋打王兩類建議（同職業通用說明）" : mode === "raid" ? "攻略打王／大型遠征推薦（同職業通用說明）" : "攻略打王推薦（同職業通用說明）";
+  const text = mode === "clear" ? guide.clear : guide.boss;
+  const source = mode === "clear" ? "攻略清圖／跑圖推薦" : mode === "raid" ? "攻略打王／大型遠征推薦（同職業通用說明）" : "攻略打王推薦（同職業通用說明）";
   const catalog = Array.isArray(petCatalog) ? petCatalog : Object.values(petCatalog ?? {});
   const match = value => catalog.map(pet => ({ id: pet.id, name: String(petName(pet.id) ?? pet.id) }))
     .filter(pet => pet.id && pet.name && value?.includes(pet.name))
@@ -174,8 +174,6 @@ export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPet
     ? [[/\b(hp|health|armor|defen[cs]e|heal|regen|reduction)\b|生命|護甲|防禦|減傷|回復|回血/i,4,"生存／續航"],[/\b(damage|atk|crit|cooldown)\b|傷害|攻擊|暴擊|冷卻/i,1,"輸出"]]
     : mode === "clear"
       ? [[/\b(area|aoe)\b|範圍/i,3,"範圍清怪"],[/\b(move|speed)\b|移速|移動速度/i,3,"移動效率"],[/\b(cooldown|haste)\b|冷卻|攻速/i,2,"技能循環"],[/\b(damage|atk)\b|傷害|攻擊/i,1,"清怪輸出"]]
-      : mode === "hybrid"
-        ? [[/\b(damage|atk)\b|傷害|攻擊/i,2,"輸出"],[/\b(cooldown|haste)\b|冷卻|攻速/i,2,"技能循環"],[/\b(move|speed|area|aoe)\b|移速|移動速度|範圍/i,1,"推圖效率"],[/\b(hp|health|armor|heal|regen)\b|生命|護甲|回復|回血/i,1,"續航"]]
         : [[/\b(damage|atk)\b|傷害|攻擊/i,3,"首領傷害"],[/\b(crit|critical)\b|暴擊/i,2,"暴擊"],[/\b(cooldown|haste|skill)\b|冷卻|技能/i,1,"技能循環"],[/\b(hp|health|armor|heal|regen|reduction)\b|生命|護甲|防禦|減傷|回復|回血/i,1,"生存"]];
   const ctxPetEffects = id => {
     try { return (petEffects?.(id) ?? []).map(String); } catch { return []; }
@@ -283,7 +281,7 @@ export function readRecentLoadouts(ctx) {
     const key=ctx.keyFor?.(RECENT_KEY) ?? RECENT_KEY;
     const raw=(ctx.storage ?? globalThis.localStorage)?.getItem(key);
     const value=raw?JSON.parse(raw):[];
-    return Array.isArray(value)?value.filter(x=>x&&typeof x.job==="string"&&["apply-builtin","apply-custom"].includes(x.kind)).slice(0,8):[];
+    return Array.isArray(value)?value.filter(x=>x&&x.mode!=='hybrid'&&typeof x.job==="string"&&["apply-builtin","apply-custom"].includes(x.kind)).slice(0,8):[];
   } catch { return []; }
 }
 
@@ -604,7 +602,7 @@ export function validateRecommendation(ctx, entry, mode, target) {
     if (!skills.has(id) || !ctx.skillRegistry[id]) issues.push("技能 " + id);
   const nodes = Object.values(ctx.talentsRegistry);
   const allowed = new Set(ctx.advancedTalentIdsFor(ctx.promoted(target)));
-  const first = ((mode === "clear" || (entry.id==="assassin_cross"&&mode==="hybrid")) && entry.trees.clear_first) || (mode === "boss" && entry.trees.boss_first) || (mode === "raid" && entry.trees.raid_first) || entry.trees.first;
+  const first = ((mode === "clear") && entry.trees.clear_first) || (mode === "boss" && entry.trees.boss_first) || (mode === "raid" && entry.trees.raid_first) || entry.trees.first;
   if (!entry.trees[mode]) issues.push("缺少天賦樹");
   for (const [tree, job] of [[first,ctx.lineage(target.job)[0]], [entry.trees[mode],target.job]]) {
     for (const [b,r,c,pts] of tree?.nodes ?? []) {
@@ -697,19 +695,16 @@ function fixedLoadoutWeapon(job, mode, choice="auto") {
   if (["champion","star_gladiator"].includes(job.id) && ["boss","raid"].includes(mode)) return {id:1812, name:"鷹爪拳套"};
   if (job.id === "stalker" || venomFlow(job.id,mode)) return {id:1265, name:"血拳刃"};
   if (job.id === "ninja" && mode === "boss") return {id:13303,name:"風魔熱火飛鏢"};
-  if (job.id === "sniper" && ["hybrid","boss","raid"].includes(mode)) return {id:1722,name:"貝利斯塔強弩"};
+  if (job.id === "sniper" && ["boss","raid"].includes(mode)) return {id:1722,name:"貝利斯塔強弩"};
   if (job.id !== "high_priest") return null;
 
-  if (["clear","hybrid","boss","raid"].includes(mode)) return {id:1557, name:"預言錄"};
+  if (["clear","boss","raid"].includes(mode)) return {id:1557, name:"預言錄"};
   return null;
 }
 
 // Heuristic utility coefficients, not simulated damage or probabilities.
-// In hybrid, reserve 20% for unassisted boss fights. Only the remaining
-// expedition portion receives the party adjustment.
 const objectives={
   clear: {boss:.05,crowd:1,area:.40,move:.17,life:.46,magic:.32,cycle:1.10},
-  hybrid:{boss:.20,crowd:.8,area:.32,move:.14,life:.38,magic:.34,cycle:1.08},
   boss:  {boss:1,crowd:0,area:0,move:0,life:.085,magic:.5,cycle:1},
   raid:  {boss:.30,crowd:.7,area:.32,move:.23,life:.58,magic:.60,cycle:1.12}
 };
@@ -719,14 +714,14 @@ export function scoringProfile(mode,config,history){
   const has=role=>party.members.some(m=>m.role===role);
   const front=has("tank")||party.members.some(m=>m.stance);
   const mitigation=(front?.12:0)+(has("heal")?.11:has("reserve")?.055:0)+(has("cover")?.06:0);
-  const team=mode==="hybrid"?.8:1;
+  const team=1;
   const defence=history?.style==="防禦",stable=history?.style==="攻擊";
   const risk=defence?Math.min(.75,.33+.25*(history.deaths||0)/Math.max(1,history.n||0)):0;
   const life=b.life*(1+team*((party.tank?.32:0)-mitigation))*(stable?.72:1)+risk;
   const area=b.area*(1+team*((front?.06:0)-(has("strike")?.05:0)));
   const cycle=b.cycle*(has("aid")?1-.04*team:1);
   const roles={tank:"坦",heal:"補",aid:"輔",cover:"協防",reserve:"後援",strike:"主攻"};
-  const label=({clear:"清怪生存",hybrid:"推圖 80%＋打王 20%",boss:"單體排名與尾刀",raid:"清怪、魔防與走位"})[mode]+
+  const label=({clear:"清怪生存",boss:"單體排名與尾刀",raid:"清怪、魔防與走位"})[mode]+
     (mode==="boss"?" · 不計虛擬隊友":" · "+party.count+"人"+(party.tank?" 主坦":"")+
       party.members.map(r=>" "+(roles[r.role]||"隊友")+(r.stance?"盾":"")).join(""));
   const base={...b,area,cycle,life,party,label};
@@ -754,7 +749,7 @@ const rowKey=r=>encounterKey(r.stage,r.cardDifficulty,r.squad||1,r.party);
 function sameParty(r,party){
   return (r.squad||1)===party.count&&(r.party||"")===party.key&&(party.count===1||!!r.party);
 }
-const venomFlow=(job,mode)=>job==="assassin_cross"&&["clear","hybrid"].includes(mode);
+const venomFlow=(job,mode)=>job==="assassin_cross"&&["clear"].includes(mode);
 export function raidHands(hero){
   const ids=["weapon","shield"].map(k=>hero?.equipped?.[k]);
   const items=ids.map(uid=>uid&&hero.inventory?.find(i=>i.uid===uid)?.itemId);
@@ -799,10 +794,10 @@ export function raidVariant(job,variant){
   if(job.id!=="assassin_cross")return job;
   if(variant===0&&venomSpec(job.modes.raid))return LOADOUT_JOBS.find(j=>j.id===job.id);
   if(variant!==1||venomSpec(job.modes.raid))return job;
-  const {hybrid,raid}=job.modes;
-  return {...job,trees:{...job.trees,raid:job.trees.hybrid,raid_first:job.trees.clear_first},
-    modes:{...job.modes,raid:{...hybrid,label:raid.label+" · 雙短劍毒刃",squad:raid.squad,
-      cards:{...hybrid.cards,armor:raidArmor(raid.cards.armor),acc1:raid.cards.acc1}}}};
+  const {raid}=job.modes,dual=job.raidDual.spec;
+  return {...job,trees:{...job.trees,raid:job.raidDual.tree,raid_first:job.trees.clear_first},
+    modes:{...job.modes,raid:{...dual,label:raid.label+" · 雙短劍毒刃",squad:raid.squad,
+      cards:{...dual.cards,armor:raidArmor(raid.cards.armor),acc1:raid.cards.acc1}}}};
 }
 const weaponKey=(hero,job,mode)=>"ro-survivors.weapon.v1."+hero.id+"."+job+"."+mode;
 function savedWeapon(ctx,key){
@@ -969,7 +964,7 @@ function humanShare(ctx,stageId,mode,profile){
   if(mode==="boss")return ratio([stage.mvp].filter(Boolean));
   const regular=ratio(stage.monsters||[]),bosses=ratio([...(stage.minis||[]),stage.mvp].filter(Boolean));
   // Do not project an expedition's species bonus onto unrelated world bosses.
-  return mode==="hybrid"?.8*(regular*.95+bosses*.05):regular*(1-profile.boss)+bosses*profile.boss;
+  return regular*(1-profile.boss)+bosses*profile.boss;
 }
 export function abbeyContext(ctx,spec,mode,history,profile){
   const stage=ctx.flowStage||history?.stage,registry=ctx.skillRegistry||{};
@@ -997,7 +992,7 @@ export function abbeyContext(ctx,spec,mode,history,profile){
     const timing=spellTiming(def);
     if(timing)casts.push({...timing,share});
   }
-  const seconds=Math.max(1,sample?.seconds||0),waves=mode==="boss"?0:mode==="hybrid"?.8:1;
+  const seconds=Math.max(1,sample?.seconds||0),waves=mode==="boss"?0:1;
   const human=humanShare(ctx,stage,mode,profile);
   const pressure=Math.min(.6,(sample?.control||0)/seconds);
   const healing=profile.party.members.some(m=>m.role==="heal")?.65:1;
@@ -1244,7 +1239,6 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     free[second]=(free[second]||0)+winner-initial;
   }
   // Compare same-slot candidates; keep proc, revival, skill and dungeon-specific cards locked.
-  let mobSwaps=0;
   for(const slot of accessoriesOnly?[]:SLOTS){
     const row=cards[slot]||[];
     for(let i=0;i<row.length;i++){
@@ -1264,10 +1258,6 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if([4372,4112].includes(original))options=attack?[4372,4112,4148,4330]:[4372,4112];
       const lockedSplit=(katar||stalkerBoss||venomSpec(spec))&&[4331,4225].includes(original);
       if(!lockedSplit&&[4331,4225,4418,4297].includes(original))options=[4331,4225,4418,...(ranged?[4297]:[])];
-      // Retain at least one dedicated boss card. Never trade proc/lifesteal slots.
-      const mobCandidate=slot==="weapon"&&mode==="hybrid"&&
-        (original===4140||original===4137)&&row.filter(id=>id===original).length>1&&mobSwaps<1;
-      if(mobCandidate)options=physicalShare===1?[4147,4305]:[4147];
       // A raid preset already exchanges one boss card. Only its flexible socket
       // may pivot between coverage, physical damage and restored boss pressure.
       const raidWeapon=raid&&slot==="weapon";
@@ -1302,7 +1292,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
         if(Number.isFinite(value)&&(value>high+1e-7 || (protect&&id===worn&&value>=high))){chosen=id;high=value;}
       }
       row[i]=chosen;
-      if(chosen!==original){if(mobCandidate)mobSwaps++;free[original]++;free[chosen]=(free[chosen]||0)-1;best=high;}
+      if(chosen!==original){free[original]++;free[chosen]=(free[chosen]||0)-1;best=high;}
     }
   }
   // Re-evaluate the complete crit/damage split after other cards are settled.
@@ -1354,7 +1344,7 @@ export function wavePressure(rows,profile,history){
 const talentVariants=new Map();
 const talentSignature=t=>JSON.stringify(Object.entries(t).filter(([,n])=>n>0).sort());
 export function tuneFlowTalents(ctx,hero,entry,mode,spec,history,profile){
-  if((entry.id==="sniper"&&mode==="clear")||(entry.id==="stalker"&&["hybrid","raid"].includes(mode)))
+  if((entry.id==="sniper"&&mode==="clear")||(entry.id==="stalker"&&["raid"].includes(mode)))
     return tuneResetPath(ctx,hero,entry,mode,spec);
   if(mode!=="raid"&&!["lord_knight","paladin","high_priest"].includes(entry.id)&&!(entry.id==="champion"&&mode==="boss"))return "";
   if(!hero.id||hero.jobLevel!==100||!history?.key||history.n<5||!spec.calibration||
@@ -1444,8 +1434,8 @@ export function tuneFlowTalents(ctx,hero,entry,mode,spec,history,profile){
 // Limit this policy to the nine reviewed presets. The other modes keep
 // the existing learned ordering, including manual plans and Venom Knife.
 // Only the reviewed flows use pulse / reset samples. Never infer missing counters.
-const reviewedFlows=new Set(["high_wizard/raid","soul_linker/raid","sniper/boss","professor/hybrid",
-  "stalker/hybrid","stalker/raid","sniper/clear","star_gladiator/boss","ninja/raid"]);
+const reviewedFlows=new Set(["high_wizard/raid","soul_linker/raid","sniper/boss",
+  "stalker/raid","sniper/clear","star_gladiator/boss","ninja/raid"]);
 function reviewSkills(ctx,hero,job,mode,spec,history,rows){
   const key=job.id+"/"+mode;
   if(!reviewedFlows.has(key))return spec;
@@ -1459,7 +1449,7 @@ function reviewSkills(ctx,hero,job,mode,spec,history,rows){
     if(a.length<5)return null;
     return a.reduce((n,r)=>n+(r.pulseStats.h?.[id]||0),0)/a.reduce((n,r)=>n+r.pulseStats.p[id],0);
   };
-  const area=key==="high_wizard/raid"?"meteor_storm":key==="professor/hybrid"?"heavens_drive":"flaming_petals";
+  const area=key==="high_wizard/raid"?"meteor_storm":"flaming_petals";
   const hits=pulses(area);
   const stable=history.style!=="防禦"&&!history.deaths;
   const crowded=mode!=="boss"&&cal.pressure;
@@ -1495,8 +1485,8 @@ function reviewSkills(ctx,hero,job,mode,spec,history,rows){
     }
   }
   // Use a single target for focus, deity and any compatible skill gems.
-  if(key==="professor/hybrid"||key==="high_wizard/raid"){
-    const alt=job.id==="professor"?"advanced_soul_burn":"advanced_napalm_vulcan";
+  if(key==="high_wizard/raid"){
+    const alt="advanced_napalm_vulcan";
     if(hits!=null)focus=base.skill;
     if(!crowded&&hits!=null&&hits<1.5&&share(alt)>share(area)+.12&&allowed?.get(alt)?.deity)focus=alt;
     if(focus!==base.skill)notes.push("範圍命中偏低，改強化首領輸出");
@@ -1541,7 +1531,7 @@ function tuneResetPath(ctx,hero,entry,mode,spec){
 
 function skillPolicyFor(id,mode){
   return id==="paladin"||id==="champion"&&mode==="boss"||
-    id==="lord_knight"&&["hybrid","raid"].includes(mode)||
+    id==="lord_knight"&&["raid"].includes(mode)||
     mode==="raid"&&["professor","high_wizard"].includes(id);
 }
 function applySkillPolicy(ctx,hero,job,mode,spec,history){
@@ -1789,26 +1779,6 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
 
 // Only these presets opt into comparing their previous headgear.
 const headRules=[
-  {
-    "mode": "hybrid",
-    "slot": "head_mid",
-    "primary": 5089,
-    "alternate": 5090,
-    "jobs": [
-      "lord_knight",
-      "paladin",
-      "high_wizard",
-      "professor",
-      "clown",
-      "gypsy",
-      "champion",
-      "stalker",
-      "whitesmith",
-      "creator",
-      "star_gladiator",
-      "soul_linker"
-    ]
-  },
   {
     "mode": "boss",
     "slot": "head_low",
@@ -2762,7 +2732,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const dualOffhand = slot === "shield" && (spec.gear.shield ?? []).some(id => ctx.itemsRegistry[id]?.slot === "weapon");
     const expectedItemSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
     const fixed = slot === "head_mid" && mode === "boss" && spec.gear.head_mid?.[0] === 5090
-      ? {id:5090,name:"哥布靈首領面具"} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear","hybrid"].includes(mode)
+      ? {id:5090,name:"哥布靈首領面具"} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear"].includes(mode)
       ? {id:2288,name:"整人面具"} : venomSpec(spec)&&slot==="shield" ? {id:spec.gear.shield[0],name:ctx.gearName?.(spec.gear.shield[0])||"長柄短劍"}
       : slot === "weapon" && (selection.choice||fixedLoadoutWeapon(jobEntry, mode,handChoice));
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
@@ -3539,7 +3509,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   }else if(ctx.restoreStats) copy.stats={...ctx.restoreStats};
   const before=ctx.stats(target),after=ctx.stats(copy);
   const lines=[target.name+" ｜ "+result.modeLabel,"套用前 → 預估套用後"];
-  if(!preset&&ctx.bagBlocked&&ctx.isOwner)lines.push("整理四流派隨身裝備，多餘裝備回倉。預計補發 "+result.added.length+" 件。");
+  if(!preset&&ctx.bagBlocked&&ctx.isOwner)lines.push("整理三流派隨身裝備，多餘裝備回倉。預計補發 "+result.added.length+" 件。");
   if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("特殊副本武器："+raidBuildText(result.variant===1));
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
   const format=n=>Math.round(n).toLocaleString("zh-TW");
@@ -3738,11 +3708,11 @@ export function openLoadoutManager(ctx) {
         <select aria-label="${k} 配點方式" data-attr="${k}" style="min-height:34px;color:#eef5ff;background:#243855"><option value="">自動</option><option value="min">最低</option><option value="fixed">固定</option></select>
         <input aria-label="${k} 基礎點數" inputmode="numeric" type="number" id="lm-value-${k}" min="${ctx.statRules.min}" max="${ctx.statRules.max}" disabled style="width:54px;min-height:32px;background:#172741;color:#fff" placeholder="點數"></label>`).join("")}
         </fieldset>
-        <div class="lm-meta">清圖偏重範圍與移速，兼顧平衡攻守，打王偏重傷害，大型遠征提高生存權重。實際傷害依技能與敵人而異。</div>
+        <div class="lm-meta">清圖偏重範圍與移速，打王偏重傷害，大型遠征提高生存權重。實際傷害依技能與敵人而異。</div>
       </details>`:""}
       <section id="lm-analysis"></section>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
-      <div class="lm-meta">AI 評分 · 推圖重清怪與生存，兼顧按推圖 80%＋打王 20%，MVP 不計虛擬隊友，副本兼顧清怪、魔防與走位。</div><div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 無名島 8 卡依技能、種族、受控與續航評估 · 特殊效果待確認 ${scan.review.length} 張</div>
+      <div class="lm-meta">AI 評分 · 推圖重清怪與生存，MVP 不計虛擬隊友，副本兼顧清怪、魔防與走位。</div><div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 無名島 8 卡依技能、種族、受控與續航評估 · 特殊效果待確認 ${scan.review.length} 張</div>
       <input id="lm-filter" type="search" placeholder="搜尋職業、流派或收藏名稱" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10131b;color:#eef1f7;border:1px solid #3c4663">
       <div id="lm-recent" class="lm-meta"></div>
       <div class="lm-status" id="lm-status" role="status"></div>
@@ -3842,7 +3812,7 @@ export function openLoadoutManager(ctx) {
       const activeKey = getActiveLoadoutKey(target, job.id);
       const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null, null];
 
-      const modeCards = ["clear", "hybrid", "boss", "raid"].map(mode => {
+      const modeCards = ["clear",  "boss", "raid"].map(mode => {
         const hands=target&&job.id==="assassin_cross"&&mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):undefined;
         const shown=stageBuild(hands==null?job:raidVariant(job,hands),mode,ctx.raidStage);
         const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):shown.modes[mode]);

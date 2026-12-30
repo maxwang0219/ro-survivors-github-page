@@ -1360,42 +1360,42 @@ test("owner 14-piece welding mask upgrade parcel requires verification, follows 
   assert.deepEqual(get("account").inventory,items);
 });
 
-test("owner 17-class hybrid gear (184 pcs) and 100x cards + jewels (+10 reserve) supply require verification and claim cleanly",()=>{
+test("owner 100x cards + jewels (+10 reserve) supply require verification and claim cleanly",()=>{
   const {ctx,get}=fixture();
   let uid=0;
-  const hybridSkills=["bowling_bash","grand_cross","meteor_storm","earth_spike","beast_strafe","arrow_vulcan","magnus_exorcismus","asura_strike","sonic_blow","back_stab","mammonite","acid_terror","falling_star","esma","kunai","tracking"];
+  const supplySkills=["bowling_bash","grand_cross","meteor_storm","earth_spike","beast_strafe","arrow_vulcan","magnus_exorcismus","asura_strike","sonic_blow","back_stab","mammonite","acid_terror","falling_star","esma","kunai","tracking"];
   Object.assign(ctx,{
     LOADOUT_JOBS,
     Ae:{1138:{slot:"weapon"},1613:{slot:"weapon"},1557:{slot:"weapon"},1722:{slot:"weapon"},1913:{slot:"weapon"},1964:{slot:"weapon"},1813:{slot:"weapon"},1262:{slot:"weapon"},1265:{slot:"weapon"},1304:{slot:"weapon"},1528:{slot:"weapon"},13303:{slot:"weapon"},13160:{slot:"weapon"},2115:{slot:"shield"},5038:{slot:"head_top"},2234:{slot:"head_top"},5090:{slot:"head_mid"},2292:{slot:"head_low"},2367:{slot:"armor"},2353:{slot:"armor"},2507:{slot:"garment"},2515:{slot:"garment"},2418:{slot:"shoes"},2419:{slot:"shoes"},2678:{slot:"acc"},2679:{slot:"acc"}},
-    we:Object.fromEntries(hybridSkills.map(s=>[s,{}])),
+    we:Object.fromEntries(supplySkills.map(s=>[s,{}])),
     skillJewels:{lookup:()=>({dmg:true,utils:["haste","area"]})},
     ig:()=>2,Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})});
   const inbox=ctx.loadoutSupplyInbox();
   const expectedCards = new Set(LOADOUT_JOBS.flatMap(job =>
-    ["clear", "hybrid", "boss"].flatMap(mode => Object.values(job.modes[mode].cards).flat())));
+    ["clear", "boss", "raid"].flatMap(mode => Object.values(job.modes[mode].cards).flat())));
   const supplied = Array.from(inbox.mail[0].attach.cards);
   assert.ok(expectedCards.has(4137));
   assert.equal(supplied.length,expectedCards.size);
   assert.deepEqual(new Set(supplied.map(card=>card.id)),expectedCards);
   assert.ok(supplied.every(card=>card.count===100));
-  assert.equal(inbox.mail[1].attach.gear.length,184);
+  assert.equal(inbox.mail[1].attach.gear.length,7);
   const oldIds=Array.from(inbox.mail.slice(2),letter=>letter.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.loadoutSupplyInbox().pending,0);
-  assert.throws(()=>ctx.claimHybridAll17());
+  assert.throws(()=>ctx.claimBossShared());
   assert.throws(()=>ctx.claimLoadoutSupply());
   ctx.$wQ0Z=()=>true;
-  ctx.claimHybridAll17();
+  ctx.claimBossShared();
   ctx.claimLoadoutSupply();
   const acc=get("account");
-  assert.equal(acc.inventory.length,184);
+  assert.equal(acc.inventory.length,7);
   assert.equal(acc.cards[4140],100);
   assert.equal(acc.cards[4147],100);
   assert.equal(acc.jewels["b.dr.4"],17*3*3+10);
   assert.equal(acc.jewels["b.hp.4"],17*3*3+10);
   assert.equal(acc.jewels["o.cd.4"],17*3*3+10);
   assert.deepEqual(Array.from(ctx.loadoutSupplyInbox().mail,letter=>letter.id),oldIds);
-  assert.throws(()=>ctx.claimHybridAll17());
+  assert.throws(()=>ctx.claimBossShared());
   assert.throws(()=>ctx.claimLoadoutSupply());
 });
 
@@ -1581,7 +1581,7 @@ test("owner v2.11.4 Phreeoni card #4121 x100 and pet #9151 require verification 
   assert.throws(()=>ctx.claimV2114Phreeoni());
 });
 
-test("owner v2.11.5 T4 gap-fill 109 pieces cover every 68-build slot with skill, cd and primary/secondary stats",()=>{
+test("owner v2.11.5 T4 gap-fill 109 pieces cover every 51-build slot with skill, cd and primary/secondary stats",()=>{
   const {ctx,get}=fixture();
   let uid=0;
   Object.assign(ctx,{
@@ -1610,7 +1610,7 @@ test("owner v2.11.5 T4 gap-fill 109 pieces cover every 68-build slot with skill,
   const affixId=a=>a.stat==="basic"?(a.value===.2?"basic":null):a.stat==="skill"?canon(a.skill):null;
   const slotSkills=(spec,slot)=>slot==="weapon"&&spec.weaponSkills?.length?spec.weaponSkills:spec.gearSkills?.length?spec.gearSkills:[spec.gearSkill];
   const blocked=[];
-  for(const job of LOADOUT_JOBS)for(const mode of ["clear","hybrid","boss","raid"]){
+  for(const job of LOADOUT_JOBS)for(const mode of ["clear","boss","raid"]){
     const spec=job.modes[mode];
     const allowed=new Set([...(spec.primaryStats??job.primaryStats??[]),...(spec.secondaryStats??job.secondaryStats??[])].map(s=>s.toLowerCase()));
     const used=new Set();

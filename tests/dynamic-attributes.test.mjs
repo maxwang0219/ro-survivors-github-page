@@ -5,7 +5,7 @@ test("Assassin Cross raid swaps both trees, focus, prayer and stat scoring with 
  const base=LOADOUT_JOBS.find(j=>j.id==="assassin_cross");
  const dual=raidVariant(base,1);
  assert.deepEqual(dual.trees.raid.specs,[1,2]);
- assert.equal(dual.trees.raid,base.trees.hybrid);
+ assert.equal(dual.trees.raid,base.raidDual.tree);
  assert.equal(dual.trees.raid_first,base.trees.clear_first);
  const spec=dual.modes.raid;
  assert.equal(spec.skill,"venom_knife");
@@ -74,7 +74,7 @@ test("Lv90 hybrid score cannot restore INT/DEX on Assassin Cross, explicit limit
  }
  assert.equal(h.stats.int,66);
 });
-test("all 68 automatic allocations stay within the declared attributes, even with old points",()=>{
+test("all 51 automatic allocations stay within the declared attributes, even with old points",()=>{
  let count=0;
  for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
    const h={...hero,level:90,stats:{str:12,agi:49,vit:34,int:66,dex:77,luk:21}};
@@ -84,5 +84,5 @@ test("all 68 automatic allocations stay within the declared attributes, even wit
    for(const k of Object.keys(s))if(!p.includes(k)&&!r.includes(k))assert.equal(s[k],1,j.id+" "+mode+" "+k);
    assert.ok(remaining>=0);count++;
  }
- assert.equal(count,68);
+ assert.equal(count,51);
 });

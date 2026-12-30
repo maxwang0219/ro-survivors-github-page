@@ -50,13 +50,13 @@ test("recommended jewel details use the same skill and mode rules as one-click l
   assert.deepEqual(recommendedJewelsForSlot(spec,"clear","weapon",skillJewels,"storm_gust"),["r.storm_gust.4","r.storm_gust.4"]);
 });
 
-test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets and valid trees", () => {
+test("loadout data covers all 17 jobs with clear, boss, and raid presets and valid trees", () => {
   assert.equal(LOADOUT_JOBS.length, 17);
   for (const job of LOADOUT_JOBS) {
     assert.deepEqual(Object.keys(job.petGuide ?? {}).sort(), ["boss", "budget", "clear", "note"]);
     for (const value of Object.values(job.petGuide)) assert.ok(value.length > 0);
     assert.ok(job.id && job.name && job.baseJob);
-    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+    for (const mode of ["clear", "boss", "raid"]) {
       assert.ok(job.modes[mode], `${job.id} missing ${mode}`);
       assert.ok(job.trees[mode]?.nodes?.length > 0, `${job.id} missing ${mode} tree`);
     }
@@ -67,7 +67,7 @@ test("loadout data covers all 17 jobs with clear, hybrid, boss, and raid presets
   assert.equal(resolveLoadoutJobId({ job: "star_gladiator" }), "star_gladiator");
 });
 
-test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish by flow needs", () => {
+test("all 51 built-in loadouts bind +4% cooldown reduction and replace Swordfish by flow needs", () => {
   let replacedCards = 0;
   let fireTurtleCards = 0;
   for (const job of LOADOUT_JOBS) for (const mode of Object.values(job.modes)) {
@@ -78,15 +78,15 @@ test("all 68 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 37, "Stone Shooter after 12 Abbey replacements");
-  for (const [id, key] of [["sniper","clear"],["sniper","hybrid"],["gypsy","clear"],["gunslinger","clear"]]) {
+  assert.equal(replacedCards, 25, "Stone Shooter after 12 Abbey replacements");
+  for (const [id, key] of [["sniper","clear"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 80, "Fire Turtle after four caster boss replacements");
+  assert.equal(fireTurtleCards, 61, "Fire Turtle after four caster boss replacements");
 });
 
-test("all 68 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
+test("all 51 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
   const html = fs.readFileSync(new URL("../ro-survivors-frontend-2026-12-02/builds.html", import.meta.url), "utf8");
   const start = html.indexOf("const JOBS = ") + "const JOBS = ".length;
   const end = html.indexOf(";", start);
@@ -107,22 +107,22 @@ test("all 68 focus and Lv20 deity presets match the skill recommended by builds.
   let checked = 0;
   for (const job of LOADOUT_JOBS) {
     const source = sourceJobs[job.id];
-    for (const mode of ["clear", "hybrid", "boss"]) {
+    for (const mode of ["clear", "boss"]) {
       const expected = recommendedSkill(source[mode]);
       assert.equal(job.modes[mode].skill, expected, `${job.name} ${mode} focus`);
       assert.equal(job.modes[mode].deity, expected, `${job.name} ${mode} Lv20 deity`);
       checked++;
     }
     const raid = job.modes.raid;
-    const baseMode = job.id==="assassin_cross"&&JSON.stringify(source.katar.slots5)===JSON.stringify(raid.slots5)?"katar":["hybrid", "boss", "clear"].find(mode => JSON.stringify(job.modes[mode].slots5) === JSON.stringify(raid.slots5));
-    assert.ok(baseMode, `${job.name} raid must reuse a documented flow`);
+    const baseMode="raidCore";
+    assert.deepEqual(raid.slots5,source.raidCore.slots5.map(x=>Array.isArray(x)?x[0]:x));
     const raidGuide = JSON.parse(html.match(/const RAID_BUILDS = (.*?);/)[1]).abyss_03.jobs[job.id];
     const expected = recommendedSkill({...source[baseMode], skills: raidGuide.skills || source[baseMode].skills});
     assert.equal(raid.skill, expected, `${job.name} raid focus`);
     assert.equal(raid.deity, expected, `${job.name} raid Lv20 deity`);
     checked++;
   }
-  assert.equal(checked, 68);
+  assert.equal(checked, 51);
 });
 
 test("full Job 100 builds use independent first and main talent budgets",()=>{
@@ -130,11 +130,11 @@ test("full Job 100 builds use independent first and main talent budgets",()=>{
     const extended=["ninja","gunslinger"].includes(entry.id);
     const spent=tree=>tree?.nodes.reduce((total,node)=>total+node[3],0)??0;
     for(const k of ["first","raid_first"]) assert.equal(spent(entry.trees[k]),extended?0:50,entry.id+"/"+k);
-    for(const k of ["clear","hybrid","boss","raid"]) assert.equal(spent(entry.trees[k]),100,entry.id+"/"+k);
+    for(const k of ["clear","boss","raid"]) assert.equal(spent(entry.trees[k]),100,entry.id+"/"+k);
   }
 });
 
-test("all 68 automatic talent trees match the four builds.html tree sources", () => {
+test("all 51 automatic talent trees match the three builds.html tree sources", () => {
   const html = fs.readFileSync(new URL("../ro-survivors-frontend-2026-12-02/builds.html", import.meta.url), "utf8");
   const sourceTree = name => {
     const match = html.match(new RegExp(`const ${name} = (.*?);`));
@@ -143,7 +143,6 @@ test("all 68 automatic talent trees match the four builds.html tree sources", ()
   };
   const sources = {
     clear: sourceTree("ALL_TREES"),
-    hybrid: sourceTree("HYBRID_TREES"),
     boss: sourceTree("BOSS_TREES"),
     raid: sourceTree("RAID_TREES").abyss_03,
   };
@@ -159,12 +158,12 @@ test("all 68 automatic talent trees match the four builds.html tree sources", ()
   };
   let checked = 0;
   for (const job of LOADOUT_JOBS) {
-    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+    for (const mode of ["clear", "boss", "raid"]) {
       assert.deepEqual(job.trees[mode], compactTree(sources[mode][job.id]), `${job.name} ${mode} talent tree`);
       checked++;
     }
   }
-  assert.equal(checked, 68);
+  assert.equal(checked, 51);
 });
 
 test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for owner, adjusts talents, and round-trips custom presets", () => {
@@ -480,7 +479,7 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
   for (const bj of jobs) {
     const lj = LOADOUT_JOBS.find(x => x.id === bj.id);
     assert.ok(lj, `missing job ${bj.id}`);
-    for (const mode of ["clear", "hybrid", "boss"]) {
+    for (const mode of ["clear", "boss"]) {
       const bSlots = (bj[mode].slots5 || []).map(x => Array.isArray(x) ? x[0] : x);
       assert.deepEqual(lj.modes[mode].slots5, bSlots, `${bj.id}.${mode} slots5 out of sync with builds.html`);
       const zh = SKILL_ZH[lj.modes[mode].skill];
@@ -512,7 +511,7 @@ test("standalone-loadout-data.js stays synced with builds.html slots5 and focus 
   for (const lj of LOADOUT_JOBS) {
     const bj = jobs.find(x => x.id === lj.id);
     const rj = RAID_BUILDS.abyss_03.jobs[lj.id];
-    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+    for (const mode of ["clear", "boss", "raid"]) {
       const src = mode === "raid" ? rj : bj[mode];
       const g = lj.modes[mode].gear;
       const wMatch = src.weapon.match(/#(\d+)/);
@@ -599,7 +598,7 @@ test("standalone-loadout-data.js squad configs stay synced with builds.html PART
     assert.ok(lj, `missing job ${r.id}`);
     const preset = PARTY_PRESETS[JOB_PARTY_KEY[r.id]];
     assert.ok(preset, `missing PARTY_PRESETS for ${r.id}`);
-    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+    for (const mode of ["clear", "boss", "raid"]) {
       const sq = lj.modes[mode].squad;
       assert.ok(sq, `missing squad for ${r.id}.${mode}`);
       const mObj = preset[mode];
@@ -731,8 +730,6 @@ test("same-job pet guidance distinguishes clear and boss categories without clai
   assert.notEqual(sniper.petGuide.clear,sniper.petGuide.boss);
   assert.match(sniper.petGuide.clear,/黑蛇王|卡崙寶寶/);
   assert.match(sniper.petGuide.boss,/哥布靈首領/);
-  const hybrid=recommendedPetsForMode(sniper,"hybrid",[],{});
-  assert.match(hybrid.source,/清圖.*打王.*通用說明/);
 });
 
 
@@ -765,13 +762,13 @@ test("loadout source status fingerprint tracks the exact published builds.html",
   const crypto=await import("node:crypto");
   assert.equal(LOADOUT_SOURCE.page,"builds.html");
   assert.equal(LOADOUT_SOURCE.jobs,17);
-  assert.equal(LOADOUT_SOURCE.modesPerJob,4);
+  assert.equal(LOADOUT_SOURCE.modesPerJob,3);
   assert.equal(LOADOUT_SOURCE.sha256,crypto.createHash("sha256").update(fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html")).digest("hex").slice(0,16));
 });
 
 test("Soul linker uses a legal rod in all four guides and equips one Time Holder per flow", () => {
   const job = LOADOUT_JOBS.find(j => j.id === "soul_linker");
-  for (const mode of ["clear","hybrid","boss","raid"]) {
+  for (const mode of ["clear","boss","raid"]) {
     assert.deepEqual(job.modes[mode].gear.weapon,[1648]);
     assert.equal(job.modes[mode].cards.weapon.filter(id=>id===4625).length,1);
   }
@@ -883,7 +880,7 @@ test("boss armor, twin accessories and Gypsy mastery follow the guide",()=>{
     for(const [slot,item] of Object.entries(slots)) assert.deepEqual(gear[slot],[item],key+" "+slot);
   }
   const job=LOADOUT_JOBS.find(j=>j.id==="gypsy");
-  for(const mode of ["clear","hybrid","raid"]){
+  for(const mode of ["clear","raid"]){
     assert.ok(job.trees[mode].nodes.some(([b,r,c,p])=>b===0&&r===2&&c===6&&p===5));
   }
 });
@@ -1031,9 +1028,7 @@ test("T4 recommendations keep weapon alternatives separate from armor and active
   assert.deepEqual(modes("ninja").raid.weaponSkills, ["kunai","huuma","lightning_strike"]);
   assert.deepEqual(modes("ninja").raid.gearSkills, ["kunai","huuma"]);
   assert.deepEqual(modes("creator").clear.weaponSkills, ["acid_terror"]);
-  assert.deepEqual(modes("star_gladiator").hybrid.gearSkills, ["solar_burst","falling_star","warmth_sun"]);
   assert.deepEqual(modes("high_wizard").raid.gearSkills, ["meteor_storm","storm_gust"]);
-  assert.deepEqual(modes("soul_linker").hybrid.gearSkills, ["esma","estun"]);
   const smith = modes("whitesmith").clear;
   assert.deepEqual(smith.gearSkills, ["basic","axe_tornado"]);
   assert.ok(smith.skillIds.includes("axe_tornado"));
@@ -1058,13 +1053,12 @@ test("All built-in jobs exclude custom-only skill recipes including alternative 
       }
     }
   }
-  assert.equal(count,68);
+  assert.equal(count,51);
 });
 
 test("wizard weapons follow the skill and raid presets",()=>{
   const modes=LOADOUT_JOBS.find(j=>j.id==="high_wizard").modes;
   assert.deepEqual(modes.clear.cards.weapon,[4147,4121,4625,4318]);
-  assert.deepEqual(modes.hybrid.cards.weapon,[4137,4137,4625,4147]);
   assert.deepEqual(modes.raid.cards.weapon,[4137,4137,4147,4625]);
 });
 
@@ -1076,7 +1070,7 @@ test("card update compatibility across the staged builds",async()=>{
   const data=[card(999001,"headgear",1),card(999002,"headgear",42),card(999003,"accessory",7),
     card(999004,"headgear",999),{...card(999005,"shoes",1),uniquePerCharacter:true},card(4225,"accessory",1)];
   const scan=indexCardUpdates(Object.fromEntries(data.map(c=>[c.id,c])),LOADOUT_JOBS);
-  assert.equal(scan.profiles.size,68);
+  assert.equal(scan.profiles.size,51);
   assert.deepEqual(scan.review,[999002,999004,999005]);
   for(const slots of scan.profiles.values()){
     for(const key of ["head_top","head_mid","head_low"])assert.deepEqual(slots[key],[999001]);
@@ -1108,7 +1102,7 @@ test("screen upstream core card definitions against every staged loadout",async 
     if(bonuses.every(x=>x.group.id))registry[id]={id:Number(id),compound:slot,bonuses};
   }
   const scan=indexCardUpdates(registry,LOADOUT_JOBS);
-  assert.equal(scan.profiles.size,68);
+  assert.equal(scan.profiles.size,51);
   for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes)){
     const profile=scan.profiles.get(job.id+"/"+mode);
     assert(profile);
@@ -1140,11 +1134,11 @@ test("MVP merchant override and awakened talent allocations",()=>{
   assert.equal(points("gunslinger","boss",1,7,2),0);
 });
 
-test("Star Gladiator first trees and Gunslinger hybrid match their selected skills",()=>{
-  for(const [id,key,b,r,c,rank] of [["star_gladiator","boss_first",1,1,3,0],["star_gladiator","boss_first",1,2,3,3],["star_gladiator","clear_first",1,1,2,0],["star_gladiator","clear_first",1,2,3,3],["star_gladiator","clear_first",1,3,3,1],["gunslinger","hybrid",0,2,4,2],["gunslinger","hybrid",2,2,3,1]]){
+test("Star Gladiator first trees match their selected skills",()=>{
+  for(const [id,key,b,r,c,rank] of [["star_gladiator","boss_first",1,1,3,0],["star_gladiator","boss_first",1,2,3,3],["star_gladiator","clear_first",1,1,2,0],["star_gladiator","clear_first",1,2,3,3],["star_gladiator","clear_first",1,3,3,1]]){
     const tree=LOADOUT_JOBS.find(j=>j.id===id).trees[key];
     assert.equal(tree.nodes.find(n=>n[0]===b&&n[1]===r&&n[2]===c)?.[3]??0,rank);
-    assert.equal(tree.nodes.reduce((n,v)=>n+v[3],0),key==="hybrid"?100:50);
+    assert.equal(tree.nodes.reduce((n,v)=>n+v[3],0),50);
   }
 });
 
@@ -1316,9 +1310,7 @@ test("autoSwitchRecommendedPet switches to top owned mode pet, falls back to bud
 test("T4 priorities keep raid independent and preserve fallback order", () => {
   for (const [id, mode, order] of [
     ["whitesmith","clear",["basic","axe_tornado"]],
-    ["whitesmith","hybrid",["basic","axe_tornado"]],
     ["whitesmith","raid",["basic","axe_tornado"]],
-    ["star_gladiator","hybrid",["solar_burst","falling_star","warmth_sun"]],
     ["soul_linker","clear",["estin","esma"]],
     ["star_gladiator","raid",["falling_star","warmth_sun"]]
   ]) {
@@ -1330,7 +1322,7 @@ test("T4 priorities keep raid independent and preserve fallback order", () => {
 });
 
 // Simulated histories only. No combat or live account access.
-test("68 flows calibrate with matching history only and deliver each missing recommendation once", async () => {
+test("51 flows calibrate with matching history only and deliver each missing recommendation once", async () => {
   const {learnFlow,supplyGear}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
   let checked=0;
   for(const job of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(job.modes)){
@@ -1344,7 +1336,7 @@ test("68 flows calibrate with matching history only and deliver each missing rec
     const hero={inventory:[],job:job.baseJob},account={};
     assert.equal(supplyGear(ctx,hero,spec,account).length,0);
     assert.equal(learnFlow(ctx,hero,job,mode,history,Array(5).fill({...row,squad:2})),spec);
-    const locked=job.id==="assassin_cross"&&["clear","hybrid"].includes(mode);
+    const locked=job.id==="assassin_cross"&&["clear"].includes(mode);
     if(locked)row.vk=1;else if(job.id==="assassin_cross"&&mode==="raid")row.vk=0;
     const learned=learnFlow(ctx,hero,job,mode,history,Array(5).fill(row));
     assert.equal(learned.skill,locked?spec.skill:next);assert.equal(learned.deity,locked?spec.deity:next);
@@ -1360,7 +1352,7 @@ test("68 flows calibrate with matching history only and deliver each missing rec
     }
     checked++;
   }
-  assert.equal(checked,68);
+  assert.equal(checked,51);
 });
 
 test("Assassin Cross presets: clear uses Blood and Long-Handle Daggers + Venom Knife, Katar modes stay capped",()=>{
@@ -1541,15 +1533,15 @@ test("Venom orange choices cap crit, honor limited stocks and account for splash
  assert.equal(pick(.2,1.7,{"o.area.4":1}).length,1);
 });
 
-test("Assassin hybrid and raid alternate keep venom talents and independent samples",async()=>{
+test("Assassin raid alternate keep venom talents and independent samples",async()=>{
  const {raidChoice,raidVariant,learnFlow,recommendedJewelsForSlot}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
- const j=LOADOUT_JOBS.find(j=>j.id==="assassin_cross"),alt=raidVariant(j,1),h=j.modes.hybrid;
+ const j=LOADOUT_JOBS.find(j=>j.id==="assassin_cross"),alt=raidVariant(j,1),h=j.raidDual.spec;
  assert.deepEqual(h.skillIds,j.modes.clear.skillIds);
- assert.deepEqual(j.trees.hybrid,j.trees.clear);
+ assert.deepEqual(j.raidDual.tree,j.trees.clear);
  assert.deepEqual(alt.trees.raid_first,j.trees.clear_first);
  assert.deepEqual(alt.modes.raid.cards.acc1,[4144,4384]);
  assert.deepEqual(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4140).length,3);
- for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"hybrid",slot,{}),Array(2).fill("y.venom_knife.haste.4"));
+ for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"raid",slot,{}),Array(2).fill("y.venom_knife.haste.4"));
  const key=JSON.stringify(["abyss","普通",1]);
  const batch=(vk,deaths,win)=>Array.from({length:3},()=>({auto:true,job:j.id,mode:"raid",stage:"abyss",cardDifficulty:"普通",vk,deaths,win,total:100,sums:[["venom_knife",90]]}));
  const k=batch(0,1,false),v=batch(1,0,true),fail=batch(1,0,false);
@@ -1561,13 +1553,13 @@ test("Assassin hybrid and raid alternate keep venom talents and independent samp
  assert.equal(learnFlow({}, {},alt,"raid",{n:6,key},[...v,...v,...k]).calibration.samples,6);
 });
 
-test("68 plans score solo and active parties; MVP ignores all virtual teammates",async()=>{
+test("51 plans score solo and active parties; MVP ignores all virtual teammates",async()=>{
  const {scoringProfile,flowFactor}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  const members=["tank","heal","aid","strike"].map((role,i)=>({role,job:"j"+i,stance:!i}));
  let n=0;
  for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes)){
    const base=scoringProfile(mode,null);
-   assert.equal(base.boss,{clear:.05,hybrid:.2,boss:1,raid:.3}[mode]);
+   assert.equal(base.boss,{clear:.05,boss:1,raid:.3}[mode]);
    for(let count=1;count<=5;count++){
      const config={enabled:true,count,members},score=scoringProfile(mode,config);
      if(mode==="boss"||count===1)assert.deepEqual(score,base);
@@ -1580,9 +1572,7 @@ test("68 plans score solo and active parties; MVP ignores all virtual teammates"
      n++;
    }
  }
- assert.equal(n,340);
- const skill="advanced_sharpshot";
- assert.ok(Math.abs(flowFactor(skill,"hybrid")-.8*flowFactor(skill,"clear")-.2*flowFactor(skill,"boss"))<1e-8);
+ assert.equal(n,255);
  assert.ok(scoringProfile("raid").magic>scoringProfile("clear").magic);
 });
 test("Learning uses exact active team, jobs and stance, keeps legacy solo and excludes unclassified parties",async()=>{
@@ -1696,13 +1686,13 @@ test("Time Holder and Golden Thief Bug presets preserve the other sockets and du
     const g=(spec.cards.shield||[]).filter(id=>id===4128).length;
     assert.equal(w,Number(["high_wizard","professor","high_priest","soul_linker"].includes(j.id)));
     if(g){
-      assert.ok(["clear","hybrid"].includes(mode));
+      assert.ok(["clear"].includes(mode));
       assert.deepEqual(spec.cards.shield,[4128,4138]);
       assert.equal(spec.gear.shield[0],2110);
     }
     time+=w;gold+=g;
   }
-  assert.deepEqual([time,gold],[16,20]);
+  assert.deepEqual([time,gold],[12,10]);
 });
 
 test("Leiji scores shield exposure before reallocating capped blue and orange sockets",async()=>{
@@ -1809,7 +1799,7 @@ test("Second phase MVP orange presets keep one rate gem only on Gunslinger",()=>
 });
 test("13 talent presets retain full budgets and weapon-aware passives",()=>{
  const job=id=>LOADOUT_JOBS.find(j=>j.id===id);
- for(const mode of ["clear","hybrid","boss","raid"]){
+ for(const mode of ["clear","boss","raid"]){
    for(const [id,b,r,c] of [["lord_knight",2,1,3],["paladin",0,6,3],["high_priest",1,3,3]]){
      const tree=job(id).trees[mode];
      assert.equal(tree.nodes.reduce((n,x)=>n+x[3],0),100);
@@ -1830,9 +1820,9 @@ test("Talent adjustment skips progression, unrelated presets and insufficient hi
 test("Reviewed skill presets protect the five slots and adapt to danger and clearing",async()=>{
  const {learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  for(const [id,mode,skill] of [
-  ...["clear","hybrid","boss","raid"].map(mode=>["paladin",mode,"spear_quicken"]),
+  ...["clear","boss","raid"].map(mode=>["paladin",mode,"spear_quicken"]),
   ["champion","boss","advanced_zen"],["professor","raid","heavens_drive"],["high_wizard","raid","meteor_storm"],
-  ["lord_knight","hybrid","advanced_spiral"],["lord_knight","raid","advanced_spiral"]]){
+  ["lord_knight","raid","advanced_spiral"]]){
   const job=LOADOUT_JOBS.find(j=>j.id===id),base=job.modes[mode];
   assert.ok(base.skillIds.includes(skill));
   if(!["champion","paladin"].includes(id)){assert.equal(base.skill,skill);assert.equal(base.deity,skill)}
@@ -1856,9 +1846,6 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
     assert.equal(nodes.reduce((a,v)=>a+v[3],0),100);
     assert.ok(nodes.some(v=>v.join()===[b,r,c,points].join()));
   }
-  const sage=job("professor").modes.hybrid;
-  assert.equal(sage.skill,"heavens_drive");assert.equal(sage.deity,sage.skill);
-  assert.deepEqual(["weapon","shield","acc1","acc2"].map(s=>sage.testedJewels[s]),["r.heavens_drive.4","r.heavens_drive.4","y.heavens_drive.haste.4","y.heavens_drive.area.4"].map(k=>[k,k]));
   function sample(id,mode,sums,pulseStats,pressure=true,n=6){
     const j=job(id),base=j.modes[mode],current=base.skillIds;
     const ctx={flowSkills:()=>new Map([...current,"warmth_sun","flaming_petals"].map(k=>[k,{deity:true}])),
@@ -1867,7 +1854,7 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
       kills:pressure&&i<3?100:300,total:100,sums:Object.entries(sums),activeSkills:current,pulseStats}));
     return learnFlow(ctx,{talents:{"star_gladiator.0.s1bf":1}},j,mode,{n,key:JSON.stringify(["map","普通",1]),deaths:0},rows);
   }
-  for(const [id,mode,k] of [["stalker","hybrid","back_stab"],["stalker","raid","back_stab"],["sniper","clear","detecting"]]){
+  for(const [id,mode,k] of [["stalker","raid","back_stab"],["sniper","clear","detecting"]]){
     const args=[id,mode,{[k]:20}];
     assert.equal(sample(...args,{k:{[k]:10}}).calibration.useReset,true);
     assert.equal(sample(...args,{k:{[k]:10},r:{[k]:0}}).calibration.useReset,false);
@@ -1879,17 +1866,13 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
   const fire=sample("star_gladiator","boss",{warmth_sun:12},{b:{warmth_sun:6}});
   assert.equal(fire.calibration.shares.warmth_sun,.12);
   assert.match(fire.calibration.skillReason,/6.0%/);
-  const sageRun=h=>sample("professor","hybrid",{heavens_drive:20,advanced_soul_burn:50},{p:{heavens_drive:5},h:{heavens_drive:h}},false);
-  assert.equal(sageRun(20).skill,"heavens_drive");
-  const boss=sageRun(4);assert.equal(boss.deity,"advanced_soul_burn");
-  assert.deepEqual(boss.testedJewels.acc2,Array(2).fill("y.advanced_soul_burn.area.4"));
 });
 
-test("Abbey defaults cover only the 16 caster flows and two Napalm profiles",()=>{
+test("Abbey defaults cover only the 12 caster flows and one Napalm profile",()=>{
   let count=0;
   for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
     const magic=["high_wizard","professor","high_priest","soul_linker"].includes(j.id);
-    const napalm=j.id==="high_wizard"&&["hybrid","boss"].includes(mode);
+    const napalm=j.id==="high_wizard"&&["boss"].includes(mode);
     const ids=Object.values(s.cards).flat();
     assert.equal(ids.filter(id=>id===4145).length,Number(magic));
     assert.equal(ids.filter(id=>id===4438).length,Number(napalm));
@@ -1900,7 +1883,7 @@ test("Abbey defaults cover only the 16 caster flows and two Napalm profiles",()=
     }
     count+=ids.filter(id=>id===4145||id===4438).length;
   }
-  assert.equal(count,18);
+  assert.equal(count,13);
 });
 test("Abbey decisions separate cast, spell tags, race, control, recovery and party",async()=>{
   const {abbeyContext,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
@@ -1922,9 +1905,9 @@ test("Abbey decisions separate cast, spell tags, race, control, recovery and par
 });
 
 test("Abbey: six weapon and ten head defaults, no armor override",()=>{
- const targets={clear:["paladin","high_wizard","professor","sniper","stalker","star_gladiator","gunslinger"],hybrid:["professor","sniper","star_gladiator"]};
+ const targets={clear:["paladin","high_wizard","professor","sniper","stalker","star_gladiator","gunslinger"]};
  for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
-   assert.equal(s.gear.weapon[0]===1265,j.id==="stalker"||j.id==="assassin_cross"&&["clear","hybrid"].includes(mode));
+   assert.equal(s.gear.weapon[0]===1265,j.id==="stalker"||j.id==="assassin_cross"&&["clear"].includes(mode));
    assert.equal(s.gear.head_top[0]===5013,!!targets[mode]?.includes(j.id));
    assert.notEqual(s.gear.armor[0],2311);
  }
@@ -1953,7 +1936,7 @@ test("Abbey: evaluate the whole dagger pair, preserve sockets and exclude locked
  assert.equal(new Set(Object.values(hero.equipped)).size,2);
  assert.equal(swap(),"");
 });
-test("Abbey: fur is conditional for all raids and six non-raid defensive profiles, not overflow reduction",async()=>{
+test("Abbey: fur is conditional for all raids and three non-raid defensive profiles, not overflow reduction",async()=>{
  const {adaptOutfit,scoringProfile,slotSkills}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  let switches=0;
  for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
@@ -1969,7 +1952,7 @@ test("Abbey: fur is conditional for all raids and six non-raid defensive profile
    if(swap())switches++;
    assert.equal(hero.equipped.armor==="fur",mode==="raid"||["lord_knight","paladin","high_priest"].includes(j.id)&&mode!=="boss");
  }
- assert.equal(switches,23);
+ assert.equal(switches,20);
 });
 test("Abbey: measured area damage and density adjust coverage while single-target MVP ignores it",async()=>{
  const {abbeyHeadProfile,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");

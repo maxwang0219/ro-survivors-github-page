@@ -286,7 +286,7 @@ const roles={聖:{job:"crusader",role:"tank",stance:true},補:heal,巫:{job:"wiz
   獵:{job:"hunter",role:"strike"},舞:{job:"bard",role:"aid"},刺:strike,援:{job:"priest",role:"reserve"}};
 for(const size of [2,3,4,5])test("Leiji guide parties of "+size+" clear, rescue and return to combat",()=>{
   const codes=[...guide.matchAll(/(?:clear|hybrid|boss|raid): "([^"]+)"/g)];
-  assert.ok(codes.length>=68);
+  assert.ok(codes.length>=51);
   for(const [,code] of codes){
     const rows=[...code.slice(0,size-1)].map(x=>roles[x]);
     const {game,squad,hits}=setup(rows,{hp:100,enemies:[],pickups:[],_m7Q:{plan:{strategy:"crowd"}}});

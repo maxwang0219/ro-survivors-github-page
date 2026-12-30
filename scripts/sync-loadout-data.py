@@ -16,23 +16,23 @@ TIPS_HTML = ROOT / "tips.html"
 OUT_JS = ROOT / "standalone-loadout-data.js"
 
 JOB_META = {
-    "lord_knight": {"base": "knight", "clearSkill": "bowling_bash", "hybridSkill": "bowling_bash", "bossSkill": "advanced_spiral", "bossGearSkill": "pierce", "w": [1138, 13420], "wBoss": [1466, 1477, 1416], "s": [2115, 2114], "2h": False},
-    "paladin": {"base": "crusader", "clearSkill": "grand_cross", "hybridSkill": "advanced_martyr", "hybridGearSkill": "grand_cross", "bossSkill": "holy_cross", "w": [1138, 13420], "s": [2115, 2114], "2h": False},
-    "high_wizard": {"base": "wizard", "clearSkill": "storm_gust", "hybridSkill": "advanced_napalm_vulcan", "hybridGearSkill": "meteor_storm", "bossSkill": "advanced_napalm_vulcan", "bossGearSkill": "meteor_storm", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
-    "professor": {"base": "sage", "clearSkill": "heavens_drive", "hybridSkill": "advanced_soul_burn", "hybridGearSkill": "earth_spike", "bossSkill": "earth_spike", "w": [1558, 1557], "s": [2115, 2114], "2h": False},
-    "sniper": {"base": "hunter", "clearSkill": "phantasmic_arrow", "hybridSkill": "beast_strafing", "bossSkill": "beast_strafing", "w": [1722], "s": [], "2h": True},
-    "clown": {"base": "bard", "gender": "m", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1913], "s": [2115, 2114], "2h": False},
-    "gypsy": {"base": "bard", "gender": "f", "clearSkill": "arrow_vulcan", "hybridSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1964], "s": [2115, 2114], "2h": False},
-    "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "hybridSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1557, 1528], "s": [2115, 2114], "2h": False},
-    "champion": {"base": "monk", "clearSkill": "finger_offensive", "hybridSkill": "advanced_investigate", "hybridGearSkill": "asura_strike", "bossSkill": "asura_strike", "w": [1813, 1812], "wBoss": [1812, 1813], "s": [2115, 2114], "2h": False},
-    "assassin_cross": {"base": "assassin", "clearSkill": "venom_knife", "hybridSkill": "advanced_soul_rend", "hybridGearSkill": "sonic_blow", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
-    "stalker": {"base": "rogue", "clearSkill": "raid", "hybridSkill": "back_stab", "bossSkill": "back_stab", "w": [1265, 1216, 13046, 1234, 1228], "s": [2115, 2114], "2h": False},
-    "whitesmith": {"base": "blacksmith", "clearSkill": "axe_tornado", "hybridSkill": "advanced_cart_termination", "hybridGearSkill": "mammonite", "bossSkill": "mammonite", "w": [1304], "wBoss": [1528, 1304, 1370], "s": [2115, 2114], "2h": False},
-    "creator": {"base": "alchemist", "clearSkill": "advanced_sphere_mine", "clearGearSkill": "acid_terror", "hybridSkill": "advanced_acid_bomb", "hybridGearSkill": "acid_terror", "bossSkill": "advanced_acid_bomb", "bossGearSkill": "acid_terror", "w": [1528], "s": [2115, 2114], "2h": False},
-    "star_gladiator": {"base": "star_gladiator", "clearSkill": "solar_burst", "hybridSkill": "solar_burst", "bossSkill": "falling_star", "w": [1813], "s": [2115, 2114], "2h": False},
-    "soul_linker": {"base": "soul_linker", "clearSkill": "estin", "hybridSkill": "esma", "bossSkill": "esma", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
-    "ninja": {"base": "ninja", "clearSkill": "huuma", "hybridSkill": "kunai", "bossSkill": "kunai", "w": [13301, 13303], "wBoss": [13001, 13301, 13303], "s": [], "sBoss": [2115, 2114], "2h": True, "2hBoss": False},
-    "gunslinger": {"base": "gunslinger", "clearSkill": "desperado", "hybridSkill": "tracking", "bossSkill": "tracking", "w": [13160, 13152], "s": [], "2h": True},
+    "lord_knight": {"base": "knight", "clearSkill": "bowling_bash", "bossSkill": "advanced_spiral", "bossGearSkill": "pierce", "w": [1138, 13420], "wBoss": [1466, 1477, 1416], "s": [2115, 2114], "2h": False},
+    "paladin": {"base": "crusader", "clearSkill": "grand_cross", "bossSkill": "holy_cross", "w": [1138, 13420], "s": [2115, 2114], "2h": False},
+    "high_wizard": {"base": "wizard", "clearSkill": "storm_gust", "bossSkill": "advanced_napalm_vulcan", "bossGearSkill": "meteor_storm", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
+    "professor": {"base": "sage", "clearSkill": "heavens_drive", "bossSkill": "earth_spike", "w": [1558, 1557], "s": [2115, 2114], "2h": False},
+    "sniper": {"base": "hunter", "clearSkill": "phantasmic_arrow", "bossSkill": "beast_strafing", "w": [1722], "s": [], "2h": True},
+    "clown": {"base": "bard", "gender": "m", "clearSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1913], "s": [2115, 2114], "2h": False},
+    "gypsy": {"base": "bard", "gender": "f", "clearSkill": "arrow_vulcan", "bossSkill": "arrow_vulcan", "w": [1964], "s": [2115, 2114], "2h": False},
+    "high_priest": {"base": "priest", "clearSkill": "magnus_exorcismus", "bossSkill": "magnus_exorcismus", "w": [1557, 1528], "s": [2115, 2114], "2h": False},
+    "champion": {"base": "monk", "clearSkill": "finger_offensive", "bossSkill": "asura_strike", "w": [1813, 1812], "wBoss": [1812, 1813], "s": [2115, 2114], "2h": False},
+    "assassin_cross": {"base": "assassin", "clearSkill": "venom_knife", "bossSkill": "sonic_blow", "w": [1262], "s": [], "2h": True},
+    "stalker": {"base": "rogue", "clearSkill": "raid", "bossSkill": "back_stab", "w": [1265, 1216, 13046, 1234, 1228], "s": [2115, 2114], "2h": False},
+    "whitesmith": {"base": "blacksmith", "clearSkill": "axe_tornado", "bossSkill": "mammonite", "w": [1304], "wBoss": [1528, 1304, 1370], "s": [2115, 2114], "2h": False},
+    "creator": {"base": "alchemist", "clearSkill": "advanced_sphere_mine", "clearGearSkill": "acid_terror", "bossSkill": "advanced_acid_bomb", "bossGearSkill": "acid_terror", "w": [1528], "s": [2115, 2114], "2h": False},
+    "star_gladiator": {"base": "star_gladiator", "clearSkill": "solar_burst", "bossSkill": "falling_star", "w": [1813], "s": [2115, 2114], "2h": False},
+    "soul_linker": {"base": "soul_linker", "clearSkill": "estin", "bossSkill": "esma", "w": [1613, 1648], "s": [2115, 2114], "2h": False},
+    "ninja": {"base": "ninja", "clearSkill": "huuma", "bossSkill": "kunai", "w": [13301, 13303], "wBoss": [13001, 13301, 13303], "s": [], "sBoss": [2115, 2114], "2h": True, "2hBoss": False},
+    "gunslinger": {"base": "gunslinger", "clearSkill": "desperado", "bossSkill": "tracking", "w": [13160, 13152], "s": [], "2h": True},
 }
 
 MAGIC_JOBS = {"high_wizard", "professor", "high_priest", "soul_linker"}
@@ -200,7 +200,7 @@ def cards_from_builds(jid, mode, two_hand, src, card_names, card_map, fb):
     if 4324 in acc and 4331 not in acc and (mode == "boss" or jid in CRIT_CLEAR_JOBS):
         replacement = 4331
     acc = [replacement if card_id == 4324 else card_id for card_id in acc]
-    # 歐西里斯 (#4144) is mandatory and non-replaceable in accessory slots for all 17 jobs x 4 modes
+    # 歐西里斯 (#4144) is mandatory and non-replaceable in accessory slots for all 17 jobs x 3 modes
     if 4144 not in acc:
         dup_idx = next((idx for idx in range(len(acc) - 1, -1, -1) if acc.count(acc[idx]) > 1), len(acc) - 1)
         acc[dup_idx] = 4144
@@ -256,7 +256,7 @@ def parse_squad_from_builds():
         preset = presets.get(pkey, {})
         self_tank = bool(preset.get("selfTank", False))
         out[jid] = {}
-        for mode in ("clear", "hybrid", "boss", "raid"):
+        for mode in ("clear", "boss", "raid"):
             m_obj = preset.get(mode, {})
             code = m_obj.get("p5", "")
             p1 = m_obj.get("p1", "")
@@ -383,19 +383,15 @@ def cards_for(jid, mode, two_hand):
     is_magic = jid in MAGIC_JOBS
     is_ranged = jid in RANGED_JOBS
     if is_magic:
-        w = [4625, 4147, 4147, 4318] if mode == "clear" else ([4251, 4251, 4625, 4147] if mode == "hybrid" else [4251, 4251, 4251, 4625])
+        w = [4625, 4147, 4147, 4318] if mode == "clear" else [4251, 4251, 4251, 4625]
     elif jid == "creator" and mode == "boss":
         w = [4137, 4137, 4140, 4140]
-    elif jid == "creator" and mode == "hybrid":
-        w = [4137, 4137, 4147, 4115]
     elif jid == "creator" and mode == "raid":
         w = [4137, 4137, 4137, 4115]
     elif jid == "clown" and mode == "clear":
         w = [4305, 4147, 4318, 4323]
     elif mode == "clear":
         w = [4305, 4246, 4147, 4115] if jid in CRIT_CLEAR_JOBS else [4305, 4147, 4318, 4115]
-    elif mode == "hybrid":
-        w = [4140, 4305, 4147, 4115]
     elif mode == "raid":
         w = [4140, 4140, 4305, 4126] if jid in RAID_BOSS_WEAPON_JOBS else [4140, 4305, 4147, 4115]
     else:
@@ -405,7 +401,7 @@ def cards_for(jid, mode, two_hand):
         s = []
     elif mode == "clear":
         s = [4277, 4277] if jid in ("clown", "gypsy") else [4243, 4138]
-    elif mode in ("hybrid", "raid"):
+    elif mode == "raid":
         s = [4253, 4277] if jid in ("clown", "gypsy") else [4253, 4138]
     else:
         s = [4253, 4277] if jid in ("clown", "gypsy") else ([4253, 95102] if jid == "star_gladiator" else [4253, 4138])
@@ -444,9 +440,6 @@ def cards_for(jid, mode, two_hand):
     if mode == "clear":
         acc1 = [4297, 4324] if is_ranged else [4225, 4324]
         acc2 = [4144, 4225] if is_magic else [4144, 4331]
-    elif mode == "hybrid":
-        acc1 = [4297, 4324] if is_ranged else [4225, 4324]
-        acc2 = [4384, 4385] if is_magic else [4144, 4297 if is_ranged else 4225]
     else:
         acc1 = [4297, 4187] if is_ranged else [4225, 4187]
         acc2 = [4384, 4385] if is_magic else [4144, 4297 if is_ranged else 4187]
@@ -477,7 +470,6 @@ def main():
         if len(raid_abbey) != 17 or set(raid_abbey) != set(raid_abyss):
             raise ValueError("Incomplete Abbey builds")
     all_trees = json.loads(re.search(r"const ALL_TREES = (\{.*?\});", txt).group(1))
-    hybrid_trees = json.loads(re.search(r"const HYBRID_TREES = (\{.*?\});", txt).group(1))
     boss_trees = json.loads(re.search(r"const BOSS_TREES = (\{.*?\});", txt).group(1))
     first_trees = json.loads(re.search(r"const FIRST_TREES = (\{.*?\});", txt).group(1))
     clear_first_trees = json.loads(re.search(r"const CLEAR_FIRST_TREES = (\{.*?\});", txt).group(1))
@@ -510,7 +502,6 @@ def main():
                 "first": compact_tree(first_trees.get(jid), 50, f"{jid}/first") if has_first else None,
                 "raid_first": compact_tree(raid_first_trees.get(jid), 50, f"{jid}/raid_first") if has_first else None,
                 "clear": compact_tree(all_trees.get(jid), 100, f"{jid}/clear"),
-                "hybrid": compact_tree(hybrid_trees.get(jid), 100, f"{jid}/hybrid"),
                 "boss": compact_tree(boss_trees.get(jid), 100, f"{jid}/boss"),
                 "raid": compact_tree(raid_trees.get(jid), 100, f"{jid}/raid"),
                 **({"boss_first": compact_tree(boss_first_trees[jid], 50, f"{jid}/boss_first")} if jid in boss_first_trees else {}),
@@ -519,11 +510,11 @@ def main():
             "modes": {},
             "petGuide": pet_guides[jid],
         }
-        for mode, label in [("clear", "通關推圖流"), ("hybrid", "推圖打王兼顧流"), ("boss", "極限打王MVP流"), ("raid", "特殊副本推圖流（深淵湖地下洞穴）")]:
+        for mode, label in [("clear", "通關推圖流"), ("boss", "極限打王MVP流"), ("raid", "特殊副本推圖流（深淵湖地下洞穴）")]:
             if mode == "raid":
-                rj = raid_abyss.get(jid, {"base": "hybrid", "role": "大型遠征"})
+                rj = raid_abyss.get(jid, {"base": "raidCore", "role": "大型遠征"})
                 base_mode = rj["base"]
-                b = j.get(base_mode) or j["hybrid"]
+                b = j["raidCore"]
                 if rj.get("skills"):
                     b = {**b, "skills": rj["skills"]}
                 is_boss = base_mode == "boss"
@@ -543,7 +534,7 @@ def main():
                     "acc2": [2679],
                 }
                 m_pri, m_sec = parse_stats_pair(rj.get("stats"), stats6)
-                gear_skills = recommended_gear_skills(pools[jid].get("raid", pools[jid][base_mode]), skill_ids)
+                gear_skills = recommended_gear_skills(pools[jid]["raid"], skill_ids)
                 entry["modes"][mode] = {
                     "label": label,
                     "spec": f"深淵湖地下洞穴專用（{rj['role']}）｜{b.get('spec', '').replace('⚡ 全能雙棲：', '')}",
@@ -685,13 +676,15 @@ def main():
                     raise ValueError(f"Invalid orange preset for {jid}/{mode}")
                 key = "recommendedJewels" if "recommendedJewels" in spec else "testedJewels"
                 spec.setdefault(key, {}).update(orange)
+        if jid == "assassin_cross":
+            entry["raidDual"] = j["raidDual"]
         out_jobs.append(entry)
 
     source = {
         "page": "builds.html",
         "sha256": hashlib.sha256(BUILDS_HTML.read_bytes()).hexdigest()[:16],
         "jobs": len(out_jobs),
-        "modesPerJob": 4,
+        "modesPerJob": 3,
     }
     generated = (
         "// Auto-generated from builds.html for 配裝 NPC\nexport const LOADOUT_SOURCE = "

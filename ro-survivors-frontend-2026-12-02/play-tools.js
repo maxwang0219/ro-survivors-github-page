@@ -1,3 +1,5 @@
+import {retireMixedFlow} from './cloud-profile.js';
+try{retireMixedFlow(globalThis.localStorage)}catch{}
 // Custom published edition. Portable exports remain separate from cloud preferences.
 import { skillDamageFactor as squadDamageFactor } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
@@ -942,11 +944,11 @@ export function realRun(game,hero,win,api,points=0){
   if(row.auto){
     const key=row.job+"/"+row.mode;
     const stats={};
-    if(["high_wizard/raid","professor/hybrid","ninja/raid"].includes(key)&&game.flowPulses){
+    if(["high_wizard/raid","ninja/raid"].includes(key)&&game.flowPulses){
       stats.p={};stats.h={};
       for(const [id,[ticks,hits]] of Object.entries(game.flowPulses)){stats.p[id]=ticks;stats.h[id]=hits}
     }
-    if(key==="stalker/raid"||key==="stalker/hybrid"){
+    if(key==="stalker/raid"){
       stats.k={back_stab:game.flowStabs||0};
       if(hero.talents?.["rogue.0.s1af"])stats.r={back_stab:game.flowStabResets||0};
     }
@@ -970,7 +972,7 @@ export function realRun(game,hero,win,api,points=0){
   }
   const history=readPref(k,[]);
   // Only tag runs played with this build. Old unclassified rows stay in the report.
-  if(row.job==="assassin_cross"&&["clear","hybrid","raid"].includes(row.mode)){
+  if(row.job==="assassin_cross"&&["clear","raid"].includes(row.mode)){
     const hands=["weapon","shield"].map(slot=>hero.equipped?.[slot]);
     const dual=hands[0]&&hands[0]!==hands[1]&&hands.every(uid=>uid&&hero.inventory?.some(i=>i.uid===uid&&(i.itemId===1219||i.itemId===1265)));
     if(row.mode!=="raid"||dual||hero.inventory?.some(i=>i.uid===hands[0]&&i.itemId===1262))row.vk=dual?1:0;
@@ -1738,12 +1740,12 @@ export function displayFlowLabel(record){
   return record?.mode==="raid"&&record.kind!=="apply-custom"&&typeof label==="string"
     ?label.replace(/大型副本(?:推圖流?|流派?)?/g,"特殊副本推圖流").replace(/深淵湖(?:地下洞穴)?\s*3(?:F| 樓)/g,"深淵湖地下洞穴"):label;
 }
-export const kitModes={auto:"跟隨配團",clear:"群攻清怪",hybrid:"攻守平衡",boss:"單體爆發",raid:"特殊副本推圖流",safe:"生存保護"};
+export const kitModes={auto:"跟隨配團",clear:"群攻清怪",boss:"單體爆發",raid:"特殊副本推圖流",safe:"生存保護"};
 function defaultKit(strategy,mode,raid){
-  return strategy==="auto"?(raid?"raid":mode):({safe:"safe",speed:"clear",balance:"hybrid",raid:"raid"})[strategy]||mode;
+  return strategy==="auto"?(raid?"raid":mode):({safe:"safe",speed:"clear",balance:raid?"raid":"clear",raid:"raid"})[strategy]||mode;
 }
 export function memberKit(member,config,hero){
-  if(member.kit&&member.kit!=="auto")return member.kit;
+  if(Object.hasOwn(kitModes,member.kit)&&member.kit!=="auto")return member.kit;
   const {mode}=teamFlow(hero);
   return defaultKit(teamStrategy(config),mode,false);
 }

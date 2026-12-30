@@ -120,7 +120,7 @@ test("bag-sale supports force-unprotect for protected/non-class gear while alway
   assert.equal(dom.forceInput.checked, false);
 });
 
-test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with venom_knife) with 0 false positives on all 68 BiS builds", async () => {
+test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with venom_knife) with 0 false positives on all 51 BiS builds", async () => {
   const matcher = createStatSkillMatcher(LOADOUT_JOBS);
   const mkGear = (s1, s2, skill) => ({
     uid: `${s1}-${s2}-${skill}`,
@@ -152,9 +152,9 @@ test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with
   assert.equal(matcher({ uid: "unid", unid: true, affixes: [{ stat: "int", value: 4 }, { stat: "skill", skill: "venom_knife", value: 0.2 }] }), null);
   assert.equal(matcher({ uid: "basic", affixes: [{ stat: "int", value: 4 }, { stat: "dex", value: 4 }, { stat: "basic", value: 0.2 }] }), null);
 
-  // Zero false positives across all 17 jobs x 4 modes (68 builds)
+  // Zero false positives across all 17 jobs x 4 modes (51 builds)
   for (const job of LOADOUT_JOBS) {
-    for (const mode of ["clear", "hybrid", "boss", "raid"]) {
+    for (const mode of ["clear", "boss", "raid"]) {
       const spec = job.modes[mode];
       const p0 = spec.primaryStats[0];
       const s0 = spec.secondaryStats[0] || spec.primaryStats[1];
