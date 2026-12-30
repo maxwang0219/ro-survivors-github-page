@@ -2153,3 +2153,27 @@ test("Wave stat selection follows active skill, not stored default or boss class
   }
  }
 });
+
+import {waveTalentReview} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+test("wave talents protect paths, skill unlocks and emergency plans, leave MVP untouched",()=>{
+  const reg={};
+  for(const [id,skill] of [["unused","old"],["locked","other"],["path","old"],["main","wave"],["thief.2.ambush"],["thief.0.toxicology"]])
+    reg[id]={id,name:id,job:"thief",maxRank:1,mod:skill?{skill,per:{area:.2}}:null};
+  reg.locked.learn=true;reg.path.path="old.a";
+  const ctx={talentsRegistry:reg,lineage:()=>["thief"],stats:()=>({critChance:.9,areaMult:1.5,poisonIntX:2}),
+    canRankTalent:()=>true,talentSelection:()=>[],validateTalents:p=>Object.fromEntries(p),
+    flowSkills:()=>new Map([["wave",{deity:true}],["venom_knife",{}]])};
+  const c={job:"thief",jobLevel:100,talents:{locked:1,path:1,unused:1}},p={focus:"wave",deity:"wave",skills:["wave"]};
+  for(const mode of ["clear","raid"]){
+    assert.equal(waveTalentReview(ctx,c,mode,p,{n:4,revives:3}),"");
+    assert.equal(waveTalentReview(ctx,c,mode,p,null),"");
+    assert.equal(waveTalentReview({...ctx,validateTalents:()=>({})},c,mode,p,{n:4}),"");
+    assert.equal(waveTalentReview({...ctx,flowSkills:()=>new Map()},c,mode,p,{n:4}),"");
+  }
+  assert.equal(waveTalentReview(ctx,c,"boss",p,{n:6},true),"");
+  const low={...ctx,stats:()=>({critChance:.1,poisonIntX:2})};
+  assert.match(waveTalentReview(low,{...c},"clear",p,null,true),/→ main/);
+  assert.match(waveTalentReview(low,{...c},"raid",{...p,skills:["wave","venom_knife"]},{n:5}),/toxicology/);
+  assert.match(waveTalentReview(ctx,c,"raid",p,{n:4}),/ambush/);
+  assert.deepEqual(c.talents,{locked:1,path:1,"thief.2.ambush":1});
+});

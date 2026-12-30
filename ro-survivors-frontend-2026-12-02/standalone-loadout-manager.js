@@ -1648,6 +1648,59 @@ export function wavePressure(rows,profile,history){
 // Never touch custom allocations, progression points or learned skill unlocks.
 const talentVariants=new Map();
 const talentSignature=t=>JSON.stringify(Object.entries(t).filter(([,n])=>n>0).sort());
+// Evaluate after gear, gems and skill selection, never in the combat loop.
+export function waveTalentReview(ctx,c,mode,p,h,manual=false,report=null){
+  if(!["clear","raid"].includes(mode)||c.jobLevel!==100||(!manual&&!(h?.n>=3))||
+    !ctx.talentsRegistry||!ctx.lineage||!ctx.flowSkills||!ctx.stats||!ctx.validateTalents||
+    !ctx.canRankTalent||!ctx.talentSelection||!p?.skills?.includes(p.focus))return "";
+  const party=scoreParty(activeParty(c,mode,ctx));
+  const risk=mode==="raid"&&ctx.raidTier===3?.3:.5;
+  const danger=h?.n>=3&&(h.style==="防禦"||Math.max(h.deaths||0,h.revives||0)>=
+    h.n*(risk+(party.members.some(m=>m.role==="heal")?.1:0)));
+  // Leave the survival allocation produced by tuneFlowTalents intact under pressure.
+  if(danger)return "";
+  const selected=new Set([...p.skills,p.focus,p.deity,"basic","@basic"]);
+  const reg=ctx.talentsRegistry, lineage=ctx.lineage(c.job), stats=ctx.stats(c);
+  const crit=Math.min(1,stats.critChance||0);
+  const poison=["enchant_poison","advanced_deadly_poison","venom_knife","advanced_create_poison"].some(id=>selected.has(id));
+  const area=stats.areaMult||1;
+  const weight=t=>{
+    if(t.id==="thief.2.ambush")return crit>=.5?6*crit:0;
+    if(t.id==="thief.0.toxicology")return poison?2*Math.max(1,stats.poisonIntX||1):0;
+    const id=t.mod?.skill,per=t.mod?.per;
+    if(!per||!p.skills.includes(id))return 0;
+    const coverage=(per.area||0)/area*(p.deity===id?1.5:1)*(h?.waveSlow?2:1);
+    return (id===p.focus?3:id===p.deity?2:1)*(coverage+(per.count||0)*.3+(per.dmg||0)+(per.cd||0));
+  };
+  const sel=ctx.talentSelection(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
+  const candidates=Object.values(reg).filter(t=>lineage.includes(t.job)&&!t.learn&&!t.path&&
+    (c.talents[t.id]||0)<t.maxRank&&weight(t)>0).sort((a,b)=>weight(b)-weight(a));
+  let ranks=c.talents,checks=0;
+  const notes=[];
+  outer:for(const to of candidates){
+    for(const id of Object.keys(ranks)){
+      const from=reg[id],s=from?.mod?.skill;
+      if(!s||selected.has(s)||s.includes(":")||from.learn||from.path||from.job!==to.job||
+        Object.keys(ranks).some(k=>reg[k]?.req===id))continue;
+      if(++checks>24)break outer;
+      const next={...ranks};
+      if(!--next[id])delete next[id];
+      if(!ctx.canRankTalent(to,c.job,c.jobLevel,next,sel))continue;
+      next[to.id]=(next[to.id]||0)+1;
+      const valid=ctx.validateTalents(Object.entries(next),c.job,c.jobLevel,sel);
+      if(talentSignature(valid)!==talentSignature(next))continue;
+      const options=ctx.flowSkills({...c,talents:valid});
+      if(!p.skills.every(k=>options.has(k))||!options.get(p.focus)?.deity||!options.get(p.deity)?.deity)continue;
+      ranks=valid;notes.push(from.name+" → "+to.name);
+      if(notes.length===2)break outer;
+      break;
+    }
+  }
+  if(!notes.length)return "";
+  c.talents=ranks;
+  if(report)report.moved=notes.length;
+  return "清怪天賦 · "+notes.join("、");
+}
 export function tuneFlowTalents(ctx,hero,entry,mode,spec,history,profile){
   if((entry.id==="sniper"&&mode==="clear")||(entry.id==="stalker"&&["raid"].includes(mode)))
     return tuneResetPath(ctx,hero,entry,mode,spec);
@@ -3088,7 +3141,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     changed ||= Object.keys(draft.equipped).some(slot=>draft.equipped[slot]!==hero.equipped[slot]);
     if(meta)meta.note+=" · "+headNote;
   }
-  const talentNote=manualRaid||reviewedFlows.has(job.id+"/"+mode)&&!managedSkills(ctx,rec,base)?"":tuneFlowTalents(ctx,draft,job,mode,spec,history,profile);
+  let talentNote=manualRaid||reviewedFlows.has(job.id+"/"+mode)&&!managedSkills(ctx,rec,base)?"":tuneFlowTalents(ctx,draft,job,mode,spec,history,profile);
   if(talentNote){
     changed=true;
     if(meta)meta.note+=" · "+talentNote;
@@ -3126,6 +3179,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       if(meta&&!meta.manual&&spec.calibration?.skillReason)meta.note+=" · "+spec.calibration.skillReason;
     }
   }else trainingPlan(ctx,rec,spec,base);
+  if(mode!=="boss"&&ctx.session?.plan){
+    const review=waveTalentReview(ctx,draft,mode,ctx.session.plan,history);
+    if(review){changed=true;talentNote+=review;if(meta)meta.note+=" · "+review;}
+  }
   if(!changed && !rolls.size){ctx.bagReady?.();return false;}
   // A preliminary allocation can be undone by the final pass. Skip a no-op save.
   if(!assignedStats&&!reserve?.changed&&!talentNote&&!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
@@ -3501,6 +3558,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const gemNote=refineGemSet(ctx,gemHero,jobEntry.id,mode,spec,profile,history,stashJewels);
   if(gemHero!==target)target.inventory=gemHero.inventory;
   if(spec.alternatives||spec.lockedVenom){const moved=fitSkillTree(ctx,target,{mode:copyClear?"clear":mode,skills:spec.skillIds,focus:spec.skill,deity:spec.deity});cardNote+=" · 天賦調整 "+moved+" 點"}else   if(mode!=="raid"&&spec.calibration&&skillPolicyFor(jobEntry.id,mode))Object.assign(spec,applySkillPolicy(ctx,target,jobEntry,mode,spec,history));
+  gemHero.talents=target.talents;
+  const review=waveTalentReview(ctx,gemHero,mode,{skills:spec.skillIds,focus:spec.skill,deity:spec.deity},history,!!spec.manualPick);
+  if(review){target.talents=gemHero.talents;cardNote+=" · "+review;}
   if(gemNote){
     const keys=SLOTS.flatMap(slot=>target.inventory.find(it=>it.uid===target.equipped[slot])?.jewels||[]);
     const summary=color=>Object.entries(keys.filter(k=>k?.startsWith(color+".")).reduce((a,k)=>{
@@ -4811,7 +4871,9 @@ export function prepareSkillPlan(ctx,c,p,rec,manual){
   }
   const clearKit=mode==="raid"&&rec?.manualPick&&rec.skill===p.focus&&dummyRanks[job+"/clear"]?.some(r=>r[0]===p.focus);
   const n=fitSkillTree(ctx,c,{...p,mode:clearKit?"clear":mode});
-  return {n,record(){
+  const report={moved:0};
+  if(manual)waveTalentReview(ctx,c,mode,p,ctx.waveHistory,true,report);
+  return {n:n+report.moved,record(){
     if(!trainingLearningEnabled()||!manual||!dummyRanks[job+"/"+mode])return;
     const key=skillMemoryKey(c,job,mode,job==="assassin_cross"&&raidHands(c)===1);
     const prev=readSkillMemory(ctx.storage,key),row={skills:p.skills.slice(0,5),focus:p.focus,deity:p.deity};
