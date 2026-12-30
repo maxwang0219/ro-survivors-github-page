@@ -288,6 +288,17 @@ const customOnlyRecipes = new Set([
   "huuma", "kunai", "shuriken", "lightning_strike", "tracking", "desperado",
   "spread_attack", "triple_action", "tornado_kick", "heel_drop"
 ]);
+const bodySlots=["armor","garment","shoes"];
+export function waveBodyPolicy(mode,job,history,stage,party){
+  if(!["clear","raid"].includes(mode)||job==="paladin")return null;
+  const n=history?.n||0, trained=n>=3&&(!stage||!history.stage||history.stage===stage);
+  const risk=trained&&(history.style==="防禦"||Math.max(history.deaths||0,history.revives||0)>=n*.5);
+  const stable=trained&&!risk&&!history.deaths&&!history.revives;
+  const slow=trained&&!!history.waveSlow;
+  const support=party?.members?.some(m=>["heal","tank","cover"].includes(m.role));
+  return {risk,stable,slow,guard:risk?(stage==="abyss_03"?4099:4299):0,
+    move:mode==="raid"?1.4:1.3,life:risk?1:stable?(support?.12:.22):.48};
+}
 export function raidBlue(pair,slot,mode,job,history){
   if(mode!=="raid"||history?.n<3||history?.style!=="防禦"||!pair.includes("b.hp.4"))return pair;
   // Conversion still passes through the actual post-card DR cap in both paths.
@@ -913,7 +924,7 @@ export function stageBuild(job,mode,stage){
   }
   const raid=job.modes.raid;
   const label=patch.label+(venomSpec(raid)?" · 雙短劍毒刃":"");
-  return {...job,modes:{...job.modes,raid:{...raid,label,spec:patch.spec,cards:{...raid.cards,armor:raidArmor(patch.armor)}}}};
+  return {...job,modes:{...job.modes,raid:{...raid,label,spec:patch.spec,cards:{...raid.cards,armor:raidArmor(venomSpec(raid)?job.raidDual.spec.cards.armor:patch.armor)}}}};
 }
 export function raidVariant(job,variant){
   if(job.id!=="assassin_cross")return job;
@@ -922,7 +933,7 @@ export function raidVariant(job,variant){
   const {raid}=job.modes,dual=job.raidDual.spec;
   return {...job,trees:{...job.trees,raid:job.raidDual.tree,raid_first:job.trees.clear_first},
     modes:{...job.modes,raid:{...dual,label:raid.label+" · 雙短劍毒刃",squad:raid.squad,
-      cards:{...dual.cards,armor:raidArmor(raid.cards.armor),acc1:raid.cards.acc1}}}};
+      cards:{...dual.cards,armor:raidArmor(dual.cards.armor),acc1:raid.cards.acc1}}}};
 }
 const weaponKey=(hero,job,mode)=>"ro-survivors.weapon.v1."+hero.id+"."+job+"."+mode;
 function savedWeapon(ctx,key){
@@ -1329,7 +1340,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   const bossWeight=bossPressure?Math.max(.48,profile.boss):profile.boss;
   const large=raid?raidLargeShare(ctx,ctx.flowStage??history?.stage??"abyss_03",bossWeight):null;
   const base=target.stats;
-  const whisper=[base.str,base.vit,base.luk].some(v=>v>=80);
+  const body=waveBodyPolicy(mode,job.id,history,ctx.flowStage||ctx.raidStage,scoreParty(activeParty(target,mode,ctx)));
+  const whisper=body?base.str>=80:[base.str,base.vit,base.luk].some(v=>v>=80);
   function score(){
     for(const {item,i} of [...orange,...blue])item.jewels[i]=null;
     const initial=ctx.stats(draft);
@@ -1369,7 +1381,9 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const sizeBonus=physicalShare*(large??0)*Math.log1p(s.ext?.physicalLargeDamage||0);
     const physicalBonus=physicalShare*Math.log1p(s.ext?.physicalDamage||0);
     const sustain=Math.log1p((s.armor??0)/100)+Math.log1p(5*(s.regen??0)/s.maxHp);
-    return abbey.score(s)+Math.log(atk)+sizeBonus+physicalBonus+bossShare*boss+coverage+profile.life*(Math.log(life)+sustain)+
+    const footwear=body&&cards.shoes?.includes(4123)?Math.min(.13,Math.max(0,body.move-(s.speedMult??1)+.12)):0;
+    const defense=body?(body.risk?1.6:body.life*(body.slow?.75:1)):1;
+    return footwear+abbey.score(s)+Math.log(atk)+sizeBonus+physicalBonus+bossShare*boss+coverage+defense*profile.life*(Math.log(life)+sustain)+
       (job.id==="paladin"&&(mode!=="raid"||focus==="advanced_martyr")?Math.log(s.maxHp):0);
   }
   let best=score();
@@ -1448,7 +1462,23 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       }
       const special=abbeyOptions(original,slot,mode,abbey,history);
       for(const id of special)if(!abbeyEffects.has(id)||extra[slot]?.includes(id))options.push(id);
-      let chosen=original,high=original===4303&&!whisper?-Infinity:best;
+      if(body&&slot==="garment"&&[4303,4183,4174].includes(original)){
+        if(!body.stable&&!body.risk&&(original!==4303||whisper))continue;
+        options=body.risk?[4183,4174,4525,4129]:[4183,4129];
+        if(whisper&&base.str>=80&&i===0)options.push(4303);
+        if(body.risk&&i===1&&original!==4174&&ctx.cardsRegistry[4174]?.compound==="garment"&&(ctx.isOwner||free[4174]>0))options=[4174];
+      }
+      if(body&&slot==="shoes"&&i===0&&original===300297)continue;
+      if(body&&slot==="shoes"&&i===1&&[300297,4100,4123,4441,4435].includes(original))
+        options=[300297,4100,4123,...special];
+      if(body&&slot==="armor"&&i===(raid?1:0)){
+        if(!body.risk&&!body.stable)continue;
+        const guard=body.guard;
+        options=guard?[guard]:[4008,4419];
+      }
+      if(body&&slot==="armor"&&i!==(raid?1:0))continue;
+      const forceGuard=body?.risk&&options.length===1&&["armor","garment"].includes(slot);
+      let chosen=original,high=forceGuard?-Infinity:original===4303&&!whisper?-Infinity:best;
       for(const id of new Set(options)){
         if(id===4128&&(mode==="boss"||row.includes(4128)))continue;
         if(id===4625&&(!magic&&!hybrid||Object.values(cards).some(row=>row.includes(4625))))continue;
@@ -2194,7 +2224,7 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
     const copy=draft.inventory[i]={...item,jewels:item.jewels.slice()};
     const wants=recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels);
     for(const [index,key] of copy.jewels.entries()){
-      if(!key?.endsWith(".4")||key[0]!==wants[index]?.[0])continue;
+      if(!key?.endsWith(".4")||key[0]!==wants[index]?.[0]&&!(mode!=="boss"&&bodySlots.includes(slot)&&wants[index]?.startsWith("b.")&&key.startsWith("g.")))continue;
       holes.push({copy,index,slot,want:wants[index]});
     }
   }
@@ -2248,6 +2278,42 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
       else if(winner<n&&h.copy.jewels[h.index]===rate){put(h,damage);winner++;}
     }
   }
+  // Compare at most two universal stat gems with the actual post-card blue sockets.
+  const body=waveBodyPolicy(mode,job,history,ctx.flowStage||ctx.raidStage,scoreParty(activeParty(hero,mode,ctx)));
+  const flexible=holes.filter(h=>bodySlots.includes(h.slot)&&h.want?.startsWith("b."));
+  if(body&&flexible.length){
+    const greens=()=>flexible.filter(h=>h.copy.jewels[h.index].startsWith("g."));
+    if(body.risk){
+      for(const h of greens()){
+        const dr=ctx.stats(draft).damageReduction;
+        const key=["b.dr.4","b.hp.4"].find(k=>bag[k]>0&&(k!=="b.dr.4"||dr<.6));
+        if(key)put(h,key);
+      }
+    }else if(body.stable){
+      for(let i=greens().length;i<2;i++){
+        const before=ctx.stats(draft);
+        let winner,high=0;
+        const seen=new Set();
+        for(const h of flexible){
+          const old=h.copy.jewels[h.index];
+          if(!["b.hp.4","b.dr.4"].includes(old)||seen.has(old))continue;
+          seen.add(old);
+          for(const stat of spec.primaryStats||[]){
+            const key="g."+stat+".4";
+            if(!(bag[key]>0)||ctx.parseJewel&&!ctx.parseJewel(key))continue;
+            h.copy.jewels[h.index]=key;
+            const next=ctx.stats(draft);
+            h.copy.jewels[h.index]=old;
+            if(old==="b.dr.4"&&next.damageReduction<.6-1e-9)continue;
+            const gain=score(next)-score(before)+(1-body.life)*profile.life*Math.log(before.maxHp/next.maxHp);
+            if(gain>high+1e-7){winner={h,key};high=gain;}
+          }
+        }
+        if(!winner)break;
+        put(winner.h,winner.key);
+      }
+    }
+  }
   // Revisit prior colours when a later change alters a cap or crit return.
   let current=ctx.stats(draft);
   if(!Number.isFinite(score(current)))return "";
@@ -2259,6 +2325,7 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
       if(tried.has(old))continue;
       tried.add(old);
       for(const key of options(h)){
+        if(body&&bodySlots.includes(h.slot)&&old.startsWith("g."))continue;
         if(key===old||!(bag[key]>0)||ctx.parseJewel&&!ctx.parseJewel(key))continue;
         if(old==="g.vit.4"&&(danger||mode==="raid"&&job==="ninja"))continue;
         if(mode==="raid"&&old==="g.dex.4"&&spec.primaryStats.includes("dex")&&holes.filter(v=>v.copy.jewels[v.index]===old).length<=2)continue;
@@ -2277,7 +2344,7 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
   if(!moves.length)return "";
   Object.assign(stock,bag);
   hero.inventory=draft.inventory;
-  return "配卡後五色重算 · "+moves.length+" 次調整";
+  return "配卡後五色重算 · "+moves.length+" 次調整"+(body&&moves.some(([a,b])=>a[0]!==b[0])?(body.risk?" · 倒地風險升高，恢復藍寶石":" · 生存穩定，改用主屬綠寶石"):"");
 }
 
 
@@ -2881,13 +2948,17 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const time=slot==="weapon"&&spec.cards.weapon?.includes(4625);
     if(slot==="armor"&&mode==="raid"&&job.raidStages){
       const worn=items.armor?.cards||[];
-      if(worn[0]===4386&&[4099,4299].includes(worn[1]))plan.armor=spec.cards.armor.slice();
+      if(worn[0]===4386&&[4099,4299,4008,4419].includes(worn[1]))continue;
       else delete plan.armor;
       continue;
     }
     const raidWeapon=mode==="raid"&&(slot==="weapon"||slot==="shield"&&spec.cards.shield?.length===4);
     const head=slot.startsWith("head_");
     const waveWeapon=mode!=="boss"&&(slot==="weapon"||slot==="shield"&&spec.cards.shield?.length===4);
+    if(compareFlow&&mode!=="boss"&&bodySlots.includes(slot)&&job.id!=="paladin"){
+      const known=slot==="armor"?[4008,4417,4419,4299]:slot==="garment"?[4303,4174,4183,4525,4129]:[300297,4123,4100,4441,4435];
+      if(items[slot]?.cards.every(id=>!id||known.includes(id)))continue;
+    }
     if(!compareFlow||(!waveWeapon&&!shield&&!time&&!raidWeapon&&!head)){delete plan[slot];continue;}
     const worn=items[slot]?.cards||[];
     if(time&&worn.includes(4625)&&spec.cards.weapon.indexOf(4625)!==worn.indexOf(4625)){

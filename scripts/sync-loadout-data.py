@@ -554,7 +554,7 @@ def main():
                 if any(abbey.get(k) != rj.get(k) for k in ("base", "weapon", "shield", "head", "acc", "redJewelSkill", "yellowJewels", "orangePreset", "blueDrCount")):
                     raise ValueError(f"Review new Abbey gear/skill differences: {jid}")
                 abbey_cards = cards_from_builds(jid, "raid", two_hand, abbey, card_names, card_map, cards_for(jid, "raid", two_hand))
-                if abbey_cards != {**entry["modes"][mode]["cards"], "armor": [4386, 4299]} or gear_from_builds(abbey, fb_gear, two_hand) != entry["modes"][mode]["gear"]:
+                if abbey_cards != entry["modes"][mode]["cards"] or gear_from_builds(abbey, fb_gear, two_hand) != entry["modes"][mode]["gear"]:
                     raise ValueError(f"Invalid Abbey cards or gear: {jid}")
                 entry["raidStages"] = {"abbey_03": {"label": "特殊副本推圖流（無名島修道院）",
                     "spec": f"無名島修道院專用（{abbey['role']}）｜{abbey['tip']}", "armor": abbey_cards["armor"]}}

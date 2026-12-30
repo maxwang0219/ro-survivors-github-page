@@ -48,11 +48,11 @@ test("raid armor stays locked across stages, weapon variants and future raids",(
     const spec=build.modes.raid;
     assert.equal(spec.cards.armor[0],4386);
     assert.deepEqual(spec.skillIds,variant.modes.raid.skillIds);
-    if(stage==="abbey_03"){assert.equal(spec.cards.armor[1],4299);assert.match(spec.label,/無名島修道院/)}
-    if(stage==="abyss_03")assert.deepEqual(spec.cards.armor,[4386,4099]);
+    if(stage==="abbey_03")assert.match(spec.label,/無名島修道院/);
+    assert.deepEqual(spec.cards.armor,[4386,dual?4419:job.id==="paladin"?4299:spec.primaryStats.includes("int")?4419:4008]);
    }
   }
-  assert.deepEqual(job.modes.raid.cards.armor,[4386,4099]);
+  assert.deepEqual(job.modes.raid.cards.armor,[4386,job.id==="paladin"?4299:job.modes.raid.primaryStats.includes("int")?4419:4008]);
   assert.equal(stageBuild(job,"boss","abbey_03"),job);
  }
  assert.deepEqual(raidArmor([4299,4386]),[4386,4299]);

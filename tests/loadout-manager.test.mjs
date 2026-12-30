@@ -814,7 +814,7 @@ test("no legal weapon cancels before changing equipment, stock, talents or train
 test("boss armor, twin accessories and Gypsy mastery follow the guide",()=>{
   const nightmare = LOADOUT_JOBS.filter(j=>j.modes.boss.gear.armor[0]===2367);
   assert.equal(nightmare.length,17);
-  for(const id of ["high_wizard","professor","high_priest","creator","soul_linker"]) assert.deepEqual(LOADOUT_JOBS.find(j=>j.id===id).modes.clear.cards.armor,[4299,4419],id);
+  for(const id of ["high_wizard","professor","high_priest","creator","soul_linker"]) assert.deepEqual(LOADOUT_JOBS.find(j=>j.id===id).modes.clear.cards.armor,[4419,4419],id);
   for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,["high_priest","high_wizard","professor","creator","soul_linker"].includes(job.id)?[4299,4419]:["lord_knight","paladin"].includes(job.id)?[4299,4220]:[4299,4166],job.id);
   for(const [mode,spec] of Object.entries(LOADOUT_JOBS.find(j=>j.id==="paladin").modes)){
     assert.deepEqual([spec.gear.acc1,spec.gear.acc2],[[mode==="boss"?2678:2679],[2679]]);
@@ -2119,4 +2119,23 @@ test("all Loadout NPC skill IDs map to Traditional Chinese names without raw Eng
   const missing=[...ids].filter(id=>id!=="basic"&&(!zh[id]||/^[a-z0-9_]+$/i.test(zh[id])));
   assert.deepEqual(missing,[]);
   assert.equal(zh.advanced_create_poison,"毒液製作");
+});
+
+test("Wave body policy respects encounter, team, risks and MVP isolation",async()=>{
+ const {waveBodyPolicy:p}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const h={n:6,revives:3,stage:"abyss_03"};
+ assert.equal(p("raid","champion",h,"abyss_03").guard,4099);
+ assert.equal(p("raid","champion",h,"abbey_03").guard,0);
+ assert.equal(p("raid","champion",{n:4,deaths:3},"abbey_03").guard,4299);
+ assert.equal(p("boss","champion",h),null);
+ assert.equal(p("clear","paladin",h),null);
+ assert.ok(p("clear","champion",{n:5,deaths:0},"", {members:[{role:"heal"}]}).life<p("clear","champion",{n:5,deaths:0}).life);
+});
+test("34 wave body presets use compatible two-hole recommendations",()=>{
+ for(const j of LOADOUT_JOBS)for(const mode of ["clear","raid"]){
+   const s=j.modes[mode],pal=j.id==="paladin",magic=s.primaryStats.includes("int"),str=s.primaryStats.includes("str");
+   assert.deepEqual(s.cards.shoes,pal?[4168,4378]:[300297,300297]);
+   assert.deepEqual(s.cards.garment,pal?[4415,4415]:str?[4303,4183]:[4183,mode==="raid"?4174:4183]);
+   if(mode==="clear")assert.deepEqual(s.cards.armor,pal?[4299,4220]:[magic?4419:4008,4419]);
+ }
 });
