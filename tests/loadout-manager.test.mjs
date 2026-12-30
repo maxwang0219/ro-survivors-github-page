@@ -640,7 +640,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       const item=fixture.inventory.find(candidate=>candidate.uid==="valid-weapon");
       item.jewels=["original"];
       const hero={id,job:job.baseJob,inventory:fixture.inventory,cards:{},talents:{},level:99,jobLevel:70};
-      const ctx={storage,hero,isOwner:true,itemsRegistry:fixture.itemsRegistry,cardsRegistry:mode==="raid"?{4386:{compound:"armor"}}:{},
+      const ctx={storage,hero,isOwner:true,...(job.id==="assassin_cross"&&mode==="raid"?{raidVariant:0,confirmedHands:0,raidWeapon:"katar"}:{}),itemsRegistry:fixture.itemsRegistry,cardsRegistry:mode==="raid"?{4386:{compound:"armor"}}:{},
         talentsRegistry:{},lineage:()=>[job.baseJob],specializationLimit:()=>2,talentSelection:()=>[],
         activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),unequipHolder:()=>null,
         equipItem:(h,k,s)=>h.equipped[s]=k,loadoutJeweler,readAccount:()=>({jewels:{},dust:100,kafra:1000}),saveCharacterWithStash(){},
@@ -1566,8 +1566,13 @@ test("Assassin raid alternate keep venom talents and independent samples",async(
  const batch=(vk,deaths,win)=>Array.from({length:3},()=>({auto:true,job:j.id,mode:"raid",stage:"abyss",cardDifficulty:"普通",vk,deaths,win,total:100,sums:[["venom_knife",90]]}));
  const k=batch(0,1,false),v=batch(1,0,true),fail=batch(1,0,false);
  assert.equal(raidChoice(k.slice(1),key),0);assert.equal(raidChoice(k,key),1);
- assert.equal(raidChoice([...v,...k],key),1);assert.equal(raidChoice([...fail,...k],key),0);
- assert.equal(raidChoice(k,JSON.stringify(["abyss","普通",2])),0);
+ assert.equal(raidChoice([...v,...k],key),1);assert.equal(raidChoice([...fail,...k],key),1);
+ assert.equal(raidChoice(fail,key),0);assert.equal(raidChoice([...fail,...batch(0,0,true)],key),0);
+ assert.equal(raidChoice(k,JSON.stringify(["abyss","普通",2])),1);
+ assert.equal(raidChoice([],key),1);
+ const {pickRaid}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const hero={id:"new"};assert.equal(pickRaid(hero,key,{storage:{getItem:()=>null}}),1);
+ assert.equal(pickRaid(hero,key,{raidWeapon:"katar"}),0);assert.equal(pickRaid(hero,key,{raidWeapon:"dual"}),1);
  assert.equal(raidChoice(k.map(r=>({...r,deaths:0,revives:1})),key),1);
  assert.equal(learnFlow({}, {},alt,"raid",{n:6,key},[...v,...k]),alt.modes.raid);
  assert.equal(learnFlow({}, {},alt,"raid",{n:6,key},[...v,...v,...k]).calibration.samples,6);

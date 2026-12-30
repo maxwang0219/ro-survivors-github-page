@@ -1047,15 +1047,18 @@ function raidRow(r){
 export function raidChoice(rows,key){
   const recent=rows.filter(r=>r?.auto&&r.job==="assassin_cross"&&r.mode==="raid"&&raidRow(r)!=null&&
     rowKey(r)===key&&Number.isSafeInteger(r.deaths)&&r.deaths>=0&&r.deaths<=100);
-  const current=raidRow(recent[0]||{})??0,three=recent.slice(0,3);
+  const current=raidRow(recent[0]||{})??1,three=recent.slice(0,3);
   if(three.length<3||three.some(r=>raidRow(r)!==current))return current;
   const deaths=a=>a.reduce((n,r)=>n+Math.max(r.deaths,Number(r.revives)||0),0);
   const wins=a=>a.filter(r=>r.win).length;
   const previous=recent.filter(r=>raidRow(r)!==current).slice(0,3);
   const better=previous.length===3&&(wins(previous)>wins(three)||
     wins(previous)===wins(three)&&deaths(previous)<deaths(three));
-  if(current===1)return better||three.filter(r=>!r.win&&!deaths([r])).length>=2?0:1;
-  return deaths(three)>=2&&(previous.length<3||better)?1:0;
+  // Both weapons remain available. Start with dual daggers when there is no
+  // same-encounter history, then trial the other only after repeated failure
+  // or when a full matched sample performed better. Do not oscillate if both fail.
+  const struggling=deaths(three)>=2||three.filter(r=>!r.win).length>=2;
+  return struggling&&(previous.length<3||better)||better?1-current:current;
 }
 export function raidArmor(cards=[]){
   const other=cards.find(id=>id&&id!==4386);
@@ -1071,7 +1074,7 @@ export function stageBuild(job,mode,stage){
   }
   const raid=job.modes.raid;
   const label=patch.label+(venomSpec(raid)?" · 雙短劍毒刃":"");
-  return {...job,modes:{...job.modes,raid:{...raid,label,spec:patch.spec,cards:{...raid.cards,armor:raidArmor(venomSpec(raid)?job.raidDual.spec.cards.armor:patch.armor)}}}};
+  return {...job,modes:{...job.modes,raid:{...raid,label,spec:venomSpec(raid)?job.raidDual.spec.spec:patch.spec,cards:{...raid.cards,armor:raidArmor(venomSpec(raid)?job.raidDual.spec.cards.armor:patch.armor)}}}};
 }
 export function raidVariant(job,variant){
   if(job.id!=="assassin_cross")return job;
@@ -1145,24 +1148,24 @@ function raidWeapon(ctx,hero){
   return value==="dual"||value==="katar"?value:"auto";
 }
 function raidBuildText(dual){
-  return dual?"雙刀毒刃 · 天賦 1＋2 · 毒刃（近戰）":"拳刃 · 天賦 0＋1 · 心靈震波（混合）";
+  return dual?"雙刀毒刃 · 天賦 1＋2 · 毒刃（近戰）":"拳刃備選 · 天賦 0＋1 · 毒液製作（DEX 直接傷害／INT 毒傷）";
 }
 function raidWeaponText(choice,dual){
   return (choice==="auto"?"AI 自動 · 本次":"手動固定 · ")+(dual?"雙刀毒刃":"拳刃");
 }
-function pickRaid(hero,key,ctx={}){
-  if(ctx.skillChoices?.["assassin_cross/raid"]==="clear-kit")return 1;
+export function pickRaid(hero,key,ctx={}){
   const choice=raidWeapon(ctx,hero);
   if(choice!=="auto")return choice==="dual"?1:0;
-  if(!trainingLearningEnabled()||!readPref("autoSockets",true))return 0;
+  if(ctx.skillChoices?.["assassin_cross/raid"]==="clear-kit")return 1;
+  if(!trainingLearningEnabled()||!readPref("autoSockets",true))return 1;
   const all=readPref("combat."+hero.id,[]);
-  if(!Array.isArray(all))return 0;
+  if(!Array.isArray(all))return 1;
   const rows=ctx.raidStage?all.filter(r=>r?.stage===ctx.raidStage):all;
   const party=scoreParty(activeParty(hero,"raid",ctx));
-  if(key&&!rows.some(r=>r?.auto&&sameParty(r,party)&&rowKey(r)===key))return 0;
+  if(key&&!rows.some(r=>r?.auto&&sameParty(r,party)&&rowKey(r)===key))return 1;
   if(!key){
     const r=rows.find(r=>r?.auto&&sameParty(r,party)&&r.job==="assassin_cross"&&r.mode==="raid"&&r.cardDifficulty&&raidRow(r)!=null);
-    if(!r)return 0;
+    if(!r)return 1;
     key=rowKey(r);
   }
   return raidChoice(rows,key);
@@ -3354,7 +3357,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
             ctx.storage.setItem(planKey,JSON.stringify(prior));
           }
         }catch{if(meta)meta.syncFailed=true;}
-        if(meta)Object.assign(meta,{spec,history:raidHistory,job:job.name,difficulty,note:next?"拳刃近期死亡偏多，切換雙短劍毒刃":"依近期通關與死亡紀錄切回拳刃"});
+        if(meta)Object.assign(meta,{spec,history:raidHistory,job:job.name,difficulty,note:next?"切換預設雙短劍毒刃（同關卡／難度／隊伍比較）":"依近期通關與死亡紀錄試用拳刃備選"});
         return true;
       }catch(err){
         if(meta)meta.note="替代武器未能套用，保留現用配置並核對技能寶石 · "+err.message;
@@ -4755,7 +4758,7 @@ export function openLoadoutManager(ctx) {
   const raidSelector=()=>raids.length?'<label class="lm-meta">大型遠征關卡<select data-raid-stage style="width:100%;font-size:16px;padding:8px;color:#132643;background:white"><option value="">自動 · 保留雷基關卡</option>'+raids.map(r=>'<option value="'+esc(r.id)+'" '+(ctx.raidStage===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join("")+'</select></label>':"";
   function handSelector(choice,dual){
     return '<label class="lm-meta">特殊副本武器<select data-raid-weapon style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white">'+
-      [["auto","AI 自動切換"],["katar","固定拳刃"],["dual","固定雙刀（毒刃）"]].map(([id,name])=>'<option value="'+id+'" '+(choice===id?'selected':'')+'>'+name+'</option>').join("")+
+      [["auto","AI 自動（預設雙刀毒刃）"],["dual","固定雙刀（毒刃）"],["katar","固定拳刃（備選）"]].map(([id,name])=>'<option value="'+id+'" '+(choice===id?'selected':'')+'>'+name+'</option>').join("")+
       '</select></label><div class="lm-meta">'+raidWeaponText(choice,dual)+' · 一鍵套用後生效，固定時雷基不切換武器類型。</div>';
   }
   function cardSelector(hero,job,mode,variant){

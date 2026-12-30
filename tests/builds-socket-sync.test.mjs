@@ -89,7 +89,7 @@ test("builds.html 6-stat simulator follows exact upstream main budget and derive
   const simEnd = html.indexOf("let statSimMode = ");
   assert.ok(simStart > 0 && simEnd > simStart, "Missing 6-stat simulator math block");
 
-  const simCtx = { JOBS: ctx.JOBS, RAID_BUILDS: ctx.RAID_BUILDS, currentRaid: "abyss_03" };
+  const simCtx = { JOBS: ctx.JOBS, RAID_BUILDS: ctx.RAID_BUILDS, currentRaid: "abyss_03", assassinRaidDual:(id,mode)=>id==="assassin_cross"&&mode==="raid" };
   vm.runInNewContext(
     html.slice(simStart, simEnd) + `
     this.statCost = statCost;
