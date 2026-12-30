@@ -4,7 +4,7 @@ const names={squad:tools+"squad.",analysis:tools+"analysis.",flow:tools+"flow.",
   plan:session+".plan.v1.",results:"ro.results.v2.",last:session+".lastTime.v1."};
 const globals={favorites:tools+"favorites",rules:tools+"saleRules",labels:tools+"versionNames",sale:tools+"stageSale",targets:tools+"targets",learning:tools+"learning",loadoutCustom:"ro-survivors.loadout-custom.v1",artifactExchange:"ro-survivors.artifact-exchange.v1"};
 const deviceFields=["catchUp","catchKey","oled","viewMode","guard","quiet","lite","awake"];
-const fields=["slots5","hunts","rounds","stage","skills","focus","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","distance","skipGreedyLoot","profiles","minutes","losses","quantity","until"];
+const fields=["slots5","hunts","rounds","stage","skills","focus","focusCap","deity","chest","targets","autoRevive","budget","route","goal","cut","strategy","distance","skipGreedyLoot","profiles","minutes","losses","quantity","until"];
 const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const validId=x=>typeof x==="string"&&/^[\w-]{1,40}$/.test(x);
 const scalar=x=>typeof x==="string"||Number.isSafeInteger(x);
@@ -132,8 +132,8 @@ function valid(type,v){
   if(type==="plan"){
     if(Object.hasOwn(v,"slots5")&&(!Array.isArray(v.slots5)||v.slots5.length>5||
       !v.slots5.every(x=>x===null||scalar(x))))return false;
-    if(v.profiles&&(!record(v.profiles)||!Object.values(v.profiles).every(p=>record(p)&&Object.keys(p).every(k=>["slots5","skills","focus","deity","chest","strategy","distance","skipGreedyLoot","targets"].includes(k))&&valid("plan",p))))return false;
-    if(![v.minutes,v.losses,v.quantity].every(n=>n==null||count(n))||v.distance!=null&&!["auto","melee","ranged"].includes(v.distance)||v.strategy!=null&&!["safe","crowd","boss"].includes(v.strategy)||v.until!=null&&typeof v.until!=="string")return false;
+    if(v.profiles&&(!record(v.profiles)||!Object.values(v.profiles).every(p=>record(p)&&Object.keys(p).every(k=>["slots5","skills","focus","focusCap","deity","chest","strategy","distance","skipGreedyLoot","targets"].includes(k))&&valid("plan",p))))return false;
+    if(![v.minutes,v.losses,v.quantity,v.focusCap].every(n=>n==null||count(n))||v.distance!=null&&!["auto","melee","ranged"].includes(v.distance)||v.strategy!=null&&!["safe","crowd","boss"].includes(v.strategy)||v.until!=null&&typeof v.until!=="string")return false;
     if(v.hunts&&(!Array.isArray(v.hunts)||v.hunts.length>20||!v.hunts.every(q=>record(q)&&validId(q.id)&&/^c[0-9]+$/.test(q.key))))return false;
     const route=v.route??[];
     return Object.keys(v).every(k=>fields.includes(k))&&Array.isArray(route)&&

@@ -1029,3 +1029,51 @@ test("history re-opening a stop is idempotent, ignores stale checkpoints, and ke
   assert.equal(b.recent.length,2);assert.deepEqual(b.recent[0],report);assert.deepEqual(b.recent[1],legacy);
   assert.deepEqual(b.stages,[{rounds:12}]);
 });
+
+test("configured Leiji focus stop rank redirects upgrades without altering the upstream cap",()=>{
+  const g=battle();
+  const levels={a:2,b:10,c:1};
+  g.slots=["a","b","c"];g.maxSkills=3;g.skillLevel=id=>levels[id]||0;
+  g._m7Q.plan.skills=["a","b","c"];g._m7Q.plan.focusCap=11;
+  const hand=[{id:"a",rank:3},{id:"b",rank:11},{id:"c",rank:2}];
+  assert.equal(pick(g,hand).id,"b");
+  levels.b=11;
+  assert.equal(pick(g,hand).id,"c");
+  levels.c=3;
+  assert.equal(pick(g,hand).id,"a");
+  g._m7Q.plan.focusCap=0;levels.b=999;
+  assert.equal(pick(g,hand).id,"b","unlimited keeps the existing focus behavior");
+});
+test("after focus cap, seek legal secondary choices; never spend rerolls seeking an unavailable focus",()=>{
+  const g=battle([[{id:"b"}],[{id:"a"}]]);
+  g.slots=["a","b"];g.skillLevel=id=>id==="b"?11:2;g._m7Q.plan.focusCap=11;
+  g.leijiUpgradeIds=new Set(["a","b"]);
+  assert.equal(pick(g,[{id:"b"}]).id,"a");assert.equal(g.perksLeft.reroll,0);
+  assert.equal(pick(g,[{id:"b"},{id:"potion"}]).id,"potion");
+  assert.equal(pick(g,[{id:"b"}]).id,"b","a native hand only containing focus has no alternative");
+  const h=battle([[{id:"b"}]]);
+  h.slots=["a","b"];h.skillLevel=id=>id==="b"?100:3;
+  h.leijiUpgradeIds=new Set(["a"]);
+  assert.equal(pick(h,[{id:"a"}]).id,"a");
+  assert.equal(h.perksLeft.reroll,1);
+});
+test("focus cap preserves skill acquisition, follows weapon basic and never uses focus perk for another skill",()=>{
+  const g=battle();
+  g.basicAttack="atk_dagger";g.slots=["a"];g.maxSkills=2;g.skillLevel=id=>id==="atk_dagger"?3:1;
+  g._m7Q.plan.focus="@basic";g._m7Q.plan.focusCap=3;
+  assert.equal(pick(g,[{id:"atk_dagger"},b]),b);
+  g.slots.push("b");
+  assert.equal(pick(g,[{id:"atk_dagger"},{id:"a"},{id:"b"}]).id,"a");
+  assert.equal(g.perksLeft.focus,1);
+});
+test("focus stop rank persists through resumed training, stage profiles and NPC sync",async()=>{
+  const {resumeSkills,normalizeFocusCap}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const {syncLeijiPlan}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  for(const [raw,want] of [[undefined,0],["",0],[-1,0],[1.5,0],[11,11],["100",100],[Infinity,0]])assert.equal(normalizeFocusCap(raw),want);
+  const prev={focus:"a",focusCap:30,profiles:{ice:{focus:"a",focusCap:11},abyss:{focus:"b",focusCap:100}}};
+  const sync=syncLeijiPlan(prev,{skills:["b","c"],focus:"b",deity:"b"});
+  assert.equal(sync.focusCap,30);assert.equal(sync.profiles.ice.focusCap,11);assert.equal(sync.profiles.abyss.focusCap,100);
+  const session={plan:{...prev,loadoutAt:1,byStage:prev.profiles}};
+  const next=resumeSkills(session,{at:2,synced:{skills:["b","c"],focus:"b",deity:"b",strategy:"boss"}});
+  assert.equal(next.plan.focusCap,30);assert.equal(next.plan.byStage.ice.focusCap,11);assert.equal(next.plan.byStage.abyss.focusCap,100);
+});

@@ -2,12 +2,18 @@ import {raidFocusIds,bossFocusIds} from "./standalone-loadout-manager.js";
 const trainingPriorities=[["boss","\u982D\u76EE\u512A\u5148"],["crowd","\u6E05\u602A\u512A\u5148"],["safe","\u751F\u5B58\u512A\u5148"]];
 import { displayFlowLabel,raidExit } from "./play-tools.js";
 const canonicalId=id=>id==="beast_strafe"?"beast_strafing":id;
+// A Leiji preference, not a change to upstream skill levels. Zero means unlimited.
+export function normalizeFocusCap(value){
+  const n=typeof value==="string"&&value.trim()!==""?Number(value):value;
+  return Number.isSafeInteger(n)&&n>=0?n:0;
+}
 function normalizeSkills(plan){
   if(!plan||typeof plan!=="object")return plan;
   const copy={...plan};
   if(typeof copy.label==="string")copy.label=displayFlowLabel(copy);
   for(const k of ["focus","deity","skill"])if(k in copy)copy[k]=canonicalId(copy[k]);
   if(Array.isArray(copy.skills))copy.skills=copy.skills.map(canonicalId);
+  if(Object.hasOwn(copy,"focusCap"))copy.focusCap=normalizeFocusCap(copy.focusCap);
   return copy;
 }
 function loadoutFor(id){
@@ -149,6 +155,8 @@ function It({id:t,lootView,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,sk
       <div class="pt-wrap" data-skills></div>
       <small>\u2605\u0020\u5929\u8ce6\u958b\u5834\u6280\u80fd\u53ef\u53d6\u6d88\u52fe\u9078\uff0c\u91cd\u8b80\u8a2d\u5b9a\u6642\u6703\u52fe\u56de\uff0c\u6230\u9b25\u6642\u4ecd\u5360\u683c\uff08\u82e5\u5df2\u5c01\u5370\u5247\u4e0d\u4f54\u683c\uff09\u3002\u6307\u5B9A\u6280\u80FD\u672A\u51FA\u73FE\u6642\u6703\u6D88\u8017\u672C\u5C40\u300C\u5168\u90E8\u91CD\u62BD\u300D\uFF0C\u7528\u5B8C\u5F8C\u4F9D\u73FE\u6709\u9078\u9805\u6311\u9078\u3002</small>
       <h4>\u6280\u80FD\u683C\u6EFF\u5F8C\u512A\u5148\u5F37\u5316</h4><div class="pt-wrap" data-focus></div>
+      <label class="lj-focus-cap">專注技能停止等級<input type="number" min="0" step="1" inputmode="numeric" data-focus-cap aria-label="專注技能停止等級"></label>
+      <small>0＝無限制（上游技能沒有固定等級上限）。指定專注技能並設定數字後，達到該技能等級就優先平均強化其他已選技能；僅在原版卡池沒有其他可用選項時才採用合法備選。</small>
       <h4>Lv.20 \u795E\u7947</h4><div class="pt-wrap" data-deity></div>
       <small>\u4F9D\u672C\u5C40\u5BE6\u969B\u9078\u9805\u6311\u9078\u3002\u6307\u5B9A\u795E\u7947\u6280\u80FD\u5C1A\u672A\u7FD2\u5F97\u6642\uFF0C\u512A\u5148\u9078\u5DF2\u5F37\u5316\u6700\u591A\u7684\u53EF\u7528\u6280\u80FD\u3002</small>
       <h4>\u5BF6\u7BB1\u512A\u5148\u9053\u5177</h4><small>\u6BCF\u6B04\u53EF\u6307\u5B9A\u4E00\u4EF6\uFF0C\u518D\u9EDE\u4E00\u6B21\u53D6\u6D88\u3002\u512A\u5148\u62FF\u85E5\u6C34\u3001\u795D\u798F\u3001\u795E\u5668\uFF0C\u79D8\u85E5\u548C\u6599\u7406\u512A\u5148\u88DC\u6578\u91CF\u8F03\u5C11\u7684\u3002\u6BCF\u5C40\u6BCF\u7A2E\u6700\u591A 15 \u500B\uFF08\u542B\u9996\u6B21\u53D6\u5F97\uFF0C\u7CBE\u7149\u81F3 +14\uFF09\u3002</small><div data-targets></div><small>\u672A\u547D\u4E2D\u6642\u5148\u55AE\u6B21\u91CD\u62BD\u76F8\u540C\u6B04\u4F4D\uFF0C\u518D\u5168\u90E8\u91CD\u62BD\u3002\u91CD\u62BD\u6B21\u6578\u8207\u6280\u80FD\u5171\u7528\u3002</small><div class="pt-wrap" data-selected></div><div class="pt-wrap" data-chest></div>
@@ -184,7 +192,17 @@ for(const raw of Array.isArray(m.slots5)?m.slots5:[]){if(G.size>=i)break;const b
 for(const id of a)if(G.size<i&&!(sealCapacity>0&&sealed.includes(id)))G.add(id);
 let editedSkills=false;
 const preset=loadoutFor(t),raidChoices=preset?.mode==="boss"?bossFocusIds(preset.jobId):preset?.mode==="raid"?raidFocusIds(preset.jobId):[];if(preset?.mode==="raid"&&raidChoices.length&&preset.manualPick&&preset.skill&&!raidChoices.includes(preset.skill))raidChoices.push(preset.skill);
-const U=Array.isArray(m.skills)?m.skills:[],g={rounds:m.rounds,skills:[...G].sort((p,M)=>U.indexOf(p)-U.indexOf(M)),focus:m.focus,deity:m.deity,chest:m.chest,skipGreedyLoot:m.skipGreedyLoot!==!1,chestFavorites:Array.isArray(m.chestFavorites)?m.chestFavorites:[]};
+const U=Array.isArray(m.skills)?m.skills:[],g={rounds:m.rounds,skills:[...G].sort((p,M)=>U.indexOf(p)-U.indexOf(M)),focus:m.focus,focusCap:normalizeFocusCap(m.focusCap),deity:m.deity,chest:m.chest,skipGreedyLoot:m.skipGreedyLoot!==!1,chestFavorites:Array.isArray(m.chestFavorites)?m.chestFavorites:[]};
+const capInput=b("[data-focus-cap]");
+capInput.value=String(g.focusCap);
+function readFocusCap(){
+  const value=Number(capInput.value);
+  if(capInput.value===""||!Number.isSafeInteger(value)||value<0){
+    capInput.setCustomValidity("請輸入 0 或正整數（0 為無限制）");capInput.reportValidity();return false;
+  }
+  capInput.setCustomValidity("");g.focusCap=value;return true;
+}
+capInput.oninput=()=>{capInput.setCustomValidity("");if(capInput.value!==""&&Number.isSafeInteger(Number(capInput.value))&&Number(capInput.value)>=0)g.focusCap=Number(capInput.value)};
 function pinSeals(ids){
   sealContext.pins=ids.slice();
   try{localStorage.setItem("ro.seal.pins."+t,JSON.stringify(ids))}catch{}
@@ -228,7 +246,7 @@ if(!editSeals&&sealed.length<3){
  const hint=document.createElement("small");
  hint.textContent=sealGoal<sealCapacity&&sealed.length===sealGoal?"已保留五招，再有可封印技能時自動補至最多 3 招。":sealCapacity<3?"尚有 "+(3-sealCapacity)+" 格須至事蹟記錄者解鎖。":"還缺 "+(sealGoal-sealed.length)+" 招，保留配裝及手選技能後可封印技能不足。";
  bar.append(hint);
-}const actions=document.createElement("div");actions.className="pt-wrap lj-seal-actions";const autoBtn=H(actions,"\u4F9D\u76EE\u524D 5 \u62DB\u81EA\u52D5\u5C01\u5370",!1,!1,()=>{editSeals=false;pinSeals([]);syncAutoSeals(true,true);_()});autoBtn.type="button";const editBtn=H(actions,editSeals?"\u5B8C\u6210\u4E26\u9396\u5B9A\u5C01\u5370":"\u624B\u52D5\u8ABF\u6574\u5C01\u5370",editSeals,!1,()=>{editSeals=!editSeals;if(!editSeals){pinSeals(sealed);syncAutoSeals(false,true);}_()});editBtn.type="button";bar.append(actions)}}const M={id:"",name:"\u81EA\u52D5"},N=o.filter(L=>g.skills.includes(L.id));R("focus",[M,...heldName?[{id:"@basic",name:heldName+" \u00b7 \u666e\u653b"}]:[],...N]),R("deity",[M,...s?[s]:[],...o.filter(L=>L.deity&&!(sealCapacity>0&&sealed.includes(L.id))&&(g.skills.length<i||N.includes(L)))])}_();const O=b("[data-targets]"),W=n.flatMap(p=>p.items);for(const p of W)p.id==="p_reach"&&(p.name="\u7BC4\u570D\u85E5\u6C34\uFF08\u5C04\u7A0B\uFF09"),p.id==="p_area"&&(p.name="\u7BC4\u570D\u85E5\u6C34\uFF08\u4F5C\u7528\u7BC4\u570D\uFF09"),p.id==="b_reach"&&(p.name="\u7BC4\u570D\u795D\u798F\uFF08\u5C04\u7A0B\uFF09"),p.id==="b_area"&&(p.name="\u7BC4\u570D\u795D\u798F\uFF08\u4F5C\u7528\u7BC4\u570D\uFF09");g.targets=[];for(const p of Array.isArray(m.targets)?m.targets:[]){const M=W.find(N=>N.id===p);M&&!g.targets.some(N=>N.slot===M.slot)&&g.targets.push(M)}const V=n.filter(p=>p.items.length).sort((a,b)=>slotOrder(a.id)-slotOrder(b.id)).map(p=>{const M=document.createElement("details"),N=document.createElement("summary"),L=document.createElement("div");bindChestPanel(O,M,L);return L.className="pt-wrap",M.append(N,L),O.append(M),{group:p,title:N,row:L}});function D(){const p=b("[data-selected]");p.replaceChildren(),g.targets.length?(p.textContent="\u672A\u547D\u4E2D\u6642\u96A8\u6A5F\u9078\u672A\u6EFF\u7684\u9053\u5177\uFF0C\u7121\u53EF\u9078\u9053\u5177\u5247\u8DF3\u904E\u3002",H(p,"\u6E05\u9664\u5168\u90E8",!1,!1,()=>{g.targets=[],D()})):p.textContent="\u672A\u6307\u5B9A\u9053\u5177\uFF0C\u6CBF\u7528\u4E0B\u65B9\u9078\u53D6\u65B9\u5F0F\u3002",b("[data-chest]").hidden=!!g.targets.length,b("[data-chest]").style.display=g.targets.length?"none":"";for(const{group:M,title:N,row:L}of V){const P=g.targets.findIndex($=>$.slot===M.id),B=g.targets[P];N.textContent=B?B.name:M.name+" \xB7 \u672A\u6307\u5B9A",L.replaceChildren();for(const $ of M.items)H(L,$.name,$===B,!1,()=>selectChestTarget(g.targets,$,P,$===B,L.parentElement,D))}}D(),R("chest",[{id:"quality",name:"\u54C1\u8CEA\u512A\u5148"},{id:"refine",name:"\u7CBE\u7149\u512A\u5148"},{id:"slot",name:"\u88DC\u7A7A\u4F4D\u512A\u5148"}]),b("[data-close]").onclick=()=>x.close(),x.onclose=()=>x.remove();const F={...m.profiles};let q=S.value;const X=h(b("section"),"div",null,"pt-wrap");S.parentElement.after(X);const E=h(X,"select");E.setAttribute("aria-label","\u6230\u9B25\u7B56\u7565");for(const[p,M]of trainingPriorities)E.add(new Option(M,p));E.value=m.strategy||"boss";const distance=distancePicker(X,weaponBasic??s?.id,heldName,m.distance);const greedyLabel=h(X,"label",null,"lj-awake"),greedyBox=h(greedyLabel,"input");greedyBox.type="checkbox",greedyBox.checked=m.skipGreedyLoot!==!1,greedyLabel.append("\u738B\u5728\u9644\u8FD1\u6642\u4E0D\u8CAA\u64BF\u666E\u901A\u6389\u843D");function r(){return{skills:g.skills.slice(),focus:g.focus,deity:g.deity,chest:g.chest,targets:g.targets.map(p=>p.id),strategy:E.value,distance:distance.value,skipGreedyLoot:greedyBox.checked}}function y(p){p=normalizeSkills(p);const M=new Set();for(const N of p.skills||[])M.size<i&&o.some(L=>L.id===N)&&M.add(N);for(const raw of p.slots5||[]){if(M.size>=i)break;const base=String(raw).split("\uFF08")[0].split("(")[0].trim();if(!base)continue;const hit=o.find(L=>L.id===base||L.name===base||L.name.includes(base)||base.includes(L.name));hit&&M.add(hit.id)}for(const id of a)if(M.size<i&&!(sealCapacity>0&&sealed.includes(id)))M.add(id);return{skills:[...M],focus:p.focus,deity:p.deity,chest:p.chest,strategy:p.strategy||"boss",distance:stance(p.distance),skipGreedyLoot:p.skipGreedyLoot!==!1,targets:(p.targets||[]).map(N=>W.find(L=>L.id===N)).filter(Boolean)}}function I(p){p&&(Object.assign(g,y(p)),E.value=g.strategy,distance.set(g.distance),greedyBox.checked=g.skipGreedyLoot!==!1,syncAutoSeals(false,true),_(),D(),R("chest",[{id:"quality",name:"\u54C1\u8CEA\u512A\u5148"},{id:"refine",name:"\u7CBE\u7149\u512A\u5148"},{id:"slot",name:"\u88DC\u7A7A\u4F4D\u512A\u5148"}]))}I(F[q]),S.addEventListener("change",()=>{F[q]=r(),q=S.value;if(F[q])I(F[q]);else{const st=e.find(o=>o.id===q);if((st?.event||st?.special)&&E.value==="crowd"){E.value="boss";const last=b("[data-last]");last&&(last.hidden=!1,last.textContent="\u5DF2\u5207\u63DB\u81F3\u300C"+st.name+"\u300D\uFF08\u5C1A\u672A\u8A18\u61B6\u8A2D\u5B9A\uFF0C\u5DF2\u81EA\u52D5\u5207\u56DE\u982D\u76EE\u512A\u5148\uFF09")}}});const j=h(X,"button","\u8A18\u4F4F\u6B64\u95DC\u8A2D\u5B9A","inv-chip");j.type="button",j.onclick=()=>{F[q]=r();try{localStorage.setItem(w,JSON.stringify({...m,profiles:F,stage:q,raidChoice:{raid:+raidLevel.value,pace:+raidPace.value}})),j.textContent="\u5DF2\u8A18\u4F4F\u6B64\u95DC\u8A2D\u5B9A"}catch{alert("\u8A2D\u5B9A\u672A\u5132\u5B58\uFF0C\u8ACB\u6AA2\u67E5\u88DD\u7F6E\u7A7A\u9593")}},X.onchange=()=>j.textContent="\u8A18\u4F4F\u6B64\u95DC\u8A2D\u5B9A";const rec=loadoutFor(t);if(rec&&(rec.skill||Array.isArray(rec.slots5)&&rec.slots5.length)){const recBtn=h(X,"button","\u5957\u7528\u76EE\u524D\u6D41\u6D3E\u63A8\u85A6\u6280\u80FD","inv-chip");recBtn.type="button",recBtn.title="\u5957\u7528\u66F4\u63DB\u88DD\u5099\u54E1\u76EE\u524D\u7684\u300C"+(rec.label||rec.mode||"")+"\u300D\u6280\u80FD\u8207\u6230\u9B25\u7B56\u7565",recBtn.onclick=()=>{
+}const actions=document.createElement("div");actions.className="pt-wrap lj-seal-actions";const autoBtn=H(actions,"\u4F9D\u76EE\u524D 5 \u62DB\u81EA\u52D5\u5C01\u5370",!1,!1,()=>{editSeals=false;pinSeals([]);syncAutoSeals(true,true);_()});autoBtn.type="button";const editBtn=H(actions,editSeals?"\u5B8C\u6210\u4E26\u9396\u5B9A\u5C01\u5370":"\u624B\u52D5\u8ABF\u6574\u5C01\u5370",editSeals,!1,()=>{editSeals=!editSeals;if(!editSeals){pinSeals(sealed);syncAutoSeals(false,true);}_()});editBtn.type="button";bar.append(actions)}}const M={id:"",name:"\u81EA\u52D5"},N=o.filter(L=>g.skills.includes(L.id));R("focus",[M,...heldName?[{id:"@basic",name:heldName+" \u00b7 \u666e\u653b"}]:[],...N]),R("deity",[M,...s?[s]:[],...o.filter(L=>L.deity&&!(sealCapacity>0&&sealed.includes(L.id))&&(g.skills.length<i||N.includes(L)))])}_();const O=b("[data-targets]"),W=n.flatMap(p=>p.items);for(const p of W)p.id==="p_reach"&&(p.name="\u7BC4\u570D\u85E5\u6C34\uFF08\u5C04\u7A0B\uFF09"),p.id==="p_area"&&(p.name="\u7BC4\u570D\u85E5\u6C34\uFF08\u4F5C\u7528\u7BC4\u570D\uFF09"),p.id==="b_reach"&&(p.name="\u7BC4\u570D\u795D\u798F\uFF08\u5C04\u7A0B\uFF09"),p.id==="b_area"&&(p.name="\u7BC4\u570D\u795D\u798F\uFF08\u4F5C\u7528\u7BC4\u570D\uFF09");g.targets=[];for(const p of Array.isArray(m.targets)?m.targets:[]){const M=W.find(N=>N.id===p);M&&!g.targets.some(N=>N.slot===M.slot)&&g.targets.push(M)}const V=n.filter(p=>p.items.length).sort((a,b)=>slotOrder(a.id)-slotOrder(b.id)).map(p=>{const M=document.createElement("details"),N=document.createElement("summary"),L=document.createElement("div");bindChestPanel(O,M,L);return L.className="pt-wrap",M.append(N,L),O.append(M),{group:p,title:N,row:L}});function D(){const p=b("[data-selected]");p.replaceChildren(),g.targets.length?(p.textContent="\u672A\u547D\u4E2D\u6642\u96A8\u6A5F\u9078\u672A\u6EFF\u7684\u9053\u5177\uFF0C\u7121\u53EF\u9078\u9053\u5177\u5247\u8DF3\u904E\u3002",H(p,"\u6E05\u9664\u5168\u90E8",!1,!1,()=>{g.targets=[],D()})):p.textContent="\u672A\u6307\u5B9A\u9053\u5177\uFF0C\u6CBF\u7528\u4E0B\u65B9\u9078\u53D6\u65B9\u5F0F\u3002",b("[data-chest]").hidden=!!g.targets.length,b("[data-chest]").style.display=g.targets.length?"none":"";for(const{group:M,title:N,row:L}of V){const P=g.targets.findIndex($=>$.slot===M.id),B=g.targets[P];N.textContent=B?B.name:M.name+" \xB7 \u672A\u6307\u5B9A",L.replaceChildren();for(const $ of M.items)H(L,$.name,$===B,!1,()=>selectChestTarget(g.targets,$,P,$===B,L.parentElement,D))}}D(),R("chest",[{id:"quality",name:"\u54C1\u8CEA\u512A\u5148"},{id:"refine",name:"\u7CBE\u7149\u512A\u5148"},{id:"slot",name:"\u88DC\u7A7A\u4F4D\u512A\u5148"}]),b("[data-close]").onclick=()=>x.close(),x.onclose=()=>x.remove();const F={...m.profiles};let q=S.value;const X=h(b("section"),"div",null,"pt-wrap");S.parentElement.after(X);const E=h(X,"select");E.setAttribute("aria-label","\u6230\u9B25\u7B56\u7565");for(const[p,M]of trainingPriorities)E.add(new Option(M,p));E.value=m.strategy||"boss";const distance=distancePicker(X,weaponBasic??s?.id,heldName,m.distance);const greedyLabel=h(X,"label",null,"lj-awake"),greedyBox=h(greedyLabel,"input");greedyBox.type="checkbox",greedyBox.checked=m.skipGreedyLoot!==!1,greedyLabel.append("\u738B\u5728\u9644\u8FD1\u6642\u4E0D\u8CAA\u64BF\u666E\u901A\u6389\u843D");function r(){return{skills:g.skills.slice(),focus:g.focus,focusCap:g.focusCap,deity:g.deity,chest:g.chest,targets:g.targets.map(p=>p.id),strategy:E.value,distance:distance.value,skipGreedyLoot:greedyBox.checked}}function y(p){p=normalizeSkills(p);const M=new Set();for(const N of p.skills||[])M.size<i&&o.some(L=>L.id===N)&&M.add(N);for(const raw of p.slots5||[]){if(M.size>=i)break;const base=String(raw).split("\uFF08")[0].split("(")[0].trim();if(!base)continue;const hit=o.find(L=>L.id===base||L.name===base||L.name.includes(base)||base.includes(L.name));hit&&M.add(hit.id)}for(const id of a)if(M.size<i&&!(sealCapacity>0&&sealed.includes(id)))M.add(id);return{skills:[...M],focus:p.focus,focusCap:normalizeFocusCap(p.focusCap??m.focusCap),deity:p.deity,chest:p.chest,strategy:p.strategy||"boss",distance:stance(p.distance),skipGreedyLoot:p.skipGreedyLoot!==!1,targets:(p.targets||[]).map(N=>W.find(L=>L.id===N)).filter(Boolean)}}function I(p){p&&(Object.assign(g,y(p)),capInput.value=String(g.focusCap),capInput.setCustomValidity(""),E.value=g.strategy,distance.set(g.distance),greedyBox.checked=g.skipGreedyLoot!==!1,syncAutoSeals(false,true),_(),D(),R("chest",[{id:"quality",name:"\u54C1\u8CEA\u512A\u5148"},{id:"refine",name:"\u7CBE\u7149\u512A\u5148"},{id:"slot",name:"\u88DC\u7A7A\u4F4D\u512A\u5148"}]))}I(F[q]),S.addEventListener("change",()=>{F[q]=r(),q=S.value;if(F[q])I(F[q]);else{const st=e.find(o=>o.id===q);if((st?.event||st?.special)&&E.value==="crowd"){E.value="boss";const last=b("[data-last]");last&&(last.hidden=!1,last.textContent="\u5DF2\u5207\u63DB\u81F3\u300C"+st.name+"\u300D\uFF08\u5C1A\u672A\u8A18\u61B6\u8A2D\u5B9A\uFF0C\u5DF2\u81EA\u52D5\u5207\u56DE\u982D\u76EE\u512A\u5148\uFF09")}}});const j=h(X,"button","\u8A18\u4F4F\u6B64\u95DC\u8A2D\u5B9A","inv-chip");j.type="button",j.onclick=()=>{if(!readFocusCap())return;F[q]=r();try{localStorage.setItem(w,JSON.stringify({...m,profiles:F,stage:q,raidChoice:{raid:+raidLevel.value,pace:+raidPace.value}})),j.textContent="\u5DF2\u8A18\u4F4F\u6B64\u95DC\u8A2D\u5B9A"}catch{alert("\u8A2D\u5B9A\u672A\u5132\u5B58\uFF0C\u8ACB\u6AA2\u67E5\u88DD\u7F6E\u7A7A\u9593")}},X.onchange=()=>j.textContent="\u8A18\u4F4F\u6B64\u95DC\u8A2D\u5B9A";const rec=loadoutFor(t);if(rec&&(rec.skill||Array.isArray(rec.slots5)&&rec.slots5.length)){const recBtn=h(X,"button","\u5957\u7528\u76EE\u524D\u6D41\u6D3E\u63A8\u85A6\u6280\u80FD","inv-chip");recBtn.type="button",recBtn.title="\u5957\u7528\u66F4\u63DB\u88DD\u5099\u54E1\u76EE\u524D\u7684\u300C"+(rec.label||rec.mode||"")+"\u300D\u6280\u80FD\u8207\u6230\u9B25\u7B56\u7565",recBtn.onclick=()=>{
   const current=normalizeSkills(rec),focus=current.skill,deity=current.deity??focus;
   const M=new Set();
   for(const id of [focus,...(current.skills||[])])if(M.size<i&&o.some(L=>L.id===id))M.add(id);
@@ -250,24 +268,69 @@ if(!editSeals&&sealed.length<3){
     stage:S.selectedOptions[0]?.textContent||S.value,
     autoRevive:C.checked&&u>0,reviveBalance:k,reviveCost:l
   }));
-  b("footer button").onclick=()=>{if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),F[q]=r(),g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};syncAutoSeals(false,true);g.sealedSkills=sealed.slice();try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,g.editedSkills=editedSkills,x.close(),v(g)}},document.body.append(x),x.showModal()}function trackingTrip(game){
+  b("footer button").onclick=()=>{if(!readFocusCap())return;if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),F[q]=r(),g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};syncAutoSeals(false,true);g.sealedSkills=sealed.slice();try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,g.editedSkills=editedSkills,x.close(),v(g)}},document.body.append(x),x.showModal()}function trackingTrip(game){
   const plan=game._m7Q?.plan;
   return !game.coop&&Number.isInteger(game.raid?.state?.floor)&&plan?.focus==="tracking"&&plan.strategy==="boss";
 }
-function Lt(t,e){const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,o=t.slots.length>=t.maxSkills,a=o?focus&&(t.slots.includes(focus)||focus===t.basicAttack&&!t.banished?.has(focus))?[focus]:[]:t.freshChoices().map(l=>l.id).filter(l=>n.skills.includes(l)||l===n.deity&&t.level<=20&&n.skills.length<t.maxSkills);// Acquire the primary shot early and focus it as soon as an upgrade is offered.
-const early=trackingTrip(t)&&t.raid.state.floor===0&&!o&&n.skills.includes(focus);
-if(early&&!t.slots.includes(focus)&&a.includes(focus)&&t.perksLeft.reroll>1&&!e.some(v=>v.id===focus)){
-  const next=t.rerollDeck(e);
-  if(next?.length)e=next;
+function LvOf(game,id){
+  const rank=game.skillLevel?.(id);
+  return Number.isFinite(rank)?rank:0;
 }
-for(;a.length&&t.perksLeft.reroll>0&&!e.some(l=>a.includes(l.id));){const l=t.rerollDeck(e);if(!l?.length)break;e=l}if((o||early&&t.slots.includes(focus))&&focus){const l=e.find(u=>u.id===focus);if(l)return t.perksLeft.focus>0&&!t.focused.has(l.id)&&t.focusCard(l),l}const i=n.skills.slice();
-  // Keep the designated focus first. Between Tracking upgrades, invest in
-  // Triple Action so ranged shots still connect outside the breath radius.
-  if(o&&!t.coop&&t.raid?.state?.floor!=null&&focus==="tracking"&&n.strategy==="boss"&&i.includes("triple_action")){
-    i.splice(i.indexOf("triple_action"),1);
-    i.unshift("triple_action");
+function focusEligible(game,focus,hand){
+  if(!focus||game.banished?.has(focus)||(!game.slots.includes(focus)&&focus!==game.basicAttack))return false;
+  // rollChoices records its already generated legal cards, avoiding a second
+  // randomized draw or spending rerolls on a skill with no native upgrade.
+  return hand.some(c=>c.id===focus&&!c.isNew)||
+    !(game.leijiUpgradeIds instanceof Set)||game.leijiUpgradeIds.has(focus);
+}
+function alternateUpgrade(game,hand,focus,planned){
+  const upgrades=hand.filter(c=>!c.isNew&&c.id!=="potion"&&c.id!==focus);
+  const order=new Map(planned.map((id,i)=>[id,i]));
+  const wanted=upgrades.filter(c=>order.has(c.id));
+  const pool=wanted.length?wanted:upgrades;
+  return pool.slice().sort((a,b)=>LvOf(game,a.id)-LvOf(game,b.id)||(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity)||(b.rarity||0)-(a.rarity||0))[0];
+}
+function Lt(t,e){
+  const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,full=t.slots.length>=t.maxSkills;
+  const cap=normalizeFocusCap(n.focusCap),reached=!!(focus&&cap>0&&LvOf(t,focus)>=cap);
+  const learned=!!(focus&&(t.slots.includes(focus)||focus===t.basicAttack));
+  const unavailable=full&&learned&&!focusEligible(t,focus,e);
+  const redirect=reached||unavailable;
+  // Finish the planned skill slots before redirecting upgrades.
+  let targets=full?(redirect?
+    n.skills.filter(id=>id!==focus&&t.slots.includes(id)&&!t.banished?.has(id)&&
+      (e.some(c=>c.id===id&&!c.isNew)||!(t.leijiUpgradeIds instanceof Set)||t.leijiUpgradeIds.has(id))):
+    focusEligible(t,focus,e)?[focus]:[]):
+    t.freshChoices().map(c=>c.id).filter(id=>n.skills.includes(id)||id===n.deity&&t.level<=20&&n.skills.length<t.maxSkills);
+  const early=trackingTrip(t)&&t.raid.state.floor===0&&!full&&n.skills.includes(focus)&&!redirect;
+  if(early&&!t.slots.includes(focus)&&targets.includes(focus)&&t.perksLeft.reroll>1&&!e.some(v=>v.id===focus)){
+    const next=t.rerollDeck(e);if(next?.length)e=next;
   }
-  if(!o&&a.includes(n.deity)&&t.level<=20&&(i.includes(n.deity)||i.length<t.maxSkills)&&i.unshift(n.deity),!o)for(const l of i){const u=e.find(k=>k.id===l&&k.isNew);if(u)return u}const s=e.filter(l=>!l.isNew&&l.id!=="potion"),f=a.length>0;if(!o&&!f){const l=e.find(u=>u.isNew);if(l)return l}for(const l of i){const u=s.find(k=>k.id===l);if(u)return u}return s[0]||e.find(l=>l.id!=="potion")||e[0]}
+  while(targets.length&&t.perksLeft.reroll>0&&!e.some(c=>targets.includes(c.id))){
+    const next=t.rerollDeck(e);if(!next?.length)break;e=next;
+  }
+  if(!redirect&&(full||early&&t.slots.includes(focus))&&focus){
+    const card=e.find(c=>c.id===focus);if(card){if(t.perksLeft.focus>0&&!t.focused.has(card.id))t.focusCard(card);return card}
+  }
+  const order=n.skills.slice();
+  // Between Tracking upgrades, invest in Triple Action outside breath radius.
+  // A set stop level takes precedence, so the other selected skills share ranks.
+  if(!redirect&&full&&!t.coop&&t.raid?.state?.floor!=null&&focus==="tracking"&&n.strategy==="boss"&&order.includes("triple_action")){
+    order.splice(order.indexOf("triple_action"),1);order.unshift("triple_action");
+  }
+  if(!full&&targets.includes(n.deity)&&t.level<=20&&(order.includes(n.deity)||order.length<t.maxSkills))order.unshift(n.deity);
+  if(!full)for(const id of order){const card=e.find(c=>c.id===id&&c.isNew);if(card)return card}
+  if(!full&&!targets.length){const fresh=e.find(c=>c.isNew);if(fresh)return fresh}
+  if(redirect){
+    const other=alternateUpgrade(t,e,focus,order);if(other)return other;
+    // Native decks can contain only the old focus after rerolls run out.
+    // Prefer another legal card (even recovery) before the unavoidable fallback.
+    return e.find(c=>c.id!==focus&&c.id!=="potion")||e.find(c=>c.id==="potion")||e[0];
+  }
+  const upgrades=e.filter(c=>!c.isNew&&c.id!=="potion");
+  for(const id of order){const card=upgrades.find(c=>c.id===id);if(card)return card}
+  return upgrades[0]||e.find(c=>c.id!=="potion")||e[0];
+}
 const slotOrder = slot => ({potion:1,blessing:2,deity:3,elixir:4,dish:4})[slot]??5;function closeChestPanel(panel){
   panel.open=false;
   if(panel.lastElementChild) panel.lastElementChild.style.display="none";

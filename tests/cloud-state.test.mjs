@@ -194,3 +194,15 @@ test("local rescue keeps raw active hero settings without auth or unrelated slot
   assert.deepEqual(result,{[plan]:"{broken",[prefix+"squad.A"]:"[1]",[name+".loadout.v1.A"]:"{}"});
   assert.throws(()=>rescueSettings({data:{}},store({})));
 });
+
+test("Leiji focus stop level syncs per-stage and rejects malformed thresholds",async()=>{
+  const prefs={rounds:200,focusCap:30,profiles:{lake:{skills:["a"],focus:"a",focusCap:11},ice:{focusCap:0}}};
+  const save=withProfile(sample(),store({[plan]:prefs}));
+  const {payload}=await encodeCloud(save,JSON.parse,"test");
+  const restored=profileChanges(await checkedCloud(payload,JSON.parse),store({}));
+  assert.deepEqual(JSON.parse(restored[0][1]),prefs);
+  for(const focusCap of [-1,1.5,"30",{},Infinity]){
+    assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{focusCap}]]}));
+    assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{profiles:{lake:{focusCap}}}]]}));
+  }
+});
