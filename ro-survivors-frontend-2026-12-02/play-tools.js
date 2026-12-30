@@ -958,6 +958,14 @@ export function realRun(game,hero,win,api,points=0){
       const id=key==="star_gladiator/boss"?"warmth_sun":"meteor_storm";
       stats.b={[id]:game.dmgLog?.get(id)?.get("Quemadura (talento)")||0};
     }
+    if(row.mode==="raid"&&game.raidCasts&&trainingLearningEnabled()){
+      const raid={};
+      for(const [id,t] of Object.entries(game.raidCasts)){
+        if(t?.casts>=3&&row.activeSkills?.includes(id)&&t.hits>0)raid[id]=Math.min(999,Math.round(10*t.hits/t.casts));
+      }
+      if(Object.keys(raid).length)stats.raid=raid;
+      if(Number.isFinite(game.raidHpBalance))stats.hpBalance=Math.round(game.raidHpBalance*100);
+    }
     if(Object.keys(stats).length)row.pulseStats=stats;
   }
   const history=readPref(k,[]);

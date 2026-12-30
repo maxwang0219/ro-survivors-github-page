@@ -1337,7 +1337,12 @@ export function flowFactor(id,mode){
 // Newest first. Ignore legacy records with no kill count and short starts.
 export function wavePressure(rows,profile,history){
   if(profile.crowd<.7)return false;
-  if(history?.style==="防禦")return true;
+  if(history?.rx){
+    const [mob=0,mini=0,mvp=0,,pool=0,spell=0]=history.rx;
+    if(mini+mvp>mob||spell>=2||pool>=2)return false;
+    if(mob>=2)return true;
+  }
+  if(history?.style==="防禦"&&!history?.rx)return true;
   const rates=rows.filter(r=>Number.isFinite(r.kills)&&r.kills>=0&&r.seconds>=30).map(r=>r.kills/r.seconds);
   if(rates.length<6)return false;
   const median=a=>a.sort((x,y)=>x-y)[1];
@@ -1476,13 +1481,13 @@ function reviewSkills(ctx,hero,job,mode,spec,history,rows){
   if(key==="star_gladiator/boss"||key==="ninja/raid"){
     const star=job.id==="star_gladiator",old=star?"counter_kick":"lightning_strike";
     const next=star?"warmth_sun":"flaming_petals",index=slots.indexOf(old);
-    const trial=star?stable:crowded;
+    const trial=star?stable:crowded&&(!history.rx||history.rx[0]>=2||history.style!=="防禦");
     const observed=Object.hasOwn(cal.shares,next),weak=Object.hasOwn(cal.shares,old)&&share(old)<.08;
     // Periodic damage is already attributed to the source in dmgLog.
     const burn=sum(metric("b",next))/Math.max(1,sum(samples.map(r=>r.total)));
     const useful=share(next)>=Math.max(.06,share(old)+.01)&&(star||hits==null||hits>=1.5);
     if(index>=0&&(!star||hero.talents?.["star_gladiator.0.s1bf"]>0)&&allowed?.has(next)&&!slots.includes(next)&&
-       (observed?useful:weak&&trial)&&(!star||stable)){
+       (observed?useful:weak&&trial)&&(star?stable:!history.rx||!(history.rx[1]+history.rx[2]>history.rx[0]||history.rx[5]>=2||history.rx[4]>=2))){
       if(focus===old)focus=base.skill;
       slots[index]=next;labels[index]=star?"太陽的溫暖（二轉·分支0）":"紅炎華（範圍補傷）";
       notes.push(star?"太陽天賦配合近身持續輸出":"紅炎華補足清怪範圍");
@@ -1583,19 +1588,31 @@ function applySkillPolicy(ctx,hero,job,mode,spec,history){
 }
 
 // Raid decisions use the same character/stage/difficulty/party/weapon samples as cardHistory.
-export function raidSkillReview(ctx,hero,job,spec,history){
+export function raidSkillReview(ctx,hero,job,spec,history,rows=[]){
   const cal=spec.calibration,base=job.modes.raid;
   if(!(cal?.samples>=5)||!(history?.n>=5)||venomSpec(base))return spec;
   const allowed=ctx.flowSkills?.(hero);
   if(!allowed||base.skillIds.some(k=>!allowed.has(k)))return spec;
   const party=scoreParty(activeParty(hero,"raid",ctx));
-  const heal=party.members.some(m=>m.role==="heal"||m.role==="reserve");
+  const heal=party.members.some(m=>m.role==="heal");
   const tank=party.tank||party.members.some(m=>m.stance||m.role==="tank");
   const [mob=0,mini=0,mvp=0,hit=0,pool=0,spell=0]=history.rx||[];
   const danger=history.style==="防禦"||mini+mvp>=2||spell>=2||pool>=2;
-  const wave=mob>=2||cal.pressure&&mob>=mini+mvp;
+  const bossRisk=mini+mvp>mob||spell>=2||pool>=2;
+  const assist=party.members.some(m=>m.role==="aid"||m.role==="cover"||m.role==="reserve");
+  const stable=!danger&&history.deaths===0;
+  const density=id=>{
+    const measured=rows.map(r=>r.pulseStats?.raid?.[id]).filter(x=>Number.isFinite(x)&&x>=0);
+    return measured.length>=5?measured.reduce((a,b)=>a+b,0)/measured.length/10:null;
+  };
+  const dense=base.skillIds.some(id=>density(id)>=3);
+  const wave=!bossRisk&&(mob>=2||dense||cal.pressure&&history.style!=="防禦");
   const slots=spec.skillIds.slice(),labels=spec.slots5.slice(),notes=[];
   const sealed=new Set(hero.sealedSkills||[]);
+  let pins=[];
+  try{const a=JSON.parse((ctx.storage??globalThis.localStorage)?.getItem("ro.seal.pins."+hero.id)||"[]");if(Array.isArray(a))pins=a}catch{}
+  if(slots.some(id=>pins.includes(id)&&!base.skillIds.includes(id)))return base;
+  for(const id of pins)sealed.add(id);
   const shares=cal.shares||{},items=Object.values(hero.equipped||{}).map(uid=>hero.inventory?.find(it=>it.uid===uid)).filter(Boolean);
   const affinity=id=>{
     const lines=items.reduce((n,it)=>n+(it.affixes?.some(a=>affixId(a)===id)?1:0),0);
@@ -1604,29 +1621,49 @@ export function raidSkillReview(ctx,hero,job,spec,history){
     for(const [k,n] of Object.entries(hero.talents||{}))if(ctx.talentsRegistry?.[k]?.mod?.skill===id)pts+=n;
     return Math.min(.12,.007*lines+.008*gems+.004*pts);
   };
-  const support=new Set(["heal","benedictio","kaizel","advanced_defender","advanced_steel_body","mirror_image","advanced_gospel","advanced_meditatio","advanced_frost_joke","advanced_scream","advanced_reject_sword","advanced_parrying","advanced_gravity","hiding","sprint","advanced_cart_boost"]);
+  const support=new Set(["advanced_soul_burn","advanced_mind_breaker","advanced_full_strip","advanced_lex_aeterna","advanced_close_confine","advanced_scream","advanced_cultivation","heal","benedictio","kaizel","advanced_defender","advanced_steel_body","mirror_image","advanced_gospel","advanced_meditatio","advanced_frost_joke","advanced_scream","advanced_reject_sword","advanced_parrying","advanced_gravity","hiding","sprint","advanced_cart_boost"]);
   const locked=new Set([base.skill,base.deity,...base.gearSkills,...base.weaponSkills,...support]);
   const area=new Set(["bowling_bash","grand_cross","advanced_palm_strike","axe_tornado","storm_gust","desperado","spread_attack","huuma","advanced_sharpshot","heavens_drive","solar_burst","grimtooth"]);
   const score=id=>(shares[id]||0)+affinity(id);
   let focus=spec.skill;
   // Restore the five protected slots before swapping a weak offensive skill.
-  if(danger||wave)for(const id of base.skillIds){
+  for(const id of base.skillIds){
     if(slots.includes(id)||!(support.has(id)||wave&&area.has(id)))continue;
     const i=slots.findIndex(k=>!base.skillIds.includes(k)&&!locked.has(k)&&k!==focus);
     if(i>=0){slots[i]=id;labels[i]=base.slots5[base.skillIds.indexOf(id)]}
   }
-  if(job.id==="high_priest"&&danger){
-    const next=!heal?"heal":spell>=2||hit>=2?"benedictio":null;
+  if(job.id==="high_priest"){
+    const crit=stable&&heal?ctx.stats?.(hero)?.critChance:null;
+    const amplify=stable&&heal&&party.count>1&&Number.isFinite(crit)&&crit>=.95;
+    const selfCare=danger&&(!heal||bossRisk||history.deaths/history.n>=.4);
+    const next=selfCare?"heal":amplify?"benedictio":null;
     const i=slots.indexOf("advanced_gloria");
     if(next&&i>=0&&allowed.has(next)&&!sealed.has(next)&&!slots.includes(next)&&!locked.has(slots[i])){
       slots[i]=next;labels[i]=next==="heal"?"治癒術":"聖母之祈福";
-      notes.push(next==="heal"?"缺補且近期倒地，加入治癒術":"已有補師，王戰防護加入聖母之祈福");
+      notes.push(next==="heal"?"近期生存吃緊，治癒術自保":"有補且爆擊接近上限，聖母之祈福增加敵方承傷");
     }
   }
-  const preferred={lord_knight:"bowling_bash",paladin:"grand_cross",champion:"advanced_palm_strike",whitesmith:"axe_tornado"}[job.id];
-  if(preferred&&wave&&slots.includes(preferred)&&allowed.get(preferred)?.deity&&shares[preferred]>0&&
-    score(preferred)+(mob>=2?.14:.06)+(tank&&heal?0:.04)>=score(base.skill)){
-    focus=preferred;notes.push("怪群壓力，優先範圍輸出");
+  // Control and decoy utility never count as boss mitigation.
+  if((bossRisk||mini+mvp>0&&!wave)&&["mirror_image","advanced_frost_joke","advanced_scream","advanced_close_confine","advanced_tarot"].includes(focus))focus=base.skill;
+  if(job.id==="ninja"&&bossRisk)notes.push("分身只誘導小怪，王戰不計誘敵防護");
+  const preferred={high_wizard:"storm_gust",clown:"advanced_tarot",gypsy:"advanced_tarot",star_gladiator:"solar_burst",gunslinger:"desperado",lord_knight:"bowling_bash",paladin:"grand_cross",champion:"advanced_palm_strike",whitesmith:"axe_tornado"}[job.id];
+  const balance=rows.map(r=>r.pulseStats?.hpBalance).filter(Number.isFinite);
+  const deficit=balance.length>=5&&balance.reduce((a,b)=>a+b,0)>0;
+  const protect=job.id==="paladin"&&(danger||deficit&&!heal||history.deaths>=2);
+  if(protect){
+    const guard=(!heal||deficit)?["advanced_gospel","advanced_defender"]:["advanced_defender","advanced_gospel"];
+    const pick=guard.find(id=>slots.includes(id)&&allowed.get(id)?.deity&&!sealed.has(id));
+    if(pick){
+      focus=pick;
+      const i=slots.indexOf(pick);slots.unshift(slots.splice(i,1)[0]);labels.unshift(labels.splice(i,1)[0]);
+      notes.push((deficit?"技能耗血高於施放回復":"近期倒地風險高")+"，優先"+(pick==="advanced_gospel"?"聖音回復與減傷":"光之盾減傷"));
+    }
+  }else if(job.id==="professor"&&bossRisk&&danger&&slots.includes("advanced_soul_burn")&&allowed.get("advanced_soul_burn")?.deity){
+    focus="advanced_soul_burn";notes.push("王戰風險高，精神耗弱術降低敵方傷害");
+  }else if(preferred&&wave&&slots.includes(preferred)&&allowed.get(preferred)?.deity&&shares[preferred]>0&&
+    (density(preferred)===null||density(preferred)>=1.5)&&
+    score(preferred)+(mob>=2?.14:.06)+(tank&&heal?0:assist?.02:.04)>=score(base.skill)){
+    focus=preferred;notes.push(dense?"多目標命中穩定，優先範圍輸出":"怪群壓力，優先範圍輸出");
   }else if(!wave&&mini+mvp>=2&&allowed.get(base.skill)?.deity&&score(base.skill)+.08>=score(focus)){
     focus=base.skill;notes.push("王戰倒地，保留主攻與防禦技能");
   }
@@ -1634,7 +1671,7 @@ export function raidSkillReview(ctx,hero,job,spec,history){
   if(slots.length!==5||new Set(slots).size!==5||slots.some(k=>!allowed.has(k))||!slots.includes(focus)||!allowed.get(focus)?.deity)return spec;
   const tuned={...cal.tuned},testedJewels={...spec.testedJewels};
   if(focus!==base.skill||focus!==spec.skill){
-    const recipe=ctx.skillJewels?.lookup?.(focus);
+    const recipe=protect?null:ctx.skillJewels?.lookup?.(focus);
     for(const slot of ["weapon","shield","acc1","acc2"]){
       if(!spec.gear[slot]?.length)continue;
       const old=recommendedJewelsForSlot(base,"raid",slot,ctx.skillJewels);
@@ -1747,7 +1784,7 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
   if(Object.keys(tuned).length)spec.testedJewels={...base.testedJewels,...tuned};
   spec.calibration={samples:rows.length,top,share:score(top),factor:factors.get(top),shares:Object.fromEntries(scores),pressure,tuned};
   const reviewed=reviewedFlows.has(job.id+"/"+mode)?reviewSkills(ctx,hero,job,mode,spec,history,rows):applySkillPolicy(ctx,hero,job,mode,spec,history);
-  return mode==="raid"?raidSkillReview(ctx,hero,job,reviewed,history):reviewed;
+  return mode==="raid"?raidSkillReview(ctx,hero,job,reviewed,history,rows):reviewed;
 }
 
 // Only these presets opt into comparing their previous headgear.

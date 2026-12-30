@@ -5779,7 +5779,20 @@ tickRush(e,a){const o=a.runItems.deityLevel(this.id);o&&(this.rush&&(this.rushLe
     this.waiting = false;
     this.casts++;
   }
-update(e,a){if(!On(this))return this.step(e,a);this.tickRush(e,a),rr.v=this.heat;try{this.step(e,a)}finally{rr.v=0}}step(e,a){if(this.echo&&(this.echo.left-=e)<=0&&this.fireEcho(a),!(!this.casting&&(this.timer-=e,this.timer>0))){a.aimer=On(this)?null:this;try{if(this.casting)return this.tickCast(e,a);if(a.disabledSkills?.has(this.id))return this.idle();if(this.finalCastTime(a)>0)return this.beginCast(a);this.release(a)?(a.aimer&&a.claim(this,this.shot,this.claimHold()),this.startCooldown(a)):this.idle()}finally{a.aimer=null}}}release(e,a){if(this.shot=a,!this.fire(e,a))return!1;for(const n of ha.cast)n(e,this);e.stats.sonicBlow>0&&kr.skills.includes(this.id)&&e.addBuff("adrenaline",kr.haste,kr.seconds,"bs_adrenaline");const o=this.type!=="buff"&&this.type!=="orbit"&&!this.noRepeat,s=o&&!On(this)&&e.spendBuff("windWalk");return o&&(s||Ha()<e.stats.doubleChance+this.mod(e).double)&&(this.echo={left:XU,aim:this.shot}),e.onSkillCast(this),e.stats.fireMirror>0&&this.type!=="buff"&&this.type!=="orbit"&&e.isFire(this)&&this.fireMirror(e),!0}
+update(e,a){if(!On(this))return this.step(e,a);this.tickRush(e,a),rr.v=this.heat;try{this.step(e,a)}finally{rr.v=0}}step(e,a){if(this.echo&&(this.echo.left-=e)<=0&&this.fireEcho(a),!(!this.casting&&(this.timer-=e,this.timer>0))){a.aimer=On(this)?null:this;try{if(this.casting)return this.tickCast(e,a);if(a.disabledSkills?.has(this.id))return this.idle();if(this.finalCastTime(a)>0)return this.beginCast(a);this.release(a)?(a.aimer&&a.claim(this,this.shot,this.claimHold()),this.startCooldown(a)):this.idle()}finally{a.aimer=null}}}release(e,a){
+const raidLearn=e._m7Q&&e.raid&&e.slots?.includes(this.id);
+const hpBefore=raidLearn?e.hp:0;
+let counters,prior;
+if(raidLearn){
+  // Only track the latest cast per equipped skill. Repeated pulses on one enemy count once.
+  counters=e.raidCasts??=Object.create(null);
+  prior=counters[this.id];
+  counters[this.id]={casts:(prior?.casts||0)+1,hits:prior?.hits||0,seen:new WeakSet()};
+}
+if(this.shot=a,!this.fire(e,a)){if(raidLearn)counters[this.id]=prior;return!1}
+if(raidLearn&&(this.id==="advanced_martyr"||this.id==="grand_cross"||this.id==="advanced_gospel")&&e.stats.maxHp>0)
+  e.raidHpBalance=(e.raidHpBalance||0)+(hpBefore-e.hp)/e.stats.maxHp;
+for(const n of ha.cast)n(e,this);e.stats.sonicBlow>0&&kr.skills.includes(this.id)&&e.addBuff("adrenaline",kr.haste,kr.seconds,"bs_adrenaline");const o=this.type!=="buff"&&this.type!=="orbit"&&!this.noRepeat,s=o&&!On(this)&&e.spendBuff("windWalk");return o&&(s||Ha()<e.stats.doubleChance+this.mod(e).double)&&(this.echo={left:XU,aim:this.shot}),e.onSkillCast(this),e.stats.fireMirror>0&&this.type!=="buff"&&this.type!=="orbit"&&e.isFire(this)&&this.fireMirror(e),!0}
 fireBoosted(game, aim, multiplier, hit) {
   const { shot, mirrorMult, boostHit } = this;
   this.mirrorMult = multiplier;

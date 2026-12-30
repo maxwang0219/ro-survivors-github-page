@@ -140,11 +140,12 @@ test("raid review keeps legal five and links deity, focus and compatible gems ac
   assert.equal(new Set(next.skillIds).size,5);
   assert.equal(raidSkillReview(ctx,{},job,spec,{...h,n:4}),spec);
   if(j.id==="high_priest"){
-    assert.ok(next.skillIds.includes(count===1?"heal":"benedictio"));
+    assert.ok(next.skillIds.includes("heal"));
     assert.ok(raidSkillReview(ctx,{sealedSkills:["heal","benedictio"]},job,spec,h).skillIds.includes("advanced_gloria"));
   }
   if(["lord_knight","paladin","champion","whitesmith"].includes(j.id)){
     const wave=raidSkillReview(ctx,{},job,spec,{...h,rx:[3,0,0,0,0,0]});
+    if(j.id==="paladin"){assert.equal(wave.skill,count===1?"advanced_gospel":"advanced_defender");checked++;continue}
     assert.notEqual(wave.skill,base.skill);assert.equal(wave.skill,wave.deity);
     assert.ok(Object.values(wave.calibration.tuned).flat().every(key=>key.split(".")[1]===wave.skill));
     allowed.get(wave.skill).deity=false;
@@ -155,3 +156,36 @@ test("raid review keeps legal five and links deity, focus and compatible gems ac
  assert.equal(checked,170);
 });
 
+
+test("raid separates priest amplification from self care and respects seals",()=>{
+ const job=LOADOUT_JOBS.find(j=>j.id==="high_priest"),base=job.modes.raid;
+ const spec={...base,calibration:{samples:5,shares:{}}};
+ const ctx={scoringParty:{enabled:true,count:2,members:[{role:"heal"}]},stats:()=>({critChance:.98}),flowSkills:()=>new Map([...base.skillIds,"heal","benedictio"].map(k=>[k,{deity:true}]))};
+ const h={n:5,deaths:0,style:"攻擊"};
+ const run=()=>raidSkillReview(ctx,{},job,spec,h);
+ assert.ok(run().skillIds.includes("benedictio"));
+ ctx.stats=()=>({critChance:.6});assert.ok(run().skillIds.includes("advanced_gloria"));
+ h.rx=[0,1,2,0,0,3];h.deaths=3;assert.ok(run().skillIds.includes("heal"));
+ ctx.storage={getItem:()=> '["heal"]'};assert.ok(run().skillIds.includes("advanced_gloria"));
+});
+test("raid learns net health cost, unique targets, boss immunity and party coverage",()=>{
+ function run(id,shares,rx,metrics,heal=false,n=5){
+  const job=LOADOUT_JOBS.find(j=>j.id===id),base=job.modes.raid;
+  const spec={...base,calibration:{samples:5,shares}};
+  const ctx={scoringParty:{enabled:heal,count:2,members:[{role:"heal"}]},flowSkills:()=>new Map(base.skillIds.map(k=>[k,{deity:true}]))};
+  const h={n:5,rx,deaths:rx[0]+rx[2]};
+  return raidSkillReview(ctx,{},job,spec,h,Array.from({length:n},()=>({pulseStats:metrics})));
+ }
+ const quiet=[0,0,0,0,0,0],boss=[0,0,2,0,0,2];
+ assert.equal(run("paladin",{},quiet,{hpBalance:12}).skill,"advanced_gospel");
+ assert.equal(run("paladin",{},quiet,{hpBalance:-5}).skill,"advanced_martyr");
+ assert.equal(run("paladin",{},boss,{hpBalance:-2},true).skill,"advanced_defender");
+ for(const [job,k] of [["clown","advanced_tarot"],["gypsy","advanced_tarot"],["gunslinger","desperado"],["star_gladiator","solar_burst"],["high_wizard","storm_gust"]]){
+  const stats={raid:{[k]:38}};
+  assert.equal(run(job,{[k]:.33},quiet,stats).skill,k);
+  assert.notEqual(run(job,{[k]:.33},quiet,stats,false,4).skill,k);
+  assert.notEqual(run(job,{[k]:.33},boss,stats).skill,k);
+ }
+ assert.equal(run("professor",{},boss,{}).skill,"advanced_soul_burn");
+ assert.match(run("ninja",{},boss,{}).calibration.skillReason,/分身/);
+});

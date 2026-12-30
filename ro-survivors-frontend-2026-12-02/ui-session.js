@@ -81,7 +81,9 @@ export function rankSealOptions(pool,{mode,style,starts=[],pins=[],existing=[],r
     if(pins.includes(id))return -1000;
     if(raid){
       // Lower scores seal first. Keep support, mobility and crowd control available even for talent starts.
-      if(["benedictio","heal","kaizel","mirror_image","advanced_steel_body","advanced_defender"].includes(id))return 350;
+      if(["heal","kaizel","advanced_steel_body","advanced_defender","advanced_gospel","advanced_soul_burn","advanced_full_strip","advanced_meditatio","advanced_parrying"].includes(id))return 350;
+      if(id==="benedictio")return hasHeal&&!defensive?345:245;
+      if(["mirror_image","advanced_scream","advanced_frost_joke","advanced_close_confine"].includes(id))return rx[0]>=2?315:210;
       if(["hiding","shadowstep","retreat","sprint","hp_recovery","endure","fire_wall","frost_diver","concentration"].includes(id))return 230;
       if(!hasTank&&["provoke","crazy_uproar","cart_rush"].includes(id))return 170;
       if(!hasHeal&&["blessing","aqua_benedicta"].includes(id))return 185;
@@ -169,8 +171,8 @@ function showRaidChoice(){
 S.addEventListener("change",showRaidChoice);showRaidChoice();
 const allSealSkills=Array.isArray(sealAvailable)?sealAvailable:o.map(p=>p.id);
 const sealGoal=sealTarget(sealContext.job,allSealSkills,sealCapacity);
-const fixedSeals=raidSealKeep(sealContext,allSealSkills,m.skills,sealBuild);
-const sealPool=allSealSkills.filter(id=>!fixedSeals.includes(id)&&o.some(x=>x.id===id));
+let fixedSeals=raidSealKeep(sealContext,allSealSkills,m.skills,sealBuild);
+let sealPool=allSealSkills.filter(id=>!fixedSeals.includes(id)&&o.some(x=>x.id===id));
 let sealed=sealCapacity>0&&Array.isArray(sealedSkills)?sealedSkills.slice(0,sealCapacity):[],editSeals=false;
 const G=new Set();
 for(const id of Array.isArray(m.skills)?m.skills:[])G.size<i&&o.some(p=>p.id===id)&&G.add(id);
@@ -191,6 +193,10 @@ function applySeals(next,persist=true){
 function syncAutoSeals(force=false,persist=true){
   if(sealCapacity<=0)return false;
   const keep=new Set([...g.skills,g.focus&&g.focus!=="@basic"?g.focus:"",g.deity].filter(Boolean));
+  if(sealContext.mode==="raid"){
+    fixedSeals=raidSealKeep(sealContext,allSealSkills,g.skills,sealBuild);
+    sealPool=allSealSkills.filter(id=>!fixedSeals.includes(id)&&o.some(x=>x.id===id));
+  }
   const validExisting=force?[]:sealed.filter(id=>sealPool.includes(id)&&!keep.has(id));
   const next=autoPickSkillSeals(sealPool,g.skills,sealGoal,{protectedIds:[g.focus==="@basic"?"":g.focus,g.deity],preferred:rankSealOptions(sealPool,{...sealContext,starts:a,existing:validExisting}),existing:validExisting});
   return applySeals(next,persist);
