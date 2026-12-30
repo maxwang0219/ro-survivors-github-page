@@ -56,6 +56,16 @@ window.__trainingHistoryTest={
   await boot();
   await page.evaluate(()=>window.__trainingHistoryTest.start());
   const names=await page.evaluate(()=>window.__trainingHistoryTest.drops());
+  // Both loot tabs should be flat and MVP gold, while retained equipment
+  // categories remain clickable. Use native dropdown and actual settlement.
+  await page.locator(".run-loot-trigger").click();
+  const loot=page.locator(".run-loot-panel[open]");
+  const liveCard=loot.locator('[data-card-id="4145"]');
+  assert.match(await liveCard.innerText(),/★ MVP.*× 2/s);
+  assert.equal(await liveCard.evaluate(e=>e.tagName),"DIV");
+  assert.equal(await liveCard.evaluate(e=>getComputedStyle(e).color),"rgb(255, 225, 150)");
+  assert.equal(await loot.locator('details[data-card-id]').count(),0);
+  await loot.getByRole("button",{name:"關閉"}).click();
   const first=await page.evaluate(()=>window.__trainingHistoryTest.settle());
   console.log("first actual settled",first.report.kept,first.report.sold,first.report.cardCount);
   assert.equal(first.report.rounds,1);assert.equal(first.report.cardCount,3);assert.equal(first.report.kept,2);assert.equal(first.report.sold,1);
@@ -64,6 +74,18 @@ window.__trainingHistoryTest={
   const second=await page.evaluate(()=>window.__trainingHistoryTest.settle());
   console.log("second actual settled",second.report.kept,second.report.sold);assert.equal(second.report.rounds,2);assert.equal(second.report.cards[4145].qty,4);
   await page.evaluate(()=>window.__trainingHistoryTest.advance());
+  await page.locator(".run-loot-trigger").click();
+  await loot.getByRole("button",{name:"已結算"}).click();
+  const settledCard=loot.locator('[data-card-id="4145"]');
+  assert.match(await settledCard.innerText(),/★ MVP.*× 4/s);
+  assert.equal(await settledCard.evaluate(e=>e.tagName),"DIV");
+  assert.equal(await settledCard.evaluate(e=>getComputedStyle(e).color),"rgb(255, 225, 150)");
+  assert.equal(await settledCard.locator("small").count(),0);
+  assert.equal(await loot.locator('details[data-card-id]').count(),0);
+  const keptWeapon=loot.locator('details[data-gear-slot="weapon"]');
+  await keptWeapon.locator("summary").click();await keptWeapon.locator(".rl-kept-item").first().waitFor();
+  if(process.env.RO_LOOT_SCREENSHOT)await page.screenshot({path:process.env.RO_LOOT_SCREENSHOT});
+  await loot.getByRole("button",{name:"關閉"}).click();
   // Round 3 is not yet settled. Stop button must cancel and show only rounds 1–2.
   await page.locator(".term-pause").click();
   page.once("dialog",d=>d.accept());
@@ -75,8 +97,8 @@ window.__trainingHistoryTest={
   assert.match(await weapon.innerText(),/音速投擲 \+20%/);assert.match(await weapon.innerText(),/STR \+4/);
   const armor=modal.locator('details[data-gear-slot="armor"]');await armor.locator("summary").click();await armor.locator(".rl-kept-item").first().waitFor();
   assert.match(await armor.innerText(),/音速投擲 \+19%/);
-  const card=modal.locator('details[data-card-id="4145"]');await card.locator("summary").click();
-  assert.match(await card.innerText(),/× 4/);assert.match(await card.innerText(),/冷卻縮減/);
+  const card=modal.locator('div[data-card-id="4145"]');assert.equal(await modal.locator('details[data-card-id]').count(),0);
+  assert.match(await card.innerText(),/× 4/);assert.match(await card.innerText(),/冷卻縮減/);assert.equal(await card.locator("span").evaluate(e=>getComputedStyle(e).color),"rgb(138, 87, 0)");
   const sold=modal.locator('details[data-gear-slot="sold/weapon"]');
   await sold.locator("summary").click();await sold.locator(".rl-kept-item").first().waitFor();assert.match(await sold.innerText(),/音速投擲 \+18%/);
   const prior=await page.evaluate(()=>window.__trainingHistoryTest.snapshot());

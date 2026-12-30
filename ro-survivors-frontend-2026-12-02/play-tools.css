@@ -302,6 +302,13 @@ body:has(.ec-bot) .away-status{bottom:auto;top:calc(6px + env(safe-area-inset-to
 .run-loot-panel .rl-row{padding:8px 0;gap:3px 10px;border-bottom:1px solid #233648}
 .run-loot-panel small{display:block;flex-basis:100%;color:#b7cbe1;font-size:14px}
 .run-loot-panel .rl-mvp{color:#ffe196}
+.run-loot-panel .rl-card-row span,.sr-body .rl-card-row span{flex:1;min-width:0}
+.run-loot-panel .rl-card-row b,.sr-body .rl-card-row b{flex:none;text-align:right}
+.sr-body .rl-card-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:2px 8px;padding:8px 0;border-bottom:1px solid #e1eaf8;overflow-wrap:anywhere}
+.sr-body .rl-card-row small{flex-basis:100%;margin:1px 0}
+.sr-body .rl-card-row.rl-mvp{color:#8a5700}
+.sr-body .rl-card-row.rl-mvp>span,.sr-body .rl-card-row.rl-mvp>b{color:#8a5700;font-weight:700}
 
 body:has(.ec-panel.ec-min .ec-overview:not([hidden])) #leiji-time{display:none!important}
 .ec-min .ec-times{white-space:pre-line;line-height:1.6;color:#dceaff;font-variant-numeric:tabular-nums}

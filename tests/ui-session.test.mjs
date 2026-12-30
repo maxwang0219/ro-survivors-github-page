@@ -1077,3 +1077,27 @@ test("focus stop rank persists through resumed training, stage profiles and NPC 
   const next=resumeSkills(session,{at:2,synced:{skills:["b","c"],focus:"b",deity:"b",strategy:"boss"}});
   assert.equal(next.plan.focusCap,30);assert.equal(next.plan.byStage.ice.focusCap,11);assert.equal(next.plan.byStage.abyss.focusCap,100);
 });
+
+test("settled card rows are always flat; MVP stays gold-classed and receipt effects remain visible",async t=>{
+  const {renderSettledCards}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const old=globalThis.document;
+  const make=tag=>({tagName:tag,children:[],dataset:{},append(n){this.children.push(n)}});
+  globalThis.document={createElement:make};t.after(()=>{globalThis.document=old});
+  const report={rounds:9,cards:{
+    4010:{name:"普通卡",rank:0,qty:19,hits:5},
+    4440:{name:"小王卡",rank:1,qty:1,hits:1},
+    4145:{name:"MVP卡",rank:2,qty:1,hits:1}
+  }};
+  const drawer=make("div"),receipt=make("div"),api={cardDetails:()=>"+5% 冷卻縮減"};
+  renderSettledCards(drawer,report,api,false);
+  assert.deepEqual(drawer.children.map(n=>n.dataset.cardId),["4145","4440","4010"]);
+  assert.ok(drawer.children.every(n=>n.tagName==="div"&&n.children.length===2));
+  assert.match(drawer.children[0].className,/\brl-mvp\b/);
+  assert.doesNotMatch(drawer.children[1].className,/\brl-mvp\b/);
+  assert.doesNotMatch(drawer.children[2].className,/\brl-mvp\b/);
+  assert.equal(drawer.children[2].children[1].textContent,"× 19");
+  renderSettledCards(receipt,report,api);
+  assert.ok(receipt.children.every(n=>n.tagName==="div"&&n.children.length===4));
+  assert.match(receipt.children[0].children[3].textContent,/冷卻縮減/);
+  assert.match(receipt.children[0].children[2].textContent,/11.1%/);
+});

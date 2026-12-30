@@ -1314,17 +1314,26 @@ function trainingConsole(root,game,session,controls){
       row(feed[seen].includes("MVP")?"rare":"item","掉落",feed[seen].replace(/^第 \d+ 場 · /,""));
   };
 }
-function renderSettledCards(body,report,api){
+// Cards are a flat list, not expandable equipment groups. Keep the original
+// gold MVP name and count in both current and settled battle loot.
+function renderCardRow(body,id,c){
+  const line=h(body,"div",null,"rl-row rl-card-row"+(c.rank===2?" rl-mvp":""));
+  line.dataset.cardId=id;
+  h(line,"span",(c.rank===2?"★ MVP · ":c.rank===1?"◆ 小王 · ":"")+(c.name||"#"+id));
+  h(line,"b","× "+T(K(c.qty)));
+  return line;
+}
+export function renderSettledCards(body,report,api,showMeta=true){
   const rows=Object.entries(report.cards||{}).sort(([,a],[,b])=>b.rank-a.rank||b.qty-a.qty);
   if(!rows.length){h(body,"small","尚未取得卡片");return}
   for(const [id,c] of rows){
-    const fold=h(body,"details",null,"rl-kept-part");fold.dataset.cardId=id;
-    const summary=h(fold,"summary",null,"rl-kept-summary");
-    h(summary,"span",(c.rank===2?"★ MVP · ":c.rank===1?"◆ 小王 · ":"")+(c.name||"#"+id));
-    h(summary,"b","× "+T(K(c.qty)));
-    h(fold,"small","出現 "+K(c.hits)+" 場"+(report.rounds?"（"+(100*K(c.hits)/report.rounds).toFixed(1)+"%）":""));
+    const line=renderCardRow(body,id,c);
+    // The live drawer stays as compact as the original. The final receipt
+    // and stored history retain hit rates and card effects, directly visible.
+    if(!showMeta)continue;
+    h(line,"small","出現 "+K(c.hits)+" 場"+(report.rounds?"（"+(100*K(c.hits)/report.rounds).toFixed(1)+"%）":""));
     let effects;try{effects=api?.cardDetails?.(Number(id))}catch{}
-    if(effects)h(fold,"small",effects);
+    if(effects)h(line,"small",effects);
   }
 }
 function renderSettledExtras(body,report,api){
@@ -1410,9 +1419,7 @@ function runDropPanel(host,bar,game,session,api,blocked){
   function cards(data,count){
     h(body,"h4","卡片 · "+count+" 張");
     if(!count)h(body,"small","尚未取得卡片");
-    for(const c of Object.values(data).sort((a,b)=>b.rank-a.rank||b.qty-a.qty)){
-      row(body,(c.rank===2?"★ MVP · ":c.rank===1?"◆ 小王 · ":"")+c.name,"× "+c.qty,c.rank===2?"rl-mvp":"");
-    }
+    for(const [id,c] of Object.entries(data).sort(([,a],[,b])=>b.rank-a.rank||b.qty-a.qty))renderCardRow(body,id,c);
   }
   function refresh(force=false){
     if(!box.open)return;
@@ -1428,7 +1435,7 @@ function runDropPanel(host,bar,game,session,api,blocked){
     if(past){
       if(!r?.rounds){h(body,"p","本次掛機尚未完成第一場。");return}
       h(body,"small","已完成 "+r.rounds+" 場 · 已售 "+r.sold+" 件 · 卡普拉 +"+T(r.sales));
-      h(body,"h4","卡片 · "+K(r.cardCount)+" 張");renderSettledCards(body,r,api);
+      h(body,"h4","卡片 · "+K(r.cardCount)+" 張");renderSettledCards(body,r,api,false);
       renderSettledEquipment(body,r,api,openSlots);
       h(body,"small","傳說寶石 "+r.gems+" 顆");renderSettledExtras(body,r,api);
     }else{
