@@ -631,7 +631,7 @@ def main():
             # Keep red damage gems independent of affixes and yellow utility gems.
             red = source_build.get("redJewelSkill")
             if red:
-                if red != spec["skill"] or red not in ids:
+                if red not in ids or (red != spec["skill"] and (mode != "clear" or red != source_build.get("yellowJewels", {}).get("skill"))):
                     raise ValueError(f"Invalid red jewel focus for {jid}/{mode}: {red}")
                 for slot in ("weapon", "shield"):
                     if spec["gear"].get(slot) and not (slot == "shield" and spec["twoHand"]):
