@@ -111,5 +111,13 @@
   "長矛加速術": "spear_quicken",
   "反擊": "auto_counter",
   "旋風斧": "axe_tornado",
-  "艾斯提": "estin"
+  "艾斯提": "estin",
+  "箭雨": "arrow_shower",
+  "箭矢雨": "arrow_rain",
+  "心神凝聚": "concentration",
+  "暗影步": "shadowstep",
+  "大聲吶喊": "crazy_uproar",
+  "負重量上升": "enlarge_weight",
+  "霸體": "endure",
+  "快速回復": "hp_recovery"
 }

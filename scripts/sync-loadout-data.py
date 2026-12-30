@@ -596,11 +596,18 @@ def main():
         for mode, spec in entry["modes"].items():
             labels = [re.split(r"[（(]", value)[0].strip() for value in spec["slots5"]]
             ids = [skill_ids.get(label) for label in labels]
-            if None in ids or len(ids) != 5 or len(set(ids)) != 5 or spec["skill"] not in ids:
+            if None in ids or not (1 <= len(ids) <= 5 if mode in ("clear", "raid") else len(ids) == 5) or len(set(ids)) != len(ids) or spec["skill"] not in ids:
                 raise ValueError(f"Invalid skills for {jid}/{mode}: {labels} -> {ids}")
+            source_build = raid_abyss.get(jid, {}) if mode == "raid" else j[mode]
             for key in ("gearSkills", "weaponSkills"):
                 if any(skill != "basic" and skill not in ids for skill in spec[key]):
-                    raise ValueError(f"Inactive recommendation for {jid}/{mode}: {spec[key]}")
+                    if mode == "boss" or not source_build.get("allowInactiveAffix"):
+                        raise ValueError(f"Inactive recommendation for {jid}/{mode}: {spec[key]}")
+                    # An upstream legal affix may have no matching active
+                    # skill. Prefer any active affix; never add a wrong skill.
+                    spec[key] = [k for k in spec[key] if k == "basic" or k in ids] or spec[key][:1]
+                    spec["allowInactiveAffix"] = True
+            spec["gearSkill"] = spec["gearSkills"][0]
             spec["skillIds"] = ids
 
             # A trial applies to the exact catalog loadout that produced it.

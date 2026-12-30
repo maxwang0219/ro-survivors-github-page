@@ -157,6 +157,8 @@ const SKILL_ZH = {
   enchant_poison: "塗毒",
   cloaking: "偽裝",
   hiding: "隱匿",
+  concentration: "心神凝聚", arrow_shower: "箭雨", arrow_rain: "箭矢雨", shadowstep: "暗影步",
+  crazy_uproar: "大聲吶喊", enlarge_weight: "負重量上升", endure: "霸體", hp_recovery: "快速回復",
   raid: "潛擊",
   back_stab: "背刺",
   axe_tornado: "戰斧颶風",
@@ -438,6 +440,8 @@ export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkil
   if(!spec.slotAffixes&&mode!=="raid"&&venomSpec(spec)&&["acc1","acc2"].includes(slot))return ["y.venom_knife.haste.4","y.venom_knife.haste.4"];
   const pair = spec?.testedJewels?.[slot] ?? spec?.recommendedJewels?.[slot];
   if (pair?.length === 2) return [...pair];
+  if(mode!=="boss"&&spec.allowInactiveAffix&&!spec.skillIds.includes(affix)&&["weapon","shield","acc1","acc2"].includes(slot))
+    return Array(2).fill("g."+(spec.primaryStats?.[0]||"vit")+".4");
   // Basic attacks have no cooldown. Enhance the build's active attack instead.
   const skill = affix === "basic" ? (spec.gearSkill === "basic" ? spec.skill : spec.gearSkill) : affix;
   if (spec?.skillIds && customOnlyRecipes.has(skill) && ["weapon","shield","acc1","acc2"].includes(slot)) {
@@ -543,8 +547,8 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
   }
   const stats=[...new Set([...(spec.primaryStats||[]),...(spec.secondaryStats||[])])];
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
-  const power=spec.skill==="advanced_acid_bomb"?"powerHybrid":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&stats[0]==="int")?"powerMagic":
-    tags.includes("melee")||stats[0]==="str"?"powerMelee":"powerRanged";
+  const power=(mode!=="boss"?spec.wavePower??skillPower(ctx,spec.skill):null)??(spec.skill==="advanced_acid_bomb"?"powerHybrid":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&stats[0]==="int")?"powerMagic":
+    tags.includes("melee")||stats[0]==="str"?"powerMelee":"powerRanged");
   let anchored=false;
   const slots=[...groups.values()];
   for(const group of slots){
@@ -574,11 +578,11 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
       keys.push(prefix+"4");
     }
     const s=ctx.stats(draft);
-    if(![s?.[power],s?.critChance,s?.critMult,s?.haste].every(Number.isFinite))return;
+    if(![attackPower(s||{},power),s?.critChance,s?.critMult,s?.haste].every(Number.isFinite))return;
     const crit=expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
     const evade=Math.max(0,Math.min(.5,s.flee||0));
     const survival=mode==="raid"?0:scoringProfile(mode,activeParty(target,mode,ctx),history).life*.55;
-    const score=s[power]*Math.pow(Math.max(1,s.maxHp||1),survival)*crit*(1+Math.max(0,s.haste))*Math.pow(1-evade,-survival);
+    const score=attackPower(s,power)*Math.exp(waveBackupScore(s,spec))*Math.pow(Math.max(1,s.maxHp||1),survival)*crit*(1+Math.max(0,s.haste))*Math.pow(1-evade,-survival);
     if(!Number.isFinite(score)||score<=0)return;
     // Prioritize available stock. Ties keep the published slot order.
     const rank=Math.log(score)-(ctx.legendaryOnly&&ctx.isOwner&&ctx.loadoutJeweler&&readPref("autoLegendary",true) ? .015 : 100)*missing;
@@ -1034,7 +1038,7 @@ function compareFlowWeapons(ctx,hero,job,mode,spec,profile,used){
   if(!old||old.locked||old.unid||old.tier!==4||old.quality!==5||!Array.isArray(old.cards)||!list.options.some(x=>x.id===old.itemId))return "";
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
   const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&spec.primaryStats?.includes("int"))?"powerMagic":tags.includes("ranged")||spec.primaryStats?.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
-  const value=h=>{const s=ctx.stats(h);return outfitValue(s,profile,usesMastery(ctx,spec),job)+(profile.power?0:Math.log(s[power]||1))};
+  const value=h=>{const s=ctx.stats(h);return outfitValue(s,profile,usesMastery(ctx,spec),job)+(profile.power?0:Math.log(attackPower(s,power)||1))};
   let best,winner;
   for(const option of list.options){
     if(option.id===old.itemId||ctx.itemsRegistry[option.id].wtype!==ctx.itemsRegistry[old.itemId].wtype)continue;
@@ -1387,7 +1391,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   const magic=tags.includes("magic")||(!tags.length&&spec.primaryStats.includes("int"));
   const ranged=mode!=="boss"&&tags.length?waveRanged(focus,tags):!magic&&!hybrid&&!tags.includes("melee")&&job.id!=="star_gladiator"&&
     (tags.includes("physical")||(!tags.length&&spec.primaryStats.includes("dex")));
-  const power=hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee";
+  const power=(mode!=="boss"?spec.wavePower??skillPower(ctx,focus):null)??(hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee");
   const defend=mode!=="raid"&&history?.style==="防禦",attack=mode==="raid"||history?.style==="攻擊";
   const profile=waveHeadProfile(ctx,mode,spec,scoringProfile(mode,activeParty(target,mode,ctx),history),history);
   const abbey=abbeyContext(ctx,spec,mode,history,profile);
@@ -1403,7 +1407,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   function score(){
     for(const {item,i} of [...orange,...blue])item.jewels[i]=null;
     const initial=ctx.stats(draft);
-    if(!Number.isFinite(initial?.[power])||!Number.isFinite(initial.critChance)||!Number.isFinite(initial.critMult))return NaN;
+    if(!Number.isFinite(attackPower(initial||{},power))||!Number.isFinite(initial.critChance)||!Number.isFinite(initial.critMult))return NaN;
     const owned=chooseOrange(initial,stock,orange.length,false,usesMastery(ctx,spec),venomSpec(spec),profile.area);
     const picks=ctx.isOwner&&owned.length<orange.length?chooseOrange(initial,stock,orange.length,true,usesMastery(ctx,spec),venomSpec(spec),profile.area):owned;
     orange.forEach(({item,i},k)=>{
@@ -1423,7 +1427,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const crit=expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
     const output=mode==="boss"?Math.pow(1+Math.max(0,s.haste),profile.cycle)*crit:
       Math.exp(headOutput(s,profile,usesMastery(ctx,spec))-profile.area*Math.log(s.areaMult??1));
-    const atk=s[power]*s.damageMult*output*
+    const atk=attackPower(s,power)*s.damageMult*output*
       (ranged?1+(s.ext?.xmasRangedPhysicalDamage||0):1);
     const bossShare=bossWeight;
     // Alice amplifies incoming mob hits and reduces boss hits. Boss-only fights have no waves.
@@ -1981,7 +1985,7 @@ const raidOptions={
 };
 export function raidFocusIds(id){
   const primary=LOADOUT_JOBS.find(j=>j.id===id)?.modes.raid.skill;
-  return primary?[primary,...(raidOptions[id]||[])]:[];
+  return primary?[primary,...(raidOptions[id]||[]),...(id==="assassin_cross"?["venom_knife"]:[])]:[];
 }
 function areaReview(job,spec){
   const base=job.modes.raid;
@@ -2005,7 +2009,8 @@ function areaReview(job,spec){
 
 export function raidSkillReview(ctx,hero,job,spec,history,rows=[]){
   if(!spec.calibration||history?.n<5)return spec;
-  return areaReview(job,raidTeamReview(ctx,hero,job,spec,history,rows));
+  const selected=areaReview(job,raidTeamReview(ctx,hero,job,spec,history,rows));
+  return ctx.skillRegistry&&ctx.flowSkills?compatibleWaveKit(ctx,hero,job.id,"raid",selected,false):selected;
 }
 function raidTeamReview(ctx,hero,job,spec,history,rows=[]){
   const cal=spec.calibration,base=job.modes.raid;
@@ -2087,7 +2092,7 @@ function raidTeamReview(ctx,hero,job,spec,history,rows=[]){
     focus=base.skill;notes.push("王戰倒地，保留主攻與防禦技能");
   }
   if(!slots.includes(focus)||!allowed.get(focus)?.deity||sealed.has(focus))focus=base.skill;
-  if(slots.length!==5||new Set(slots).size!==5||slots.some(k=>!allowed.has(k))||!slots.includes(focus)||!allowed.get(focus)?.deity)return spec;
+  if(!waveSkillLimit(slots)||slots.some(k=>!allowed.has(k))||!slots.includes(focus)||!allowed.get(focus)?.deity)return spec;
   const tuned={...cal.tuned},testedJewels={...spec.testedJewels};
   if(focus!==base.skill||focus!==spec.skill){
     const recipe=protect?null:ctx.skillJewels?.lookup?.(focus);
@@ -2203,7 +2208,8 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
   if(Object.keys(tuned).length)spec.testedJewels={...base.testedJewels,...tuned};
   spec.calibration={samples:rows.length,top,share:score(top),factor:factors.get(top),shares:Object.fromEntries(scores),pressure,tuned};
   const reviewed=reviewedFlows.has(job.id+"/"+mode)?reviewSkills(ctx,hero,job,mode,spec,history,rows):applySkillPolicy(ctx,hero,job,mode,spec,history);
-  return mode==="raid"?raidSkillReview(ctx,hero,job,reviewed,history,rows):reviewed;
+  const final=mode==="raid"?raidSkillReview(ctx,hero,job,reviewed,history,rows):reviewed;
+  return mode!=="boss"&&ctx.skillRegistry&&ctx.flowSkills?compatibleWaveKit(ctx,hero,job.id,mode,final,false):final;
 }
 
 // Only these presets opt into comparing their previous headgear.
@@ -2286,13 +2292,13 @@ function outfitRules(spec,mode,job,profile,history){
 function raidAttackProfile(ctx,spec,profile){
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
   const hybrid=tags.includes("hybrid")||["advanced_acid_bomb","advanced_soul_rend"].includes(spec.skill);
-  const power=hybrid?"powerHybrid":tags.includes("magic")||(!tags.length&&spec.primaryStats?.includes("int"))?"powerMagic":
-    tags.includes("melee")||spec.primaryStats?.includes("str")?"powerMelee":"powerRanged";
+  const power=spec.wavePower??skillPower(ctx,spec.skill)??(hybrid?"powerHybrid":tags.includes("magic")||(!tags.length&&spec.primaryStats?.includes("int"))?"powerMagic":
+    tags.includes("melee")||spec.primaryStats?.includes("str")?"powerMelee":"powerRanged");
   return {...profile,life:0,move:0,power};
 }
 function outfitValue(s,profile,mastery,job){
   if(!(s?.maxHp>0))return NaN;
-  if(profile.power)return headValue(s,profile,mastery)+Math.log(s[profile.power]||1)+profile.area*Math.log(s.areaMult??1);
+  if(profile.power)return headValue(s,profile,mastery)+Math.log(attackPower(s,profile.power)||1)+profile.area*Math.log(s.areaMult??1);
   const hp=Math.log(s.maxHp);
   const survival=hp+Math.log1p((s.armor??0)/100)+Math.log1p(5*(s.regen??0)/s.maxHp)
     -Math.log1p(-Math.min(.5,s.flee??0));
@@ -2324,7 +2330,7 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
     spec.primaryStats?.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee");
   if(mode==="raid")profile={...raidAttackProfile(ctx,spec,profile),power};
   profile=waveHeadProfile(ctx,mode,spec,profile,history);
-  const score=s=>outfitValue(s,profile,mastery,job)-(mode==="boss"?0:waveCast(ctx,spec,s))+(profile.power?0:Math.log(s[power]||1))+
+  const score=s=>outfitValue(s,profile,mastery,job)-(mode==="boss"?0:waveCast(ctx,spec,s))+(profile.power?0:Math.log(attackPower(s,power)||1))+
     (mode==="boss"?0:headOutput(s,profile,mastery)-Math.log(expectedCrit(s,s.critChance,s.critMult,mastery))-
        profile.cycle*Math.log1p(Math.max(0,s.haste))-profile.area*Math.log(s.areaMult??1));
   const bag={...stock},moves=[];
@@ -2656,7 +2662,7 @@ export function syncFlowBag(ctx,hero,account,active){
       if(slot==="shield"&&spec.twoHand)continue;
       const id=ids[0],skill=slotSkills(spec,slot)[0],def=ctx.itemsRegistry[id];
       if(!id||!skill||!def||!(def.slot===(ITEM_SLOT[slot]??slot)||slot==="shield"&&def.slot==="weapon"))continue;
-      if(skill!=="basic"&&(!spec.skillIds.includes(skill)||!ctx.gearRules.pool(id,hero.job,4).includes(skill)))continue;
+      if(skill!=="basic"&&((!spec.skillIds.includes(skill)&&!spec.allowInactiveAffix&&!spec.inactiveAffixes?.includes(slot))||!ctx.gearRules.pool(id,hero.job,4).includes(skill)))continue;
       const score=x=>(x.refine||0)+(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?30:spec.secondaryStats.includes(a.stat)?10:0),0);
       const options=pool.get(id+"."+skill)||[];
       let item=options.filter(x=>!used.has(x.uid)).sort((a,b)=>order(a)-order(b)||score(b)-score(a))[0];
@@ -2697,7 +2703,7 @@ export function supplyGear(ctx,target,spec,account) {
     const itemId=ids[0],skill=slotSkills(spec,slot)[0],def=ctx.itemsRegistry[itemId];
     const dualOffhand=slot==="shield"&&def?.slot==="weapon";
     if(!itemId||!skill||def?.slot!==(dualOffhand?"weapon":(ITEM_SLOT[slot]??slot)))continue;
-    if(skill!=="basic"&&(!spec.skillIds.includes(skill)||!ctx.gearRules.pool(itemId,target.job,4).includes(skill)))continue;
+    if(skill!=="basic"&&((!spec.skillIds.includes(skill)&&!spec.allowInactiveAffix&&!spec.inactiveAffixes?.includes(slot))||!ctx.gearRules.pool(itemId,target.job,4).includes(skill)))continue;
     const key="flowGear."+itemId+"."+skill;
     const count=(seen.get(key)||0)+1;seen.set(key,count);
     const tag=key+"."+count;
@@ -2904,7 +2910,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(!rec&&ctx.session?.plan){
     const last=readPref("combat."+hero.id,[]).find(r=>r.auto&&r.job===resolveLoadoutJobId(hero)&&r.mode);
     const built=LOADOUT_JOBS.find(j=>j.id===last?.job)?.modes[last?.mode];
-    if(built&&ctx.session.plan.skills?.every(id=>built.skillIds.includes(id))&&ctx.session.plan.skills.length===5)
+    if(built&&ctx.session.plan.skills?.every(id=>built.skillIds.includes(id))&&waveSkillLimit(ctx.session.plan.skills))
       rec={jobId:last.job,mode:last.mode,gearSkill:built.gearSkill};
   }
   let job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
@@ -2930,7 +2936,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const p=ctx.session?.plan;
     if(current!==next){
       const managed=!rec.manualPick&&!ctx.session?.manualSkills&&p&&[rec.synced,rec,ctx.session.flowLast,{skills:currentSpec.skillIds,focus:currentSpec.skill,deity:currentSpec.deity}].some(s=>
-        s&&s.skills?.length===5&&p.skills?.length===5&&p.skills.every(id=>s.skills.includes(id))&&p.focus===(s.focus??s.skill)&&p.deity===s.deity);
+        s&&waveSkillLimit(s.skills)&&s.skills.length===p.skills?.length&&p.skills.every(id=>s.skills.includes(id))&&p.focus===(s.focus??s.skill)&&p.deity===s.deity);
       if(!managed||!ctx.talentsRegistry){if(meta)meta.note="保留手動技能或目前天賦";return false;}
       const raidHistory=cardHistory(ctx,hero,job.id,mode,next).find(row=>row.key===key);
       try{
@@ -2974,6 +2980,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(mode!=="boss"&&ctx.session?.plan){
     spec=waveYellow(ctx,hero,spec,mode,history);
   }
+  if(mode!=="boss"&&ctx.flowSkills&&ctx.session?.plan)spec=compatibleWaveKit(ctx,hero,job.id,mode,spec,false);
   spec=waveAttributes(ctx,job.id,mode,spec);
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
@@ -3192,7 +3199,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   let assignedStats=false;
   // Invalidate only the affected Creator review marker so an older opt-in
   // STR allocation can be reviewed once; explicit/manual locks still win.
-  const acidReview=job.id==="creator"&&mode==="clear"&&spec.skill==="advanced_acid_bomb"?["creator-hybrid-v1"]:[];
+  const acidReview=["skill-stat-v2",spec.skillIds.slice().sort(),...(job.id==="creator"&&mode==="clear"&&spec.skill==="advanced_acid_bomb"?["creator-hybrid-v1"]:[])];
   const mark=mode!=="boss"&&auto&&JSON.stringify([key,hero.level,spec.skill,raidHands(hero),history?.style,history?.waveSlow,history?.n>=3&&Math.max(history.deaths||0,history.revives||0)>=history.n*.5,...acidReview]);
   if(mark&&auto?.last&&ctx.statRules&&ctx.stats&&history?.n>=3&&auto.mark!==mark&&ctx.session?.lastStatReview!==mark&&
      ATTRS.every(k=>hero.stats?.[k]===auto.last[k])){
@@ -3216,8 +3223,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(meta)meta.short=!!missing.size;
   if(spec.alternatives||mode==="raid"||skillPolicyFor(job.id,mode)||reviewedFlows.has(job.id+"/"+mode)){
     if(!manualRaid&&!spec.lockedVenom&&!spec.alternatives&&spec.calibration&&mode!=="raid")Object.assign(spec,applySkillPolicy(ctx,draft,job,mode,spec,history));
+    if(mode!=="boss"&&ctx.flowSkills)Object.assign(spec,compatibleWaveKit(ctx,draft,job.id,mode,spec,false));
     const choices=ctx.flowSkills?.(draft);
-    if(spec.skillIds.length===5&&new Set(spec.skillIds).size===5&&[spec.skill,spec.deity].every(id=>spec.skillIds.includes(id))&&
+    if((mode==="boss"?spec.skillIds.length===5&&new Set(spec.skillIds).size===5:waveSkillLimit(spec.skillIds))&&[spec.skill,spec.deity].every(id=>spec.skillIds.includes(id))&&
        spec.skillIds.every(id=>choices?.has(id))){
       trainingPlan(ctx,rec,spec,base,true);
       if(meta&&!meta.manual&&spec.calibration?.skillReason)meta.note+=" · "+spec.calibration.skillReason;
@@ -3958,20 +3966,94 @@ function validStats(rules, level, values) {
 // Evaluate complete loadouts with the game calculator. Only the search weights
 // come from the NPC. Keep a current allocation only when it also respects the selected build.
 // Use the selected attack, including a manual or copied kit, rather than the class label.
+// The engine's ActiveWeapon.power() selects these exact damage families.
+// Poison is an additional invested-INT multiplier, not a magic damage family.
+const waveKicks=new Set(["tornado_kick","heel_drop","roundhouse","counter_kick"]);
+const wavePowerStats={powerMelee:["str"],powerRanged:["dex"],powerMagic:["int"],powerHybrid:["dex","int"],powerKick:["str","int"]};
+function skillPower(ctx,id){
+  if(!id)return null;
+  if(id==="advanced_acid_bomb"||id==="advanced_soul_rend")return "powerHybrid";
+  if(id==="advanced_create_poison")return "powerRanged";
+  if(id==="venom_knife")return "powerMelee";
+  if(waveKicks.has(id))return "powerKick";
+  const tags=ctx.skillRegistry?.[id]?.tags||[];
+  if(ctx.skillRegistry?.[id]?.type==="buff"||tags.includes("buff"))return null;
+  return tags.includes("hybrid")?"powerHybrid":tags.includes("magic")?"powerMagic":
+    tags.includes("physical")?waveRanged(id,tags)?"powerRanged":"powerMelee":null;
+}
+const attackPower=(s,k)=>k==="powerKick"?Math.max(s.powerMelee||0,s.powerMagic||0):s[k];
 export function waveAttributes(ctx,id,mode,spec){
-  if(mode==="boss"||!spec)return spec;
-  const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
-  const assassin=id==="assassin_cross",dual=assassin&&venomSpec(spec);
-  const creatorAcid=id==="creator"&&spec.skill==="advanced_acid_bomb";
-  const hybrid=creatorAcid||tags.includes("hybrid")||tags.length>0&&["advanced_acid_bomb","advanced_soul_rend"].includes(spec.skill);
-  const power=dual||assassin&&spec.skill==="advanced_create_poison"?"powerMelee":hybrid?"powerHybrid":tags.includes("magic")?"powerMagic":
-    tags.includes("physical")?waveRanged(spec.skill,tags)?"powerRanged":"powerMelee":null;
-  if(!spec.waveGreen&&!creatorAcid)return {...spec,wavePower:power};
-  const primaryStats=power==="powerHybrid"?["dex","int"]:power==="powerMagic"?["int"]:
-    power==="powerRanged"?["dex"]:power==="powerMelee"?["str"]:spec.primaryStats;
-  const secondaryStats=[...new Set([...(spec.secondaryStats||[]),"vit","agi",
-    ...(power==="powerMagic"?["dex"]:[])])].filter(k=>!primaryStats.includes(k)&&(k!=="int"||dual||!assassin)&&(!creatorAcid||k!=="str"));
-  return {...spec,wavePower:power,primaryStats,secondaryStats,waveGreen:primaryStats};
+  if(!["clear","raid"].includes(mode)||!spec)return spec;
+  const power=skillPower(ctx,spec.skill);
+  // Martyr explicitly scales maximum HP; the other Crusader attacks
+  // use their own damage family, with VIT retained for survival.
+  const tank=id==="paladin"&&spec.skill==="advanced_martyr";
+  const primaryStats=tank?["vit"]:wavePowerStats[power]||spec.primaryStats;
+  if(!primaryStats?.length)return {...spec,wavePower:power};
+  const skillIds=[...new Set([spec.skill,...(spec.skillIds||[])])].filter(Boolean);
+  const families=skillIds.map(k=>skillPower(ctx,k)).filter(Boolean);
+  const poison=id==="assassin_cross"&&skillIds.some(k=>["venom_knife","advanced_create_poison","enchant_poison","advanced_deadly_poison"].includes(k))&&
+    families.some(k=>["powerMelee","powerRanged","powerKick"].includes(k));
+  const attackStats=families.flatMap(k=>k==="powerKick"&&families.some(v=>v==="powerMagic"||v==="powerMelee"||v==="powerHybrid")?[]:wavePowerStats[k]);
+  const cast=skillIds.some(k=>ctx.skillRegistry?.[k]?.tags?.includes("cast"));
+  const previous=(spec.secondaryStats||[]).filter(k=>!["str","int","dex"].includes(k)||!power||attackStats.includes(k)||k==="dex"&&(cast||power==="powerMagic"));
+  // Include all selected damaging families, even when the old class preset
+  // had excluded them. Support-only skills do not imply attack stats.
+  const secondaryStats=[...new Set([...attackStats,...(tank?["str"]:[]),...(poison?["int"]:[]),
+    ...previous,"vit","agi",...(cast||power==="powerMagic"?["dex"]:[])])].filter(k=>!primaryStats.includes(k));
+  const backupPowers=[...new Set(families)].filter(k=>k!==power&&!(k==="powerKick"&&["powerMagic","powerMelee"].includes(power)));
+  // For poison-field focus, the direct hit is DEX and the poison scales INT.
+  return {...spec,wavePower:power,primaryStats,secondaryStats,waveGreen:primaryStats,backupPowers,poisonScale:poison};
+}
+// A hybrid attack may use the same two primary stats, and a Taekwon
+// kick uses whichever of STR/INT is stronger. Do not add an unrelated
+// attack solely to fill a slot; utility/buff skills remain eligible.
+export function compatibleWaveSkill(ctx,focus,id){
+  if(focus===id)return true;
+  if((focus==="venom_knife"&&id==="advanced_create_poison")||(id==="venom_knife"&&focus==="advanced_create_poison"))return false;
+  const main=skillPower(ctx,focus),other=skillPower(ctx,id);
+  if(!main||!other)return true;
+  if(other==="powerKick")return main==="powerMelee"||main==="powerMagic"||main==="powerKick";
+  const allowed=focus==="advanced_create_poison"?["dex","int"]:wavePowerStats[main];
+  return wavePowerStats[other].every(k=>allowed.includes(k));
+}
+const waveSkillLimit=ids=>Array.isArray(ids)&&ids.length>=1&&ids.length<=5&&new Set(ids).size===ids.length;
+function compatibleWaveKit(ctx,c,job,mode,spec,actual){
+  if(!attackPathMode(mode)||!spec?.skillIds?.length||!ctx.skillRegistry)return spec;
+  const dual=job==="assassin_cross"&&(mode==="clear"||venomSpec(spec));
+  const focus=dual?"venom_knife":spec.skill;
+  const allowed=ctx.flowSkills?.(c);
+  const permitted=id=>compatibleWaveSkill(ctx,focus,id)&&(!dual||id!=="advanced_create_poison")&&(!actual||!allowed||allowed.has(id));
+  const original=spec.skillIds;
+  const skills=[...new Set(original.includes(focus)?original:[focus,...original])].filter(permitted);
+  const available=allowed?[...allowed.keys()]:[];
+  // Only fill from upstream unlocked skills. Prefer genuine non-damaging
+  // support, then matching AoE/multi-hit damage and finally other matching damage.
+  const ranked=available.filter(permitted).sort((a,b)=>{
+    const weight=id=>!skillPower(ctx,id)?3:ctx.skillRegistry[id]?.tags?.some(x=>x==="area"||x==="multi")?2:1;
+    return weight(b)-weight(a);
+  });
+  for(const id of ranked)if(skills.length<5&&!skills.includes(id))skills.push(id);
+  if(actual&&(!skills.includes(focus)||!allowed?.get(focus)?.deity||!waveSkillLimit(skills)))throw Error("符合主屬性的主攻尚未解鎖，已保留原配置。");
+  const names=id=>ctx.skillName?.(id)||SKILL_ZH[id]||ctx.skillRegistry[id]?.name||id;
+  const gems={...spec.testedJewels};
+  for(const [slot,pair] of Object.entries(gems)){
+    if(!pair?.some(key=>/^[ry]\./.test(key)&&!skills.includes(key.split(".")[1])))continue;
+    const recipe=ctx.skillJewels?.lookup?.(focus),red=slot==="weapon"||slot==="shield";
+    const util=slot==="acc2"&&recipe?.utils?.includes("area")?"area":"haste";
+    const primary=wavePowerStats[skillPower(ctx,focus)]?.[0]||spec.primaryStats?.[0]||"vit";
+    const key=!customOnlyRecipes.has(focus)&&(red?recipe?.dmg:recipe?.utils?.includes(util))?(red?"r."+focus+".4":"y."+focus+"."+util+".4"):"g."+primary+".4";
+    gems[slot]=[key,key];
+  }
+  if(dual&&focus!==spec.skill)for(const slot of ["weapon","shield","acc1","acc2"])gems[slot]=Array(2).fill(slot.startsWith("acc")?"y.venom_knife.haste.4":"r.venom_knife.4");
+  return waveAttributes(ctx,job,mode,{...spec,skill:focus,deity:focus,skillIds:skills,slots5:skills.map(names),testedJewels:gems,
+     ...(spec.raidMenu?{raidMenu:{...spec.raidMenu,pool:[...new Set([...spec.raidMenu.pool,...available])].filter(permitted)}}:{})});
+}
+function waveBackupScore(s,spec){
+  const powers=(spec.backupPowers||[]).map(k=>attackPower(s,k)).filter(v=>Number.isFinite(v)&&v>0);
+  // Secondary damage is not measured DPS; modest weighting avoids making
+  // five unrelated attacks equally important or ignoring selected attacks.
+  return powers.length?.25*powers.reduce((sum,v)=>sum+Math.log(v),0)/powers.length:0;
 }
 function waveCast(ctx,spec,s){
   const tags=ctx.skillRegistry?.[spec.skill]?.tags;
@@ -4003,8 +4085,7 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
   const pri=spec.primaryStats?.length?spec.primaryStats:job.primaryStats||[];
-  let sec=spec.secondaryStats?.length?spec.secondaryStats:job.secondaryStats||[];
-  if(mode!=="boss"&&job.id==="assassin_cross"&&(!venomSpec(spec)||!Number.isFinite(ctx.stats(hero).poisonIntX)))sec=sec.filter(k=>k!=="int");
+  const sec=spec.secondaryStats?.length?spec.secondaryStats:job.secondaryStats||[];
   const power=spec.wavePower??(job.id==="assassin_cross"&&venomSpec(spec)?"powerMelee":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&pri.includes("int"))?"powerMagic":
     tags.includes("ranged")||pri.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee");
   const mastery=job.id==="assassin_cross"&&mode==="raid"?spec.skillIds.includes("advanced_katar_mastery"):usesMastery(ctx,spec);
@@ -4019,13 +4100,11 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
     const single=rules.cast("single",s), area=rules.cast("area",s);
     const cast=power==="powerMagic"||power==="powerHybrid" ? (mode==="boss"?single:area) : 0;
     // Only invested INT scales physical poison. Keep direct-hit damage separate.
-    const poison=mode!=="boss"&&venomSpec(spec)&&s.poisonIntX>1?.22*Math.log(s.poisonIntX):0;
+    const poison=mode!=="boss"&&spec.poisonScale&&s.poisonIntX>1?.22*Math.log(s.poisonIntX):0;
     const delay=mode==="boss"||!tags.length?Math.log1p(cast)*.24:waveCast(ctx,spec,s);
-    // The poison field uses ranged physical power, but the other dagger/katar strikes use melee.
-    const field=mode!=="boss"&&spec.skill==="advanced_create_poison"&&s.powerRanged?.3*Math.log(s.powerRanged/(s[power]||1)):0;
-    const score=outfitValue(s,profile,mastery,job.id)+Math.log(s[power]||1)+poison+field-delay;
+    const score=outfitValue(s,profile,mastery,job.id)+Math.log(attackPower(s,power)||1)+poison+waveBackupScore(s,spec)-delay;
     if(!Number.isFinite(score))throw Error("角色能力尚無法計算，已保留原配點。");
-    return {stats:{...v},score,power:s[power],hp:s.maxHp,dr:s.damageReduction,armor:s.armor,
+    return {stats:{...v},score,power:attackPower(s,power),hp:s.maxHp,dr:s.damageReduction,armor:s.armor,
       crit:Math.min(1,s.critChance),cd:1-rules.cooldown(s.haste),single,area};
   }
   const origin=evaluate(hero.stats);
@@ -4133,6 +4212,8 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(!preset&&ctx.bagBlocked&&ctx.isOwner)lines.push("整理三流派隨身裝備，多餘裝備回倉。預計補發 "+result.added.length+" 件。");
   if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("特殊副本武器："+raidBuildText(result.variant===1));
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
+  if(!preset&&result.flow?.inactiveAffixes?.length)lines.push("部分裝備上游沒有同主屬技能詞條：保留合法詞條及冷卻，不為詞條加入不相容技能。");
+  if(!preset&&mode!=="boss"&&result.flow?.skillIds?.length<5)lines.push("上游同主屬可用技能不足五招，空位不硬塞不同屬性。");
   const format=n=>Math.round(n).toLocaleString("zh-TW");
   for(const [k,label] of [["atk","近戰 ATK"],["atkRanged","遠程 ATK"],["matk","魔攻"],["maxHp","HP"],["haste","冷卻"]]){
     if(Number.isFinite(before[k]+after[k])){
@@ -4834,6 +4915,7 @@ const classSkills={"lord_knight/clear":["auto_counter","bowling_bash","advanced_
 export const venomFive=Object.freeze(["enchant_poison","advanced_deadly_poison","hiding","cloaking","venom_knife"]);
 const firstSupport=new Set(["endure","hp_recovery","concentration","blessing","hiding","shadowstep","crazy_uproar","enlarge_weight","sprint"]);
 function classAffixes(job,mode,spec){
+  if(mode!=="boss"&&spec.allowInactiveAffix)return spec;
   const allowed=classSkills[job+"/"+mode];
   if(!allowed)return spec;
   const filtered=ids=>(ids||[]).filter(id=>allowed.includes(id));
@@ -4906,9 +4988,17 @@ export function fitSkillTree(ctx,c,p){
 }
 export function prepareSkillPlan(ctx,c,p,rec,manual){
   const job=resolveLoadoutJobId(c),mode=rec?.jobId===job?rec.mode:ctx.mode;
+  if(attackPathMode(mode)&&rec?.jobId===job&&ctx.skillRegistry){
+    const entry=LOADOUT_JOBS.find(j=>j.id===job);
+    const base=mode==="raid"?raidVariant(entry,job==="assassin_cross"&&raidHands(c)===1?1:0).modes.raid:entry.modes.clear;
+    if(base){
+      const next=compatibleWaveKit(ctx,c,job,mode,{...base,skill:p.focus||base.skill,skillIds:p.skills||base.skillIds},true);
+      Object.assign(p,{skills:next.skillIds,slots5:next.slots5,focus:next.skill,deity:next.deity});
+    }
+  }
   if(mode==="raid"&&rec?.jobId===job){
     const base=raidVariant(LOADOUT_JOBS.find(j=>j.id===job),job==="assassin_cross"&&raidHands(c)===1?1:0).modes.raid;
-    const allowed=raidFocusIds(job);if(rec.manualPick&&rec.skill&&(rec.skill==="auto_counter"||dummyRanks[job+"/clear"]?.some(r=>r[0]===rec.skill)))allowed.push(rec.skill);
+    const allowed=raidFocusIds(job).filter(id=>job!=="assassin_cross"||id===(raidHands(c)===1?"venom_knife":"advanced_create_poison"));if(rec.manualPick&&rec.skill&&(rec.skill==="auto_counter"||dummyRanks[job+"/clear"]?.some(r=>r[0]===rec.skill)))allowed.push(rec.skill);
     const id=[p.focus,p.deity,...allowed].find(k=>allowed.includes(k)&&p.skills.includes(k)&&ctx.flowSkills(c).get(k)?.deity);
     if(!id)throw Error("請重新套用特殊副本推圖流，解鎖範圍技能「"+base.slots5[0].split("（")[0]+"」。");
     p.focus=p.deity=id;
@@ -4937,14 +5027,21 @@ const raidReserves={
   stalker:["advanced_preserve","hiding"],whitesmith:["advanced_cart_termination","crazy_uproar"],
   ninja:["shuriken","mirror_image"]
 };
-function bindKit(ctx,c,spec,job,mode){
-  if(job==="creator"&&mode==="clear")spec=waveAttributes(ctx,job,mode,spec);
-  const order=[...new Set([spec.skill,...spec.skillIds])],slotAffixes={};
+export function bindKit(ctx,c,spec,job,mode){
+  if(mode!=="boss")spec=compatibleWaveKit(ctx,c,job,mode,spec,false);
+  const order=[...new Set([spec.skill,...spec.skillIds])],slotAffixes={},inactiveAffixes=[];
   for(const [slot,ids] of Object.entries(spec.gear)){
     if(!ids.length||slot==="shield"&&spec.twoHand)continue;
     const pool=ctx.gearRules.pool(ids[0],c.job,4).map(canonicalSkill);
     slotAffixes[slot]=order.filter(id=>pool.includes(id)).slice(0,1);
-    if(!slotAffixes[slot].length)throw Error((SLOT_LABELS[slot]||slot)+"沒有符合五招的合法詞條，請更換副技能。");
+    if(!slotAffixes[slot].length){
+      if(mode==="boss"||!pool.length)throw Error((SLOT_LABELS[slot]||slot)+"沒有符合技能的合法詞條。");
+      // Upstream pools omit certain later skills entirely. Do not fabricate
+      // a roll or force a mismatched skill into the module. Keep a legal
+      // inactive affix (basic attack preferred) and the +4% cooldown.
+      slotAffixes[slot]=[pool.includes("basic")?"basic":pool.find(id=>slotSkills(spec,slot).includes(id))||pool[0]];
+      inactiveAffixes.push(slot);
+    }
   }
   const gems={...spec.testedJewels};
   const skill=spec.skill,recipe=ctx.skillJewels?.lookup(skill);
@@ -4957,7 +5054,7 @@ function bindKit(ctx,c,spec,job,mode){
       :"g."+(spec.primaryStats?.[0]||"vit").toLowerCase()+".4";
     gems[slot]=[key,key];
   }
-  return {...spec,slotAffixes,gearSkill:slotAffixes.weapon[0],weaponSkills:slotAffixes.weapon,
+  return {...spec,slotAffixes,inactiveAffixes,gearSkill:slotAffixes.weapon[0],weaponSkills:slotAffixes.weapon,
     gearSkills:slotAffixes.armor,testedJewels:gems,calibration:{samples:0,...spec.calibration,tuned:{}}};
 }
 function verifyKit(ctx,c,spec){
@@ -4966,7 +5063,7 @@ function verifyKit(ctx,c,spec){
   if(!spec.bossKit&&spec.skill==="finger_offensive"&&!c.talents?.["monk.0.s2bf"])errors.push("死亡之指（彈指神通範圍）");
   if(!spec.bossKit&&spec.skill==="arrow_vulcan"&&!c.talents?.["bard.0.s1bf"])errors.push("盛大終章（奧義箭亂舞範圍）");
   if(spec.skill!==spec.deity||!spec.skillIds.includes(spec.skill)||!choices.get(spec.skill)?.deity||
-     new Set(spec.skillIds).size!==5||spec.skillIds.some(x=>!choices.has(x)))errors.push("技能與天賦");
+     (spec.bossKit?spec.skillIds.length!==5||new Set(spec.skillIds).size!==5:!waveSkillLimit(spec.skillIds))||spec.skillIds.some(x=>!choices.has(x)))errors.push("技能與天賦");
   for(const [slot,[id]] of Object.entries(spec.slotAffixes)){
     const item=c.inventory.find(it=>it.uid===c.equipped[slot]),label=SLOT_LABELS[slot]||slot;
     if(!item||item.tier!==4||item.quality!==5||!item.affixes.some(a=>a.stat==="cd"&&a.value>=.04)||
@@ -5012,7 +5109,7 @@ function clearForm(ctx,c,job,spec,actual){
       else if(job.id==="professor")skills.unshift(skills.splice(skills.indexOf("advanced_memorize"),1)[0]);
     }
   }
-  if(actual&&(!list.includes(id)||!options.get(id)?.deity||skills.length!==5||!skills.includes(id)||new Set(skills).size!==5||skills.some(x=>!options.has(x)||!pool.includes(x))))
+  if(actual&&(!list.includes(id)||!options.get(id)?.deity||!waveSkillLimit(skills)||!skills.includes(id)||skills.some(x=>!options.has(x))))
     throw Error("通關技能組尚未解鎖或武器不符，已保留原配置。");
   if(pick==="custom")skills.unshift(skills.splice(skills.indexOf(id),1)[0]);
   return {...base,skill:id,deity:id,skillIds:skills,slots5:skills.map(names),manualPick:!!pick,lockedVenom:false,
@@ -5027,13 +5124,13 @@ function raidKit(ctx,c,job,base,actual){
   const key=job.id+"/raid",pick=ctx.skillChoices?.[key]||"";
   const choices=actual?ctx.flowSkills(c):null;
   const name=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
-  const wide=raidFocusIds(job.id).filter(id=>base.skillIds.includes(id));
+  const wide=raidFocusIds(job.id).filter(id=>base.skillIds.includes(id)||ctx.flowSkills(c).get(id)?.deity&&job.id!=="assassin_cross");
   if(job.id==="champion")wide.push("finger_offensive");
   if(["clown","gypsy"].includes(job.id))wide.push("arrow_vulcan");
   const other=wide[1]||wide[0];
   const [out,sub]=raidReserves[job.id]||[];
   const second=job.id==="champion"?job.modes.clear.skillIds.slice():base.skillIds.slice();
-  if(sub)second[second.indexOf(out)>=0?second.indexOf(out):second.indexOf("cloaking")]=sub;
+  if(sub&&!second.includes(sub)){const i=second.indexOf(out)>=0?second.indexOf(out):second.indexOf("cloaking");if(i>=0)second[i]=sub;}
   else if(other===wide[0]){
     // Keep all five legal skills when there is no other unlocked support.
     const support=job.id==="professor"?"advanced_memorize":"kaizel";
@@ -5054,11 +5151,12 @@ function raidKit(ctx,c,job,base,actual){
   }else if(pick==="custom"){
     skills=(custom.skills||skills).slice();id=custom.focus||wide[0];detail="手動自訂";
     if(id==="finger_offensive"&&!skills.includes(id))skills[0]=id;
-    if(actual&&(!skills.includes(id)||!wide.includes(id)||skills.some(x=>!pool.includes(x))))throw Error("請重新確認自訂範圍主攻與副技能。");
+    if(actual&&(!skills.includes(id)||!wide.includes(id)||skills.some(x=>!available.has(x))))throw Error("請重新確認自訂範圍主攻與副技能。");
   }
-  if(actual&&(skills.length!==5||new Set(skills).size!==5||skills.some(k=>!choices.has(k))||!choices.get(id)?.deity))
+  if(!skills.includes(id)&&pick!=="custom"){if(skills.length>=5)skills.pop();skills.unshift(id);}
+  if(actual&&(!waveSkillLimit(skills)||skills.some(k=>!choices.has(k))||!choices.get(id)?.deity))
     throw Error("所選五招或神祈尚未解鎖，請確認職業等級、武器與天賦。");
-  if(pick!=="clear-kit")skills.unshift(skills.splice(skills.indexOf(id),1)[0]);
+  if(pick!=="clear-kit"&&skills.includes(id))skills.unshift(skills.splice(skills.indexOf(id),1)[0]);
   const gems={...base.testedJewels};
   for(const slot of ["weapon","shield","acc1","acc2"]){
     const pair=gems[slot];
@@ -5114,7 +5212,7 @@ function bossKit(ctx,c,job,spec,actual){
       skillReason:name(id)+" · Lv20 神祈單王木樁 DPS "+rank.find(x=>x[0]===id)[1].toLocaleString("zh-TW")}};
 }
 
-export function rankedFlow(ctx,c,job,mode,spec,actual=false){
+function rawRankedFlow(ctx,c,job,mode,spec,actual=false){
   if(!c||!ctx.flowSkills||!ctx.skillRegistry||!spec)return spec;
   if(mode==="boss"&&bossDamage[job.id])return bossKit(ctx,c,job,spec,actual);
   if(mode==="clear"&&!ctx.kitProbe&&ctx.gearRules&&ctx.skillChoices)return clearForm(ctx,c,job,spec,actual);
@@ -5186,6 +5284,11 @@ export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const reason=(slots.length<5?"可用 "+slots.length+" 招 · ":"")+(choice?"手選":old.length?"木樁與雷基手選紀錄":"木樁推薦")+" · "+name(focus)+(second&&slot>=0?" · "+(bonus?"手選":"依偏好")+"副技能 "+name(second):"");
   return {...spec,skill:focus,deity:focus,skillIds:slots,slots5:slots.map((x,i)=>x===spec.skillIds[i]?spec.slots5[i]:name(x)),
     alternatives:pool.slice(0,4),extras:slot>=0?[...new Set([...(extras.includes(bonus)?[bonus]:[]),...extras])].slice(0,3):[],manualPick:!!(choice||bonus),calibration:{samples:0,tuned:{},...spec.calibration,top:focus,skillReason:reason}};
+}
+
+export function rankedFlow(ctx,c,job,mode,spec,actual=false){
+  const result=rawRankedFlow(ctx,c,job,mode,spec,actual);
+  return c&&result?compatibleWaveKit(ctx,c,job.id,mode,result,actual):result;
 }
 
 function skillChoiceMenu(ctx,key,m){

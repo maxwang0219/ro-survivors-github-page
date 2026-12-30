@@ -125,7 +125,7 @@ test("raid seals protect the effective five, priest support and manual pins",()=
  assert.deepEqual(order.slice(0,3).sort(),["decrease_agi","holy_light","holy_smite"]);
  assert.equal(rankSealOptions(opts,{...raid,pins:["holy_light"]})[0],"holy_light");
 });
-test("raid review keeps legal five and links deity, focus and compatible gems across 170 parties",()=>{
+test("raid review keeps up to five legal skills and links deity, focus and compatible gems across 170 parties",()=>{
  let checked=0;
  for(const j of LOADOUT_JOBS)for(const stage of ["abbey_03","abyss_03"])for(let count=1;count<=5;count++){
   const job=stageBuild(j,"raid",stage),base=job.modes.raid;
@@ -137,7 +137,7 @@ test("raid review keeps legal five and links deity, focus and compatible gems ac
   const next=raidSkillReview(ctx,{},job,spec,h);
   assert.equal(next.skill,next.deity);
   assert.ok(next.skillIds.includes(next.deity));
-  assert.equal(new Set(next.skillIds).size,5);
+  assert.equal(new Set(next.skillIds).size,next.skillIds.length);assert.ok(next.skillIds.length>=1&&next.skillIds.length<=5);
   assert.equal(raidSkillReview(ctx,{},job,spec,{...h,n:4}),spec);
   if(j.id==="high_priest"){
     assert.ok(next.skillIds.includes("heal"));

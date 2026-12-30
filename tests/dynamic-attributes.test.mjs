@@ -8,19 +8,19 @@ test("Assassin Cross raid swaps both trees, focus, prayer and stat scoring with 
  assert.equal(dual.trees.raid,base.raidDual.tree);
  assert.equal(dual.trees.raid_first,base.trees.clear_first);
  const spec=dual.modes.raid;
- assert.equal(spec.skill,"advanced_create_poison");
+ assert.equal(spec.skill,"venom_knife");
  assert.equal(spec.deity,spec.skill);
- assert.deepEqual(spec.skillIds,["advanced_create_poison","venom_knife","advanced_deadly_poison","enchant_poison","cloaking"]);
+ assert.deepEqual(spec.skillIds,["venom_knife","advanced_deadly_poison","enchant_poison","cloaking","hiding"]);
  const config={...ctx,session:{plan:{skills:base.modes.raid.skillIds}},skillRegistry:{advanced_soul_rend:{tags:["hybrid"]}},
    stats:h=>({...ctx.stats(h),powerHybrid:1000+h.stats.int*10})};
  const h={...hero,level:90,stats:{str:12,agi:49,vit:34,int:66,dex:77,luk:21}};
  const a=planDynamicStats(config,h,dual,"raid");
  assert.equal(a.power,"powerMelee");
- assert.equal(a.result.stats.int,1);assert.equal(a.result.stats.dex,1);
+ assert.equal(a.result.stats.dex,1);assert.ok(a.sec.includes("int"));
  const back=raidVariant(dual,0);
  assert.deepEqual(back.trees.raid.specs,[0,1]);
  assert.equal(back.modes.raid.skill,"advanced_create_poison");
- assert.equal(planDynamicStats(config,h,back,"raid").power,"powerMelee");
+ assert.equal(planDynamicStats(config,h,back,"raid").power,"powerRanged");
 });
 const empty=()=>({str:1,agi:1,vit:1,int:1,dex:1,luk:1});
 const cost=n=>Array.from({length:n-1},(_,i)=>2+Math.floor(i/10)).reduce((a,b)=>a+b,0);
@@ -61,7 +61,7 @@ test("offence and raid weights differ and only owned pets can be selected",()=>{
 });
 
 import {LOADOUT_JOBS} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
-test("Lv90 hybrid score cannot restore INT/DEX on Assassin Cross, explicit limits still work",()=>{
+test("Lv90 poison field uses ranged DEX and invested INT, explicit limits still work",()=>{
  const entry=LOADOUT_JOBS.find(j=>j.id==="assassin_cross");
  const old={str:12,agi:49,vit:34,int:66,dex:77,luk:21};
  const config={...ctx,skillRegistry:{[entry.modes.raid.skill]:{tags:["hybrid","area"]}},stats:h=>({...ctx.stats(h),powerHybrid:1+100*h.stats.int+100*h.stats.dex})};
@@ -69,8 +69,7 @@ test("Lv90 hybrid score cannot restore INT/DEX on Assassin Cross, explicit limit
  for(const manual of [false,true]){
    const locks=manual?{int:{kind:"fixed",value:8},dex:{kind:"min",value:9}}:{};
    const {result:{stats:s}}=planDynamicStats(config,h,entry,"raid",locks);
-   assert.equal(s.int,manual?8:1);assert.equal(s.dex,manual?9:1);
-   assert.ok(s.str>=Math.max(s.vit,s.agi,s.luk));
+   if(manual)assert.equal(s.int,8);assert.ok(s.dex>=Math.max(s.vit,s.agi,s.luk));assert.equal(s.str,1);
  }
  assert.equal(h.stats.int,66);
 });
@@ -79,7 +78,7 @@ test("all 51 automatic allocations stay within the declared attributes, even wit
  for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
    const h={...hero,level:90,stats:{str:12,agi:49,vit:34,int:66,dex:77,luk:21}};
    const {result:{stats:s},remaining}=planDynamicStats(ctx,h,j,mode);
-   const p=spec.primaryStats,r=spec.secondaryStats;
+   const actual=waveAttributes(ctx,j.id,mode,spec);const p=actual.primaryStats,r=actual.secondaryStats;
    assert.ok(Math.max(...p.map(k=>s[k]))>=Math.max(...r.map(k=>s[k])));
    for(const k of Object.keys(s))if(!p.includes(k)&&!r.includes(k))assert.equal(s[k],1,j.id+" "+mode+" "+k);
    assert.ok(remaining>=0);count++;
@@ -114,7 +113,7 @@ test("Creator clear guide, examples, NPC and green jewels agree on hybrid DEX/IN
 });
 test("Creator default and every AI choice bind current focus/prayer to appropriate damage family",()=>{
  const spec=creator.modes.clear;
- const choices=new Map(spec.skillIds.map(id=>[id,{deity:true}]));
+ const choices=new Map([...new Set([...spec.skillIds,...Object.keys(creatorTags)])].map(id=>[id,{deity:true}]));
  const c={...hero,job:"alchemist",advancedJob:"creator"};
  const base={...creatorContext,flowSkills:()=>choices,gearRules:{},skillChoices:{}};
  const primary=rankedFlow(base,c,creator,"clear",spec,true);

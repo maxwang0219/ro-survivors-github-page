@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LOADOUT_JOBS} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js';
-import {planTalents,fitSkillTree,raidVariant,stageBuild,rightAttackPathRanks,tuneFlowTalents,prepareSkillPlan,rankedFlow,adjustTrainingSockets} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
+import {planTalents,fitSkillTree,raidVariant,stageBuild,rightAttackPathRanks,tuneFlowTalents,prepareSkillPlan,rankedFlow,adjustTrainingSockets,compatibleWaveSkill,waveAttributes} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
 import {glastAdvancement} from '../ro-survivors-frontend-2026-12-02/standalone-glast-heim-story.js';
 import {registerAdvancedTalents,registerAdvancedSkills,advancedTalentIdsFor} from '../ro-survivors-frontend-2026-12-02/standalone-advanced-skills.js';
 // The shipped game bundle is evaluated with isolated, in-memory DOM/storage
@@ -37,7 +37,7 @@ const legal=c=>{assert.ok(m.cp(c.talents));sameRanks(m.cq(Object.entries(c.talen
 const profiles=LOADOUT_JOBS.flatMap(j=>[{j,mode:'clear',stage:'ordinary'},...['abyss_03','abbey_03'].flatMap(stage=>[{j:stageBuild(j,'raid',stage),mode:'raid',stage},...(j.id==='assassin_cross'?[{j:stageBuild(raidVariant(j,1),'raid',stage),mode:'raid',stage:stage+'-dual'}]:[])])]);
 for(const {j,mode,stage} of profiles)test(`${j.name} ${mode}/${stage}: right paths, 8 Job levels, focus/prayer and five skill unlocks`,()=>{
  for(const level of [1,25,49,50,51,70,99,100]){const c=hero(j,mode,level);planTalents(ctx,j,mode,c);legal(c);
-  if(level===100){const spec=j.modes[mode],opts=flowSkills(c);assert.deepEqual(spec.skillIds.filter(id=>!opts.has(id)),[],j.id+' '+mode+' missing skills');assert.ok(opts.get(spec.skill)?.deity&&opts.get(spec.deity)?.deity,j.id+' '+mode+' focus/deity');fitSkillTree(ctx,c,{mode,skills:spec.skillIds,focus:spec.skill,deity:spec.deity});legal(c);assert.ok(spec.skillIds.every(id=>flowSkills(c).has(id)));}
+  if(level===100){const spec=j.modes[mode],opts=flowSkills(c);assert.deepEqual(spec.skillIds.filter(id=>!opts.has(id)),[],j.id+' '+mode+' missing skills');assert.ok(opts.get(spec.skill)?.deity&&opts.get(spec.deity)?.deity,j.id+' '+mode+' focus/deity');assert.ok(spec.skillIds.every(id=>compatibleWaveSkill(ctx,spec.skill,id)),spec.skill+" / "+spec.skillIds);fitSkillTree(ctx,c,{mode,skills:spec.skillIds,focus:spec.skill,deity:spec.deity});legal(c);assert.ok(spec.skillIds.every(id=>flowSkills(c).has(id)));}
  }
 });
 test('paired path conversion preserves all point totals, non-path ranks, and final nodes despite unequal caps',()=>{
@@ -72,7 +72,7 @@ for(const {j,mode,stage} of profiles)test(`${j.name} ${mode}/${stage}: NPC alter
    planTalents(opts,j,treeMode,c);
    let selected;try{selected=rankedFlow(opts,c,j,mode,spec,true)}catch(e){const draft=rankedFlow(opts,c,j,mode,spec,false);throw Error(j.id+" "+mode+" "+stage+" pick="+pick+": "+e.message+"; focus="+draft.skill+" skills="+draft.skillIds+" alternatives="+draft.alternatives+" options="+[...flowSkills(c).keys()]+" pool="+draft.raidMenu?.pool)}
    assert.equal(selected.skill,selected.deity);
-   assert.equal(new Set(selected.skillIds).size,5);
+   assert.ok(selected.skillIds.length>=1&&selected.skillIds.length<=5);assert.equal(new Set(selected.skillIds).size,selected.skillIds.length);assert.ok(selected.skillIds.every(id=>compatibleWaveSkill(opts,selected.skill,id)),selected.skill+" / "+selected.skillIds);if(j.id==="assassin_cross"&&stage.endsWith("-dual")){assert.equal(selected.skill,"venom_knife");assert.ok(!selected.skillIds.includes("advanced_create_poison"))}
    fitSkillTree(opts,c,{mode:treeMode,skills:selected.skillIds,focus:selected.skill,deity:selected.deity});
    legal(c);assert.ok(selected.skillIds.every(id=>flowSkills(c).has(id)));
  }

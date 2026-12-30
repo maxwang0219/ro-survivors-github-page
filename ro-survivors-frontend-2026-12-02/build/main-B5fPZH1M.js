@@ -16522,7 +16522,7 @@ if(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
       const manual=!between&&p.editedSkills===true;
       const saved=rec?.synced||rec;
       if(!manual&&!between&&(!saved?.skills||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity))e.manualSkills=true;
-      const tools={storage:ds,mode:isRaidStage(n)?"raid":"clear",talentsRegistry:It,activeAdvancedTalents,lineage:ao,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,flowSkills};
+      const tools={storage:ds,mode:isRaidStage(n)?"raid":"clear",talentsRegistry:It,activeAdvancedTalents,lineage:ao,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,flowSkills,skillRegistry:we};
       const draft={...t,talents:{...t.talents}};
       const check=prepareSkillPlan(tools,draft,p,rec,manual);
       if(check.n){
