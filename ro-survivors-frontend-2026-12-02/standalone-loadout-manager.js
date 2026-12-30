@@ -235,6 +235,33 @@ export function raidBlue(pair,slot,mode,job,history){
   }
   return pair;
 }
+const waveYellowSkills=new Set(["huuma","lightning_strike","desperado","spread_attack"]);
+const waveCards=[4331,4225,4418,4297];
+// Match isRangedPhysicalSkill in the game, including the Taekwon exceptions.
+export function waveRanged(id,tags){
+  return !!tags?.includes("physical")&&!["melee","magic","hybrid"].some(t=>tags.includes(t))&&
+    !["tornado_kick","heel_drop","roundhouse","counter_kick"].includes(id);
+}
+export function waveYellow(ctx,hero,spec,mode,history){
+  if(mode!=="clear"&&mode!=="raid")return spec;
+  const id=spec.skill;
+  if(!spec.skillIds?.includes(id)||customOnlyRecipes.has(id)&&!waveYellowSkills.has(id))return spec;
+  const catalog=ctx.skillJewels,utils=catalog?.lookup?.(id)?.utils;
+  function legal(util){
+    const gem={color:"y",what:id,util};
+    return utils?.includes(util)&&(!catalog.canUse||catalog.canUse(hero,gem))&&
+      (!catalog.canCraft||catalog.canCraft(hero,gem))&&(!ctx.parseJewel||ctx.parseJewel("y."+id+"."+util+".4"));
+  }
+  if(!legal("haste"))return spec;
+  // K5 already sums equipment, global area gems and talents. A skill-specific
+  // utility is not added again to global area. Keep coverage for slow waves.
+  const stats=history?.n>=3?ctx.stats?.(hero):null;
+  const saturated=stats?.areaMult>=1.85&&history.style==="攻擊"&&!history.waveSlow&&
+    !(history.revives>0)&&stats.haste<1;
+  const area=legal("area")&&(!spec.cooldownOnly||history?.waveSlow)&&!saturated;
+  const pair=util=>Array(2).fill("y."+id+"."+util+".4");
+  return {...spec,testedJewels:{...spec.testedJewels,acc1:pair("haste"),acc2:pair(area?"area":"haste")}};
+}
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
   // Keep the build's damage gems independent of the fallback affix.
   const fixedSkill = spec?.gearSkill === "basic" && spec.gearSkills?.includes("axe_tornado")
@@ -1192,7 +1219,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   const tags=ctx.skillRegistry?.[focus]?.tags||[];
   const hybrid=tags.includes("hybrid")||focus==="advanced_acid_bomb"||focus==="advanced_soul_rend";
   const magic=tags.includes("magic")||(!tags.length&&spec.primaryStats.includes("int"));
-  const ranged=!magic&&!hybrid&&!tags.includes("melee")&&job.id!=="star_gladiator"&&
+  const ranged=mode!=="boss"&&tags.length?waveRanged(focus,tags):!magic&&!hybrid&&!tags.includes("melee")&&job.id!=="star_gladiator"&&
     (tags.includes("physical")||(!tags.length&&spec.primaryStats.includes("dex")));
   const power=hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee";
   const defend=mode!=="raid"&&history?.style==="防禦",attack=mode==="raid"||history?.style==="攻擊";
@@ -1282,6 +1309,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       const original=row[i];
       if(mode==="raid"&&((slot==="armor"&&i===0)||slot==="acc1"&&[4144,4384].includes(original)||slot==="shoes"&&original===4123))continue;
       let options=[];
+      if(mode!=="boss"&&slot.startsWith("acc")&&[4144,4384,4145].includes(original))continue;
       if(!original || (scan.changes.has(original)&&!measurable(ctx.cardsRegistry[original])))continue;
       if(defend&&slot==="shoes"&&original===300297)options=[4123,4378];
       if(slot==="shield"&&shieldPool.includes(original)&&expectedCardCompound(ctx,slot,gear[slot])==="shield"){
@@ -1342,7 +1370,43 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   }
   // Re-evaluate the complete crit/damage split after other cards are settled.
   if(!accessoriesOnly)optimizeSplit(["head_top","head_mid","head_low"],4330,4148,6);
-  optimizeSplit(["acc1","acc2"],4331,4225,katar?(mode==="raid"?1:2):3);
+  if(mode==="boss")optimizeSplit(["acc1","acc2"],4331,4225,katar?2:3);
+  if(mode!=="boss"){
+    // Keep Osiris, Hydrolancer, Beelzebub and conditional effects in place.
+    // At most three flexible sockets: 20 unordered mixes, evaluated after
+    // the six headgear sockets and their crit gems have been settled.
+    const holes=[];
+    const available={...free};
+    for(const slot of ["acc1","acc2"])for(const [i,id] of (cards[slot]||[]).entries()){
+      if(!waveCards.includes(id)||scan.changes.has(id))continue;
+      holes.push({slot,i,id});available[id]=(available[id]||0)+1;
+    }
+    const options=waveCards.filter(id=>ctx.cardsRegistry[id]?.compound==="accessory"&&
+      !scan.changes.has(id)&&(id!==4297||ranged));
+    if(holes.length&&holes.length<=3&&options.length){
+      const original=holes.map(h=>h.id);
+      let winner=original,high=score();
+      const set=row=>holes.forEach(({slot,i},k)=>cards[slot][i]=row[k]);
+      const row=[];
+      function compare(from){
+        if(row.length===holes.length){
+          set(row);
+          const value=score();
+          if(value>high+1e-7){winner=row.slice();high=value;}
+          return;
+        }
+        for(let k=from;k<options.length;k++){
+          const id=options[k];
+          if(!ctx.isOwner&&!(available[id]>0))continue;
+          available[id]=(available[id]||0)-1;row.push(id);
+          compare(k);row.pop();available[id]++;
+        }
+      }
+      compare(0);
+      set(winner);
+    }
+  }
+
   // Compare complete six-socket plans, not six independent local maxima.
   // Locked effects such as Dark Illusion and special proc cards stay in place.
   if(!accessoriesOnly&&(mode==="clear"||mode==="raid")){
@@ -2610,13 +2674,16 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(mode==="boss"){if(!bossFocusIds(job.id).includes(spec.skill)||spec.deity!==spec.skill)return false;spec={...spec,bossKit:true,cooldownOnly:true}}
     try{spec=bindKit(ctx,hero,spec)}catch(e){if(meta)meta.note=e.message;return false}
   }
+  if(mode!=="boss"&&ctx.session?.plan){
+    spec=waveYellow(ctx,hero,spec,mode,history);
+  }
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
-  const compareCrit=katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>[4225,4331,4418].includes(id));
+  const compareCrit=mode!=="boss"||katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>[4225,4331,4418].includes(id));
   const compareFlow=!!ctx.cardsRegistry&&(mode==="raid"||spec.cards.weapon.includes(4625)||
     (hasFlowCards(spec)&&mode!=="boss")||["head_top","head_mid","head_low"].some(k=>spec.cards[k]?.some(id=>[4148,4330].includes(id))));
   const rescoreGems=adapt||compareFlow;
@@ -2645,7 +2712,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const holes=ctx.jewelHoles(item.tier,item.quality);
     for(let i=0;i<holes;i++){
       const k=item.jewels[i], want=desired[slot][i];
-      if(spec.slotAffixes&&want&&want!==k&&(/^[ry]\./.test(want)||/^[ry]\./.test(k))){
+      if((spec.slotAffixes||mode!=="boss"&&slot.startsWith("acc")&&want?.startsWith("y."))&&want&&want!==k&&(/^[ry]\./.test(want)||/^[ry]\./.test(k))){
         const replacement=take(want);
         if(replacement){
           if(k)stock[k]=(stock[k]||0)+1;
@@ -2751,6 +2818,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(items.weapon?.cards.includes(4625))notes.push("時間支配者 ×1 · 魔法輸出");
     if(items.shield?.cards.some(id=>shieldPool.includes(id)))notes.push("盾卡依怪群、物理／魔法及 60% 減傷上限評估");
     if(mode==="clear"||mode==="raid")notes.push((ctx.raidTier===3?"噩夢攻擊優先 · ":"")+"頭飾六洞與橘寶石 · "+(history?.waveSlow?"清怪變慢，加強範圍":history?.style==="防禦"?"比較生存收益":"比較爆擊與施放頻率"));
+    if(mode!=="boss"&&items.acc1&&items.acc2)notes.push("飾品四洞 · "+(waveRanged(spec.skill,ctx.skillRegistry?.[spec.skill]?.tags)?"遠程物理":"爆擊與傷害")+" · "+(desired.acc2?.[0]?.includes(".area.")?"冷卻＋範圍":desired.acc1?.[0]?.startsWith("y.")?"主攻冷卻":"屬性寶石"));
     if(notes.length)meta.note+=" · "+notes.join("、");
   }
   // Credit each removed gem once. A failed replacement can reclaim the original.
@@ -3012,7 +3080,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       calibration:applied.calibration,testedJewels:applied.testedJewels});
   }
   if(ctx.flowSkills&&ctx.skillRegistry)Object.assign(spec,rankedFlow(ctx,target,jobEntry,mode,spec,true));
-  if(linked)Object.assign(spec,bindKit(ctx,target,spec));
+  if(linked)Object.assign(spec,waveYellow(ctx,target,bindKit(ctx,target,spec),mode,history));
   // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
   const deliveredCards = new Map();
   const missingCards = new Map();
@@ -4001,7 +4069,7 @@ export function openLoadoutManager(ctx) {
         const previewHero=previewKit?{...target,talents:{...target.talents}}:target;
         if(previewKit)planTalents(ctx,shown,useClearTree(ctx,job,mode)?"clear":mode,previewHero);
         const m=rankedFlow(ctx,previewHero,shown,mode,options.spec);
-        if(previewKit)try{Object.assign(m,bindKit(ctx,previewHero,m))}catch(e){m.calibration.skillReason=e.message}
+        if(previewKit)try{Object.assign(m,waveYellow(ctx,previewHero,bindKit(ctx,previewHero,m),mode,selectedHistory(ctx,target,job.id,mode)))}catch(e){m.calibration.skillReason=e.message}
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
         const raidInfo=mode==="raid"&&raids.length?(shown.raidStages?.[ctx.raidStage]?.spec||((raidTitle()||"深淵湖地下洞穴")+" · 依所選關卡校準")):null;
         const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);

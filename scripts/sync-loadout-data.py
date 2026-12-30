@@ -641,7 +641,8 @@ def main():
             if yellow:
                 target = yellow["skill"]
                 damage_skill = red or (spec["skill"] if spec["gearSkill"] == "basic" else spec["gearSkill"])
-                if target not in ids or target != damage_skill:
+                # Wave menus may select an active skill independently of the historical red gem.
+                if target not in ids or (mode == "boss" and target != damage_skill):
                     raise ValueError(f"Invalid yellow jewel skill for {jid}/{mode}: {target}")
                 key = "recommendedJewels" if "recommendedJewels" in spec else "testedJewels"
                 for slot in ("acc1", "acc2"):

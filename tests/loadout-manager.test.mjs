@@ -78,12 +78,12 @@ test("all 51 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 25, "Stone Shooter after 12 Abbey replacements");
+  assert.equal(replacedCards, 5, "Stone Shooter for capped crit and boss builds");
   for (const [id, key] of [["sniper","clear"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
-    assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4418]],id+" "+key);
+    assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4297]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 61, "Fire Turtle after four caster boss replacements");
+  assert.equal(fireTurtleCards, 85, "Fire Turtle across 51 presets");
 });
 
 test("all 51 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -949,7 +949,7 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
   }
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
-    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),Array(2).fill(slot==="acc2"?"g.agi.4":"g.dex.4"));
+    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),Array(2).fill(slot==="weapon"?"g.dex.4":slot==="acc2"?"y.spread_attack.area.4":"y.spread_attack.haste.4"));
   assert.deepEqual(spec.cards.weapon,[4147,4140,4305,4126]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
@@ -1048,7 +1048,7 @@ test("T4 recommendations keep weapon alternatives separate from armor and active
     ["r.advanced_cart_termination.4","r.advanced_cart_termination.4"]);
 });
 
-test("All built-in jobs exclude custom-only skill recipes including alternative affixes", () => {
+test("Only verified wave yellow recipes may use the four special attacks", () => {
   const custom = new Set(["huuma","kunai","shuriken","lightning_strike","tracking",
     "desperado","spread_attack","triple_action","tornado_kick","heel_drop"]);
   const catalog = {lookup: () => ({dmg:true,utils:["haste","area"]})};
@@ -1061,7 +1061,10 @@ test("All built-in jobs exclude custom-only skill recipes including alternative 
       for (const affix of [undefined, ...choices]) {
         const pair = recommendedJewelsForSlot(spec,mode,slot,catalog,affix);
         assert.equal(pair.length,2,job.id+"/"+mode+"/"+slot);
-        for (const key of pair) assert.ok(!custom.has(key.split(".")[1]),key);
+        for (const key of pair) if(custom.has(key.split(".")[1])){
+          assert.ok(["clear","raid"].includes(mode)&&["acc1","acc2"].includes(slot));
+          assert.equal(key,"y."+({ninja:{raid:"lightning_strike",clear:"huuma"},gunslinger:{raid:"spread_attack",clear:"desperado"}})[job.id][mode]+(slot==="acc1"?".haste.4":".area.4"));
+        }
       }
     }
   }
@@ -1378,7 +1381,7 @@ test("Assassin Cross presets: clear uses Blood and Long-Handle Daggers + Venom K
   assert.equal(clear.skill,"venom_knife");
   assert.equal(clear.deity,"venom_knife");
   assert.deepEqual(clear.cards.acc1,[4144,4331]);
-  assert.deepEqual(clear.cards.acc2,[4331,4225]);
+  assert.deepEqual(clear.cards.acc2,[4331,4331]);
   assert.ok(ac.trees.clear_first && ac.trees.clear_first.nodes.reduce((s, n) => s + n[3], 0) === 50);
   for(const mode of ["boss","raid"]){
     const spec=ac.modes[mode];
@@ -2049,4 +2052,36 @@ test("Wave scoring separates nightmare, slower clears, revives and MVP",async()=
  assert.ok(night.cycle>normal.cycle&&night.area>normal.area);
  assert.ok(slow.area>night.area&&slow.life>night.life);
  assert.equal(waveHeadProfile({raidTier:3},"boss",spec,p),p);
+});
+
+test("Both wave presets protect resurrection and raid ward and bind all nine yellow sets",()=>{
+  const target={sniper:"phantasmic_arrow",champion:"finger_offensive",whitesmith:"axe_tornado",creator:"acid_terror",soul_linker:"estin",ninja:"huuma",gunslinger:"desperado"};
+  for(const j of LOADOUT_JOBS)for(const mode of ["clear","raid"]){
+    const s=j.modes[mode],cards=s.cards;
+    assert.equal(cards.acc1[0],4144);
+    if(mode==="raid")assert.equal(cards.acc1[1],4384);
+    assert.equal(cards.acc1.length+cards.acc2.length,4);
+    const skill=mode==="clear"?target[j.id]:({ninja:"lightning_strike",gunslinger:"spread_attack"})[j.id];
+    if(!skill)continue;
+    assert.ok(s.skillIds.includes(skill));
+    for(const slot of ["acc1","acc2"]){
+      const area=slot==="acc2"&&!["finger_offensive","acid_terror"].includes(skill);
+      assert.deepEqual(recommendedJewelsForSlot(s,mode,slot,{}),Array(2).fill("y."+skill+(area?".area.4":".haste.4")));
+    }
+  }
+});
+test("Wave accessory effects follow damage tags, legal recipes and same-stage pressure",async()=>{
+ const {waveRanged,waveYellow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ assert.equal(waveRanged("raid",["physical","area"]),true);
+ for(const tag of ["melee","magic","hybrid"])assert.equal(waveRanged("skill",["physical",tag]),false);
+ assert.equal(waveRanged("counter_kick",["physical"]),false);
+ const ctx={skillJewels:{lookup:()=>({utils:["haste","area"]})},stats:()=>({areaMult:2,haste:.5})};
+ const s={skill:"huuma",skillIds:["huuma"]},h={n:6,style:"攻擊"};
+ const get=x=>waveYellow(ctx,{},s,"clear",x).testedJewels.acc2[0];
+ assert.equal(get(h),"y.huuma.haste.4");
+ assert.equal(get({...h,waveSlow:true}),"y.huuma.area.4");
+ assert.equal(get({...h,revives:2}),"y.huuma.area.4");
+ assert.equal(waveYellow(ctx,{},s,"boss",h),s);
+ ctx.skillJewels.canUse=()=>false;
+ assert.equal(waveYellow(ctx,{},s,"raid",h),s);
 });
