@@ -1,4 +1,5 @@
 import {retireMixedFlow} from './cloud-profile.js';
+import {localRunBuild} from "./standalone-local-learning.js";
 try{retireMixedFlow(globalThis.localStorage)}catch{}
 // Custom published edition. Portable exports remain separate from cloud preferences.
 import { skillDamageFactor as squadDamageFactor } from "./standalone-skill-damage.js";
@@ -922,7 +923,7 @@ export function realRun(game,hero,win,api,points=0){
     const live=game.soloSquad;
     const party=scoreParty({enabled:!!live,count:1+(live?.members?.length||0),members:live?.members,stance:!!live?.selfTank||d.raidTank===true});
     if(party.key)row.party=party.key;
-    Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(loadout?.mode??""),build:buildSignature(hero),
+    Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(loadout?.mode??""),build:localRunBuild(game)||buildSignature(hero),
       auto:Boolean(game._m7Q),distance:["melee","ranged","auto"].includes(plan?.distance)?plan.distance:"auto",
       squad:party.count,
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});

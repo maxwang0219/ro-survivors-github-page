@@ -128,6 +128,11 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
+import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard} from "./standalone-local-learning.js";
+export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
+  if(!trainingLearningEnabled()&&!hasLocalPending(hero.id))return false;
+  return holdLocalTrial(hero,session,stage,diff,undefined,localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset);
+}
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const RECENT_KEY = "ro-survivors.loadout-recent.v1";
@@ -1759,6 +1764,23 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     }
     score();
   }
+  if(fullAuditRegistry&&!ctx.session&&target.id&&trainingLearningEnabled()){
+    // Explicit NPC application uses local evidence only for the exact already
+    // worn winner with the same selected skills, stage and team configuration.
+    const p=planForAudit(ctx,target),stage=ctx.flowStage||ctx.raidStage||p?.stage;
+    const sameSkills=Array.isArray(p?.skills)&&Array.isArray(spec.skillIds)&&p.skills.length===spec.skillIds.length&&p.skills.every(id=>spec.skillIds.includes(id));
+    const champion=sameSkills&&p.focus===spec.skill&&p.deity===spec.deity?
+      localAcceptedCard(target,mode,stage,p,localPartyConfigKey(readPref("squad."+target.id,null)),undefined,ctx.learningRuleset?.()||""):null;
+    if(champion&&current[champion.slot]?.[champion.index]===champion.b&&
+       cards[champion.slot]?.length>champion.index&&localCardVerified(ctx,champion.b)){
+      const row=cards[champion.slot],i=champion.index,prior=row[i];
+      row[i]=champion.b;
+      score();
+      const available=(target.cards?.[champion.b]||0)+Object.values(current).flat().filter(id=>id===champion.b).length;
+      const required=Object.values(cards).flat().filter(id=>id===champion.b).length;
+      if(required>available||latestCardLife<initialLife*.95||(latestCardStats?.maxHp||0)<initialHp*.95)row[i]=prior;
+    }
+  }
   if(fullAuditRegistry){
     score();
     // The legacy and expanded passes must collectively respect the same floor,
@@ -2933,6 +2955,133 @@ export function trainingTrace(ctx,hero,session,stage,between){
     }catch(err){console.warn("無法寫入連戰紀錄",err)}
   }};
 }
+// The local A/B phase changes at most one already-owned ordinary card. This
+// does not touch skills, gear, affixes, gems, attributes, locks or virtual teammates.
+function localFlow(hero,session,storage){
+  let rec;
+  try{rec=JSON.parse(storage?.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}
+  const synced=readPref("flow."+hero.id,null);
+  if(!rec||synced&&(rec.jobId!==synced.jobId||rec.mode!==synced.mode))rec=synced;
+  const job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId&&j.id===resolveLoadoutJobId(hero)),mode=rec?.mode;
+  if(!job?.modes[mode])return null;
+  const stage=session?.plan?.stage;
+  const entry=mode==="raid"?stageBuild(raidVariant(job,raidHands(hero)),mode,stage):job;
+  const spec=entry.modes[mode];
+  return {job:job.id,mode,rec,spec,managed:!!session?.plan&&!session.manualSkills&&!session.plan.editedSkills&&
+    !rec.manualPick&&managedSkills({session},rec,spec)};
+}
+export function startLocalFlowLearning(game,hero,storage,environment,stageTitle,ruleset=""){
+  if(!game?._m7Q||!hero?.id||!trainingLearningEnabled()&&!hasLocalPending(hero.id))return;
+  const flow=localFlow(hero,game._m7Q,storage);
+  if(flow)beginLocalLearning(game,hero,{job:flow.job,mode:flow.mode},{build:buildSignature(hero),environment,stageTitle,ruleset,config:localPartyConfigKey(readPref("squad."+hero.id,null))});
+}
+const localProtectedCards=new Set([4144,4384,4386,4109,4115,4318,4625,4166,4168,4299,4136,4146,4190]);
+const localReviewSlots=new Set(["armor","garment","shoes","acc1","acc2"]);
+const localCardGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,90]);
+function localCardVerified(ctx,id){
+  const c=ctx.cardsRegistry?.[id];
+  return !!c&&!!auditedCardEffects[id]&&effectSignature(c)===auditedCardEffects[id];
+}
+function legalLocalCard(ctx,hero,t,id){
+  const item=hero.inventory?.find(x=>x.uid===hero.equipped?.[t.slot]);
+  if(!item||!localReviewSlots.has(t.slot)||item.uid!==t.uid||item.itemId!==t.itemId||
+    item.locked||item.cardLocked||item.socketLocked||!localCardVerified(ctx,id)||
+    localProtectedCards.has(id)||ctx.cardsRegistry[id].uniquePerCharacter)return false;
+  return ctx.cardsRegistry[id].compound===expectedCardCompound(ctx,t.slot,item);
+}
+export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
+  const mode=flow.mode,focus=ctx.session?.plan?.focus||flow.spec.skill;
+  const power=skillPower(ctx,focus);
+  if(!power||!ctx.stats||!ctx.cardsRegistry||!ctx.itemsRegistry)return null;
+  const ranged=power==="powerRanged",magic=power==="powerMagic";
+  const danger=samples.some(r=>r.deaths>0||r.shield>0||!r.win);
+  const base=ctx.stats(hero),math=s=>{
+    const hp=s.maxHp,life=hp/Math.max(.05,(1-Math.min(.6,s.damageReduction||0))*(1-Math.min(.5,s.flee||0)*(mode==="raid"?.4:.68)))*
+      (1+(s.armor||0)/100);
+    const atk=attackPower(s,power)*s.damageMult*(1+Math.max(0,s.haste||0))*
+      expectedCrit(s,s.critChance,s.critMult,false);
+    if(!(hp>0&&life>0&&atk>0))return null;
+    let output=Math.log(atk);
+    if(ranged)output+=Math.log1p(s.ext?.xmasRangedPhysicalDamage||0);
+    if(magic)output+=Math.log1p(s.ext?.magicDamage||0);
+    const timing=spellTiming(ctx.skillRegistry?.[focus]);
+    if(timing){
+      const cd=timing.cd/(1+Math.max(0,s.haste||0)),cast=timing.cast*Math.max(0,1-(s.dex||0)/timing.dex)*Math.max(0,1-(s.ext?.darkIllusion||0));
+      output+=Math.log((timing.cast+cd)/(cast/(1+Math.max(0,s.castHaste||0))+cd));
+    }
+    if(mode!=="boss")output+=.3*Math.log(s.areaMult||1)+.1*Math.log(s.speedMult||1);
+    return {hp,life,value:output+(danger?.8:mode==="boss"?.1:.3)*Math.log(life)};
+  },initial=math(base);
+  if(!initial)return null;
+  let best=initial.value+.01,proposal=null,checked=0;
+  for(const slot of localReviewSlots){
+    const uid=hero.equipped?.[slot],index=hero.inventory?.findIndex(x=>x.uid===uid),item=hero.inventory?.[index];
+    if(!item||item.locked||item.cardLocked||item.socketLocked)continue;
+    for(let i=0;i<(item.cards?.length||0);i++){
+      const prior=item.cards[i];
+      // Start from a known managed preset socket, not a hand-entered card.
+      if(!prior||localProtectedCards.has(prior)||!localCardVerified(ctx,prior)||!flow.spec.cards?.[slot]?.includes(prior))continue;
+      for(const key of Object.keys(hero.cards||{})){
+        const id=Number(key),c=ctx.cardsRegistry[id];
+        if(!(hero.cards[id]>0)||id===prior||!c||c.uniquePerCharacter)continue;
+        const proposalKey={slot,index:i,uid,itemId:item.itemId,a:prior,b:id,an:ctx.cardName?.(prior)||"#"+prior,bn:ctx.cardName?.(id)||"#"+id};
+        if(!legalLocalCard(ctx,hero,proposalKey,id)||!allowed(proposalKey))continue;
+        if(id===4297&&!ranged)continue;
+        if(id===4145||id===4303||id===4297){}else if(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id)))continue;
+        if(++checked>300)break;
+        const copy={...hero,inventory:hero.inventory.slice()};
+        copy.inventory[index]={...item,cards:item.cards.slice()};copy.inventory[index].cards[i]=id;
+        const after=math(ctx.stats(copy));
+        if(after&&after.hp>=initial.hp*.95&&after.life>=initial.life*.95&&after.value>best){
+          best=after.value;proposal=proposalKey;
+        }
+      }
+    }
+  }
+  return proposal;
+}
+export function finishLocalFlowLearning(game,hero,won,ctx){
+  const flow=localFlow(hero,game?._m7Q,ctx.storage);
+  if(!game?._m7Q||!flow)return null;
+  return settleLocalLearning(game,hero,won,{
+    socketCard:ctx.socketCard,
+    legal:(h,t,id)=>legalLocalCard(ctx,h,t,id),
+    managed:()=>flow.managed&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
+    manualChanged:()=>!flow.managed,
+    choose:(h,_,samples,allowed)=>chooseLocalCardTrial({...ctx,session:game._m7Q},h,flow,samples,allowed),
+  },{enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});
+}
+function renderLocalLearning(host,id,node){
+  const box=node(host,"details");
+  box.dataset.localLearning="";
+  box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #467697;border-radius:9px;padding:10px;margin:7px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere";
+  node(box,"summary","本機 AI 自我學習 · 不上傳雲端").style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";
+  const content=node(box,"section");content.style.cssText="display:grid;gap:8px;margin-top:8px";
+  function show(){
+    content.replaceChildren();
+    const data=localLearningSummary(id);
+    node(content,"small","全裝置合計 "+Math.ceil(data.bytes/1024)+"／96 KB；只記錄摘要，沒有額外雲端請求。");
+    const label=node(content,"label"),toggle=node(label,"input");label.style.cssText="display:block;color:#a7f3d0;font-weight:600";
+    toggle.type="checkbox";toggle.checked=data.enabled;toggle.dataset.localTrialToggle="";
+    label.append(" 啟用單卡 A/B 自動試驗（預設關閉）");
+    toggle.onchange=()=>{
+      if(!setLocalTrialEnabled(id,toggle.checked)){toggle.checked=!toggle.checked;return;}
+      show();
+    };
+    node(content,"p","只在相同角色、裝備、技能、關卡、難度、速度與實際隊友配置比較。自動試驗只用背包現有一般卡；每次一洞，使用既有結算存檔，不多做同步。停止／改配裝時不強迫覆寫。");
+    if(data.trial)node(content,"p","進行中："+data.trial.an+" ↔ "+data.trial.bn+" · A "+data.trial.as.length+" 場／B "+data.trial.bs.length+" 場"+(data.trial.blocked?" · 缺少回退所需卡片，請檢查背包":data.enabled?"":" · 下次相符的正常結算還原基準"));
+    for(const g of data.groups){
+      node(content,"div",g.stageTitle+" · "+({clear:"推圖",raid:"副本",boss:"打王"})[g.mode]+" · "+g.n+" 場 · 通關 "+Math.round(g.wins*100)+"% · 平均死亡 "+g.deaths.toFixed(1)+" · 中位 DPS "+g.dps.toLocaleString("zh-TW"));
+      if(g.top.length)node(content,"small","最近主攻："+g.top.map(([id,pct])=>(SKILL_ZH[id]||id)+" "+pct+"%").join("、"));
+      if(g.loss.some(Boolean))node(content,"small","近期受擊原因："+raidReason(g.loss));
+      if(g.shield>0)node(content,"small","平均破盾失敗 "+g.shield.toFixed(1));
+    }
+    if(!data.groups.length)node(content,"p","尚未完成可比較的本機實戰。");
+    for(const r of data.results)node(content,"div",(r.stageTitle||r.stage)+" · "+r.an+" → "+r.bn+" · "+({accept:"採用候選",reject:"退回基準",cancelled:"取消",changed:"配裝或角色已改變"})[r.status]+" · A "+r.aSamples+" 場／B "+r.bSamples+" 場");
+  }
+  box.ontoggle=()=>{if(box.open)show()};
+  show();
+}
 export function analysisPanel(host,id){
   if(!host||!id)return;
   host.replaceChildren();
@@ -2940,6 +3089,7 @@ export function analysisPanel(host,id){
     const el=document.createElement(tag);if(text)el.textContent=text;
     parent.append(el);return el;
   };
+  renderLocalLearning(host,id,node);
   const box=node(host,"details");
   box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #446183;border-radius:10px;margin:6px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere;white-space:normal";
   node(box,"summary","AI 動態分析紀錄").style.cssText="padding:10px;color:#91e8ff;cursor:pointer;font-weight:700";
