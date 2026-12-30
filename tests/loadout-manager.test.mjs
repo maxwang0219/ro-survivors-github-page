@@ -78,12 +78,12 @@ test("all 51 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 5, "Stone Shooter for capped crit and boss builds");
+  assert.equal(replacedCards, 0, "audited alternatives replaced the old Stone Shooter defaults");
   for (const [id, key] of [["sniper","clear"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4297]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 54, "Fire Turtle across 51 presets");
+  assert.equal(fireTurtleCards, 40, "Fire Turtle remains in the audited crit presets");
 });
 
 test("all 51 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -814,8 +814,9 @@ test("no legal weapon cancels before changing equipment, stock, talents or train
 test("boss armor, twin accessories and Gypsy mastery follow the guide",()=>{
   const nightmare = LOADOUT_JOBS.filter(j=>j.modes.boss.gear.armor[0]===2367);
   assert.equal(nightmare.length,17);
-  for(const id of ["high_wizard","professor","high_priest","creator","soul_linker"]) assert.deepEqual(LOADOUT_JOBS.find(j=>j.id===id).modes.clear.cards.armor,[4419,4419],id);
-  for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,["high_priest","high_wizard","professor","creator","soul_linker"].includes(job.id)?[4299,4419]:["lord_knight","paladin"].includes(job.id)?[4299,4220]:[4299,4166],job.id);
+  for(const id of ["high_wizard","professor","high_priest","soul_linker"]) assert.deepEqual(LOADOUT_JOBS.find(j=>j.id===id).modes.clear.cards.armor,[4419,4419],id);
+  assert.deepEqual(LOADOUT_JOBS.find(j=>j.id==="creator").modes.clear.cards.armor,[4419,4047]);
+  for(const job of nightmare) assert.deepEqual(job.modes.boss.cards.armor,["high_priest","high_wizard","professor","creator","soul_linker"].includes(job.id)?[4299,4419]:job.id==="lord_knight"?[4299,4419]:job.id==="paladin"?[4299,4216]:[4299,4166],job.id);
   for(const [mode,spec] of Object.entries(LOADOUT_JOBS.find(j=>j.id==="paladin").modes)){
     assert.deepEqual([spec.gear.acc1,spec.gear.acc2],[[mode==="boss"?2678:2679],[2679]]);
   }
@@ -950,7 +951,7 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),Array(2).fill(slot==="weapon"?"r.spread_attack.4":slot==="acc2"?"y.spread_attack.area.4":"y.spread_attack.haste.4"));
-  assert.deepEqual(spec.cards.weapon,[4147,4147,4305,4305]);
+  assert.deepEqual(spec.cards.weapon,[4147,4305,4626,4626]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.critDmg.4","o.critDmg.4"]);
@@ -1386,8 +1387,8 @@ test("Assassin Cross presets: clear uses Blood and Long-Handle Daggers + Venom K
   assert.ok(ac.trees.clear_first && ac.trees.clear_first.nodes.reduce((s, n) => s + n[3], 0) === 50);
   for(const mode of ["boss","raid"]){
     const spec=ac.modes[mode];
-    assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4225],mode);
-    assert.deepEqual(spec.cards.acc2,[4225,4225],mode);
+    assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4064],mode);
+    assert.deepEqual(spec.cards.acc2,mode==="raid"?[4297,4297]:[4064,4064],mode);
     for(const slot of ["head_top","head_mid","head_low"]){
       assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),[mode==="raid"||slot!=="head_low"?"o.critDmg.4":"o.cd.4","o.critDmg.4"],mode+" "+slot);
     }
@@ -1463,10 +1464,10 @@ test("Stalker MVP reserves Osiris and defaults to three Heater cards",()=>{
   assert.deepEqual(acc2,[4331,4331]);
 });
 
-test("applyBuiltInLoadout sockets weapon cards (including Baphomet #4147) into dual-wield offhand dagger", () => {
+test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield offhand dagger", () => {
   const job = LOADOUT_JOBS.find(j => j.id === "assassin_cross");
   const spec = job.modes.clear;
-  assert.deepEqual(spec.cards.shield, [4305, 4305, 4305, 4147]);
+  assert.deepEqual(spec.cards.shield, [4305, 4626, 4626, 4626]);
   const fixture = matchingGear(job, "clear");
   fixture.itemsRegistry[1219] = { id: 1219, slot: "weapon", slots: 4, weaponType: "dagger", twoHanded: false };
   const daggers = fixture.inventory.filter(i=>i.itemId===1219);
@@ -1481,12 +1482,13 @@ test("applyBuiltInLoadout sockets weapon cards (including Baphomet #4147) into d
     stats: { str: 99, agi: 60, vit: 60, int: 1, dex: 1, luk: 60 },
     inventory: fixture.inventory,
     equipped: { weapon: mainDagger.uid, shield: offDagger.uid },
-    cards: { 4147: 5, 4305: 5, 4140: 5, 4318: 5, 4115: 5 },
+    cards: { 4147: 5, 4305: 5, 4140: 5, 4318: 5, 4115: 5, 4626: 5 },
     talents: {},
   };
   const cardsRegistry = {
     4147: { id: 4147, compound: "weapon", uniquePerCharacter: false },
     4305: { id: 4305, compound: "weapon", uniquePerCharacter: false },
+    4626: { id: 4626, compound: "weapon", uniquePerCharacter: false },
     4140: { id: 4140, compound: "weapon", uniquePerCharacter: false },
     4318: { id: 4318, compound: "weapon", uniquePerCharacter: true },
     4115: { id: 4115, compound: "weapon", uniquePerCharacter: false },
@@ -1521,7 +1523,8 @@ test("applyBuiltInLoadout sockets weapon cards (including Baphomet #4147) into d
     cardName: String,
   };
   applyBuiltInLoadout(ctx, job, "clear", hero);
-  assert.deepEqual(offDagger.cards, [4305, 4305, 4305, 4147]);
+  assert.deepEqual(offDagger.cards, [4305, 4626, 4626, 4626]);
+  assert.ok(mainDagger.cards.includes(4147));
 });
 
 test("Venom Knife excludes old Katar history, preserves buffs and recommends haste in both accessories",async()=>{
@@ -1556,7 +1559,8 @@ test("Assassin raid alternate keep venom talents and independent samples",async(
  assert.deepEqual(j.raidDual.tree.specs,j.trees.clear.specs);assert.deepEqual(j.raidDual.tree,j.trees.clear);
  assert.deepEqual(alt.trees.raid_first,j.trees.clear_first);
  assert.deepEqual(alt.modes.raid.cards.acc1,[4144,4384]);
- assert.deepEqual(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4140).length,1);
+ assert.equal(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4626).length,2);
+ assert.ok(h.cards.weapon.includes(4147));
  for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"raid",slot,{}),Array(2).fill("y.venom_knife.haste.4"));
  const key=JSON.stringify(["abyss","普通",1]);
  const batch=(vk,deaths,win)=>Array.from({length:3},()=>({auto:true,job:j.id,mode:"raid",stage:"abyss",cardDifficulty:"普通",vk,deaths,win,total:100,sums:[["venom_knife",90]]}));
@@ -1701,15 +1705,16 @@ test("Time Holder and Golden Thief Bug presets preserve the other sockets and du
   for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
     const w=spec.cards.weapon.filter(id=>id===4625).length;
     const g=(spec.cards.shield||[]).filter(id=>id===4128).length;
-    assert.equal(w,Number(["high_wizard","professor","high_priest","soul_linker"].includes(j.id)));
+    assert.equal(w,Number(["high_wizard","professor","high_priest","soul_linker","creator"].includes(j.id)||["clown","gypsy","ninja"].includes(j.id)&&mode==="raid"));
     if(g){
       assert.ok(["clear","raid"].includes(mode));
-      assert.deepEqual(spec.cards.shield,[4128,4138]);
+      assert.equal(g,1);
+      assert.ok([4138,4066].includes(spec.cards.shield[1]));
       assert.equal(spec.gear.shield[0],2110);
     }
     time+=w;gold+=g;
   }
-  assert.deepEqual([time,gold],[12,22]);
+  assert.deepEqual([time,gold],[18,22]);
 });
 
 test("Leiji scores shield exposure before reallocating capped blue and orange sockets",async()=>{
@@ -1887,7 +1892,7 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
   assert.match(fire.calibration.skillReason,/6.0%/);
 });
 
-test("Latest Abbey card defaults cover 17 profiles and keep revival and raid ward",()=>{
+test("Audited accessory defaults cover relevant profiles and keep revival and raid ward",()=>{
   let profiles=0,sockets=0;
   for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
     const magic=["high_wizard","professor","high_priest","soul_linker"].includes(j.id)||
@@ -1895,15 +1900,15 @@ test("Latest Abbey card defaults cover 17 profiles and keep revival and raid war
     const napalm=j.id==="high_wizard"&&mode==="boss";
     const ids=[...s.cards.acc1,...s.cards.acc2];
     const count=ids.filter(id=>id===4145).length;
-    assert.equal(count,magic?(mode==="raid"?2:3):0,j.id+"/"+mode);
+    assert.equal(count,j.id==="paladin"&&mode==="clear"?0:j.id==="champion"&&mode==="boss"?2:magic?(mode==="raid"?2:3):0,j.id+"/"+mode);
     assert.equal(ids.filter(id=>id===4144).length,1);
     if(mode==="raid")assert.equal(ids.filter(id=>id===4384).length,1);
-    if(napalm)assert.deepEqual(s.cards.head_mid,[4438,4169]);
+    if(napalm)assert.deepEqual(s.cards.head_mid,[4438,4438]);
     if(count)profiles++;
     sockets+=count;
   }
   assert.equal(profiles,17);
-  assert.equal(sockets,43);
+  assert.equal(sockets,42);
   assert.deepEqual(LOADOUT_JOBS.find(j=>j.id==="assassin_cross").modes.boss.cards.weapon,[4137,4121,4121,4121]);
 });
 test("New Beelzebub and Necromancer signatures are measurable; old/future revisions require review",async()=>{
@@ -2153,9 +2158,12 @@ test("Wave body policy respects encounter, team, risks and MVP isolation",async(
 test("34 wave body presets use compatible two-hole recommendations",()=>{
  for(const j of LOADOUT_JOBS)for(const mode of ["clear","raid"]){
    const s=j.modes[mode],pal=j.id==="paladin",magic=["high_wizard","professor","creator","high_priest","soul_linker"].includes(j.id),str=j.primaryStats.includes("str");
-   assert.deepEqual(s.cards.shoes,pal?[4168,4378]:[300297,300297]);
-   assert.deepEqual(s.cards.garment,pal?[4415,4415]:str?[4303,4183]:[4183,mode==="raid"?4174:4183]);
-   if(mode==="clear")assert.deepEqual(s.cards.armor,pal?[4299,4220]:[magic?4419:4008,4419]);
+   assert.equal(s.cards.shoes.length,2);
+   assert.equal(s.cards.garment.length,2);
+   assert.equal(s.cards.armor.length,2);
+   assert.ok(!s.cards.armor.includes(4008),j.id+"/"+mode+" old small chicken placeholder");
+   if(mode==="raid")assert.equal(s.cards.armor[0],4386);
+   if(mode==="clear"&&j.id==="assassin_cross")assert.deepEqual(s.cards.armor,[4001,4001]);
  }
 });
 
@@ -2195,4 +2203,38 @@ test("wave talents protect paths, skill unlocks and emergency plans, leave MVP u
   assert.match(waveTalentReview(low,{...c},"raid",{...p,skills:["wave","venom_knife"]},{n:5}),/toxicology/);
   assert.match(waveTalentReview(ctx,c,"raid",p,{n:4}),/ambush/);
   assert.deepEqual(c.talents,{locked:1,path:1,"thief.2.ambush":1});
+});
+
+test("full-card audit uses all 208 ordinary upstream cards and legal socket types in 52 presets",()=>{
+  const game=new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url);
+  const manager=fs.readFileSync(new URL("standalone-loadout-manager.js",game),"utf8");
+  const match=manager.match(/const auditedCardEffects=Object\.freeze\((\{.*?\})\);/);
+  assert.ok(match);
+  const signatures=JSON.parse(match[1]);
+  const upstream=JSON.parse(fs.readFileSync(new URL("standalone-guild-war-cards.json",game),"utf8")).cards;
+  assert.equal(Object.keys(signatures).length,208);
+  assert.deepEqual(Object.keys(signatures).sort(),Object.keys(upstream).sort());
+  assert.ok(!signatures[94147]&&!signatures[94148]);
+  const presets=LOADOUT_JOBS.flatMap(j=>Object.entries(j.modes).map(([mode,spec])=>({job:j.id,mode,spec})));
+  const assassin=LOADOUT_JOBS.find(j=>j.id==="assassin_cross");
+  presets.push({job:assassin.id,mode:"raid",spec:assassin.raidDual.spec});
+  for(const {job,mode,spec} of presets){
+    const all=Object.values(spec.cards).flat();
+    assert.equal(all.filter(id=>id===4144).length,1,job+"/"+mode);
+    if(mode==="raid"){assert.equal(spec.cards.armor[0],4386);assert.equal(all.filter(id=>id===4384).length,1)}
+    if(mode!=="boss")assert.ok(spec.cards.weapon.includes(4147));
+    for(const [slot,ids] of Object.entries(spec.cards)){
+      const compound=slot.startsWith("head")?"headgear":slot.startsWith("acc")?"accessory":slot==="shield"&&ids.length===4?"weapon":slot;
+      for(const id of ids){
+        assert.ok(signatures[id],job+"/"+mode+" missing audited card "+id);
+        assert.equal(upstream[id].slot,compound,job+"/"+mode+" wrong socket "+id);
+        if(signatures[id].split("|")[1]==="true")assert.equal(all.filter(x=>x===id).length,1);
+      }
+    }
+  }
+  assert.equal(presets.length,52);
+  assert.deepEqual(assassin.modes.clear.cards.armor,[4001,4001]);
+  assert.equal(assassin.modes.clear.skill,"venom_knife");
+  assert.ok(assassin.modes.clear.cards.shield.includes(4626));
+  assert.ok(!assassin.modes.clear.cards.acc1.concat(assassin.modes.clear.cards.acc2).includes(4190));
 });

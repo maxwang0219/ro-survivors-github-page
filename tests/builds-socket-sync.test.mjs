@@ -61,7 +61,7 @@ test("syncSocketRows syncs all 51 profiles' 10-slot cards with upper JOBS/RAID_B
       ctx.SOCKET_TESTS["high_priest/clear"].rows,
     ).map(([s, c]) => [s, c]),
   );
-  assert.equal(hpClear["頭中"], "墨蛇君 ×2");
+  assert.equal(hpClear["頭中"], "迷幻之王 ×2");
   assert.equal(hpClear["護甲"], "水晶龍 ×2");
   assert.equal(hpClear["飾品 2"], "貝雷傑 ×2");
 

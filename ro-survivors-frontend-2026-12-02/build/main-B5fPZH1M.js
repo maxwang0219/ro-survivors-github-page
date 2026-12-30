@@ -17033,7 +17033,7 @@ function makeSquadBuild(hero,row,index,alternate=false,promotedGear=false){
   }
   const cards=new Map();
   for(const card of Object.values(Zt)){
-    if(!card.bonuses?.length||card.id===94148)continue;
+    if(!card.bonuses?.length||card.id===94147||card.id===94148)continue;
     if(!cards.has(card.compound))cards.set(card.compound,[]);
     cards.get(card.compound).push({id:card.id,value:rankCard(card)});
   }

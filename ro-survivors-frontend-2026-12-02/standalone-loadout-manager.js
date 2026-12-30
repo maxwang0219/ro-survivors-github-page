@@ -1143,6 +1143,7 @@ function selectedHistory(ctx,hero,job,mode){
 
 // Frozen effect signatures from the pre-adaptation release. Never regenerate on sync.
 const originalEffects={"4001":"armor|false|10,0.03|7,0.02","4002":"armor|false|4,30","4003":"armor|false|4,40","4004":"accessory|false|13,0.06|1,0.03","4006":"garment|false|7,0.03|10,0.02","4007":"armor|false|6,0.03","4008":"armor|false|1,0.03|4,10","4009":"garment|false|3,0.05","4010":"headgear|false|2,0.05","4012":"armor|false|4,25|5,1","4014":"armor|false|4,40","4015":"accessory|false|10,0.05","4016":"armor|false|10,0.03","4017":"weapon|false|23,0.05","4019":"weapon|false|1,0.03|7,0.01","4020":"weapon|false|23,0.03","4021":"accessory|false|1,0.04","4022":"armor|false|5,2","4023":"weapon|false|2,0.03","4024":"weapon|false|23,0.04","4025":"weapon|false|1,0.04|23,0.02","4026":"weapon|false|7,0.02|1,0.02","4027":"accessory|false|36,2","4028":"accessory|false|35,2","4029":"weapon|false|1,0.03|7,0.02","4030":"weapon|false|1,0.05","4033":"headgear|false|16,0.5","4034":"accessory|false|39,2","4035":"weapon|false|1,0.05","4037":"weapon|false|7,0.03|1,0.02","4038":"armor|false|16,1","4040":"accessory|false|3,0.04|10,0.02","4041":"headgear|false|5,1|4,20","4044":"accessory|false|15,0.12|3,0.03","4047":"armor|false|10,0.12|16,-0.5","4048":"accessory|false|35,2","4049":"weapon|false|1,0.05","4052":"headgear|false|38,2","4054":"armor|false|4,60|5,2","4055":"weapon|false|23,0.05|1,0.02","4060":"weapon|false|1,0.08","4061":"armor|false|5,1|6,0.03","4064":"accessory|false|39,3","4066":"shield|false|6,0.08","4069":"weapon|false|1,0.05","4073":"accessory|false|21,0.15","4074":"shield|false|6,0.03","4075":"shield|false|5,1|6,0.02","4077":"accessory|false|2,0.04","4079":"accessory|false|35,3","4080":"weapon|false|1,0.05","4084":"accessory|false|11,0.05","4085":"weapon|false|18,0.12","4086":"weapon|false|7,0.05","4089":"armor|false|5,1|6,0.03","4090":"shield|false|5,2","4091":"weapon|false|7,0.05","4093":"accessory|false|4,25","4094":"weapon|false|7,0.02|9,0.05","4095":"garment|false|10,0.05","4098":"armor|false|10,0.04|3,0.02","4099":"armor|false|5,1|92,0.2","4100":"shoes|false|2,0.04|4,15","4102":"garment|false|10,0.08|6,-0.04","4103":"accessory|false|11,0.04","4104":"weapon|false|89,0.06","4109":"headgear|false|7,0.03|55,1","4110":"headgear|false|5,1|16,5","4111":"weapon|false|19,0.08","4112":"headgear|false|37,1|6,0.03","4113":"garment|false|10,0.03|62,1","4114":"armor|false|5,1|4,25","4115":"weapon|false|95,0.02","4117":"weapon|false|20,0.03","4118":"weapon|false|1,0.05","4120":"shield|false|6,0.04","4121":"weapon|false|1,0.1|39,5","4122":"headgear|false|35,1|63,0.5","4123":"shoes|false|3,0.12|5,2","4125":"weapon|false|1,0.06","4126":"weapon|false|35,1|91,0.15","4127":"headgear|false|36,1|64,0.5","4128":"shield|false|6,0.15","4129":"garment|false|36,3|7,0.01","4131":"shoes|false|3,0.08|17,0.6","4133":"garment|false|72,0.2","4136":"shield|false|94,0.3","4137":"weapon|false|19,0.15|1,0.05","4138":"shield|false|90,0.1","4140":"weapon|false|71,0.25","4142":"weapon|true|68,0.2","4143":"headgear|false|5,3|4,40","4144":"accessory|false|42,1","4146":"shield|false|98,0.1","4147":"weapon|false|11,0.2|1,0.1","4148":"headgear|false|39,3|2,0.06","4155":"weapon|false|1,0.08|7,0.03","4156":"weapon|false|7,0.02|9,0.1","4157":"weapon|false|7,0.02|9,0.1","4159":"garment|false|36,2|10,0.025","4166":"armor|false|65,0.06","4168":"shoes|false|43,0.1","4169":"headgear|false|76,0.2","4172":"weapon|false|9,0.2","4174":"garment|false|6,0.12","4178":"garment|false|3,0.04|36,2","4179":"garment|false|36,1|10,0.02","4183":"garment|false|35,1|1,0.04","4185":"headgear|false|38,1|45,1","4187":"accessory|false|39,2|73,0.05","4190":"accessory|false|32,0.2","4194":"armor|false|79,0.03","4195":"armor|false|6,0.05","4196":"weapon|false|52,0.05","4197":"accessory|false|10,0.06|7,0.03","4199":"accessory|false|16,0.6","4204":"shoes|false|66,0.2|67,0.1","4206":"garment|false|10,0.02|21,0.15","4210":"shoes|false|10,0.06|3,0.04","4211":"headgear|false|3,0.06|10,0.03","4212":"accessory|false|37,2","4216":"armor|false|37,2|4,60","4217":"headgear|false|16,1.2","4220":"armor|false|5,3|37,1","4221":"shoes|false|3,0.06|18,0.05","4222":"armor|false|80,0.03","4224":"accessory|false|96,0.1","4225":"accessory|false|1,0.05","4227":"accessory|false|33,0.5","4229":"headgear|false|38,3|41,0.05","4235":"headgear|false|37,1|51,0.05","4239":"weapon|false|14,0.08","4243":"shield|false|6,0.03|57,0.05","4244":"shoes|false|37,1|47,0.05","4246":"weapon|false|35,2|7,0.06","4251":"weapon|false|48,0.15","4253":"shield|false|74,0.4","4255":"weapon|false|70,0.3","4256":"accessory|false|69,0.1","4259":"armor|false|5,2|16,1","4266":"garment|false|4,50|5,1","4268":"weapon|false|78,0.08","4275":"shoes|false|81,0.1","4277":"shield|false|40,2|77,0.1","4283":"accessory|false|4,30|5,1","4287":"garment|false|6,0.04|4,30","4290":"shoes|false|4,50|16,0.5","4291":"weapon|false|1,0.08|7,0.03","4292":"weapon|false|7,0.02|9,0.1","4293":"shoes|false|3,0.05","4296":"headgear|false|21,0.12","4297":"accessory|false|54,0.08","4299":"armor|false|46,0.4","4301":"armor|false|97,0.1","4303":"garment|false|10,0.02|75,1","4305":"weapon|false|89,0.12","4306":"garment|false|10,0.05","4311":"headgear|false|5,2","4313":"garment|false|10,0.03|44,0.2","4314":"shield|false|6,0.06","4315":"armor|false|38,2|4,40","4318":"weapon|true|1,0.1|60,0.03","4319":"shoes|false|4,100","4322":"shield|false|5,1|93,0.05","4323":"weapon|false|53,0.25","4324":"accessory|true|27,0.04|3,0.05|61,1","4328":"garment|false|6,0.06|10,0.03","4329":"weapon|false|82,0.01","4330":"headgear|false|38,3|2,0.06","4331":"accessory|false|7,0.04","4372":"headgear|false|27,0.08|16,1","4375":"garment|false|10,0.02|72,0.1","4378":"shoes|false|27,0.08","4379":"headgear|false|2,0.03","4380":"weapon|false|86,0.08","4381":"shoes|false|37,1|27,0.05","4382":"armor|false|4,60|16,1","4383":"armor|false|87,0.05","4384":"accessory|false|85,0.08","4385":"accessory|false|88,0.1","4386":"armor|false|83,0.1|84,0.05","4415":"garment|false|27,0.08","4416":"accessory|false|38,3","4417":"armor|false|37,2|56,0.1","4418":"accessory|false|39,2|2,0.03","4419":"armor|false|38,4|2,0.06","4524":"headgear|false|35,2","4525":"garment|false|10,0.08|7,0.03","4625":"weapon|true|50,0.15","4626":"weapon|false|49,0.15","94147":"weapon|false|11,0.2|1,0.1","94148":"weapon|false","95061":"weapon|false|7,0.04|9,0.08","95062":"armor|false|4,30","95063":"shoes|false|3,0.05","95064":"shield|false|6,0.03","95065":"garment|false|10,0.03","95092":"headgear|false|2,0.05","95093":"accessory|false|1,0.05","95101":"shoes|false|36,2|58,0.05","95102":"shield|false|35,1|5,1|31,0.05|59,0.1","300297":"shoes|false|1,0.1"};
+const auditedCardEffects=Object.freeze({"4001":"armor|false|10,0.03|7,0.02","4002":"armor|false|4,30","4003":"armor|false|4,40","4004":"accessory|false|13,0.06|1,0.03","4006":"garment|false|7,0.03|10,0.02","4007":"armor|false|6,0.03","4008":"armor|false|1,0.03|4,10","4009":"garment|false|3,0.05","4010":"headgear|false|2,0.05","4012":"armor|false|4,25|5,1","4014":"armor|false|4,40","4015":"accessory|false|10,0.05","4016":"armor|false|10,0.03","4017":"weapon|false|23,0.05","4019":"weapon|false|1,0.03|7,0.01","4020":"weapon|false|23,0.03","4021":"accessory|false|1,0.04","4022":"armor|false|5,2","4023":"weapon|false|2,0.03","4024":"weapon|false|23,0.04","4025":"weapon|false|1,0.04|23,0.02","4026":"weapon|false|7,0.02|1,0.02","4027":"accessory|false|36,2","4028":"accessory|false|35,2","4029":"weapon|false|1,0.03|7,0.02","4030":"weapon|false|1,0.05","4033":"headgear|false|16,0.5","4034":"accessory|false|39,2","4035":"weapon|false|1,0.05","4037":"weapon|false|7,0.03|1,0.02","4038":"armor|false|16,1","4040":"accessory|false|3,0.04|10,0.02","4041":"headgear|false|5,1|4,20","4044":"accessory|false|15,0.12|3,0.03","4047":"armor|false|10,0.12|16,-0.5","4048":"accessory|false|35,2","4049":"weapon|false|1,0.05","4052":"headgear|false|38,2","4054":"armor|false|4,60|5,2","4055":"weapon|false|23,0.05|1,0.02","4060":"weapon|false|1,0.08","4061":"armor|false|5,1|6,0.03","4064":"accessory|false|39,3","4066":"shield|false|6,0.08","4069":"weapon|false|1,0.05","4073":"accessory|false|21,0.15","4074":"shield|false|6,0.03","4075":"shield|false|5,1|6,0.02","4077":"accessory|false|2,0.04","4079":"accessory|false|35,3","4080":"weapon|false|1,0.05","4084":"accessory|false|11,0.05","4085":"weapon|false|18,0.12","4086":"weapon|false|7,0.05","4089":"armor|false|5,1|6,0.03","4090":"shield|false|5,2","4091":"weapon|false|7,0.05","4093":"accessory|false|4,25","4094":"weapon|false|7,0.02|9,0.05","4095":"garment|false|10,0.05","4098":"armor|false|10,0.04|3,0.02","4099":"armor|false|5,1|92,0.2","4100":"shoes|false|2,0.04|4,15","4102":"garment|false|10,0.08|6,-0.04","4103":"accessory|false|11,0.04","4104":"weapon|false|89,0.06","4109":"headgear|false|7,0.03|55,1","4110":"headgear|false|5,1|16,5","4111":"weapon|false|19,0.08","4112":"headgear|false|37,1|6,0.03","4113":"garment|false|10,0.03|62,1","4114":"armor|false|5,1|4,25","4115":"weapon|false|100,0.02","4117":"weapon|false|20,0.03","4118":"weapon|false|1,0.05","4120":"shield|false|6,0.04","4121":"weapon|false|1,0.1|39,5","4122":"headgear|false|35,1|63,0.5","4123":"shoes|false|3,0.12|5,2","4125":"weapon|false|1,0.06","4126":"weapon|false|35,1|91,0.15","4127":"headgear|false|36,1|64,0.5","4128":"shield|false|6,0.15","4129":"garment|false|36,3|7,0.01","4131":"shoes|false|3,0.08|17,0.6","4133":"garment|false|72,0.2","4136":"shield|false|99,0.3","4137":"weapon|false|19,0.15|1,0.05","4138":"shield|false|90,0.1","4140":"weapon|false|71,0.25","4142":"weapon|true|68,0.2","4143":"headgear|false|5,3|4,40","4144":"accessory|false|42,1","4145":"accessory|false|41,0.15|2,0.05|93,0.05","4146":"shield|false|103,0.1","4147":"weapon|false|11,0.2|1,0.1","4148":"headgear|false|39,3|2,0.06","4155":"weapon|false|1,0.08|7,0.03","4156":"weapon|false|7,0.02|9,0.1","4157":"weapon|false|7,0.02|9,0.1","4159":"garment|false|36,2|10,0.025","4166":"armor|false|65,0.06","4168":"shoes|false|43,0.1","4169":"headgear|false|76,0.2","4172":"weapon|false|9,0.2","4174":"garment|false|6,0.12","4178":"garment|false|3,0.04|36,2","4179":"garment|false|36,1|10,0.02","4183":"garment|false|35,1|1,0.04","4185":"headgear|false|38,1|45,1","4187":"accessory|false|39,2|73,0.05","4190":"accessory|false|32,0.2","4194":"armor|false|79,0.03","4195":"armor|false|6,0.05","4196":"weapon|false|52,0.05","4197":"accessory|false|10,0.06|7,0.03","4199":"accessory|false|16,0.6","4204":"shoes|false|66,0.2|67,0.1","4206":"garment|false|10,0.02|21,0.15","4210":"shoes|false|10,0.06|3,0.04","4211":"headgear|false|3,0.06|10,0.03","4212":"accessory|false|37,2","4216":"armor|false|37,2|4,60","4217":"headgear|false|16,1.2","4220":"armor|false|5,3|37,1","4221":"shoes|false|3,0.06|18,0.05","4222":"armor|false|80,0.03","4224":"accessory|false|101,0.1","4225":"accessory|false|1,0.05","4227":"accessory|false|33,0.5","4229":"headgear|false|38,3|41,0.05","4235":"headgear|false|37,1|51,0.05","4239":"weapon|false|14,0.08","4243":"shield|false|6,0.03|57,0.05","4244":"shoes|false|37,1|47,0.05","4246":"weapon|false|35,2|7,0.06","4251":"weapon|false|48,0.15","4253":"shield|false|74,0.4","4255":"weapon|false|70,0.3","4256":"accessory|false|69,0.1","4259":"armor|false|5,2|16,1","4266":"garment|false|4,50|5,1","4268":"weapon|false|78,0.08","4275":"shoes|false|81,0.1","4277":"shield|false|40,2|77,0.1","4283":"accessory|false|4,30|5,1","4287":"garment|false|6,0.04|4,30","4290":"shoes|false|4,50|16,0.5","4291":"weapon|false|1,0.08|7,0.03","4292":"weapon|false|7,0.02|9,0.1","4293":"shoes|false|3,0.05","4296":"headgear|false|21,0.12","4297":"accessory|false|54,0.08","4299":"armor|false|46,0.4","4301":"armor|false|102,0.1","4303":"garment|false|10,0.02|75,1","4305":"weapon|false|89,0.12","4306":"garment|false|10,0.05","4311":"headgear|false|5,2","4313":"garment|false|10,0.03|44,0.2","4314":"shield|false|6,0.06","4315":"armor|false|38,2|4,40","4318":"weapon|true|1,0.1|60,0.03","4319":"shoes|false|4,100","4322":"shield|false|5,1|98,0.05","4323":"weapon|false|53,0.25","4324":"accessory|true|27,0.04|3,0.05|61,1","4328":"garment|false|6,0.06|10,0.03","4329":"weapon|false|82,0.01","4330":"headgear|false|38,3|2,0.06","4331":"accessory|false|7,0.04","4372":"headgear|false|27,0.08|16,1","4375":"garment|false|10,0.02|72,0.1","4378":"shoes|false|27,0.08","4379":"headgear|false|2,0.03","4380":"weapon|false|86,0.08","4381":"shoes|false|37,1|27,0.05","4382":"armor|false|4,60|16,1","4383":"armor|false|87,0.05","4384":"accessory|false|85,0.08","4385":"accessory|false|88,0.1","4386":"armor|false|83,0.1|84,0.05","4415":"garment|false|27,0.08","4416":"accessory|false|38,3","4417":"armor|false|37,2|56,0.1","4418":"accessory|false|39,2|2,0.03","4419":"armor|false|38,4|2,0.06","4435":"shoes|false|94,0.03|95,3|27,0.03","4436":"accessory|false|94,0.05|7,0.03","4437":"accessory|false|7,0.02|33,0.2","4438":"headgear|false|96,0.15","4439":"shield|false|97,0.3","4440":"weapon|false|38,4|93,0.05","4441":"shoes|false|93,0.06","4524":"headgear|false|35,2","4525":"garment|false|10,0.08|7,0.03","4625":"weapon|true|50,0.15","4626":"weapon|false|49,0.15","95061":"weapon|false|7,0.04|9,0.08","95062":"armor|false|4,30","95063":"shoes|false|3,0.05","95064":"shield|false|6,0.03","95065":"garment|false|10,0.03","95092":"headgear|false|2,0.05","95093":"accessory|false|1,0.05","95101":"shoes|false|36,2|58,0.05","95102":"shield|false|35,1|5,1|31,0.05|59,0.1","300297":"shoes|false|1,0.1"});
 const cardIndexes=new WeakMap();
 function effectSignature(card){
   return [card.compound,!!card.uniquePerCharacter,...(card.bonuses||[]).map(b=>[b.group?.id,b.group?.value])].join("|");
@@ -1390,19 +1391,20 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   const magic=tags.includes("magic")||(!tags.length&&spec.primaryStats.includes("int"));
   const ranged=mode!=="boss"&&tags.length?waveRanged(focus,tags):!magic&&!hybrid&&!tags.includes("melee")&&job.id!=="star_gladiator"&&
     (tags.includes("physical")||(!tags.length&&spec.primaryStats.includes("dex")));
-  const power=(mode!=="boss"?spec.wavePower??skillPower(ctx,focus):null)??(hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee");
+  const power=(mode!=="boss"?spec.wavePower??skillPower(ctx,focus):skillPower(ctx,focus))??(hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee");
   const defend=mode!=="raid"&&history?.style==="防禦",attack=mode==="raid"||history?.style==="攻擊";
   const profile=waveHeadProfile(ctx,mode,spec,scoringProfile(mode,activeParty(target,mode,ctx),history),history);
   const abbey=abbeyContext(ctx,mode==="boss"&&!(history?.n>=3)?{...spec,skillIds:[focus]}:spec,mode,history,profile);
-  const physicalShare=hybrid?.5:magic?0:1;
+  const physicalShare=power==="powerHybrid"?.5:power==="powerMagic"?0:1;
   const raid=mode==="raid";
   const [mob=0,mini=0,mvp=0]=history?.rx||[];
   const bossPressure=raid&&history?.n>=3&&mini+mvp>=2&&mini+mvp>mob&&!profile.slow;
   const bossWeight=bossPressure?Math.max(.48,profile.boss):profile.boss;
-  const large=raid?raidLargeShare(ctx,ctx.flowStage??history?.stage??"abyss_03",bossWeight):null;
+  const large=raid?raidLargeShare(ctx,ctx.flowStage??history?.stage??"abyss_03",bossWeight):mode==="boss"&&ctx.mobTraits?.[ctx.flowStage]?.size==="large"?1:mode==="boss"&&ctx.flowStage==="world_boss"?1:null;
   const base=target.stats;
   const body=waveBodyPolicy(mode,job.id,history,ctx.flowStage||ctx.raidStage,scoreParty(activeParty(target,mode,ctx)));
   const whisper=body?base.str>=80:[base.str,base.vit,base.luk].some(v=>v>=80);
+  let latestCardStats=null,latestCardLife=0;
   function score(){
     for(const {item,i} of [...orange,...blue])item.jewels[i]=null;
     const initial=ctx.stats(draft);
@@ -1422,7 +1424,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       item.jewels[i]=key;used[key]=(used[key]||0)+1;
       if(prefix==="b.dr.")dr+=[.005,.0075,.01,.0125,.015][Number(key.at(-1))];
     }
-    const s=ctx.stats(draft);
+    const s=ctx.stats(draft);latestCardStats=s;
     const crit=expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
     const output=mode==="boss"?Math.pow(1+Math.max(0,s.haste),profile.cycle)*crit:
       Math.exp(headOutput(s,profile,usesMastery(ctx,spec))-profile.area*Math.log(s.areaMult??1));
@@ -1435,6 +1437,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const magical=(1-(s.ext?.magicResist||0))*(1-(s.ext?.magicWardChance||0))*(mode==="raid"?1-(s.ext?.spellBreakChance||0):1);
     const exposure=Math.max(.05,physical*(1-profile.magic)+magical*profile.magic);
     const life=s.maxHp/((1-Math.min(.6,s.damageReduction))*(1-Math.min(.5,s.flee)*(mode==="raid"?1-profile.magic:1))*exposure);
+    latestCardLife=life*(1+(s.armor||0)/100);
     const coverage=(mode==="raid"?.65*Math.log(Math.min(1.4,s.areaMult??1)):0)+profile.area*Math.log(s.areaMult??1)+profile.move*Math.log(s.speedMult??1);
     const boss=Math.log(s.bossUndeadMult??1)+Math.log(s.bossEliteMult??1)+
       physicalShare*Math.log1p(s.ext?.physicalBossDamage||0);
@@ -1444,11 +1447,29 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const sustain=Math.log1p((s.armor??0)/100)+Math.log1p(5*(s.regen??0)/s.maxHp);
     const footwear=body&&cards.shoes?.includes(4123)?Math.min(.13,Math.max(0,body.move-(s.speedMult??1)+.12)):0;
     const defense=body?(body.risk?1.6:body.life*(body.slow?.75:1)):1;
+    const ext=s.ext||{}, magicShare=1-physicalShare;
+    // Conditional effects are weighted only for the selected damage family and encounter.
+    // Wraith's DoT effect is deliberately not scored as direct venom_knife damage.
+    const conditional=Math.log1p(magicShare*bossShare*(ext.magicBossDamage||0))+
+      Math.log1p(physicalShare*(1-bossShare)*(ext.physicalMobDamage||0))+
+      (["arrow_vulcan","dissonance"].includes(focus)?Math.log1p(ext.performerDamage||0):0)+
+      (["fire_pillar","meteor_storm"].includes(focus)?Math.log1p(ext.wizardFireDamage||0):0);
+    const timing=spellTiming(ctx.skillRegistry?.[focus]);
+    let cast=0;
+    if(timing){
+      const cd=timing.cd/(1+Math.max(0,s.haste||0)),base=timing.cast*Math.max(0,1-(s.dex||0)/timing.dex);
+      // abbey.score already includes cast haste, so this term covers only actual variable cast reduction.
+      cast=Math.log((base+cd)/(base*Math.max(0,1-(ext.darkIllusion||0))+cd));
+    }
     return footwear+abbey.score(s)+Math.log(atk)+sizeBonus+physicalBonus+bossShare*boss+coverage+defense*profile.life*(Math.log(life)+sustain)+
-      (job.id==="paladin"&&(mode!=="raid"||focus==="advanced_martyr")?Math.log(s.maxHp):0);
+      conditional+cast+(focus==="advanced_martyr"?Math.log(78+.1*s.maxHp):0);
   }
   let best=score();
   if(!Number.isFinite(best))return spec.cards;
+  const fullAuditRegistry=!!(ctx.cardsRegistry[4001]?.bonuses&&ctx.cardsRegistry[4626]?.bonuses&&ctx.cardsRegistry[4419]?.bonuses);
+  const initialPlan=Object.fromEntries(Object.entries(cards).map(([slot,row])=>[slot,row.slice()]));
+  const initialLife=latestCardLife,initialHp=latestCardStats?.maxHp||0;
+
   // Enumerate equivalent splits instead of permuting identical sockets. Each trial
   // goes through the same character stats and actual orange-gem optimizer.
   const katar=job.id==="assassin_cross"&&ctx.stats(draft).critChanceScale===2;
@@ -1491,7 +1512,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
         // score() rebuilds DR gems for each trial and caps mitigation at 60%.
         if(mode!=="boss"&&i===0)options=bossPressure?[4138,4128,4253]:[4138,4128];
       }
-      if(slot==="weapon"&&original===4625)options=[fallback];
+      if(slot==="weapon"&&original===4625&&physicalShare===1)options=[fallback];
       if(slot==="garment"&&[4303,4174].includes(original))options=[4174,4525,4183,4328,4415];
       if(mode==="raid"&&slot==="garment"&&original===4415&&job.id==="paladin"&&i===0&&profile.spikes)options=[4174];
       if([4148,4330].includes(original))options=defend?[4148,4330,4372,4112]:[4148,4330];
@@ -1512,7 +1533,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
         if(physicalShare===1)options.push(4305);
       }
       if(mode==="raid"&&slot.startsWith("head_")&&[4148,4330,4372,4112].includes(original)){
-        options.push(4148,4330,4109,4229);
+        options.push(4148,4330,4229);
       }
       if(mode!=="boss"&&slot==="weapon"&&original===4147&&row.filter(id=>id===4147).length===1)continue;
       const worn=current[slot][i];
@@ -1610,9 +1631,9 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   // Locked effects such as Dark Illusion and special proc cards stay in place.
   if(!accessoriesOnly&&(mode==="clear"||mode==="raid")){
     const slots=["head_top","head_mid","head_low"];
-    const pool=[4109,4148,4330,4524,4372,4112,4143];
+    const pool=[4148,4330,4524,4372,4112,4143];
     const holes=slots.flatMap(slot=>(cards[slot]||[]).map((id,i)=>({slot,i,id})))
-      .filter(h=>pool.includes(h.id)&&!scan.changes.has(h.id));
+      .filter(h=>h.id!==4109&&pool.includes(h.id)&&!scan.changes.has(h.id));
     const n=holes.length;
     if(n&&slots.every(s=>cards[s]?.length===2)){
       const available={...free};
@@ -1630,7 +1651,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       const desired=magic&&!hybrid?[4330]:hybrid?[4148,4330]:[4148];
       if(job.id==="creator"&&!magic&&!hybrid)desired.push(4524);
       for(const core of desired){
-        for(let i=0;i<=n;i++)add(Array(n-i).fill(core).concat(Array(i).fill(4109)));
+        add(Array(n).fill(core));
         if(profile.risk)for(const guard of [4112,4372])add(Array(n-Math.min(n,2)).fill(core).concat(Array(Math.min(n,2)).fill(guard)));
       }
       if(hybrid)for(let i=1;i<n;i++)add(Array(i).fill(4330).concat(Array(n-i).fill(4148)));
@@ -1670,6 +1691,82 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
         if(value>high){high=value;winner=row;}
       }
       set(winner);
+    }
+  }
+  // The full ordinary-card audit is a bounded between-run comparison, not per-frame work.
+  // Every candidate must match its reviewed upstream signature; prize cards are excluded.
+  if(fullAuditRegistry){
+    const protectedIds=new Set([4144,4384,4386,4115,4318,4625,4109,4166,4168,4299,4136,4146,4190]);
+    const simpleGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,90]);
+    const verified=id=>!!auditedCardEffects[id]&&ctx.cardsRegistry[id]&&effectSignature(ctx.cardsRegistry[id])===auditedCardEffects[id];
+    const candidates=(compound)=>{
+      const result=[];
+      for(const key of Object.keys(auditedCardEffects)){
+        const id=Number(key),c=ctx.cardsRegistry[id];
+        if(!verified(id)||c.compound!==compound||protectedIds.has(id)||c.uniquePerCharacter)continue;
+        if(id===4251){if(physicalShare<1&&bossWeight>0)result.push(id);continue;}
+        if(id===4626){if(physicalShare>0&&bossWeight<1)result.push(id);continue;}
+        if(id===4169){if(spellTiming(ctx.skillRegistry?.[focus]))result.push(id);continue;}
+        if(id===4277){if(["arrow_vulcan","dissonance"].includes(focus))result.push(id);continue;}
+        if(id===4438){if(soulSpells.has(focus))result.push(id);continue;}
+        if(id===4297){if(ranged)result.push(id);continue;}
+        if(id===4305){if(physicalShare>0)result.push(id);continue;}
+        if(id===4145||id===4440){if(id===4145||physicalShare<1)result.push(id);continue;}
+        if(id===4303||id===4126||id===4140){if(id===4303||physicalShare>0&&bossWeight>0)result.push(id);continue;}
+        if(c.bonuses?.length&&c.bonuses.every(b=>simpleGroups.has(b.group.id)))result.push(id);
+      }
+      return result;
+    };
+    score();const floorLife=Math.max(latestCardLife,initialLife)*.95,floorHp=Math.max(latestCardStats?.maxHp||0,initialHp)*.95;
+    const safe=()=>latestCardLife>=floorLife&&(latestCardStats?.maxHp||0)>=floorHp;
+    const groups=accessoriesOnly?[["acc1","acc2"]]:[["weapon",...(gear.shield&&expectedCardCompound(ctx,"shield",gear.shield)==="weapon"?["shield"]:[])],...(gear.shield&&expectedCardCompound(ctx,"shield",gear.shield)==="shield"?[["shield"]]:[]),["head_top","head_mid","head_low"],["armor"],["garment"],["shoes"],["acc1","acc2"]];
+    // Rebuild stock from original worn items, rather than trusting counters from earlier trial passes.
+    const reserve={...target.cards};
+    for(const item of target.inventory){
+      if(active.has(item.uid)||old.has(item.uid)&&!ctx.unequipHolder?.(target,item.uid))
+        for(const id of item.cards||[])if(id)reserve[id]=(reserve[id]||0)+1;
+    }
+    for(const row of Object.values(cards))for(const id of row)if(id)reserve[id]=(reserve[id]||0)-1;
+    let baph=mode!=="boss"?cards.weapon?.indexOf(4147):-1;
+    for(const slots of groups){
+      const holes=slots.flatMap(slot=>(cards[slot]||[]).map((id,i)=>({slot,i,id}))).filter(h=>{
+        if(!verified(h.id)||protectedIds.has(h.id)||h.slot==="weapon"&&h.i===baph)return false;
+        if(body?.risk&&(h.slot==="armor"&&h.id===body.guard||h.slot==="garment"&&h.id===4174))return false;
+        return true;
+      });
+      if(!holes.length)continue;
+      const compound=expectedCardCompound(ctx,holes[0].slot,gear[holes[0].slot]);
+      const pool=candidates(compound);
+      const ranked=new Map();
+      // Screen all modeled candidates at one representative hole, then compare
+      // the strongest candidates at the remaining holes. Retain the current card.
+      for(let n=0;n<holes.length;n++){
+        const h=holes[n],row=cards[h.slot],original=row[h.i];
+        let winner=original,high=score()+.005;
+        const shortlist=n===0?pool:[...ranked].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id])=>id);
+        for(const id of shortlist){
+          if(id===original||(!ctx.isOwner&&!(reserve[id]>0)))continue;
+          if(id===4128&&Object.values(cards).some(a=>a.includes(4128)))continue;
+          row[h.i]=id;
+          const value=score();
+          row[h.i]=original;
+          if(n===0)ranked.set(id,value);
+          if(Number.isFinite(value)&&safe()&&value>high){winner=id;high=value;}
+        }
+        row[h.i]=winner;
+        if(winner!==original){reserve[original]=(reserve[original]||0)+1;reserve[winner]=(reserve[winner]||0)-1;}
+      }
+    }
+    score();
+  }
+  if(fullAuditRegistry){
+    score();
+    // The legacy and expanded passes must collectively respect the same floor,
+    // not just a floor relative to the last trial. Keep explicit historical
+    // emergency protection if it responds to hazards not represented by EHP.
+    if(!body?.risk&&(latestCardLife<initialLife*.95||(latestCardStats?.maxHp||0)<initialHp*.95)){
+      for(const [slot,row] of Object.entries(initialPlan))cards[slot].splice(0,cards[slot].length,...row);
+      score();
     }
   }
   if(mode==="raid"&&cards.armor)cards.armor=raidArmor(cards.armor);
@@ -2998,7 +3095,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const compareCrit=mode!=="boss"||katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>waveCards.includes(id));
   const bossCardWeapon=mode==="boss"&&measurable(ctx.cardsRegistry?.[4440])&&
     (job.id==="assassin_cross"||["advanced_soul_rend","advanced_acid_bomb"].includes(spec.skill)||ctx.skillRegistry?.[spec.skill]?.tags?.some(t=>t==="magic"||t==="hybrid"));
-  const compareFlow=!!ctx.cardsRegistry&&(mode!=="boss"||bossCardWeapon||spec.cards.weapon.includes(4625)||
+  const compareFlow=!!ctx.cardsRegistry&&(!!ctx.cardsRegistry[4001]?.bonuses||mode!=="boss"||bossCardWeapon||spec.cards.weapon.includes(4625)||
     (hasFlowCards(spec)&&mode!=="boss")||["head_top","head_mid","head_low"].some(k=>spec.cards[k]?.some(id=>[4148,4330].includes(id))));
   const rescoreGems=adapt||compareFlow;
   if(!reviewedFlows.has(job.id+"/"+mode)&&!skillPolicyFor(job.id,mode) && !rescoreGems && !compareCrit && !craft && !ctx.makeOwnerItem && !(ctx.gearRules&&ctx.equipItem) && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
@@ -3070,7 +3167,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const time=slot==="weapon"&&spec.cards.weapon?.includes(4625);
     if(slot==="armor"&&mode==="raid"&&job.raidStages){
       const worn=items.armor?.cards||[];
-      if(worn[0]===4386&&[4099,4299,4008,4419].includes(worn[1]))continue;
+      if(worn[0]===4386&&[4099,4299,4008,4419,4001,4047,4054,4216].includes(worn[1]))continue;
       else delete plan.armor;
       continue;
     }
@@ -3079,7 +3176,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const waveWeapon=mode!=="boss"&&(slot==="weapon"||slot==="shield"&&spec.cards.shield?.length===4);
     const revisedWeapon=bossCardWeapon&&slot==="weapon";
     if(compareFlow&&mode!=="boss"&&bodySlots.includes(slot)&&job.id!=="paladin"){
-      const known=slot==="armor"?[4008,4417,4419,4299]:slot==="garment"?[4303,4174,4183,4525,4129]:[300297,4123,4100,4441,4435];
+      const known=slot==="armor"?[4001,4008,4047,4054,4216,4417,4419,4299]:slot==="garment"?[4006,4303,4174,4183,4525,4129]:[300297,4123,4100,4441,4435,4168];
       if(items[slot]?.cards.every(id=>!id||known.includes(id)))continue;
     }
     if(!compareFlow||(!waveWeapon&&!shield&&!time&&!raidWeapon&&!head&&!revisedWeapon)){delete plan[slot];continue;}
