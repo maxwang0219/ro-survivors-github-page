@@ -1,3 +1,58 @@
+const attackPathMode=mode=>mode==="clear"||mode==="raid";
+const rightPathCache=new WeakMap();
+function rightPathPairs(reg){
+  let pairs=rightPathCache.get(reg);if(pairs)return pairs;
+  pairs=new Map();
+  const groups=new Map();
+  for(const t of Object.values(reg))if(/\.[ab]$/.test(t.path||"")){
+    const key=JSON.stringify([t.job,t.branch,t.path.slice(0,-2)]);
+    const g=groups.get(key)||{a:[],b:[]};g[t.path.at(-1)].push(t);groups.set(key,g);
+  }
+  for(const g of groups.values())if(g.a.length&&g.b.length){
+    g.b.sort((a,b)=>a.row-b.row||a.col-b.col);
+    for(const t of g.a)pairs.set(t.id,g.b);
+  }
+  rightPathCache.set(reg,pairs);return pairs;
+}
+const leftAttackPath=(reg,t)=>!!t&&rightPathPairs(reg).has(t.id);
+// Preserve the existing budget and every non-path talent. Match the original
+// row first (including its final node); move any unequal-rank remainder to a
+// legal earlier right-side node. The caller runs the game's full validator.
+export function rightAttackPathRanks(reg,ranks){
+  const pairs=rightPathPairs(reg),next={...ranks},groups=new Map();
+  for(const [id,rank] of Object.entries(ranks))if(rank>0&&pairs.has(id)){
+    const right=pairs.get(id),g=groups.get(right)||[];g.push([reg[id],rank]);groups.set(right,g);delete next[id];
+  }
+  for(const [right,left] of groups){
+    let remaining=0;
+    for(const [old,rank] of left){
+      remaining+=rank;const t=right.find(n=>n.row===old.row);if(!t)continue;
+      const add=Math.min(rank,t.maxRank-(next[t.id]||0));
+      if(add>0){next[t.id]=(next[t.id]||0)+add;remaining-=add;}
+    }
+    for(const t of right){
+      const add=Math.min(remaining,t.maxRank-(next[t.id]||0));
+      if(add>0){next[t.id]=(next[t.id]||0)+add;remaining-=add;}
+    }
+    if(remaining)throw Error("右側攻擊天賦點數不相容，已保留原配點。");
+  }
+  return next;
+}
+function ensureRightTalentPaths(ctx,c,mode,skills,focus,deity){
+  if(!attackPathMode(mode)||!c.talents||!ctx.talentsRegistry||!ctx.validateTalents||!ctx.talentSelection)return 0;
+  const reg=ctx.talentsRegistry,ranks=c.talents,next=rightAttackPathRanks(reg,ranks);
+  const moved=Object.keys(next).reduce((n,k)=>n+Math.max(0,next[k]-(ranks[k]||0)),0);
+  if(!moved)return 0;
+  const sel=ctx.talentSelection(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
+  const valid=ctx.validateTalents(Object.entries(next),c.job,c.jobLevel,sel);
+  if(talentSignature(valid)!==talentSignature(next))throw Error("右側攻擊天賦未通過點數及解鎖檢查，已保留原配點。");
+  if(ctx.flowSkills&&skills?.length){
+    const opts=ctx.flowSkills({...c,talents:valid});
+    if(!skills.every(k=>opts.has(k))||focus&&!opts.has(focus)||deity&&!opts.get(deity)?.deity)
+      throw Error("右側攻擊天賦無法保留已選技能，已取消自動調整。");
+  }
+  c.talents=valid;return moved;
+}
 export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
   // Adjust talents (1st job + 2nd/awakened job)
   const rawTalents = {};
@@ -31,7 +86,10 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
   const incoming = { ...target, talents: rawTalents };
   const selection = ctx.talentSelection(incoming, chosenSpecs);
   const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
-  const filteredEntries = Object.entries(rawTalents).filter(([id, rank]) => {
+  const desired=attackPathMode(mode)?rightAttackPathRanks(ctx.talentsRegistry,rawTalents):rawTalents;
+  if(appendOnly&&attackPathMode(mode)&&Object.keys(target.talents||{}).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))
+    throw Error("目前含左側天賦，請使用一鍵套用改為右側攻擊分支。");
+  const filteredEntries = Object.entries(desired).filter(([id, rank]) => {
     const t = ctx.talentsRegistry[id];
     return t && Number.isInteger(rank) && rank > 0 && (!t.advanced || advanced.has(t));
   });
@@ -47,13 +105,13 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
     const preferred = filteredEntries.map(([id])=>ctx.talentsRegistry[id])
       .filter(t=>t.job===target.job).sort((a,b)=>a.row-b.row);
     const alternatives = allNodes.filter(t=>t.job===target.job && !t.advanced &&
-      (!chosenSpecs.length || chosenSpecs.includes(t.branch)))
-      .sort((a,b)=>Number(!!rawTalents[b.id])-Number(!!rawTalents[a.id]) ||
+      (!chosenSpecs.length || chosenSpecs.includes(t.branch))&&(!attackPathMode(mode)||!leftAttackPath(ctx.talentsRegistry,t)))
+      .sort((a,b)=>Number(!!desired[b.id])-Number(!!desired[a.id]) ||
         b.row-a.row || a.col-b.col);
     const legal = t => (validatedTalents[t.id]??0)<t.maxRank &&
       ctx.canRankTalent(t,target.job,target.jobLevel,validatedTalents,selection);
     for(let used=spent(validatedTalents);used<target.jobLevel;used++){
-      const node=preferred.find(t=>(validatedTalents[t.id]??0)<rawTalents[t.id] && legal(t))
+      const node=preferred.find(t=>(validatedTalents[t.id]??0)<desired[t.id] && legal(t))
         ?? alternatives.find(legal);
       if(!node) break;
       validatedTalents[node.id]=(validatedTalents[node.id]??0)+1;
@@ -1702,8 +1760,8 @@ export function waveTalentReview(ctx,c,mode,p,h,manual=false,report=null){
   return "清怪天賦 · "+notes.join("、");
 }
 export function tuneFlowTalents(ctx,hero,entry,mode,spec,history,profile){
-  if((entry.id==="sniper"&&mode==="clear")||(entry.id==="stalker"&&["raid"].includes(mode)))
-    return tuneResetPath(ctx,hero,entry,mode,spec);
+  if((entry.id==="sniper"&&mode==="clear")||(entry.id==="stalker"&&mode==="raid"))
+    return ""; // right attack path is fixed; never toggle to the old reset path
   if(mode!=="raid"&&!["lord_knight","paladin","high_priest"].includes(entry.id)&&!(entry.id==="champion"&&mode==="boss"))return "";
   if(!hero.id||hero.jobLevel!==100||!history?.key||history.n<5||!spec.calibration||
     !ctx.stats||!ctx.canRankTalent||!ctx.talentSelection||!ctx.validateTalents||!ctx.talentsRegistry)return "";
@@ -1822,8 +1880,12 @@ function reviewSkills(ctx,hero,job,mode,spec,history,rows){
     // Compare the last five alternate runs only after the alternate has actually been used.
     const sustained=actual.length>=5&&sum(actual.slice(0,5))>=10;
     const lastAlternate=samples[0]?.pulseStats?.r?.[reset]!=null;
-    if(opportunities.length>=5)cal.useReset=viable&&(lastAlternate?(actual.length<5||sustained):crowded&&actual.length<5)&&
-      (reset==="detecting"||share(reset)>=.1);
+    if(opportunities.length>=5){
+      cal.resetOpportunity=viable&&(lastAlternate?(actual.length<5||sustained):crowded&&actual.length<5)&&
+        (reset==="detecting"||share(reset)>=.1);
+      // Keep telemetry, but never recommend switching the fixed attack path.
+      cal.useReset=attackPathMode(mode)?false:cal.resetOpportunity;
+    }
     if(actual.length>=5)notes.push("近五場有效重置 "+sum(actual.slice(0,5))+" 次");
   }
   if(key==="star_gladiator/boss"||key==="ninja/raid"){
@@ -1860,31 +1922,6 @@ function reviewSkills(ctx,hero,job,mode,spec,history,rows){
   cal.tuned=tuned;
   cal.skillReason=notes.join(" · ")||"保留流派核心技能";
   return {...spec,skill:focus,deity:focus,slots5:labels,skillIds:slots,testedJewels:{...base.testedJewels,...tuned}};
-}
-
-function tuneResetPath(ctx,hero,entry,mode,spec){
-  const cal=spec.calibration;
-  if(!cal||typeof cal.useReset!=="boolean"||!ctx.lineage||hero.jobLevel!==100||!ctx.validateTalents||!ctx.talentsRegistry||!ctx.talentSelection)return "";
-  const sniper=entry.id==="sniper",prefix=sniper?"hunter.0.":"rogue.0.";
-  const old=sniper?["detect_count","detect_mark","detect_cd","prey_chain"]:["s1b1","s1b2","s1b3","s1bf"];
-  const alt=sniper?["hunt_focus","hunt_crit","hunt_speed","kill_order"]:["s1a1","s1a2","s1a3","s1af"];
-  const preset={...hero,talents:{}};
-  planTalents(ctx,entry,mode,preset);
-  const variant={...preset.talents};
-  for(let i=0;i<4;i++){
-    if(!variant[prefix+old[i]])return "";
-    delete variant[prefix+old[i]];
-    variant[prefix+alt[i]]=(sniper?[3,2,3,1]:[3,3,2,1])[i];
-  }
-  const sig=talentSignature(hero.talents);
-  if(![preset.talents,variant].some(t=>talentSignature(t)===sig))return "";
-  const next=cal.useReset?variant:preset.talents;
-  if(talentSignature(next)===sig)return "";
-  const sel=ctx.talentSelection(hero,[hero.spec,hero.secondarySpec].filter(Number.isInteger));
-  const legal=ctx.validateTalents(Object.entries(next),hero.job,hero.jobLevel,sel);
-  if(talentSignature(legal)!==talentSignature(next))return "";
-  hero.talents=legal;
-  return cal?.useReset?"擊殺機會充足，換用重置分支":"恢復原流派天賦";
 }
 
 function skillPolicyFor(id,mode){
@@ -3145,6 +3182,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(talentNote){
     changed=true;
     if(meta)meta.note+=" · "+talentNote;
+  }
+  if(attackPathMode(mode)&&ctx.session?.plan){
+    const moved=ensureRightTalentPaths(ctx,draft,mode,spec.skillIds,spec.skill,spec.deity);
+    if(moved){changed=true;talentNote+=" · 右側攻擊天賦 "+moved+" 點";if(meta)meta.note+=" · 右側攻擊天賦 "+moved+" 點";}
   }
   // Only reallocate after an opted-in NPC application. Respect later manual edits.
   const auto=rec.autoStats;
@@ -4813,12 +4854,16 @@ export function fitSkillTree(ctx,c,p){
   const reg=ctx.talentsRegistry,sel=ctx.talentSelection(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
   const legal=t=>ctx.validateTalents(Object.entries(t),c.job,c.jobLevel,sel);
   const ready=t=>{const opts=ctx.flowSkills({...c,talents:t});return ids.every(id=>opts.has(id))&&(!p.deity||opts.get(p.deity)?.deity)};
-  let ranks={...c.talents};
   const mode=p.mode,job=resolveLoadoutJobId(c);
+  // Both wave flows must follow the actual right-side branch, not the old dummy ranking.
+  let ranks=attackPathMode(mode)?rightAttackPathRanks(reg,c.talents):{...c.talents};
+  if(attackPathMode(mode)&&talentSignature(legal(ranks))!==talentSignature(ranks))
+    throw Error("右側攻擊天賦未通過點數及解鎖檢查，已保留原配點。");
   const table=dummyRanks[job+"/"+(mode==="raid"&&job==="assassin_cross"&&raidHands(c)===1?"dual":mode)]||[];
   const locks=new Set();
   for(const id of ids){
-    const path=table.find(row=>row[0]===id)?.[2]||(mode==="clear"&&id==="finger_offensive"?"finger_offensive.b":"");
+    const pairedRight=attackPathMode(mode)&&Object.values(reg).some(t=>t.path===id+".b"&&ctx.lineage(c.job).includes(t.job));
+    const path=attackPathMode(mode)?(pairedRight?id+".b":""):table.find(row=>row[0]===id)?.[2]||"";
     if(!path)continue;
     const next={...ranks};
     const nodes=Object.values(reg).filter(t=>t.path?.startsWith(id+".")&&ctx.lineage(c.job).includes(t.job));
@@ -4834,6 +4879,7 @@ export function fitSkillTree(ctx,c,p){
   const advanced=ctx.activeAdvancedTalents(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
   const receivers=Object.values(reg).filter(t=>priority(t.mod?.skill)&&
     (t.job===c.job||ctx.lineage(c.job).includes(t.job))&&(!t.advanced||advanced.has(t)))
+    .filter(t=>!attackPathMode(mode)||!leftAttackPath(reg,t))
     .sort((a,b)=>priority(b.mod.skill)-priority(a.mod.skill)||a.row-b.row);
   let changed=Object.keys(ranks).reduce((n,k)=>n+Math.max(0,ranks[k]-(c.talents[k]||0)),0),checks=0;
   outer:for(const to of receivers){
@@ -4944,7 +4990,9 @@ function clearForm(ctx,c,job,spec,actual){
   const key=job.id+"/clear",pick=ctx.skillChoices?.[key]||"";
   const base=rankedFlow({...ctx,kitProbe:true,skillChoices:{},extraChoices:{}},c,job,"clear",spec,actual);
   const list=clearChoices(job.id,base);
-  const pool=[...new Set([...base.skillIds,...list,...(classSkills[key]||[]),...firstSupport])];
+  // Preserve legal guide-listed skills in the self-selected menu even if the
+  // historical ranking omitted them (Taekwon kicks / Ninja mirror image).
+  const pool=[...new Set([...base.skillIds,...(spec.skillIds||[]),...list,...(classSkills[key]||[]),...firstSupport])];
   const options=ctx.flowSkills(c);
   const names=x=>ctx.skillName?.(x)||SKILL_ZH[x]||x;
   const skills=base.skillIds.slice();

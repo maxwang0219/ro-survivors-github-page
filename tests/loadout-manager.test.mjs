@@ -1873,8 +1873,10 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
   }
   for(const [id,mode,k] of [["stalker","raid","back_stab"],["sniper","clear","detecting"]]){
     const args=[id,mode,{[k]:20}];
-    assert.equal(sample(...args,{k:{[k]:10}}).calibration.useReset,true);
-    assert.equal(sample(...args,{k:{[k]:10},r:{[k]:0}}).calibration.useReset,false);
+    const opportunities=sample(...args,{k:{[k]:10}}).calibration;
+    assert.equal(opportunities.resetOpportunity,true);assert.equal(opportunities.useReset,false);
+    const spent=sample(...args,{k:{[k]:10},r:{[k]:0}}).calibration;
+    assert.equal(spent.resetOpportunity,false);assert.equal(spent.useReset,false);
     assert.equal(sample(...args,{k:{[k]:10}},true,4),job(id).modes[mode]);
   }
   const ninja=sample("ninja","raid",{lightning_strike:2},{});
