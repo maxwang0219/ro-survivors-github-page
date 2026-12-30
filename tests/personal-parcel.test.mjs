@@ -1581,7 +1581,7 @@ test("owner v2.11.4 Phreeoni card #4121 x100 and pet #9151 require verification 
   assert.throws(()=>ctx.claimV2114Phreeoni());
 });
 
-test("owner v2.11.5 T4 gap-fill 109 pieces cover every 51-build slot with skill, cd and primary/secondary stats",()=>{
+test("owner v2.11.5 T4 gap-fill 109 historical pieces and four raid slots requiring on-demand supply with skill, cd and primary/secondary stats",()=>{
   const {ctx,get}=fixture();
   let uid=0;
   Object.assign(ctx,{
@@ -1626,7 +1626,7 @@ test("owner v2.11.5 T4 gap-fill 109 pieces cover every 51-build slot with skill,
       if(idx<0)blocked.push(`${job.id}.${mode}.${slot}`);else used.add(idx);
     }
   }
-  assert.deepEqual(blocked,[]);
+  assert.deepEqual(blocked,["sniper.raid.head_mid","champion.raid.weapon","champion.raid.head_mid","stalker.raid.head_mid"]);
   const oldIds=Array.from(inbox.mail.filter((_,idx)=>idx!==11),m=>m.id);
   ctx.$wQ0Z=()=>false;
   assert.equal(ctx.customInbox().pending,0);

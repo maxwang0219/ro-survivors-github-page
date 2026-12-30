@@ -950,10 +950,10 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),Array(2).fill(slot==="acc2"?"g.agi.4":"g.dex.4"));
-  assert.deepEqual(spec.cards.weapon,[4140,4140,4305,4126]);
+  assert.deepEqual(spec.cards.weapon,[4147,4140,4305,4126]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
-  assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.cd.4","o.critDmg.4"]);
+  assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.critDmg.4","o.critDmg.4"]);
 });
 test("Gunslinger raid resolves equally refined duplicate gear to Tracking without requiring it",()=>{
   const job=LOADOUT_JOBS.find(j=>j.id==="gunslinger");
@@ -1071,7 +1071,7 @@ test("All built-in jobs exclude custom-only skill recipes including alternative 
 test("wizard weapons follow the skill and raid presets",()=>{
   const modes=LOADOUT_JOBS.find(j=>j.id==="high_wizard").modes;
   assert.deepEqual(modes.clear.cards.weapon,[4147,4121,4625,4318]);
-  assert.deepEqual(modes.raid.cards.weapon,[4137,4137,4147,4625]);
+  assert.deepEqual(modes.raid.cards.weapon,[4147,4137,4147,4625]);
 });
 
 test("card update compatibility across the staged builds",async()=>{
@@ -1571,7 +1571,7 @@ test("51 plans score solo and active parties; MVP ignores all virtual teammates"
  let n=0;
  for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes)){
    const base=scoringProfile(mode,null);
-   assert.equal(base.boss,{clear:0,boss:1,raid:.3}[mode]);
+   assert.equal(base.boss,{clear:0,boss:1,raid:.12}[mode]);
    for(let count=1;count<=5;count++){
      const config={enabled:true,count,members},score=scoringProfile(mode,config);
      if(mode==="boss"||count===1)assert.deepEqual(score,base);
@@ -1746,11 +1746,11 @@ test("Raid roster weights only known large monsters and keeps unknown sizes unsc
   delete ctx.mobTraits.c;
   assert.equal(raidLargeShare(ctx,"raid",.3),null);
 });
-test("Raid presets reserve boss damage, MVP accessories keep revival, and caster heads retain six sockets",()=>{
+test("Raid presets reserve Baphomet coverage, MVP accessories keep revival, and caster heads retain six sockets",()=>{
   for(const j of LOADOUT_JOBS){
     const w=j.modes.raid.cards.weapon;
     assert.equal(w.length,4);
-    assert.ok(w.some(id=>id===4137||id===4140));
+    assert.ok(w.includes(4147));
     assert.ok(w.some(id=>id===4305||id===4147));
     if(["high_wizard","professor","high_priest","soul_linker"].includes(j.id)){
       for(const {cards:c} of Object.values(j.modes)){
@@ -1917,11 +1917,11 @@ test("Abbey decisions separate cast, spell tags, race, control, recovery and par
   assert.ok(c.score({...s,potionMult:1.2})>heal.score({...s,potionMult:1.2}));
 });
 
-test("Abbey: six weapon and ten head defaults, no armor override",()=>{
+test("Abbey: weapon and shared offensive head defaults, no armor override",()=>{
  const targets={clear:["paladin","high_wizard","professor","sniper","stalker","star_gladiator","gunslinger"]};
  for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
    assert.equal(s.gear.weapon[0]===1265,j.id==="stalker"||j.id==="assassin_cross"&&["clear"].includes(mode));
-   assert.equal(s.gear.head_top[0]===5013,!!targets[mode]?.includes(j.id));
+   assert.equal(s.gear.head_top[0]===5013,!!targets[mode==="raid"?"clear":mode]?.includes(j.id));
    assert.notEqual(s.gear.armor[0],2311);
  }
 });
@@ -1949,7 +1949,7 @@ test("Abbey: evaluate the whole dagger pair, preserve sockets and exclude locked
  assert.equal(new Set(Object.values(hero.equipped)).size,2);
  assert.equal(swap(),"");
 });
-test("Abbey: fur is conditional for all raids and three non-raid defensive profiles, not overflow reduction",async()=>{
+test("Abbey: fur is conditional for three clear profiles, no raid damage trade, not overflow reduction",async()=>{
  const {adaptOutfit,scoringProfile,slotSkills}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  let switches=0;
  for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes)){
@@ -1963,9 +1963,9 @@ test("Abbey: fur is conditional for all raids and three non-raid defensive profi
    assert.equal(swap(),"");
    capped=false;
    if(swap())switches++;
-   assert.equal(hero.equipped.armor==="fur",mode==="raid"||["lord_knight","paladin","high_priest"].includes(j.id)&&mode!=="boss");
+   assert.equal(hero.equipped.armor==="fur",["lord_knight","paladin","high_priest"].includes(j.id)&&mode==="clear");
  }
- assert.equal(switches,20);
+ assert.equal(switches,3);
 });
 test("Abbey: measured area damage and density adjust coverage while single-target MVP ignores it",async()=>{
  const {abbeyHeadProfile,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
@@ -2005,4 +2005,14 @@ test("MVP focus ranks Lv20 single-boss DPS independently of skill shape",async()
   assert.equal(count,49);
   assert.equal(bossFocusIds("creator")[0],"advanced_acid_bomb");
   assert.equal(bossFocusIds("professor")[0],"advanced_soul_burn");
+});
+
+test("Raid keeps clear offensive gear with dedicated weapons and spell protection",()=>{
+ for(const {id,modes:{clear,raid}} of LOADOUT_JOBS){
+  for(const key of ["weapon","head_top","head_mid","head_low","garment"]){
+   if(id==="assassin_cross"&&key==="weapon")continue;
+   assert.equal(raid.gear[key][0],clear.gear[key][0],id+" "+key);
+  }
+  assert.equal(raid.cards.armor[0],4386);
+ }
 });
