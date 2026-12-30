@@ -2133,9 +2133,23 @@ test("Wave body policy respects encounter, team, risks and MVP isolation",async(
 });
 test("34 wave body presets use compatible two-hole recommendations",()=>{
  for(const j of LOADOUT_JOBS)for(const mode of ["clear","raid"]){
-   const s=j.modes[mode],pal=j.id==="paladin",magic=s.primaryStats.includes("int"),str=s.primaryStats.includes("str");
+   const s=j.modes[mode],pal=j.id==="paladin",magic=["high_wizard","professor","creator","high_priest","soul_linker"].includes(j.id),str=j.primaryStats.includes("str");
    assert.deepEqual(s.cards.shoes,pal?[4168,4378]:[300297,300297]);
    assert.deepEqual(s.cards.garment,pal?[4415,4415]:str?[4303,4183]:[4183,mode==="raid"?4174:4183]);
    if(mode==="clear")assert.deepEqual(s.cards.armor,pal?[4299,4220]:[magic?4419:4008,4419]);
+ }
+});
+
+test("Wave stat selection follows active skill, not stored default or boss class",async()=>{
+ const {waveAttributes}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const ctx={skillRegistry:{spell:{tags:["magic","area"]},arrow:{tags:["physical","projectile"]},acid_terror:{tags:["physical","melee"]},advanced_acid_bomb:{tags:["hybrid"]}}};
+ for(const id of ["ninja","clown","gypsy","creator"]){
+  const j=LOADOUT_JOBS.find(j=>j.id===id);
+  assert.equal(waveAttributes(ctx,id,"boss",j.modes.boss),j.modes.boss);
+  for(const [skill,attrs] of [["spell",["int"]],["arrow",["dex"]],["acid_terror",["str"]],["advanced_acid_bomb",["dex","int"]]]){
+   const s=waveAttributes(ctx,id,"raid",{...j.modes.raid,skill});
+   assert.deepEqual(s.waveGreen,attrs);
+   assert.deepEqual(s.primaryStats,attrs);
+  }
  }
 });

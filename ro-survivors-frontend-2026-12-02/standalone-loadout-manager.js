@@ -2229,11 +2229,12 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
     }
   }
   const mastery=usesMastery(ctx,spec),tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
-  const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")?"powerMagic":
-    spec.primaryStats?.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
-  if(mode==="raid")profile=raidAttackProfile(ctx,spec,profile);
+  spec=waveAttributes(ctx,job,mode,spec);
+  const power=spec.wavePower??(tags.includes("hybrid")?"powerHybrid":tags.includes("magic")?"powerMagic":
+    spec.primaryStats?.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee");
+  if(mode==="raid")profile={...raidAttackProfile(ctx,spec,profile),power};
   profile=waveHeadProfile(ctx,mode,spec,profile,history);
-  const score=s=>outfitValue(s,profile,mastery,job)+(profile.power?0:Math.log(s[power]||1))+
+  const score=s=>outfitValue(s,profile,mastery,job)-(mode==="boss"?0:waveCast(ctx,spec,s))+(profile.power?0:Math.log(s[power]||1))+
     (mode==="boss"?0:headOutput(s,profile,mastery)-Math.log(expectedCrit(s,s.critChance,s.critMult,mastery))-
        profile.cycle*Math.log1p(Math.max(0,s.haste))-profile.area*Math.log(s.areaMult??1));
   const bag={...stock},moves=[];
@@ -2290,6 +2291,20 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
         if(key)put(h,key);
       }
     }else if(body.stable){
+      // Reconsider previously fitted green gems on a skill or weapon change.
+      for(const h of greens()){
+        const old=h.copy.jewels[h.index];
+        let best=old,rank=score(ctx.stats(draft));
+        for(const stat of spec.waveGreen||spec.primaryStats||[]){
+          const key="g."+stat+".4";
+          if(!bag[key]||ctx.parseJewel&&!ctx.parseJewel(key))continue;
+          h.copy.jewels[h.index]=key;
+          const next=score(ctx.stats(draft));
+          if(next>rank+1e-7){rank=next;best=key}
+        }
+        h.copy.jewels[h.index]=old;
+        if(best!==old)put(h,best);
+      }
       for(let i=greens().length;i<2;i++){
         const before=ctx.stats(draft);
         let winner,high=0;
@@ -2298,7 +2313,7 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
           const old=h.copy.jewels[h.index];
           if(!["b.hp.4","b.dr.4"].includes(old)||seen.has(old))continue;
           seen.add(old);
-          for(const stat of spec.primaryStats||[]){
+          for(const stat of spec.waveGreen||spec.primaryStats||[]){
             const key="g."+stat+".4";
             if(!(bag[key]>0)||ctx.parseJewel&&!ctx.parseJewel(key))continue;
             h.copy.jewels[h.index]=key;
@@ -2869,6 +2884,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(mode!=="boss"&&ctx.session?.plan){
     spec=waveYellow(ctx,hero,spec,mode,history);
   }
+  spec=waveAttributes(ctx,job.id,mode,spec);
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
@@ -3077,6 +3093,20 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     changed=true;
     if(meta)meta.note+=" · "+talentNote;
   }
+  // Only reallocate after an opted-in NPC application. Respect later manual edits.
+  const auto=rec.autoStats;
+  let assignedStats=false;
+  const mark=mode!=="boss"&&auto&&JSON.stringify([key,hero.level,spec.skill,raidHands(hero),history?.style,history?.waveSlow,history?.n>=3&&Math.max(history.deaths||0,history.revives||0)>=history.n*.5]);
+  if(mark&&auto?.last&&ctx.statRules&&ctx.stats&&history?.n>=3&&auto.mark!==mark&&ctx.session?.lastStatReview!==mark&&
+     ATTRS.every(k=>hero.stats?.[k]===auto.last[k])){
+    const allocation=planDynamicStats({...ctx,waveHistory:history},draft,{...job,modes:{...job.modes,[mode]:spec}},mode,auto.limits||{});
+    if(ctx.session)ctx.session.lastStatReview=mark;
+    assignedStats=ATTRS.some(k=>allocation.result.stats[k]!==hero.stats[k]);
+    if(assignedStats){
+      draft.stats=allocation.result.stats;
+      if(meta)meta.note+=" · 六大屬性 "+attrLine(draft.stats);
+    }
+  }
   if(rescoreGems||compareCrit||ctx.skillJewels){
     const note=refineGemSet(ctx,draft,job.id,mode,spec,profile,history,stock);
     if(note){changed=true;if(meta)meta.note+=" · "+note;}
@@ -3098,7 +3128,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }else trainingPlan(ctx,rec,spec,base);
   if(!changed && !rolls.size){ctx.bagReady?.();return false;}
   // A preliminary allocation can be undone by the final pass. Skip a no-op save.
-  if(!reserve?.changed&&!talentNote&&!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
+  if(!assignedStats&&!reserve?.changed&&!talentNote&&!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
     SLOTS.every(s=>draft.equipped[s]===hero.equipped[s])&&
     draft.inventory.every((item,i)=>item===hero.inventory[i]||
       JSON.stringify(item)===JSON.stringify(hero.inventory[i])))return false;
@@ -3107,7 +3137,13 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   // Keep the original character's revision token for the shared stash writer.
   hero.inventory=draft.inventory;
   hero.cards=draft.cards;
-  ctx.saveCharacterWithStash(hero,{...account,jewels:stock});
+  if(assignedStats)persistOutfit(ctx,hero,{...account,jewels:stock},draft.stats);
+  else ctx.saveCharacterWithStash(hero,{...account,jewels:stock});
+  if(assignedStats)try{
+    const id="leiji.loadout.v1."+hero.id,record=JSON.parse(ctx.storage.getItem(id));
+    if(record?.jobId===job.id&&record.mode===mode&&record.autoStats)
+      ctx.storage.setItem(id,JSON.stringify({...record,autoStats:{...auto,last:hero.stats,mark}}));
+  }catch{if(meta)meta.syncFailed=true}
   if(meta)Object.assign(meta,{added,cards:Array.from(delivered,([id,n])=>(ctx.cardName?.(id)||"#"+id)+" ×"+n)});
   notifySupply(ctx,hero,added,delivered);
   return true;
@@ -3135,6 +3171,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     planTalents(ctx,jobEntry,copyClear?"clear":mode,trial);
     Object.assign(spec,bindKit(ctx,trial,rankedFlow(ctx,trial,jobEntry,mode,spec,false)));
   }
+  if(mode!=="boss")Object.assign(spec,waveAttributes(ctx,jobEntry.id,mode,spec));
   if (ctx.inventorySkillsFor) {
     const issues = validateRecommendation(ctx,linked?{...jobEntry,modes:{...jobEntry.modes,[mode]:spec}}:jobEntry,mode,target);
     if (issues.length) throw Error("攻略資料不符，已取消換裝：" + issues.join("、"));
@@ -3456,7 +3493,13 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const talentNote=spec.bossKit||spec.manualPick&&mode==="raid"?"":tuneFlowTalents(ctx,target,jobEntry,mode,spec,history,profile);
   if(spec.calibration?.skillReason)cardNote+=" · "+spec.calibration.skillReason;
   if(talentNote)cardNote+=" · "+talentNote;
-  const gemNote=refineGemSet(ctx,target,jobEntry.id,mode,spec,profile,history,stashJewels);
+  // Use the same projected stats in the preview and confirmation, without touching the live hero.
+  const waveAllocation=mode!=="boss"&&ctx.statLocks&&ctx.statRules?
+    planDynamicStats({...ctx,waveHistory:history},target,{...jobEntry,modes:{...jobEntry.modes,[mode]:spec}},mode,ctx.statLocks):null;
+  const projectedStats=waveAllocation?.result.stats||ctx.confirmedStats;
+  const gemHero=mode!=="boss"&&projectedStats?{...target,stats:projectedStats}:target;
+  const gemNote=refineGemSet(ctx,gemHero,jobEntry.id,mode,spec,profile,history,stashJewels);
+  if(gemHero!==target)target.inventory=gemHero.inventory;
   if(spec.alternatives||spec.lockedVenom){const moved=fitSkillTree(ctx,target,{mode:copyClear?"clear":mode,skills:spec.skillIds,focus:spec.skill,deity:spec.deity});cardNote+=" · 天賦調整 "+moved+" 點"}else   if(mode!=="raid"&&spec.calibration&&skillPolicyFor(jobEntry.id,mode))Object.assign(spec,applySkillPolicy(ctx,target,jobEntry,mode,spec,history));
   if(gemNote){
     const keys=SLOTS.flatMap(slot=>target.inventory.find(it=>it.uid===target.equipped[slot])?.jewels||[]);
@@ -3488,6 +3531,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   try {
     const ls = ctx.storage ?? globalThis.localStorage;
     ls?.setItem?.(`leiji.loadout.v1.${target.id}`, JSON.stringify({
+      ...(mode!=="boss"&&ctx.confirmedStats&&ctx.statLimits?{autoStats:{limits:ctx.statLimits,last:ctx.confirmedStats}}:{}),
       jobId: jobEntry.id, manualPick:!!spec.manualPick,
       jobName: jobEntry.name,
       mode,
@@ -3520,7 +3564,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   return {
     jobName: jobEntry.name,
     cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: mode==="raid"&&ctx.raidStage?["特殊副本推圖流",ctx.floorRaids?.find(r=>r.id===ctx.raidStage)?.name].filter(Boolean).join(" · "):spec.label,
-    equippedCount,flow:spec,added,history,variant,
+    equippedCount,flow:spec,added,history,variant,waveAllocation,
     talentTotal,
     before,after,
     talentPointsPending,
@@ -3809,8 +3853,35 @@ function validStats(rules, level, values) {
 
 // Evaluate complete loadouts with the game calculator. Only the search weights
 // come from the NPC. Keep a current allocation only when it also respects the selected build.
+// Use the selected attack, including a manual or copied kit, rather than the class label.
+export function waveAttributes(ctx,id,mode,spec){
+  if(mode==="boss"||!spec)return spec;
+  const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
+  const assassin=id==="assassin_cross",dual=assassin&&venomSpec(spec);
+  const hybrid=tags.includes("hybrid")||tags.length>0&&["advanced_acid_bomb","advanced_soul_rend"].includes(spec.skill);
+  const power=dual||assassin&&spec.skill==="advanced_create_poison"?"powerMelee":hybrid?"powerHybrid":tags.includes("magic")?"powerMagic":
+    tags.includes("physical")?waveRanged(spec.skill,tags)?"powerRanged":"powerMelee":null;
+  if(!spec.waveGreen)return {...spec,wavePower:power};
+  const primaryStats=power==="powerHybrid"?["dex","int"]:power==="powerMagic"?["int"]:
+    power==="powerRanged"?["dex"]:power==="powerMelee"?["str"]:spec.primaryStats;
+  const secondaryStats=[...new Set([...(spec.secondaryStats||[]),"vit","agi",
+    ...(power==="powerMagic"?["dex"]:[])])].filter(k=>!primaryStats.includes(k)&&(k!=="int"||dual||!assassin));
+  return {...spec,wavePower:power,primaryStats,secondaryStats,waveGreen:primaryStats};
+}
+function waveCast(ctx,spec,s){
+  const tags=ctx.skillRegistry?.[spec.skill]?.tags;
+  if(!tags?.includes("cast")||!ctx.statRules?.cast)return 0;
+  return Math.log1p(ctx.statRules.cast(tags.includes("single")?"single":"area",s))*.24;
+}
+function vitMinimum(ctx,hero,mode,history){
+  const party=scoreParty(activeParty(hero,mode,ctx));
+  const covered=party.members.some(m=>m.role==="heal"||m.role==="tank");
+  const danger=history?.n>=3&&(history.style==="防禦"||Math.max(history.deaths||0,history.revives||0)>=history.n*.5);
+  const base=mode==="raid"?(ctx.raidTier===3?40:34):24;
+  return Math.max(1,Math.floor(hero.level/99*(base+(danger?14:0)-(covered?5:0))));
+}
 export function planDynamicStats(ctx, hero, job, mode, locks={}) {
-  const rules=ctx.statRules, level=hero.level, spec=job.modes[mode];
+  const rules=ctx.statRules, level=hero.level, spec=waveAttributes(ctx,job.id,mode,job.modes[mode]);
   if (!rules || !spec || !validStats(rules,level,hero.stats)) throw Error("等級或現有配點異常，已取消調整。");
   const floor=rules.empty(), ceiling={};
   for (const k of ATTRS) {
@@ -3823,12 +3894,14 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
     if (lock.kind==="fixed") ceiling[k]=lock.value;
   }
   if (!validStats(rules,level,floor)) throw Error("鎖定值超過目前等級的點數，請先降低最低值或解除鎖定。");
-  const profile=scoringProfile(mode,activeParty(hero,mode,ctx),null);
+  const history=mode==="boss"?null:ctx.waveHistory;
+  const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
   const pri=spec.primaryStats?.length?spec.primaryStats:job.primaryStats||[];
-  const sec=spec.secondaryStats?.length?spec.secondaryStats:job.secondaryStats||[];
-  const power=job.id==="assassin_cross"&&venomSpec(spec)?"powerMelee":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&pri.includes("int"))?"powerMagic":
-    tags.includes("ranged")||pri.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
+  let sec=spec.secondaryStats?.length?spec.secondaryStats:job.secondaryStats||[];
+  if(mode!=="boss"&&job.id==="assassin_cross"&&(!venomSpec(spec)||!Number.isFinite(ctx.stats(hero).poisonIntX)))sec=sec.filter(k=>k!=="int");
+  const power=spec.wavePower??(job.id==="assassin_cross"&&venomSpec(spec)?"powerMelee":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&pri.includes("int"))?"powerMagic":
+    tags.includes("ranged")||pri.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee");
   const mastery=job.id==="assassin_cross"&&mode==="raid"?spec.skillIds.includes("advanced_katar_mastery"):usesMastery(ctx,spec);
   const projected={...hero};
   if (ctx.applyPet && ctx.readPets) {
@@ -3840,7 +3913,12 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
     const s=ctx.stats({...projected,stats:v});
     const single=rules.cast("single",s), area=rules.cast("area",s);
     const cast=power==="powerMagic"||power==="powerHybrid" ? (mode==="boss"?single:area) : 0;
-    const score=outfitValue(s,profile,mastery,job.id)+Math.log(s[power]||1)-Math.log1p(cast)*.24;
+    // Only invested INT scales physical poison. Keep direct-hit damage separate.
+    const poison=mode!=="boss"&&venomSpec(spec)&&s.poisonIntX>1?.22*Math.log(s.poisonIntX):0;
+    const delay=mode==="boss"||!tags.length?Math.log1p(cast)*.24:waveCast(ctx,spec,s);
+    // The poison field uses ranged physical power, but the other dagger/katar strikes use melee.
+    const field=mode!=="boss"&&spec.skill==="advanced_create_poison"&&s.powerRanged?.3*Math.log(s.powerRanged/(s[power]||1)):0;
+    const score=outfitValue(s,profile,mastery,job.id)+Math.log(s[power]||1)+poison+field-delay;
     if(!Number.isFinite(score))throw Error("角色能力尚無法計算，已保留原配點。");
     return {stats:{...v},score,power:s[power],hp:s.maxHp,dr:s.damageReduction,armor:s.armor,
       crit:Math.min(1,s.critChance),cd:1-rules.cooldown(s.haste),single,area};
@@ -3851,6 +3929,15 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   // Manual limits win. Never recycle a high-scoring off-build allocation.
   for(const k of ATTRS)if(!order.includes(k))ceiling[k]=floor[k];
   const primary=order.filter(k=>pri.includes(k)&&locks[k]?.kind!=="fixed");
+  if(mode!=="boss"&&order.includes("vit")&&!pri.includes("vit")&&locks.vit?.kind!=="fixed"&&primary.length){
+    const goal=Math.min(ceiling.vit,vitMinimum(ctx,hero,mode,history));
+    // Fit the safety floor and a matching primary together, without borrowing locked points.
+    for(let n=goal;n>floor.vit;n--){
+      const trial={...floor,vit:n};
+      trial[primary[0]]=Math.max(trial[primary[0]],n);
+      if(validStats(rules,level,trial)){floor.vit=n;break}
+    }
+  }
   const allowed=(v,k)=>!primary.length||pri.includes(k)||v[k]<Math.max(...primary.map(p=>v[p]));
   const fits=v=>ATTRS.every(k=>v[k]>=floor[k]&&v[k]<=ceiling[k]&&
     (!primary.length||pri.includes(k)||v[k]<=Math.max(floor[k],...primary.map(p=>v[p]))));
@@ -3902,7 +3989,7 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   }
   if(!validStats(rules,level,final)||!fits(final))throw Error("配點驗證失敗。");
   const result=evaluate(final);
-  return {origin,result,remaining:spend(final),pet:projected.pet,power,pri,sec};
+  return {origin,result,remaining:spend(final),pet:projected.pet,power,pri,sec,locks};
 }
 
 function statPreview(p) {
@@ -3931,7 +4018,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
     readAccount:()=>stock,saveCharacterWithStash:(_,v)=>{next=v},
     loadoutJeweler:(read,write)=>ctx.previewJeweler(read,write,copy)};
   const result=preset?applyCustomLoadout(sim,job,preset,copy):applyBuiltInLoadout(sim,job,mode,copy);
-  const allocation=!preset && ctx.statLocks ? planDynamicStats(ctx,copy,result.variant!=null?raidVariant(job,result.variant):job,mode,ctx.statLocks) : null;
+  const allocation=!preset && ctx.statLocks ? result.waveAllocation??planDynamicStats({...ctx,waveHistory:result.history},copy,mode==="boss"?job:{...job,modes:{...job.modes,[mode]:result.flow}},mode,ctx.statLocks) : null;
   if(allocation) {
     copy.stats={...allocation.result.stats};
     copy.pet=allocation.pet;
@@ -4421,7 +4508,7 @@ export function openLoadoutManager(ctx) {
     if(job.id==="assassin_cross"&&mode==="raid"){previous.raidWeapon=raidWeapon({...ctx,raidWeapon:null},target);previous.confirmedHands=preview.variant;}
     if(preview.allocation){
       previous.beforeStats={...target.stats};
-      previous.confirmedStats={...preview.allocation.result.stats};
+      previous.confirmedStats={...preview.allocation.result.stats};previous.statLimits=preview.allocation.locks;
     }
     if(!preset&&mode&&ctx.weaponCatalog){previous.weaponKey=weaponKey(target,job.id,mode);previous.weaponValue=savedWeapon(ctx,previous.weaponKey);}
     previous.job=job.id;
@@ -4506,7 +4593,7 @@ export function openLoadoutManager(ctx) {
         }
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const startState=analysisState(ctx,target,planForAudit(ctx,target));
-        const res = applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),confirmedHands:prior.confirmedHands,confirmedStats:prior.confirmedStats}, job, btn.dataset.mode, target);
+        const res = applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),confirmedHands:prior.confirmedHands,confirmedStats:prior.confirmedStats,statLimits:prior.statLimits}, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
         const petRes = autoSwitchRecommendedPet(ctx, job, btn.dataset.mode, target);
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });

@@ -607,6 +607,11 @@ def main():
             # If upstream changes cards or skills, retain the normal dynamic recipe.
             source_build = raid_abyss.get(jid, {}) if mode == "raid" else j[mode]
             trial = source_build.get("testedJewels")
+            if mode in ("clear", "raid") and (source_build.get("stats") or {}).get("green"):
+                green = source_build["stats"]["green"]
+                if green != spec["primaryStats"]:
+                    raise ValueError(f"Invalid green gems for {jid}/{mode}")
+                spec["waveGreen"] = green
             previous_book = (jid == "high_priest" and mode == "boss" and spec["gear"]["weapon"] == [1528] and trial and trial.get("gear") == {**spec["gear"], "weapon": [1558]})
             if (trial and (trial.get("gear") == spec["gear"] or previous_book or source_build.get("reuseJewelGear") == {"from": trial.get("gear"), "to": spec["gear"]}) and (trial.get("skills") == ids or source_build.get("reuseJewelSkills") == {"from": trial.get("skills"), "to": ids}) and (trial.get("cards") == spec["cards"] or source_build.get("reuseJewelCards") == {"from": trial.get("cards"), "to": spec["cards"]})
                     and trial.get("gearSkills") == spec["gearSkills"]):

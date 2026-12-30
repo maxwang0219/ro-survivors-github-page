@@ -618,8 +618,8 @@ test("full stacks excluded from rerolled, random and untargeted picks",()=>{
   assert.equal(chest(g,[potion]),null);
 });
 
-test("training pursues distant casters first, then totems, ahead of loot and bosses",()=>{
-  for(const strategy of ["safe","crowd","boss"])for(const weaponBasic of ["atk_bow","atk_sword"]){
+test("safe and crowd pursue distant casters then totems ahead of loot and bosses",()=>{
+  for(const strategy of ["safe","crowd"])for(const weaponBasic of ["atk_bow","atk_sword"]){
     const caster={x:1450,y:0,def:{id:"t3_caster"}},totem={x:-950,y:0,def:{id:"t3_totem"}};
     const game={player:{x:0,y:0},weaponBasic,time:0,_m7Q:{plan:{strategy}},
       enemies:[{x:0,y:600,def:{boss:"mvp"}},totem,caster],pickups:[{kind:"loot",x:-45,y:0}]};
@@ -668,7 +668,7 @@ test("manual stop distinguishes round 156 in flight from 156 settled without cha
   assert.deepEqual(s,copy);
 });
 
-test("skipGreedyLoot ignores normal loot near bosses while keeping urgent meat and allowing opt-out",()=>{
+test("boss strategy keeps priority over loot even if greedy looting is allowed",()=>{
   const boss={x:100,y:0,def:{boss:"mvp"}};
   const nearLoot={kind:"loot",x:-50,y:0};
   const urgentMeat={kind:"meat",x:-50,y:0};
@@ -676,7 +676,7 @@ test("skipGreedyLoot ignores normal loot near bosses while keeping urgent meat a
   assert.ok(move(base)[0]>0,"ignores nearby loot under boss by default");
   assert.ok(move({...base,hp:20,pickups:[nearLoot,urgentMeat]})[0]<0,"still grabs urgent meat even near boss");
   const optOut={...base,pickups:[nearLoot],_m7Q:{plan:{strategy:"boss",skipGreedyLoot:false}}};
-  assert.ok(move(optOut)[0]<0,"allows looting near boss when skipGreedyLoot is false");
+  assert.ok(move(optOut)[0]>0,"explicit boss priority wins");
 });
 
 test("Pause quit shows saved training totals before town and never on save failure",async()=>{
@@ -873,4 +873,28 @@ test("extended jobs keep five skills and grow seal targets as the eligible pool 
   }
  }
  assert.equal(sealTarget("priest",[],3),3);
+});
+
+test("boss priority interrupts loot and casters, focuses attacks and releases after death",()=>{
+ for(const weaponBasic of ["atk_bow","atk_sword"]){
+  const caster={x:-480,y:0,def:{id:"t3_caster"}},mini={x:1100,y:0,def:{boss:"mini"}},mvp={x:0,y:740,def:{boss:"mvp"}};
+  const g={time:0,weaponBasic,player:{x:0,y:0},hp:100,stats:{maxHp:100},pickups:[{kind:"loot",x:-80,y:0}],enemies:[caster],_m7Q:{plan:{strategy:"boss"}},
+   nearestEnemies(n,r){return this.enemies.filter(x=>!x.dead&&Math.hypot(x.x,x.y)<r).slice(0,n)}};
+  const orig=g.nearestEnemies;
+  assert.ok(move(g)[0]<0);
+  g.time=.01;g.enemies.push(mini);
+  assert.ok(move(g)[0]>.9);assert.equal(g.nearestEnemies(1,1200)[0],mini);
+  assert.equal(g.nearestEnemies(1,550)[0],caster);
+  g.time=.02;g.enemies.push(mvp);
+  assert.ok(move(g)[1]>.9);assert.equal(g._m7Q.focusEnemy,mvp);
+  mvp.dead=true;g.time=.03;assert.ok(move(g)[0]>.9);
+  mini.removed=true;g.time=.04;move(g);assert.equal(g._m7Q.focusEnemy,caster);
+  caster.dead=true;g.time=.4;move(g);assert.equal(g.nearestEnemies,orig);
+ }
+});
+test("boss pursuit follows raid boss even outside enemy list, and does not stick to hidden targets",()=>{
+ const b={x:1000,y:0,def:{boss:"mini"}};
+ const g={time:1,player:{x:0,y:0},raid:{boss:b,state:{}},hp:80,stats:{maxHp:100},enemies:[],pickups:[{kind:"loot",x:-50,y:0}],_m7Q:{plan:{strategy:"boss"}}};
+ assert.ok(move(g)[0]>.9);b.hiddenUntil=2;g.time=1.01;assert.ok(move(g)[0]<0);
+ g.time=2;assert.ok(move(g)[0]>.9);b.hp=0;g.time=2.01;assert.ok(move(g)[0]<0);
 });

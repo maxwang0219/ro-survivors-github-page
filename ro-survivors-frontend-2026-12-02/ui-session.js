@@ -420,7 +420,7 @@ function evade(game,state,heading){
   for(const delta of ht){
     const angle=heading+delta,x=Math.cos(angle),y=Math.sin(angle);
     if(!Z(game,p.x+x*10,p.y+y*10))continue;
-    let score=(state.detour?14:1.7)*Math.cos(delta)+.65*Math.cos(angle-(state.heading??heading));
+    let score=(state.detour||hunts.get(game)?.target&&state.goal===hunts.get(game).target&&J(p,state.goal)>bufferRadius(game,state.goal)+50?14:1.7)*Math.cos(delta)+.65*Math.cos(angle-(state.heading??heading));
     if(!Z(game,p.x+x*50,p.y+y*50))score-=state.path?.length?1:3;
     let worst=0;
     for(const {enemy,radius} of state.threats){
@@ -451,6 +451,7 @@ function combatHeading(game,state,goal,heading){
     }
     return heading;
   }
+  if(goal===hunts.get(game)?.target&&goal&&J(p,goal)>bufferRadius(game,goal)+50)return heading;
   const first=state.threats.find(row=>!row.enemy.dead&&!row.enemy.removed);
   if(!first)return heading;
   const {enemy,radius}=first,d=J(p,enemy);
@@ -498,7 +499,7 @@ function focusShaman(game,target){
     delete session.focusEnemy;delete session.releaseFocus;
   };
 }
-function Nt(t,e,n){const o=t.player,a=t._m7Q?.plan?.strategy,skipBossLoot=t._m7Q?.plan?.skipGreedyLoot!==!1,bossDanger=skipBossLoot?(t.enemies||[]).filter(b=>!b.dead&&!b.removed&&b.def?.boss):[];let i=1/0,s=null,f=3;const l=!t.chestCost||t.zeny>=t.chestCost();for(const c of t.pickups){if(c.dead||c.magnet||e.skip.get(c)>n)continue;const d=c.kind==="meat"&&t.hp<t.stats.maxHp*.7,v=d&&t.hp<t.stats.maxHp*(a==="safe"?.65:.3)?-1:rt(c,l);if(v>=0&&bossDanger.length&&bossDanger.some(b=>J(b,c)<(b.def.boss==="mvp"?300:240)))continue;if(v>f||c.kind==="chest"&&!l||v===3&&!d&&!c.kind.startsWith("gem")&&c.kind!=="zeny")continue;const w=J(o,c);if(!Number.isFinite(w)||w<6||(v===3||v<0)&&w>650)continue;const m=w*(d?.28:c.kind==="zeny"?.92:.8)*(c===e.goal?.6:1);(v<f||m<i)&&(f=v,i=m,s=c)}const u=new Map,k=f===3;if(k)for(const c of t.enemies){if(c.dead||c.removed||J(o,c)>880)continue;const d=Math.floor(c.x/160)+","+Math.floor(c.y/160);u.set(d,(u.get(d)||0)+1)}e.near=[];
+function Nt(t,e,n,boss){const o=t.player,a=t._m7Q?.plan?.strategy,skipBossLoot=t._m7Q?.plan?.skipGreedyLoot!==!1,bossDanger=skipBossLoot?(t.enemies||[]).filter(b=>!b.dead&&!b.removed&&b.def?.boss):[];let i=1/0,s=null,f=3;const l=!t.chestCost||t.zeny>=t.chestCost();for(const c of t.pickups){if(c.dead||c.magnet||e.skip.get(c)>n)continue;if(boss&&(c.kind!=="meat"||t.hp>=t.stats.maxHp*.3||J(o,c)>115))continue;const d=c.kind==="meat"&&t.hp<t.stats.maxHp*.7,v=d&&t.hp<t.stats.maxHp*(a==="safe"?.65:.3)?-1:rt(c,l);if(v>=0&&bossDanger.length&&bossDanger.some(b=>J(b,c)<(b.def.boss==="mvp"?300:240)))continue;if(v>f||c.kind==="chest"&&!l||v===3&&!d&&!c.kind.startsWith("gem")&&c.kind!=="zeny")continue;const w=J(o,c);if(!Number.isFinite(w)||w<6||(v===3||v<0)&&w>650)continue;const m=w*(d?.28:c.kind==="zeny"?.92:.8)*(c===e.goal?.6:1);(v<f||m<i)&&(f=v,i=m,s=c)}const u=new Map,k=!boss&&f===3;if(k)for(const c of t.enemies){if(c.dead||c.removed||J(o,c)>880)continue;const d=Math.floor(c.x/160)+","+Math.floor(c.y/160);u.set(d,(u.get(d)||0)+1)}e.near=[];
   e.ranged=combatStyle(t._m7Q?.plan?.distance,t.weaponBasic??t.basicAttack)==="ranged";
   e.threats=[];
   let priority=null,rank=0,dist=Infinity;
@@ -521,8 +522,12 @@ function Nt(t,e,n){const o=t.player,a=t._m7Q?.plan?.strategy,skipBossLoot=t._m7Q
       }
     }
     if(!e.ranged&&d<220&&e.near.push(c),!k||e.skip.get(c)>n)continue;if(c.def?.boss==="mvp"&&a!=="crowd"){(f===3||d<i)&&(f=2.5,i=d,s=c);continue}if(f<3||d>880)continue;const v=u.get(Math.floor(c.x/160)+","+Math.floor(c.y/160))||1,w=(Math.max(125,d)*1.15+55)*(c===e.goal?.65:1)/Math.sqrt(Math.min(12,v));w<i&&(i=w,s=c)}
-  if(priority)s=priority;
-  focusShaman(t,priority);
+  if(boss){
+    // A nearby emergency heal only changes movement. Keep attacking the boss.
+    if(f!==-1)s=boss;
+    if(s!==e.goal){e.detour=e.roam=null;e.escape=-1;e.heading=null}
+  }else if(priority)s=priority;
+  focusShaman(t,boss||priority);
   e.near.length>12&&(e.near.sort((c,d)=>J(o,c)-J(o,d)),e.near.length=12),e.goal!==s&&(e.path=null),e.goal=s,e.scan=n+.15}function pt(t,e){t.goal&&t.skip.set(t.goal,e+2.5),t.goal=null,t.path=null,t.escape=e+.55,t.steer=e,t.scan=t.escape}const ht=[0,.38,-.38,.78,-.78,1.18,-1.18,1.57,-1.57,2,-2,2.55,-2.55,Math.PI];
 // Local navigation memory belongs to one live battle, never the save.
 function cornerDepth(bounds,p){
@@ -778,6 +783,38 @@ function gateHeading(game){
   if(!distance)return [0,0];
   return [(step.x-p.x)/distance,(step.y-p.y)/distance];
 }
+// Boss pursuit interrupts an existing loot route, including its steering cooldown.
+const hunts=new WeakMap();
+function activeBoss(b,n){
+  return b&&!b.dead&&!b.removed&&!(b.hp<=0)&&!(b.hiddenUntil>n)&&Number.isFinite(b.x)&&Number.isFinite(b.y);
+}
+function huntBoss(game){
+  const session=game._m7Q;
+  if(!session||session.plan?.strategy!=="boss"||game.coop){
+    if(hunts.delete(game)){session?.releaseFocus?.();st.delete(game)}
+    return null;
+  }
+  const now=game.time??0,enemies=game.enemies||[],raid=game.raid?.boss;
+  const prior=hunts.get(game);
+  if(prior?.session===session&&now>=prior.at&&now-prior.at<.1&&prior.size===enemies.length&&
+     prior.raid===raid&&(!prior.target||activeBoss(prior.target,now))&&(!raid||prior.target===raid))return prior.target;
+  let target=activeBoss(raid,now)?raid:null;
+  if(!target){
+    let best=Infinity;
+    for(const enemy of enemies){
+      if(!enemy.def?.boss||!activeBoss(enemy,now))continue;
+      const distance=J(game.player,enemy);
+      const rank=(enemy.def.boss==="mvp"?0:1e8)+distance*(enemy===prior?.target?.85:1);
+      if(rank<best){target=enemy;best=rank}
+    }
+  }
+  hunts.set(game,{session,target,at:now,size:enemies.length,raid});
+  if(target!==prior?.target&&(target||prior?.target)){
+    st.delete(game);
+    focusShaman(game,target);
+  }
+  return target;
+}
 function Ot(t){
   if(t._m7Q&&t.raid?.state?.gateAt){
     const heading=gateHeading(t);
@@ -791,13 +828,13 @@ function Ot(t){
     const move=moonHeading(t,t.moonBell);
     if(move){st.delete(t);return move}
   }
-  const e=t.player,n=t.time??0;
+  const e=t.player,n=t.time??0,boss=huntBoss(t);
   if(t._m7Q&&t.soloSquad){
-    const rescue=rescueHeading(t);
+    const rescue=!boss&&rescueHeading(t);
     if(rescue){st.delete(t);return rescue}
     const heading=abyssHeading(t);
     if(heading){st.delete(t);return heading}
-    if(t._m7Q.focusEnemy?.def?.boss)t._m7Q.releaseFocus?.();
+    if(!boss&&t._m7Q.focusEnemy?.def?.boss)t._m7Q.releaseFocus?.();
   }
   let o=st.get(t);
   if(!o||n<o.last||n-o.last>.45||J(e,o)>420){
@@ -809,15 +846,15 @@ function Ot(t){
   if(n>=o.check){
     if(J(e,o)<22){
       o.stuck=(o.stuck||0)+.7;
-      pt(o,n);
+      if(boss){o.scan=n;o.path=null;o.steer=n}else pt(o,n);
     }else o.stuck=0;
     o.x=e.x;o.y=e.y;o.check=n+.7;
   }
   if(n<o.steer&&o.heading!=null&&Z(t,e.x+Math.cos(o.heading)*9,e.y+Math.sin(o.heading)*9))
     return [Math.cos(o.heading),Math.sin(o.heading)];
   o.steer=n+.055;
-  if(n>=o.scan||o.goal?.dead||o.goal?.removed||o.goal?.magnet)Nt(t,o,n);
-  if(routeSample(t,o,n)||o.stuck>=1.4){
+  if(n>=o.scan||o.goal?.dead||o.goal?.removed||o.goal?.magnet)Nt(t,o,n,boss);
+  if((!boss||!Z(t,boss.x,boss.y))&&(routeSample(t,o,n)||o.stuck>=1.4)){
     if(o.goal)o.skip.set(o.goal,n+2.6);
     o.detour=openLane(t,o,n,true);
     o.path=o.roam=null;
@@ -853,7 +890,7 @@ function Ot(t){
   else o.away=null;
   if(o.ranged&&o.threats.length){
     if(!waypoint&&(!i||o.path||n<o.escape))s=combatHeading(t,o,i,s);
-    const angle=dragonWaves(t)?waveLane(t,o,s):evade(t,o,s);
+    const angle=dragonWaves(t)&&!boss?waveLane(t,o,s):evade(t,o,s);
     o.heading=angle;
     return [Math.cos(angle),Math.sin(angle)];
   }
@@ -1209,6 +1246,7 @@ priority.onchange=()=>{
      !trainingPriorities.some(([value])=>value===strategy))return syncPriority();
   if(n.strategy===strategy)return;
   n.strategy=strategy;
+  hunts.delete(t);
   if(n.byStage?.[n.stage])n.byStage[n.stage]={...n.byStage[n.stage],strategy};
   // Reacquire on the next movement tick, even inside the steering cooldown.
   e.releaseFocus?.();
