@@ -2099,3 +2099,24 @@ test("Red gems follow only legal wave attacks, including dual hands and COPY",as
  ctx.skillJewels.canUse=()=>false;
  assert.equal(waveRed(ctx,{},spec,"raid"),spec);
 });
+
+test("all Loadout NPC skill IDs map to Traditional Chinese names without raw English fallbacks",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const src=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js",import.meta.url),"utf8");
+  const zhMatch=src.match(/const SKILL_ZH = \{[\s\S]*?\};/);
+  assert.ok(zhMatch);
+  const zh=new Function(`return ${zhMatch[0].slice(zhMatch[0].indexOf("{"))}`)();
+  const ids=new Set();
+  for(const j of LOADOUT_JOBS){
+    for(const m of Object.values(j.modes||{})){
+      for(const k of ["skill","deity","gearSkill","weaponSkill"])if(m[k])ids.add(m[k]);
+      for(const id of m.skillIds||[])ids.add(id);
+    }
+  }
+  const classMatch=src.match(/const classSkills=\{[\s\S]*?\};/);
+  assert.ok(classMatch);
+  for(const m of classMatch[0].matchAll(/"([a-z0-9_]+)"/g))ids.add(m[1]);
+  const missing=[...ids].filter(id=>id!=="basic"&&(!zh[id]||/^[a-z0-9_]+$/i.test(zh[id])));
+  assert.deepEqual(missing,[]);
+  assert.equal(zh.advanced_create_poison,"毒液製作");
+});

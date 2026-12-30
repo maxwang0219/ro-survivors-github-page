@@ -16121,6 +16121,7 @@ lobby.$uP10Q=$uP10Q;
           itemsRegistry:Ae,
           cardsRegistry:Zt,
           cardName:jt,
+          skillName:id=>we[id]?.name?d(we[id].name):"",
           jobName:k=>_e(k)?.name||k,
           equipItem:X5,
           unequipHolder:_w,
