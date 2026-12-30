@@ -1385,7 +1385,7 @@ test("Assassin Cross presets: clear uses Blood and Long-Handle Daggers + Venom K
     assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4225],mode);
     assert.deepEqual(spec.cards.acc2,[4225,4225],mode);
     for(const slot of ["head_top","head_mid","head_low"]){
-      assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),[mode==="boss"&&slot!=="head_low"?"o.critDmg.4":"o.cd.4","o.critDmg.4"],mode+" "+slot);
+      assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),[mode==="raid"||slot!=="head_low"?"o.critDmg.4":"o.cd.4","o.critDmg.4"],mode+" "+slot);
     }
   }
 });
@@ -2015,4 +2015,38 @@ test("Raid keeps clear offensive gear with dedicated weapons and spell protectio
   }
   assert.equal(raid.cards.armor[0],4386);
  }
+});
+
+test("Wave head presets cover 34 builds, dual daggers and both raid maps",async()=>{
+ const {stageBuild,raidVariant}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ for(const job of LOADOUT_JOBS)for(const mode of ["clear","raid"]){
+  const slots=["head_top","head_mid","head_low"];
+  for(const stage of ["abyss_03","abbey_03"]){
+   const s=stageBuild(job,mode,stage).modes[mode];
+   if(mode==="raid")assert.equal(s.cards.armor[0],4386);
+   for(const slot of slots){
+    assert.equal(s.cards[slot].length,2);
+    assert.ok(s.cards[slot].every(id=>Number.isInteger(id)&&id>0));
+    const gems=recommendedJewelsForSlot(s,mode,slot,{});
+    assert.equal(gems.length,2);
+    assert.ok(gems.every(k=>/^o\.(critDmg|crit|area|cd)\.4$/.test(k)));
+    if(job.id==="assassin_cross"&&mode==="raid"){
+      const dual=raidVariant(job,1).modes.raid;
+      assert.deepEqual(dual.cards[slot],job.modes.clear.cards[slot]);
+      assert.deepEqual(dual.testedJewels[slot],gems);
+    }
+   }
+  }
+ }
+});
+test("Wave scoring separates nightmare, slower clears, revives and MVP",async()=>{
+ const {waveHeadProfile,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const spec=LOADOUT_JOBS[0].modes.raid;
+ const p=scoringProfile("raid",null);
+ const normal=waveHeadProfile({raidTier:1},"raid",spec,p);
+ const night=waveHeadProfile({raidTier:3},"raid",spec,p);
+ const slow=waveHeadProfile({raidTier:3},"raid",spec,p,{waveSlow:true,n:6,revives:4});
+ assert.ok(night.cycle>normal.cycle&&night.area>normal.area);
+ assert.ok(slow.area>night.area&&slow.life>night.life);
+ assert.equal(waveHeadProfile({raidTier:3},"boss",spec,p),p);
 });

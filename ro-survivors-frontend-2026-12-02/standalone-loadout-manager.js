@@ -910,6 +910,11 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
       const a=raidRecord([r]),sum=group.rx??=[0,0,0,0,0,0];
       for(let i=0;i<6;i++)sum[i]+=a[i];
     }
+    if(mode==="raid"||mode==="clear"){
+      group.tier=Number(/^副本等級 (\d+)$/.exec(r.cardDifficulty)?.[1]);
+      group.revives=(group.revives||0)+(Number.isFinite(r.revives)?Math.max(0,r.revives):0);
+      if(r.seconds>=30&&Number.isFinite(r.kills)&&r.kills>=0)(group.recent??=[]).push(r);
+    }
     group.n++;group.deaths+=r.deaths;group.wins+=Number(!!r.win);
     if(Number.isFinite(r.seconds)&&r.seconds>0){
       for(const k of ["seconds","kills","control","meat"])if(Number.isFinite(r[k])&&r[k]>0)group[k]=(group[k]||0)+r[k];
@@ -921,6 +926,13 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
     }
   }
   return [...groups.values()].map(g=>{
+    if(g.recent){
+      const a=g.recent.slice(0,6);
+      const median=rows=>rows.map(r=>r.seconds).sort((x,y)=>x-y)[1];
+      g.waveSlow=a.length===6&&(wavePressure(a,{crowd:1})||
+        a.every(r=>r.win)&&median(a.slice(0,3))>1.15*median(a.slice(3)));
+      delete g.recent;
+    }
     const style=g.n<3?"均衡":g.deaths/g.n>=.5?"防禦":g.n>=5&&g.deaths/g.n<=.1&&g.wins===g.n?"攻擊":"均衡";
     return {...g,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style+(g.rx?" · "+raidReason(g.rx):"")};
   });
@@ -1092,6 +1104,27 @@ export function raidLargeShare(ctx,stageId,bossShare){
   return regular*(1-bossShare)+bosses*bossShare;
 }
 
+// Reuse the same encounter log at equip/settlement time. No per-frame work.
+export function waveHeadProfile(ctx,mode,spec,profile,history){
+  if(mode!=="clear"&&mode!=="raid")return profile;
+  const nightmare=mode==="raid"&&Number(ctx.raidTier??ctx.session?.plan?.raidChoice?.raid??history?.tier)===3;
+  const slow=history?.n>=6&&history.waveSlow;
+  const risk=history?.n>=3&&Math.max(history.deaths||0,history.revives||0)>=history.n*.5;
+  const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
+  const wide=tags.includes("area")||tags.includes("multi")||spec.skill==="finger_offensive"||spec.skill==="bowling_bash";
+  return {...profile,nightmare,slow,risk,
+    area:profile.area*(wide?1:.8)+(slow?.24:0)+(nightmare?.12:0),
+    cycle:profile.cycle+(nightmare?.08:0),
+    life:risk?Math.max(profile.life,nightmare?.22:.5):profile.life};
+}
+// Use actual stats after talents, gear, and cards. Haste has diminishing
+// relative returns in log space. Preserve the preset coverage as a soft floor.
+function headOutput(s,p,mastery){
+  const area=Math.max(.01,s.areaMult??1);
+  return Math.log(expectedCrit(s,s.critChance,s.critMult,mastery))+
+    p.cycle*Math.log1p(Math.max(0,s.haste))+p.area*Math.log(area)+
+    (p.nightmare||p.slow?.65:.28)*Math.log(Math.min(area,1.65));
+}
 function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   if(mode==="raid")spec={...spec,cards:{...spec.cards,armor:raidArmor(spec.cards.armor)}};
@@ -1163,7 +1196,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     (tags.includes("physical")||(!tags.length&&spec.primaryStats.includes("dex")));
   const power=hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee";
   const defend=mode!=="raid"&&history?.style==="防禦",attack=mode==="raid"||history?.style==="攻擊";
-  const profile=scoringProfile(mode,activeParty(target,mode,ctx),history);
+  const profile=waveHeadProfile(ctx,mode,spec,scoringProfile(mode,activeParty(target,mode,ctx),history),history);
   const abbey=abbeyContext(ctx,spec,mode,history,profile);
   const physicalShare=hybrid?.5:magic?0:1;
   const raid=mode==="raid"&&!venomSpec(spec);
@@ -1191,7 +1224,9 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     }
     const s=ctx.stats(draft);
     const crit=expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
-    const atk=s[power]*s.damageMult*Math.pow(1+Math.max(0,s.haste),profile.cycle)*crit*
+    const output=mode==="boss"?Math.pow(1+Math.max(0,s.haste),profile.cycle)*crit:
+      Math.exp(headOutput(s,profile,usesMastery(ctx,spec))-profile.area*Math.log(s.areaMult??1));
+    const atk=s[power]*s.damageMult*output*
       (ranged?1+(s.ext?.xmasRangedPhysicalDamage||0):1);
     const bossShare=profile.boss;
     // Alice amplifies incoming mob hits and reduces boss hits. Boss-only fights have no waves.
@@ -1308,6 +1343,47 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   // Re-evaluate the complete crit/damage split after other cards are settled.
   if(!accessoriesOnly)optimizeSplit(["head_top","head_mid","head_low"],4330,4148,6);
   optimizeSplit(["acc1","acc2"],4331,4225,katar?(mode==="raid"?1:2):3);
+  // Compare complete six-socket plans, not six independent local maxima.
+  // Locked effects such as Dark Illusion and special proc cards stay in place.
+  if(!accessoriesOnly&&(mode==="clear"||mode==="raid")){
+    const slots=["head_top","head_mid","head_low"];
+    const pool=[4109,4148,4330,4524,4372,4112,4143];
+    const holes=slots.flatMap(slot=>(cards[slot]||[]).map((id,i)=>({slot,i,id})))
+      .filter(h=>pool.includes(h.id)&&!scan.changes.has(h.id));
+    const n=holes.length;
+    if(n&&slots.every(s=>cards[s]?.length===2)){
+      const available={...free};
+      for(const h of holes)available[h.id]=(available[h.id]||0)+1;
+      const candidates=new Map();
+      function add(row){
+        const cost={};
+        for(const id of row){
+          if(ctx.cardsRegistry[id]?.compound!=="headgear"||scan.changes.has(id))return;
+          cost[id]=(cost[id]||0)+1;
+          if(!ctx.isOwner&&cost[id]>(available[id]||0))return;
+        }
+        candidates.set(row.slice().sort().join(),row);
+      }
+      const desired=magic&&!hybrid?[4330]:hybrid?[4148,4330]:[4148];
+      if(job.id==="creator"&&!magic&&!hybrid)desired.push(4524);
+      for(const core of desired){
+        for(let i=0;i<=n;i++)add(Array(n-i).fill(core).concat(Array(i).fill(4109)));
+        if(profile.risk)for(const guard of [4112,4372])add(Array(n-Math.min(n,2)).fill(core).concat(Array(Math.min(n,2)).fill(guard)));
+      }
+      if(hybrid)for(let i=1;i<n;i++)add(Array(i).fill(4330).concat(Array(n-i).fill(4148)));
+      const set=row=>holes.forEach(({slot,i},k)=>cards[slot][i]=row[k]);
+      let winner=holes.map(h=>h.id);
+      const before=score();
+      // Ignore tiny gains to avoid socket churn between consecutive runs.
+      let high=before+.005;
+      for(const row of candidates.values()){
+        set(row);
+        const value=score();
+        if(value>high){winner=row;high=value;}
+      }
+      set(winner);
+    }
+  }
   if(mode==="raid"&&cards.armor)cards.armor=raidArmor(cards.armor);
   return cards;
 }
@@ -1937,7 +2013,10 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
   const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")?"powerMagic":
     spec.primaryStats?.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee";
   if(mode==="raid")profile=raidAttackProfile(ctx,spec,profile);
-  const score=s=>outfitValue(s,profile,mastery,job)+(profile.power?0:Math.log(s[power]||1));
+  profile=waveHeadProfile(ctx,mode,spec,profile,history);
+  const score=s=>outfitValue(s,profile,mastery,job)+(profile.power?0:Math.log(s[power]||1))+
+    (mode==="boss"?0:headOutput(s,profile,mastery)-Math.log(expectedCrit(s,s.critChance,s.critMult,mastery))-
+       profile.cycle*Math.log1p(Math.max(0,s.haste))-profile.area*Math.log(s.areaMult??1));
   const bag={...stock},moves=[];
   const danger=history?.style==="防禦";
   // Skill-specific haste/area are not represented in the global stat block.
@@ -2469,7 +2548,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }
   let job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
   const mode=rec?.mode;
-  if(mode==="raid")ctx={...ctx,raidStage:stage,flowStage:stage};
+  if(mode==="raid")ctx={...ctx,raidStage:stage,flowStage:stage,raidTier:diff.raid};
   job=stageBuild(job,mode,stage);let base=job?.modes[mode];
   if(!base || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
   if(venomFlow(job.id,mode)&&raidHands(hero)!==1){
@@ -2627,6 +2706,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       if(!prior)return id;
       if(waveWeapon&&prior===4318&&id===4147)return id;
       if(shield&&shieldPool.includes(prior))return id;
+      if(head&&mode!=="boss"&&[4109,4148,4330,4524,4372,4112,4143].includes(prior)&&[4109,4148,4330,4524,4372,4112,4143].includes(id))return id;
       if(head&&[4148,4330,4438].includes(id)&&[4109,4148,4330,4438].includes(prior))return id;
       if(raidWeapon&&[4305,4147,4140,4137,4126,4121,4318].includes(prior)&&[4305,4147,4140,4137,4126,4121,4318].includes(id))return id;
       if(time&&spec.cards.weapon[i]===4625&&[4121,4137,4625].includes(prior))return id;
@@ -2670,6 +2750,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(Object.values(items).some(item=>item?.cards?.some(id=>abbeyEffects.has(id))))notes.push("無名島卡片 · "+(history?.n>=3?"同關卡輸出與生存紀錄":"依技能及隊伍預估"));
     if(items.weapon?.cards.includes(4625))notes.push("時間支配者 ×1 · 魔法輸出");
     if(items.shield?.cards.some(id=>shieldPool.includes(id)))notes.push("盾卡依怪群、物理／魔法及 60% 減傷上限評估");
+    if(mode==="clear"||mode==="raid")notes.push((ctx.raidTier===3?"噩夢攻擊優先 · ":"")+"頭飾六洞與橘寶石 · "+(history?.waveSlow?"清怪變慢，加強範圍":history?.style==="防禦"?"比較生存收益":"比較爆擊與施放頻率"));
     if(notes.length)meta.note+=" · "+notes.join("、");
   }
   // Credit each removed gem once. A failed replacement can reclaim the original.
