@@ -108,5 +108,8 @@
   "火力全開": "spread_attack",
   "三連攻擊": "triple_action",
   "神槍瞄準 Tracking": "tracking",
-  "長矛加速術": "spear_quicken"
+  "長矛加速術": "spear_quicken",
+  "反擊": "auto_counter",
+  "旋風斧": "axe_tornado",
+  "艾斯提": "estin"
 }

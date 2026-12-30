@@ -8,9 +8,9 @@ test("Assassin Cross raid swaps both trees, focus, prayer and stat scoring with 
  assert.equal(dual.trees.raid,base.raidDual.tree);
  assert.equal(dual.trees.raid_first,base.trees.clear_first);
  const spec=dual.modes.raid;
- assert.equal(spec.skill,"venom_knife");
+ assert.equal(spec.skill,"advanced_create_poison");
  assert.equal(spec.deity,spec.skill);
- assert.deepEqual(spec.skillIds,["venom_knife","advanced_deadly_poison","enchant_poison","cloaking","hiding"]);
+ assert.deepEqual(spec.skillIds,["advanced_create_poison","venom_knife","advanced_deadly_poison","enchant_poison","cloaking"]);
  const config={...ctx,session:{plan:{skills:base.modes.raid.skillIds}},skillRegistry:{advanced_soul_rend:{tags:["hybrid"]}},
    stats:h=>({...ctx.stats(h),powerHybrid:1000+h.stats.int*10})};
  const h={...hero,level:90,stats:{str:12,agi:49,vit:34,int:66,dex:77,luk:21}};
@@ -19,8 +19,8 @@ test("Assassin Cross raid swaps both trees, focus, prayer and stat scoring with 
  assert.equal(a.result.stats.int,1);assert.equal(a.result.stats.dex,1);
  const back=raidVariant(dual,0);
  assert.deepEqual(back.trees.raid.specs,[0,1]);
- assert.equal(back.modes.raid.skill,"advanced_soul_rend");
- assert.equal(planDynamicStats(config,h,back,"raid").power,"powerHybrid");
+ assert.equal(back.modes.raid.skill,"advanced_create_poison");
+ assert.equal(planDynamicStats(config,h,back,"raid").power,"powerMelee");
 });
 const empty=()=>({str:1,agi:1,vit:1,int:1,dex:1,luk:1});
 const cost=n=>Array.from({length:n-1},(_,i)=>2+Math.floor(i/10)).reduce((a,b)=>a+b,0);

@@ -145,8 +145,8 @@ test("raid review keeps legal five and links deity, focus and compatible gems ac
   }
   if(["lord_knight","paladin","champion","whitesmith"].includes(j.id)){
     const wave=raidSkillReview(ctx,{},job,spec,{...h,rx:[3,0,0,0,0,0]});
-    if(j.id==="paladin"){assert.equal(wave.skill,count===1?"advanced_gospel":"advanced_defender");checked++;continue}
-    assert.notEqual(wave.skill,base.skill);assert.equal(wave.skill,wave.deity);
+    assert.equal(wave.skill,base.skill);assert.equal(wave.deity,base.skill);
+    assert.equal(next.skill,base.skill);
     assert.ok(Object.values(wave.calibration.tuned).flat().every(key=>key.split(".")[1]===wave.skill));
     allowed.get(wave.skill).deity=false;
     assert.equal(raidSkillReview(ctx,{},job,spec,{...h,rx:[3,0,0,0,0,0]}).skill,base.skill);
@@ -177,15 +177,15 @@ test("raid learns net health cost, unique targets, boss immunity and party cover
   return raidSkillReview(ctx,{},job,spec,h,Array.from({length:n},()=>({pulseStats:metrics})));
  }
  const quiet=[0,0,0,0,0,0],boss=[0,0,2,0,0,2];
- assert.equal(run("paladin",{},quiet,{hpBalance:12}).skill,"advanced_gospel");
- assert.equal(run("paladin",{},quiet,{hpBalance:-5}).skill,"advanced_martyr");
- assert.equal(run("paladin",{},boss,{hpBalance:-2},true).skill,"advanced_defender");
- for(const [job,k] of [["clown","advanced_tarot"],["gypsy","advanced_tarot"],["gunslinger","desperado"],["star_gladiator","solar_burst"],["high_wizard","storm_gust"]]){
+ assert.equal(run("paladin",{},quiet,{hpBalance:12}).skill,"grand_cross");
+ assert.equal(run("paladin",{},quiet,{hpBalance:-5}).skill,"grand_cross");
+ assert.equal(run("paladin",{},boss,{hpBalance:-2},true).skill,"grand_cross");
+ for(const [job,k] of [["clown","advanced_tarot"],["gypsy","advanced_tarot"],["gunslinger","desperado"],["star_gladiator","solar_burst"],["high_wizard","advanced_gravity"]]){
   const stats={raid:{[k]:38}};
   assert.equal(run(job,{[k]:.33},quiet,stats).skill,k);
   assert.notEqual(run(job,{[k]:.33},quiet,stats,false,4).skill,k);
   assert.notEqual(run(job,{[k]:.33},boss,stats).skill,k);
  }
- assert.equal(run("professor",{},boss,{}).skill,"advanced_soul_burn");
+ assert.equal(run("professor",{},boss,{}).skill,"heavens_drive");
  assert.match(run("ninja",{},boss,{}).calibration.skillReason,/分身/);
 });

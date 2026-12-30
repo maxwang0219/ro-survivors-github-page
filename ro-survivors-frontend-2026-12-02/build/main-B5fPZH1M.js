@@ -16328,7 +16328,7 @@ if((!bagChecked||traceError)&&isStandaloneGame()&&!ce&&!en()&&$wQ0Z()&&matchesTr
 if(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
   try{
     const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+t.id)||"null")||readPref("flow."+t.id,null),p=e.plan;
-    if(resolveLoadoutJobId(t)==="assassin_cross"&&raidHands(t)===1&&["clear","raid"].includes(rec?.mode)&&rec?.jobId==="assassin_cross"){
+    if(resolveLoadoutJobId(t)==="assassin_cross"&&raidHands(t)===1&&!rec?.manualPick&&rec?.mode==="clear"&&rec?.jobId==="assassin_cross"){
       Object.assign(p,{skills:venomFive.slice(),focus:"venom_knife",deity:"venom_knife",editedSkills:false});
     }
     const key=JSON.stringify([t.id,t.job,p.skills,p.focus,p.deity]);

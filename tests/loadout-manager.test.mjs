@@ -1260,9 +1260,9 @@ test("Leiji five-slot skills, focus and Lv20 deity match the selected flow", () 
       "solar_burst",
       "falling_star",
       "union",
-      "tornado_kick"
+      "sprint"
     ],
-    "falling_star"
+    "warmth_sun"
   ]
 ]) {
     const preset = LOADOUT_JOBS.find(j => j.id === job).modes[mode];
@@ -1351,7 +1351,7 @@ test("51 flows calibrate with matching history only and deliver each missing rec
     const locked=job.id==="assassin_cross"&&["clear"].includes(mode);
     if(locked)row.vk=1;else if(job.id==="assassin_cross"&&mode==="raid")row.vk=0;
     const learned=learnFlow(ctx,hero,job,mode,history,Array(5).fill(row));
-    assert.equal(learned.skill,locked?spec.skill:next);assert.equal(learned.deity,locked?spec.deity:next);
+    const expected=locked||mode==="raid"&&!["advanced_cultivation","advanced_tarot","desperado","solar_burst","advanced_gravity","meteor_storm","advanced_marionette"].includes(next)?spec.skill:next;assert.equal(learned.skill,expected);assert.equal(learned.deity,expected);
     if(locked)assert.deepEqual(learned.skillIds,spec.skillIds);
     assert.equal(new Set(learned.skillIds).size,5);
     ctx.isOwner=true;
@@ -1548,12 +1548,12 @@ test("Venom orange choices cap crit, honor limited stocks and account for splash
 test("Assassin raid alternate keep venom talents and independent samples",async()=>{
  const {raidChoice,raidVariant,learnFlow,recommendedJewelsForSlot}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  const j=LOADOUT_JOBS.find(j=>j.id==="assassin_cross"),alt=raidVariant(j,1),h=j.raidDual.spec;
- assert.deepEqual(h.skillIds,j.modes.clear.skillIds);
- assert.deepEqual(j.raidDual.tree,j.trees.clear);
+ assert.deepEqual(h.skillIds,["advanced_create_poison","venom_knife","advanced_deadly_poison","enchant_poison","cloaking"]);
+ assert.deepEqual(j.raidDual.tree.specs,j.trees.clear.specs);assert.ok(j.raidDual.tree.nodes.some(x=>x.join()==="1,2,6,5"));
  assert.deepEqual(alt.trees.raid_first,j.trees.clear_first);
  assert.deepEqual(alt.modes.raid.cards.acc1,[4144,4384]);
  assert.deepEqual(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4140).length,3);
- for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"raid",slot,{}),Array(2).fill("y.venom_knife.haste.4"));
+ for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"raid",slot,{}),Array(2).fill("y.advanced_create_poison."+(slot==="acc1"?"haste":"area")+".4"));
  const key=JSON.stringify(["abyss","普通",1]);
  const batch=(vk,deaths,win)=>Array.from({length:3},()=>({auto:true,job:j.id,mode:"raid",stage:"abyss",cardDifficulty:"普通",vk,deaths,win,total:100,sums:[["venom_knife",90]]}));
  const k=batch(0,1,false),v=batch(1,0,true),fail=batch(1,0,false);
@@ -1793,13 +1793,13 @@ test("Wave pressure uses comparable runs and excludes MVP",async()=>{
   assert.equal(wavePressure(rows.slice(1),{crowd:1}),false);
   assert.equal(wavePressure(rows,{crowd:0},{style:"防禦"}),false);
 });
-test("Split red pairs from two observed damage skills and favour area on slowing waves",async()=>{
+test("Raid keeps area damage and coverage even when single target damage leads",async()=>{
  const {learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  const job=LOADOUT_JOBS.find(j=>j.id==="champion"),base=job.modes.raid;
  const ctx={flowSkills:()=>new Map(base.skillIds.map(id=>[id,{deity:true}])),skillJewels:{lookup:id=>({dmg:true,utils:id==="advanced_palm_strike"?["haste","area"]:["haste"]})}};
  const rows=[60,60,60,100,100,100].map(kills=>({job:job.id,auto:true,stage:"map",mode:"raid",cardDifficulty:"普通",total:1000,kills,seconds:60,sums:[["advanced_investigate",500],["advanced_palm_strike",350],["asura_strike",150]]}));
  const spec=learnFlow(ctx,{},job,"raid",{key:JSON.stringify(["map","普通",1]),n:6},rows);
- for(const [slot,key] of [["weapon","r.advanced_investigate.4"],["shield","r.advanced_palm_strike.4"],["acc2","y.advanced_palm_strike.area.4"]]){
+ for(const [slot,key] of [["weapon","r.advanced_palm_strike.4"],["shield","r.advanced_palm_strike.4"],["acc2","y.advanced_palm_strike.area.4"]]){
    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,ctx.skillJewels),[key,key]);
  }
 });
@@ -1834,8 +1834,8 @@ test("Reviewed skill presets protect the five slots and adapt to danger and clea
  const {learnFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  for(const [id,mode,skill] of [
   ...["clear","boss","raid"].map(mode=>["paladin",mode,"spear_quicken"]),
-  ["champion","boss","advanced_zen"],["professor","raid","heavens_drive"],["high_wizard","raid","meteor_storm"],
-  ["lord_knight","raid","advanced_spiral"]]){
+  ["champion","boss","advanced_zen"],["professor","raid","heavens_drive"],["high_wizard","raid","storm_gust"],
+  ["lord_knight","raid","auto_counter"]]){
   const job=LOADOUT_JOBS.find(j=>j.id===id),base=job.modes[mode];
   assert.ok(base.skillIds.includes(skill));
   if(!["champion","paladin"].includes(id)){assert.equal(base.skill,skill);assert.equal(base.deity,skill)}
@@ -1847,7 +1847,7 @@ test("Reviewed skill presets protect the five slots and adapt to danger and clea
   const result=run();
   assert.equal(result.skill,result.deity);assert.ok(result.skillIds.includes(result.skill));assert.equal(new Set(result.skillIds).size,5);
   if(mode==="boss"){assert.ok(result.skillIds.includes(def));available.delete(def);assert.ok(run().skillIds.includes(skill))}
-  if(id==="lord_knight"){assert.equal(result.skill,"bowling_bash");rows[0].sums=[[skill,80],["bowling_bash",10]];assert.equal(run().skill,skill)}
+  if(id==="lord_knight"){assert.equal(result.skill,"auto_counter");rows[0].sums=[[skill,80],["bowling_bash",10]];assert.equal(run().skill,skill)}
  }
 });
 
@@ -1874,7 +1874,7 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
     assert.equal(sample(...args,{k:{[k]:10}},true,4),job(id).modes[mode]);
   }
   const ninja=sample("ninja","raid",{lightning_strike:2},{});
-  assert.ok(ninja.skillIds.includes("flaming_petals"));assert.ok(!ninja.skillIds.includes("lightning_strike"));
+  assert.ok(ninja.skillIds.includes("flaming_petals"));assert.equal(ninja.skill,"lightning_strike");assert.ok(ninja.skillIds.includes(ninja.skill));
   assert.ok(sample("star_gladiator","boss",{counter_kick:2},{}).skillIds.includes("warmth_sun"));
   const fire=sample("star_gladiator","boss",{warmth_sun:12},{b:{warmth_sun:6}});
   assert.equal(fire.calibration.shares.warmth_sun,.12);
