@@ -19,8 +19,9 @@ const main=await readFile(new URL('../ro-survivors-frontend-2026-12-02/build/mai
 const town=JSON.parse(await readFile(new URL('../ro-survivors-frontend-2026-12-02/standalone-town-config.json',import.meta.url),'utf8'));town.room+='-services-'+crypto.randomUUID().slice(0,8);town.chatRelay.enabled=false;
 const hook=`
 window.__servicesTest={lobby:()=>ce,world:()=>W,
-  seedGacha(){Yo({...Pt(),cards:{4001:10,94147:1,94148:1}});},
+  seedGacha(){Yo({...Pt(),kafra:500_001,cards:{4001:40,4147:1,94147:1,94148:1}});},
   cards:()=>Pt().cards,
+  kafra:()=>Pt().kafra,
   seedSmith(){
     const stash=Pt();
     for(const [uid,itemId,refine] of [['first',1105,0],['second',1105,0],['risky',2303,4]]){
@@ -294,15 +295,25 @@ try{
     await page.locator(`${panel}:not(.hidden)`).waitFor({timeout:20000});
     if(id==='card-gacha'){
       const picker=page.locator('#npc-dialog .cg-pick');
-      assert.equal(await picker.locator('.cg-row').count(),1,'prize cards are not selectable');
+      assert.equal(await picker.locator('.cg-row').count(),2,'prize cards are not selectable');
+      await picker.locator('[data-sort="gs"]').click();
+      await picker.locator('.cg-exclude input').check();
+      assert.equal(await picker.locator('.cg-row:visible').count(),1);
+      await picker.locator('.cg-inspect').click();
+      assert.match(await picker.locator('.cg-details').innerText(),/護甲/);
       await picker.locator('[data-card="4001"] [data-op="max"]').click();
+      assert.equal(await picker.locator('.cg-slots img').count(),40);
       const primary=page.locator('#npc-options .primary');
       await primary.click();
-      assert.equal(await page.evaluate(()=>window.__servicesTest.cards()[4001]),10);
+      assert.equal(await page.evaluate(()=>window.__servicesTest.cards()[4001]),40);
+      assert.equal(await page.evaluate(()=>window.__servicesTest.kafra()),500_001);
       await primary.click();
       const reward=Number(await page.locator('.cg-result').getAttribute('data-reward'));
       assert.ok(reward>0 && ![94147,94148].includes(reward));
-      assert.deepEqual(await page.evaluate(()=>window.__servicesTest.cards()),{94147:1,94148:1,[reward]:1});
+      assert.equal(await page.evaluate(()=>window.__servicesTest.kafra()),1);
+      const remaining={4147:1,94147:1,94148:1};
+      remaining[reward]=(remaining[reward]??0)+1;
+      assert.deepEqual(await page.evaluate(()=>window.__servicesTest.cards()),remaining);
     }
     if(id==='postman'){
       assert.equal(await page.locator('#mb-support').count(),0,'guests see public notices only');

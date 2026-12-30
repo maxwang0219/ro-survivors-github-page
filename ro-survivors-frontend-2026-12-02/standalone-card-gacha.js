@@ -1,8 +1,12 @@
-const COST = 10;
+const CARDS_PER_DRAW = 40;
+const KAFRA_PER_DRAW = 500_000;
+const formatPoints = value => value.toLocaleString("en-US");
+
 // Both forms of the arena prize share Baphomet's artwork. Only the regular
 // card (4147) is a permanent card. Never use the art ID to check eligibility.
 const arenaPrizes = [94147, 94148];
 const positive = n => Number.isSafeInteger(n) && n > 0;
+const balance = stash => positive(stash.kafra) ? stash.kafra : 0;
 const eligible = (id, definitions) => positive(id) && definitions[id]?.id === id && !arenaPrizes.includes(id);
 
 export function cardGachaPool(definitions) {
@@ -31,23 +35,24 @@ export function drawCard(selection, { definitions, pool, readStash, saveStash, r
     cards[id] -= count;
     if (cards[id] === 0) delete cards[id];
   }
-  if (total !== COST) return null;
+  const kafra = balance(stash);
+  if (total !== CARDS_PER_DRAW || kafra < KAFRA_PER_DRAW) return null;
 
   const reward = pool[Math.floor(random() * pool.length)];
   if (!eligible(reward, definitions)) return null;
   const count = (cards[reward] ?? 0) + 1;
   if (!positive(count)) return null;
   cards[reward] = count;
-  return saveStash({ ...stash, cards }) ? reward : null;
+  return saveStash({ ...stash, cards, kafra: kafra - KAFRA_PER_DRAW }) ? reward : null;
 }
 
 export const cardGachaName = tr => tr("Máquina de cartas", "Card Gacha", "卡片轉蛋機", "Máquina de cartas", "カードガチャ");
 export const cardGachaRules = tr => tr(
-  "Cambia 10 cartas por 1 al azar. Todas tienen la misma probabilidad, incluso las MVP. Sin garantía.",
-  "Trade 10 cards for 1 random card. Equal odds for every card, including MVPs. No pity system.",
-  "投入 10 張卡片，隨機抽 1 張。每張機率相同，包含 MVP 卡，不設保底。",
-  "Troque 10 cartas por 1 aleatória. Todas têm a mesma chance, inclusive as MVP. Sem garantia.",
-  "カード10枚で1枚抽選。MVPカードを含め、すべて同じ確率です。天井はありません。"
+  "40 cartas y 500.000 puntos Kafra por 1 carta al azar. Todas las cartas tienen la misma probabilidad, incluso las MVP. Sin garantía.",
+  "Spend 40 cards and 500,000 Kafra Points for 1 random card. Equal odds for all cards, including MVPs. No pity system.",
+  "每次投入 40 張卡片和 50 萬卡普拉點數，隨機抽 1 張。含 MVP 卡，每張等機率，不設保底。",
+  "Troque 40 cartas e 500.000 pontos Kafra por 1 carta aleatória. Todas têm a mesma chance, inclusive as MVP. Sem garantia.",
+  "カード40枚と50万カプラポイントで1枚抽選。MVPを含む全カードが同確率。天井なし。"
 );
 
 let styles;
@@ -130,33 +135,96 @@ function revealCard(reward, options, showResult) {
   else finish();
 }
 
-function showCardGacha(options) {
-  const { tr, showDialog, cardName, cardImage, cardDetails, escape, definitions, pool, readStash, isMvp } = options;
+function showCardGacha(options, filters = { sort: "quantity", direction: -1, excludeMvp: false }) {
+  const { tr, showDialog, cardName, cardImage, cardDetails, bindAlbumCardTips, cardScore, escape, definitions, pool, readStash, isMvp } = options;
   const title = cardGachaName(tr);
   const close = { label: tr("Cerrar", "Close", "關閉", "Fechar", "閉じる") };
   const selection = new Map();
   const count = () => [...selection.values()].reduce((a, b) => a + b, 0);
-  const info = id => `<img src="${escape(cardImage(id))}" alt=""><div class="cg-info">
-    <b>${escape(cardName(id))}</b><small>T${definitions[id].tier}${isMvp(id) ? ' <strong>MVP</strong>' : ""}</small></div>`;
+  let query = "";
+  const detailsLabel = tr("Ver efectos", "View effects", "查看卡片效果", "Ver efeitos", "効果を見る");
+  const info = (id, gs = cardScore(id)) => `<button type="button" class="cg-inspect" data-preview="${id}" aria-expanded="false" aria-description="${detailsLabel}">
+    <img src="${escape(cardImage(id))}" alt=""><span class="cg-info">
+      <b>${escape(cardName(id))}</b><small>T${definitions[id].tier} · GS ${gs}${isMvp(id) ? ' <strong>MVP</strong>' : ""}</small>
+    </span></button>`;
+
+  // Use the equipment screen's description, including set bonuses and stacking rules.
+  function bindDetails(panel, cards) {
+    const hideTip = bindAlbumCardTips(panel, "preview", id => cards[id]);
+    if (hideTip) {
+      panel.addEventListener("mouseleave", event => {
+        if (event.target.matches("[data-preview]")) hideTip();
+      }, true);
+      panel.addEventListener("click", hideTip, true);
+      panel.addEventListener("input", hideTip, true);
+      // Escape hides the dialog and switching steps replaces its contents.
+      // Neither guarantees a mouseleave from the last card.
+      const dialog = panel.closest("#npc-dialog");
+      const observer = new MutationObserver(() => {
+        if (!panel.isConnected || dialog.classList.contains("hidden")) {
+          hideTip();
+          observer.disconnect();
+        }
+      });
+      observer.observe(dialog, { attributes: true, attributeFilter: ["class"] });
+      observer.observe(panel.parentElement, { childList: true });
+    }
+
+    function inspect(row, toggle = false) {
+      const previous = panel.querySelector(".cg-details");
+      const same = previous?.parentElement === row;
+      if (same && !toggle) { row.scrollIntoView({ block: "nearest" }); return; }
+      if (previous) {
+        previous.parentElement.querySelector(".cg-inspect").setAttribute("aria-expanded", "false");
+        previous.remove();
+      }
+      const button = row.querySelector(".cg-inspect");
+      if (!same) {
+        button.setAttribute("aria-expanded", "true");
+        row.insertAdjacentHTML("beforeend", `<div class="cg-details">${cardDetails(Number(row.dataset.card))}</div>`);
+      }
+      row.scrollIntoView({ block: "nearest" });
+    }
+    panel.addEventListener("click", event => {
+      const button = event.target.closest(".cg-inspect");
+      if (button) inspect(button.closest(".cg-row"), true);
+    });
+    return inspect;
+  }
+
   const fail = () => showDialog(title, tr(
-    "No se pudo completar el sorteo. Vuelve a abrir la máquina.",
-    "Draw failed. Reopen the machine and check your cards.",
-    "抽卡失敗，請重新開啟轉蛋機並確認持有的卡片。",
-    "Falha no sorteio. Reabra a máquina e confira suas cartas.",
-    "抽選できませんでした。ガチャを開き直し、所持カードを確認してください。"
+    "No se pudo completar el sorteo. Revisa tus cartas y puntos Kafra.",
+    "Draw failed. Check your cards and Kafra Points.",
+    "抽卡失敗，請確認持有的卡片和卡普拉點數。",
+    "Falha no sorteio. Confira suas cartas e pontos Kafra.",
+    "抽選できませんでした。所持カードとカプラポイントを確認してください。"
   ), [close]);
 
   function choose() {
     const stash = readStash();
     if (!stash || !pool.length) return fail();
     const rows = looseCards(stash.cards, definitions);
+    const sortKeys = [
+      ["quantity", tr("Cant.", "Qty", "數量", "Qtd.", "枚数")],
+      ["gs", "GS"],
+      ["tier", tr("Nivel T", "Tier", "T 等級", "Nível T", "ティア")],
+    ];
     const owned = new Map(rows);
+    const choices = rows.map(([id, quantity]) => ({ id, quantity, gs: cardScore(id), tier: definitions[id].tier }));
     for (const [id, n] of selection) if ((owned.get(id) ?? 0) < n) selection.delete(id);
-    const total = rows.reduce((sum, [, n]) => sum + n, 0);
+
     const search = tr("Buscar carta", "Search cards", "搜尋卡片", "Buscar carta", "カード検索");
-    const max = tr("Máx.", "Max", "最大", "Máx.", "最大");
+    const fill = tr("Llenar", "Fill", "補滿", "Encher", "補充");
+    const fillDraw = tr("Completar una tirada", "Fill one draw", "用這張卡補滿一抽", "Completar um sorteio", "1回分補充");
+    const points = balance(stash);
+    const short = points < KAFRA_PER_DRAW;
+    const pointsLabel = tr("Puntos Kafra", "Kafra Points", "卡普拉點數", "Pontos Kafra", "カプラポイント");
+    const feeLabel = tr("Coste", "Cost", "需支付", "Custo", "必要");
+    const insufficient = tr("Faltan puntos", "Not enough points", "點數不足", "Faltam pontos", "ポイント不足");
+    const needed = n => tr(`Faltan ${n}`, `Need ${n} more`, `還差 ${n} 張`, `Faltam ${n}`, `あと${n}枚`);
     const available = tr("Disponibles", "Available", "可投入", "Disponíveis", "投入可能");
-    const missing = COST - total;
+    const exclude = tr("Excluir MVP", "Exclude MVPs", "排除王卡", "Excluir MVP", "MVPを除外");
+    const sortLabel = tr("Ordenar", "Sort by", "排序", "Ordenar", "並び順");
     const note = tr(
       `${pool.length} cartas, incluidas las de eventos y jefes mundiales.`,
       `${pool.length} cards, including festival and world boss cards.`,
@@ -172,80 +240,163 @@ function showCardGacha(options) {
       "賞品のバフォメットカードは投入できません。"
     ) : "";
     showDialog(title, `<section class="card-gacha cg-pick">
-      <div>${cardGachaRules(tr)}</div>
-      <div class="cg-hint">${note} ${prizeNote}</div>
-      <div class="cg-selection"><div class="cg-slots"></div><b aria-live="polite"></b>
-        <button class="ro-btn cg-clear">${tr("Limpiar","Clear","清空","Limpar","クリア")}</button></div>
+      <div class="cg-payment">
+        <div>${cardGachaRules(tr)}</div>
+        <div class="cg-hint">${note} ${prizeNote}</div>
+        <div class="cg-funds${short ? " short" : ""}">
+          <span>${pointsLabel} <b>${formatPoints(points)}</b></span>
+          <span>${feeLabel} <b class="cg-fee">${formatPoints(KAFRA_PER_DRAW)}</b></span>
+        </div>
+        <div class="cg-selection">
+          <div class="cg-slots"></div>
+          <div class="cg-progress" aria-live="polite"><b></b><span></span>
+            <button class="ro-btn cg-clear">${tr("Limpiar","Clear","清空","Limpar","クリア")}</button>
+          </div>
+        </div>
+      </div>
       <div class="cg-tools"><input type="search" aria-label="${search}" placeholder="${search}">
-        <span>${available} <b>${total}</b></span></div>
-      ${missing > 0 ? `<div class="cg-low">${tr(`Faltan ${missing}`, `Need ${missing} more`, `還差 ${missing} 張卡片`, `Faltam ${missing}`, `あと${missing}枚必要です`)}</div>` : ""}
-      <div class="cg-list">${rows.map(([id, n]) => `<div class="cg-row" data-card="${id}">
-        ${info(id)}<span class="cg-have">×${n}</span>
-        <button class="ro-btn" data-op="minus">−</button><b class="cg-qty"></b>
-        <button class="ro-btn" data-op="plus">+</button><button class="ro-btn" data-op="max">${max}</button>
-      </div>`).join("")}
-      <div class="cg-empty" hidden>${tr("Sin cartas","No matching cards","沒有符合的卡片","Nenhuma carta","該当するカードがありません")}</div></div>
-    </section>`, [close, { label: tr("Revisar", "Review", "確認投入", "Revisar", "確認する"), primary: true, run: review }]);
+        <span>${available} <b class="cg-total"></b></span></div>
+      <div class="cg-filters">
+        <div role="group" aria-label="${sortLabel}" class="cg-sort">
+          ${sortKeys.map(([key, label]) => `<button type="button" data-sort="${key}">${label}<span></span></button>`).join("")}
+        </div>
+        <label class="cg-exclude"><input type="checkbox">${exclude}</label>
+      </div>
+      <div class="cg-low" hidden></div>
+      <div class="cg-list"><div class="cg-items"></div>
+        <div class="cg-empty" hidden>${tr("Sin cartas","No matching cards","沒有符合的卡片","Nenhuma carta","該当するカードがありません")}</div>
+      </div>
+    </section>`, [close, { label: tr("Revisar", "Review", "確認投入", "Revisar", "確認する"), primary: true, run: () => review(stash.cards) }]);
 
     const panel = document.querySelector("#npc-text .cg-pick");
     const submit = document.querySelector("#npc-options .primary");
     const clear = panel.querySelector(".cg-clear");
+    const progress = panel.querySelector(".cg-progress");
     const list = panel.querySelector(".cg-list");
-    const input = panel.querySelector("input");
-    const elements = [...list.querySelectorAll(".cg-row")];
+    const input = panel.querySelector("input[type=search]");
+    const excludeMvp = panel.querySelector(".cg-exclude input");
+    const buttons = panel.querySelectorAll("[data-sort]");
+    const items = panel.querySelector(".cg-items");
+    const inspect = bindDetails(panel, stash.cards);
+    input.value = query;
+    excludeMvp.checked = filters.excludeMvp;
+    let elements;
     const update = () => {
       const used = count();
       clear.disabled = !used;
-      submit.disabled = used !== COST;
-      panel.querySelector(".cg-selection b").textContent = `${used} / ${COST}`;
+      submit.disabled = used !== CARDS_PER_DRAW || short;
+      progress.querySelector("b").textContent = `${used} / ${CARDS_PER_DRAW}`;
+      progress.querySelector("span").textContent = short ? insufficient : used < CARDS_PER_DRAW
+        ? needed(CARDS_PER_DRAW - used)
+        : tr("Listo", "Ready", "可抽 1 張", "Pronto", "抽選可能");
+      progress.classList.toggle("ready", !submit.disabled);
       panel.querySelector(".cg-slots").innerHTML = [...selection].map(([id, n]) =>
-        `<img src="${escape(cardImage(id))}" title="${escape(cardName(id))}" alt="">`.repeat(n)
-      ).join("") + "<i></i>".repeat(COST - used);
+        `<button type="button" data-preview="${id}"><img src="${escape(cardImage(id))}" alt="${escape(cardName(id))}"></button>`.repeat(n)
+      ).join("") + "<i></i>".repeat(CARDS_PER_DRAW - used);
       for (const row of elements) {
         const id = Number(row.dataset.card), n = selection.get(id) ?? 0;
         row.classList.toggle("selected", n > 0);
         row.querySelector(".cg-qty").textContent = n;
         row.querySelector("[data-op=minus]").disabled = !n;
         row.querySelector("[data-op=plus]").disabled = row.querySelector("[data-op=max]").disabled =
-          used === COST || n >= owned.get(id);
+          used === CARDS_PER_DRAW || n >= owned.get(id);
       }
     };
-    input.oninput = () => {
-      const query = input.value.trim().toLowerCase();
-      for (const row of elements) row.hidden = !row.querySelector("b").textContent.toLowerCase().includes(query);
-      list.querySelector(".cg-empty").hidden = !query || elements.some(row => !row.hidden);
+    const applySearch = () => {
+      query = input.value;
+      const term = query.trim().toLowerCase();
+      for (const row of elements) row.hidden = !row.querySelector(".cg-info b").textContent.toLowerCase().includes(term);
+      list.querySelector(".cg-empty").hidden = elements.some(row => !row.hidden);
       list.scrollTop = 0;
     };
-    for (const row of elements) {
-      const name = cardName(Number(row.dataset.card));
-      for (const btn of row.querySelectorAll("button")) btn.setAttribute("aria-label", `${name} ${btn.textContent}`);
+
+    input.oninput = applySearch;
+
+    function render() {
+      // Filtering changes only the payment. The reward pool always stays intact.
+      const visible = choices.filter(({id}) => !filters.excludeMvp || !isMvp(id));
+      const { sort, direction } = filters;
+      visible.sort((a, b) => direction * (a[sort] - b[sort]) || b.quantity - a.quantity || a.id - b.id);
+      for (const button of buttons) {
+        const active = sort === button.dataset.sort;
+        button.setAttribute("aria-pressed", String(active));
+        button.querySelector("span").textContent = active ? (direction > 0 ? " ↑" : " ↓") : "";
+      }
+      const total = visible.reduce((sum, card) => sum + card.quantity, 0);
+      panel.querySelector(".cg-total").textContent = total;
+      const low = panel.querySelector(".cg-low"), missing = CARDS_PER_DRAW - total;
+      low.hidden = missing <= 0;
+      if (!low.hidden) low.textContent = needed(missing);
+      items.innerHTML = visible.map(({ id, quantity, gs }) => `<div class="cg-row" data-card="${id}">
+        ${info(id, gs)}<span class="cg-have">×${quantity}</span>
+        <button class="ro-btn" data-op="minus">−</button><b class="cg-qty"></b>
+        <button class="ro-btn" data-op="plus">+</button><button class="ro-btn" data-op="max" title="${fillDraw}">${fill}</button>
+      </div>`).join("");
+      elements = [...items.querySelectorAll(".cg-row")];
+      for (const row of elements) {
+        const name = cardName(Number(row.dataset.card));
+        for (const btn of row.querySelectorAll("[data-op]")) btn.setAttribute("aria-label", `${name} ${btn.title || btn.textContent}`);
+      }
+      applySearch();
+      update();
     }
+    for (const button of buttons) button.onclick = () => {
+      const key = button.dataset.sort;
+      const defaultDirection = key === "quantity" ? -1 : 1;
+      filters.direction = key === filters.sort ? -filters.direction : defaultDirection;
+      filters.sort = key;
+      render();
+    };
+    excludeMvp.onchange = () => {
+      filters.excludeMvp = excludeMvp.checked;
+      if (filters.excludeMvp) {
+        for (const id of selection.keys()) if (isMvp(id)) selection.delete(id);
+      }
+      render();
+    };
+    panel.querySelector(".cg-slots").onclick = event => {
+      const slot = event.target.closest("[data-preview]");
+      if (!slot) return;
+      const row = items.querySelector(`[data-card="${slot.dataset.preview}"]`);
+      if (row.hidden) { input.value = ""; applySearch(); }
+      inspect(row);
+    };
     list.onclick = event => {
       const button = event.target.closest("[data-op]");
       if (!button || button.disabled) return;
       const id = Number(button.closest(".cg-row").dataset.card);
       const n = selection.get(id) ?? 0;
       const op = button.dataset.op;
-      const next = op === "minus" ? n - 1 : Math.min(owned.get(id), n + (op === "max" ? COST - count() : 1));
+      const add = op === "max" ? CARDS_PER_DRAW - count() : 1;
+      const next = op === "minus" ? n - 1 : Math.min(owned.get(id), n + add);
       if (next) selection.set(id, next);
       else selection.delete(id);
       update();
+      if (op !== "minus") inspect(button.closest(".cg-row"));
     };
     clear.onclick = () => { selection.clear(); update(); };
-    update();
+    render();
   }
 
-  function review() {
-    if (count() !== COST) return choose();
+  function review(cards) {
+    if (count() !== CARDS_PER_DRAW) return choose();
+    const fee = formatPoints(KAFRA_PER_DRAW);
     const payment = new Map(selection);
     showDialog(title, `<section class="card-gacha cg-review">
-      <b>${tr("Se consumirán estas 10 cartas.", "These 10 cards will be consumed.", "確認抽卡後將消耗以下 10 張卡片。", "Estas 10 cartas serão consumidas.", "以下の10枚を消費します。")}</b>
-      ${[...payment].map(([id, n]) => `<div class="cg-row">${info(id)}<b>×${n}</b></div>`).join("")}
+      <b>${tr(
+        `Se consumirán ${CARDS_PER_DRAW} cartas y ${fee} puntos Kafra por 1 carta al azar.`,
+        `Spend ${CARDS_PER_DRAW} cards and ${fee} Kafra Points for 1 random card.`,
+        `確認後將消耗 ${CARDS_PER_DRAW} 張卡片和 ${fee} 卡普拉點數，隨機抽 1 張。`,
+        `Serão consumidas ${CARDS_PER_DRAW} cartas e ${fee} pontos Kafra por 1 carta aleatória.`,
+        `カード${CARDS_PER_DRAW}枚と${fee}カプラポイントを消費して1枚抽選します。`
+      )}</b>
+      ${[...payment].map(([id, n]) => `<div class="cg-row" data-card="${id}">${info(id)}<b>×${n}</b></div>`).join("")}
     </section>`, [
       // Focus Back, keeping a repeated Enter or double tap off the spend action.
       { label: tr("Sortear", "Draw", "確認抽卡", "Sortear", "抽選する"), primary: true },
       { label: tr("Volver", "Back", "返回選卡", "Voltar", "戻る"), run: choose },
     ]);
+    bindDetails(document.querySelector("#npc-text .cg-review"), cards);
     const confirm = document.querySelector("#npc-options .primary");
     // Keep this action on the live dialog. A stale button must neither spend
     // cards nor dismiss a newer result if invoked twice.
@@ -258,7 +409,7 @@ function showCardGacha(options) {
         showDialog(title, `<section class="card-gacha cg-result${isMvp(reward) ? " cg-mvp" : ""}" data-reward="${reward}">
           <div>${tr("¡Carta obtenida!", "Card received!", "獲得卡片！", "Carta recebida!", "カード獲得！")}
           ${isMvp(reward) ? "<strong>MVP</strong>" : ""}</div>${cardDetails(reward)}</section>`,
-          [close, { label: tr("Elegir cartas", "Choose again", "繼續選卡", "Escolher cartas", "もう一度選ぶ"), primary: true, run: () => showCardGacha(options) }]);
+          [close, { label: tr("Elegir cartas", "Choose again", "繼續選卡", "Escolher cartas", "もう一度選ぶ"), primary: true, run: () => showCardGacha(options, filters) }]);
       });
     };
   }

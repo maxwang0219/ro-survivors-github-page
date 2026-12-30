@@ -422,7 +422,7 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
   return plan;
 }
 
-const venomSpec=spec=>spec?.gearSkill==="venom_knife"&&[1219,1265].includes(spec?.gear?.shield?.[0]);
+const venomSpec=spec=>spec?.gearSkill==="venom_knife"&&[1219].includes(spec?.gear?.shield?.[0]);
 const critGem=(key,spec)=>key==="o.crit.4"||key==="o.critDmg.4"||(key==="o.area.4"&&venomSpec(spec));
 // At most six head sockets. For a fixed split, the highest qualities dominate.
 // K5 already applies the weapon multiplier. Only scale additional chance.
@@ -718,9 +718,9 @@ const priorityArmor = {
 };
 function fixedLoadoutWeapon(job, mode, choice="auto") {
   if(job.id==="assassin_cross"&&mode==="raid"&&choice!=="auto")
-    return choice==="dual"?{id:1265,name:"血拳刃"}:{id:1262,name:"洛奇的指甲"};
+    return choice==="dual"?{id:1219,name:"長柄短劍"}:{id:1262,name:"洛奇的指甲"};
   if (["champion","star_gladiator"].includes(job.id) && mode==="boss") return {id:1812, name:"鷹爪拳套"};
-  if (job.id === "stalker" || venomFlow(job.id,mode)) return {id:1265, name:"血拳刃"};
+  if (job.id === "stalker" || venomFlow(job.id,mode)) return {id:1219, name:"長柄短劍"};
   if (job.id === "ninja" && mode === "boss") return {id:13303,name:"風魔熱火飛鏢"};
   if (job.id === "sniper" && ["boss","raid"].includes(mode)) return {id:1722,name:"貝利斯塔強弩"};
   if (job.id !== "high_priest") return null;
@@ -781,7 +781,7 @@ const venomFlow=(job,mode)=>job==="assassin_cross"&&["clear"].includes(mode);
 export function raidHands(hero){
   const ids=["weapon","shield"].map(k=>hero?.equipped?.[k]);
   const items=ids.map(uid=>uid&&hero.inventory?.find(i=>i.uid===uid)?.itemId);
-  return items[0]===1262?0:ids[0]!==ids[1]&&items.every(id=>id===1219||id===1265)?1:null;
+  return items[0]===1262?0:ids[0]!==ids[1]&&items.every(id=>id===1219)?1:null;
 }
 function raidRow(r){
   if(r.vk===0||r.vk===1)return r.vk;
@@ -845,8 +845,8 @@ export function flowWeapons(ctx,hero,job,mode,spec){
     return skill==="basic"||ctx.gearRules.pool(id,hero.job,4)?.includes(skill);
   };
   const dual=venomFlow(job,mode);
-  const pairs=dual?[[1265,1219],[1265,1265],[1219,1219]]:
-    [...new Set([main,...(job==="stalker"?[1219,1265]:pool)])].map(id=>[id]);
+  const pairs=dual?[[1219,1219]]:
+    [...new Set([main,...(job==="stalker"?[1219]:pool)])].map(id=>[id]);
   const options=pairs.filter(([id,off])=>valid(id,"weapon")&&(!off||valid(off,"shield"))).map(ids=>({
     key:ids.join("-"),id:ids[0],off:ids[1],
     name:ids.map(i=>ctx.gearName?.(i)||"#"+i).join(" ＋ ")
@@ -2163,7 +2163,7 @@ function compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used){
   if(dual&&raidHands(hero)!==1)return "";
   const slots=dual?["weapon","shield"]:["weapon"];
   const equipped=slots.map(slot=>hero.inventory.find(x=>x.uid===hero.equipped[slot]));
-  if(equipped.some(x=>!x||x.locked||x.unid||x.tier!==4||x.quality!==5||![1219,1265].includes(x.itemId)||!Array.isArray(x.cards)))return "";
+  if(equipped.some(x=>!x||x.locked||x.unid||x.tier!==4||x.quality!==5||![1219].includes(x.itemId)||!Array.isArray(x.cards)))return "";
   // Both ID families have the same base ATK. K5 includes refine, crit caps and the actual hand rules.
   const value=trial=>{
     const s=ctx.stats(trial);
@@ -2171,7 +2171,7 @@ function compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used){
     return headValue(s,profile,false)+Math.log(s.powerMelee??1);
   };
   let best=value(hero),winner=null;
-  for(const pair of dual?[[1265,1219],[1265,1265],[1219,1219]]:[[1265],[1219]]){
+  for(const pair of dual?[[1219,1219]]:[[1219]]){
     let trial=hero;
     for(const [i,slot] of slots.entries()){
       if(equipped[i].itemId===pair[i])continue;
@@ -2616,7 +2616,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   job=stageBuild(job,mode,stage);let base=job?.modes[mode];
   if(!base || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
   if(venomFlow(job.id,mode)&&raidHands(hero)!==1){
-    if(meta)meta.note="請先套用血拳刃或長柄短劍雙持毒刃流";
+    if(meta)meta.note="請先套用雙長柄短劍毒刃流";
     return false;
   }
   const squad=activeParty(hero,mode,ctx);

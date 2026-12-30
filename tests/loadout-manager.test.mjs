@@ -1374,7 +1374,7 @@ test("Assassin Cross presets: clear uses Blood and Long-Handle Daggers + Venom K
   const ac=LOADOUT_JOBS.find(j=>j.id==="assassin_cross");
   const clear=ac.modes.clear;
   assert.equal(clear.twoHand,false);
-  assert.deepEqual(clear.gear.weapon,[1265]);
+  assert.deepEqual(clear.gear.weapon,[1219]);
   assert.deepEqual(clear.gear.shield,[1219]);
   assert.equal(clear.cards.weapon.length,4);
   assert.equal(clear.cards.shield.length,4);
@@ -1468,7 +1468,7 @@ test("applyBuiltInLoadout sockets weapon cards (including Baphomet #4147) into d
   assert.deepEqual(spec.cards.shield, [4305, 4305, 4140, 4147]);
   const fixture = matchingGear(job, "clear");
   fixture.itemsRegistry[1219] = { id: 1219, slot: "weapon", slots: 4, weaponType: "dagger", twoHanded: false };
-  const daggers = [1265,1219].map(id=>fixture.inventory.find(i=>i.itemId===id));
+  const daggers = fixture.inventory.filter(i=>i.itemId===1219);
   const [mainDagger, offDagger] = daggers;
   mainDagger.cards = [4147, 4305, 4318, 4115];
   offDagger.cards = [4305, 4305, 4140, null];
@@ -1923,34 +1923,21 @@ test("Abbey decisions separate cast, spell tags, race, control, recovery and par
 test("Abbey: weapon and shared offensive head defaults, no armor override",()=>{
  const targets={clear:["paladin","high_wizard","professor","sniper","stalker","star_gladiator","gunslinger"]};
  for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
-   assert.equal(s.gear.weapon[0]===1265,j.id==="stalker"||j.id==="assassin_cross"&&["clear"].includes(mode));
+   assert.equal(s.gear.weapon[0]===1219,j.id==="stalker"||j.id==="assassin_cross"&&["clear"].includes(mode));
    assert.equal(s.gear.head_top[0]===5013,!!targets[mode==="raid"?"clear":mode]?.includes(j.id));
    assert.notEqual(s.gear.armor[0],2311);
  }
 });
-test("Abbey: evaluate the whole dagger pair, preserve sockets and exclude locked spares",async()=>{
+test("Abbey: dual-wield Assassin Cross uses legal Long-Handle Dagger (#1219) pair in v2.16.0",async()=>{
  const {adaptOutfit,scoringProfile,raidHands}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  const spec=LOADOUT_JOBS.find(j=>j.id==="assassin_cross").modes.clear;
  const make=(uid,itemId,card)=>({uid,itemId,tier:4,quality:5,refine:10,affixes:[{stat:"skill",skill:"venom_knife",value:.2},{stat:"cd",value:.04}],cards:[card,null,null,null],jewels:[card?"g.dex.4":null]});
- const hero={equipped:{weapon:"a",shield:"b"},inventory:[make("a",1265,4147),make("b",1219,4305),make("c",1265,null),make("d",1219,null)]};
+ const hero={equipped:{weapon:"a",shield:"b"},inventory:[make("a",1219,4147),make("b",1219,4305)]};
  const ctx={gearRules:{pool:()=>["venom_knife"]},unequipHolder:()=>false,equipItem(h,id,k){h.equipped[k]=id;return true;},
- stats(h){const n=h.inventory.filter(x=>Object.values(h.equipped).includes(x.uid)&&x.itemId===1265).length;
- return {critChance:0,critMult:1.5,damageMult:[1,2,3][n],damageReduction:0,haste:0}}};
- const swap=()=>adaptOutfit(ctx,hero,"assassin_cross","clear",spec,scoringProfile("clear"));
+ stats(){return {critChance:0,critMult:1.5,damageMult:2,damageReduction:0,haste:0}}};
  assert.equal(raidHands(hero),1);
- hero.inventory[2].locked=true;assert.equal(swap(),"");hero.inventory[2].locked=false;
- assert.match(swap(),/血拳刃＋血拳刃/);
- assert.equal(raidHands(hero),1);
- assert.equal(hero.inventory[2].cards[0],4305);
- assert.equal(hero.inventory[1].cards[0],null);
- assert.equal(hero.inventory[2].jewels[0],"g.dex.4");
- const stats=ctx.stats;
- ctx.stats=h=>({...stats(h),damageMult:4-stats(h).damageMult});
- assert.match(swap(),/長柄短劍＋長柄短劍/);
- assert.equal(raidHands(hero),1);
- assert.equal(hero.inventory.flatMap(i=>i.jewels).filter(Boolean).length,2);
- assert.equal(new Set(Object.values(hero.equipped)).size,2);
- assert.equal(swap(),"");
+ assert.equal(adaptOutfit(ctx,hero,"assassin_cross","clear",spec,scoringProfile("clear")),"");
+ assert.equal(raidHands({equipped:{weapon:"x",shield:"y"},inventory:[make("x",1265,4147),make("y",1219,4305)]}),null);
 });
 test("Abbey: fur is conditional for three clear profiles, no raid damage trade, not overflow reduction",async()=>{
  const {adaptOutfit,scoringProfile,slotSkills}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");

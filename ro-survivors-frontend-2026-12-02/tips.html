@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>RO Survivors 通關技巧與大型遠征攻略｜v2.15.0</title>
+  <title>RO Survivors 通關技巧與大型遠征攻略｜v2.16.0</title>
   <style>
     :root {
       --bg: #0b1220;
@@ -174,12 +174,12 @@
     <div class="topbar-inner">
       <div class="brand">
         <span>🛡️ RO Survivors 通關攻略</span>
-        <span class="brand-badge">v2.15.0 引擎實測</span>
+        <span class="brand-badge">v2.16.0 引擎實測</span>
       </div>
       <nav class="nav-links">
-        <a class="nav-pill active" href="./tips.html?v=2.15.0">通關技巧＆遠征</a>
-        <a class="nav-pill" href="./builds.html?v=2.15.0">配裝＋天賦樹</a>
-        <a class="nav-pill" href="./guide.html?v=2.15.0">裝備／關卡圖鑑</a>
+        <a class="nav-pill active" href="./tips.html?v=2.16.0">通關技巧＆遠征</a>
+        <a class="nav-pill" href="./builds.html?v=2.16.0">配裝＋天賦樹</a>
+        <a class="nav-pill" href="./guide.html?v=2.16.0">裝備／關卡圖鑑</a>
         <a class="nav-pill" href="./talents.html">空白天賦模擬器</a>
       </nav>
     </div>
@@ -188,16 +188,16 @@
   <main class="wrap">
     <section class="hero">
       <h1>🐉 大型遠征・組隊配團・通關效率全攻略</h1>
-      <p>全部數值對應上游 <code>main (v2.15.0)</code> 大型遠征與戰鬥引擎機制，專為手機／iPad 與電腦實戰整理。</p>
+      <p>全部數值對應上游 <code>main (v2.16.0)</code> 大型遠征與戰鬥引擎機制，專為手機／iPad 與電腦實戰整理。</p>
     </section>
 
     
     <div class="callout" style="margin-bottom:14px;border-left-color:var(--gold);background:rgba(245,196,81,.10)">
-      <strong>🆕 v2.15.0 版本更新重點（2026/12/29）：</strong>
-      ① <strong>新增大型遠征・無名島修道院（Lv 95–99）</strong>：1～5 人無入場門檻，深入 3 層迎戰 <strong>MVP 貝雷傑</strong>，新增 8 張卡（貝雷傑飾品詠唱+15%/魔傷+5%、墮落大神官鞋魔傷+6%、行妖術者武器 INT+1/魔傷+5%、惡耗女妖頭飾念力連擊+15%、火焰骷髏頭盾抗控-30% 等）
-      ② <strong>卡片轉蛋機</strong>：噴泉廣場與南門 10 張換 1 張（含 MVP 卡，每張等機率、無保底）
-      ③ <strong>滿等光環</strong>：Base Lv 99 顯示藍白光環
-      ④ <strong>技能修正</strong>：反射卸除 +60%、自由保護分開顯示 DPS、範圍技每段即時命中、背刺／新月踢／衝鋒瞬殺重置冷卻、滿月踢 2 段皆吃新月 +30%、燃燒與連鎖狩獵修正。
+      <strong>🆕 v2.16.0 版本更新重點（2026/12/30 · 含 v2.15.1）：</strong>
+      ① <strong>大型遠征經驗大上修</strong>：無名島修道院小怪倍率 <code>4.40× → 5.00×</code>（8 怪經驗全上調），無名島與深淵湖 Base EXP 隨難度再乘 <strong>1.5× / 2.0× / 2.5× / 3.0×</strong>！
+      ② <strong>修道院雙卡強化</strong>：<strong>貝雷傑 (#4145 飾品)</strong> 新增 <code>冷卻縮減 +5</code>（詠唱+15%/冷卻+5/魔傷+5%）、<strong>行妖術者 (#4440 武器)</strong> INT 由 +1 升至 <code>+4</code>。
+      ③ <strong>卡片狀態列 ＆ 公會戰改版</strong>：遠征左上角顯示卡片冷卻與俄塞里斯復活狀態（可收合）；公會戰依 Base Lv 帶入六圍、退場可換角、制式雙手劍/槍/斧 ATK 升至 70/74/78。
+      ④ <strong>職業與裝備調整</strong>：血拳刃 (#1265) 等 4 把拳刃改回刺客／十字刺客專用雙手拳刃；自由之鷹改 15% + 每 3 點 LUK +1%；智力料理＆配點 INT 每點 +2% 物理毒傷（裝備 INT 不計）；拳聖／悟靈士「快速迴旋」開局自帶 Lv.1 迴旋踢；卡片轉蛋機（v2.15.1）改 40 張＋50 萬卡普拉點數並支援排序／補滿／排除王卡。
     </div>
     <div class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="abyss">🐉 深淵湖＆無名島</button>
@@ -210,10 +210,10 @@
     <!-- ==================== TAB 1: ABYSS LAKE 3F ==================== -->
     <section class="panel active" id="panel-abyss">
       <div class="card" style="border-color:rgba(245,196,81,.42)">
-        <h2>⛪ 無名島修道院（v2.15.0 新大型遠征 · Lv 95–99 · 1～5 人無門檻）</h2>
+        <h2>⛪ 無名島修道院（v2.16.0 上修 · Lv 95–99 · 1～5 人無門檻）</h2>
         <div class="grid-4">
           <div class="stat-box"><div class="label">小怪／頭目等級</div><div class="val" style="color:var(--gold)">Lv 95–99</div><div class="sub">小怪 95–98 · MVP 貝雷傑 99</div></div>
-          <div class="stat-box"><div class="label">經驗倍率＆Job上限</div><div class="val" style="color:var(--cyan)">4.40×</div><div class="sub">Job Cap 100 · Lv 95–99 無懲罰</div></div>
+          <div class="stat-box"><div class="label">經驗倍率＆Job上限</div><div class="val" style="color:var(--cyan)">5.00×</div><div class="sub">難度 Base EXP 1.5–3× · JobCap 100</div></div>
           <div class="stat-box"><div class="label">3 層頭目時間軸</div><div class="val" style="color:var(--pink)">3 / 6 / 9 分</div><div class="sub">行妖術者 → 墮落大神官 → 貝雷傑</div></div>
           <div class="stat-box"><div class="label">全新原版卡片</div><div class="val" style="color:var(--green)">8 張</div><div class="sub">貝雷傑飾品 / 火焰骷髏頭盾等</div></div>
         </div>
@@ -225,10 +225,10 @@
         </div>
         <div class="callout cyan">
           <strong>🃏 無名島 8 張新卡實戰評級：</strong>
-          <strong>🏆 S 級</strong>：<code>貝雷傑 (#4145 飾品：詠唱+15% / 魔傷+5%)</code>（法系全流派上位取代石砲火樹）｜
+          <strong>🏆 S 級</strong>：<code>貝雷傑 (#4145 飾品：詠唱+15% / 冷卻+5 / 魔傷+5%)</code>（法系全流派上位取代石砲火樹）｜
           <strong>⭐ A 級</strong>：<code>火焰骷髏頭 (#4439 盾：暈/沉/緩/石化 -30%，含皮里恩石化)</code>、<code>惡耗女妖 (#4438 頭：念力連擊等 +15%)</code>｜
           <strong>🟡 PVP／情境</strong>：<code>襤褸腐屍 (#4436 飾品)</code>、<code>屠殺腐屍 (#4435 鞋)</code>｜
-          <strong>⚪ 不替換現行畢業卡</strong>：<code>墮落大神官 (#4441 鞋 +6% 魔傷 &lt; 哥布靈王 +10%)</code>、<code>行妖術者 (#4440 武)</code>、<code>地獄貴賓狗 (#4437 飾)</code>。
+          <strong>⚪ 不替換現行畢業卡</strong>：<code>墮落大神官 (#4441 鞋 +6% 魔傷 &lt; 哥布靈王 +10%)</code>、<code>行妖術者 (#4440 武：INT+4 / 魔傷+5%)</code>、<code>地獄貴賓狗 (#4437 飾)</code>。
         </div>
       </div>
 
@@ -543,7 +543,7 @@
     <!-- ==================== TAB 3: EXP PENALTY ==================== -->
     <section class="panel" id="panel-exp">
       <div class="card">
-        <h2>📈 經驗等級懲罰機制（v2.15.0 引擎公式實測）</h2>
+        <h2>📈 經驗等級懲罰機制（v2.16.0 引擎公式實測）</h2>
         <div class="grid-2">
           <div class="callout green">
             <strong>Base EXP（角色等級）：越級打高怪「完全無懲罰」！</strong><br/>
@@ -560,7 +560,7 @@
           <strong>⚠️ 活動關卡經驗陷阱（洛陽元宵燈會／薑餅城聖誕慶典）：</strong>這兩張活動圖的引擎設定 <code>charExp = 0.02</code>，角色 Base/Job 經驗只有 <strong>2%</strong>，專門刷活動卡與扭蛋用，千萬別拿來練等！
         </div>
 
-        <h3>🗺️ 全關卡最佳練等區間＆經驗懲罰速查表（v2.15.0 完整對照）</h3>
+        <h3>🗺️ 全關卡最佳練等區間＆經驗懲罰速查表（v2.16.0 完整對照）</h3>
         <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">
           💡 判讀方式：<strong>「Base 開始懲罰」</strong>列顯示「部分低等小怪開始折半」→「<strong>全小怪折半（該換圖）</strong>」的門檻。越級打高等圖（Base Lv 低於表列下限）完全 100% 滿額！
         </p>
@@ -599,8 +599,8 @@
               <tr><td><span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d">T4</span></td><td><strong>人面獅身像 地下 5 樓</strong></td><td>怪 76–79 ／ 王 80–84</td><td><strong>Lv 76 – 83</strong></td><td>Lv 77 起 → <strong>Lv 80 全小怪折半</strong>（王至 Lv 84）</td><td><strong>Job 100（無懲罰）</strong></td><td>3.80× · 裝分 650（過法老王解鎖烏龜島）</td></tr>
               <tr><td><span class="tag" style="background:rgba(245,196,81,.22);color:#fcd34d">T4</span></td><td><strong>🐢 烏龜島（v2.10.0）</strong></td><td>怪 84–87 ／ 王 88–90</td><td><strong>Lv 84 – 90</strong></td><td>Lv 85 起 → <strong>Lv 88 全小怪折半</strong>（王至 Lv 90）</td><td><strong>Job 100（無懲罰）</strong></td><td>4.20× · 裝分 690（過烏龜將軍解鎖冰之洞窟）</td></tr>
               <tr style="background:rgba(56,189,248,.12)"><td><span class="tag" style="background:rgba(56,189,248,.32);color:#bae6fd">T4 頂</span></td><td><strong>🧊 冰之洞窟（v2.13.0）</strong></td><td>怪 90–94 ／ 王 94–95</td><td><strong>Lv 90 – 95</strong></td><td>Lv 91 起 → <strong>Lv 95 全小怪折半</strong>（王至 Lv 95）</td><td><strong>Job 100（無懲罰）</strong></td><td><strong>4.60×（一般遠征最高）</strong>· 裝分 730 · 單人 500% 速刷首選</td></tr>
-              <tr style="background:rgba(52,211,153,.07)"><td><span class="tag" style="background:rgba(52,211,153,.24);color:#6ee7b7">遠征</span></td><td><strong>深淵湖地下洞穴</strong></td><td>怪 76–79 ／ 王 78–80</td><td><strong>Lv 60 – 79</strong></td><td>Lv 77 起 → <strong>Lv 80 全小怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td><strong>3.65×</strong> · 無裝分門檻、敗北保留掉落，越級神圖！</td></tr>
-              <tr style="background:rgba(245,196,81,.12)"><td><span class="tag" style="background:rgba(245,196,81,.32);color:#fde047">遠征 頂</span></td><td><strong>⛪ 無名島修道院（v2.15.0）</strong></td><td>怪 95–98 ／ 王 97–99</td><td><strong>Lv 95 – 99</strong></td><td>Lv 96 起 → <strong>Lv 99 全小怪折半</strong>（MVP Lv 99 滿額）</td><td><strong>Job 100（無懲罰）</strong></td><td><strong>4.40×</strong> · 無裝分門檻、3 層大型遠征，Lv 95–99 終局無懲罰練等圖！</td></tr>
+              <tr style="background:rgba(52,211,153,.07)"><td><span class="tag" style="background:rgba(52,211,153,.24);color:#6ee7b7">遠征</span></td><td><strong>深淵湖地下洞穴</strong></td><td>怪 76–79 ／ 王 78–80</td><td><strong>Lv 60 – 79</strong></td><td>Lv 77 起 → <strong>Lv 80 全小怪折半</strong></td><td><strong>Job 100（無懲罰）</strong></td><td><strong>3.65× · 難度 Base EXP 1.5–3×</strong> · 無門檻、敗北保留掉落，越級神圖！</td></tr>
+              <tr style="background:rgba(245,196,81,.12)"><td><span class="tag" style="background:rgba(245,196,81,.32);color:#fde047">遠征 頂</span></td><td><strong>⛪ 無名島修道院（v2.16.0 上修）</strong></td><td>怪 95–98 ／ 王 97–99</td><td><strong>Lv 95 – 99</strong></td><td>Lv 96 起 → <strong>Lv 99 全小怪折半</strong>（MVP Lv 99 滿額）</td><td><strong>Job 100（無懲罰）</strong></td><td><strong>5.00×（全遊戲最高）· 難度 Base EXP 1.5–3×</strong> · 8 怪經驗全上修，Lv 95–99 終局練等神圖！</td></tr>
               <tr><td><span class="tag" style="background:rgba(251,113,133,.22);color:#fda4af">活動</span></td><td><strong>洛陽元宵燈會／薑餅城聖誕</strong></td><td>怪 26–30 ／ 68–72</td><td><strong>不建議練等</strong></td><td><code>charExp = 0.02</code>（僅 2% 經驗）</td><td>49（僅 2% 經驗）</td><td>專刷活動卡片／扭蛋道具用</td></tr>
             </tbody>
           </table>
@@ -610,8 +610,8 @@
         <ul class="clean">
           <li><strong>永遠挑「怪物最高等級 ≥ 你目前 Base Lv」的最高圖</strong>：越級打怪完全無懲罰！只要隊伍扛得住，直接跳級打<strong>深淵湖地下洞穴（無裝分門檻、3.65× 小怪經驗、敗北保留掉落）</strong>或<strong>夢羅克金字塔（全怪 Lv 44、2.25×）</strong>升級速度比同級圖快數十倍。</li>
           <li><strong>一轉 / 二轉衝 Job 50 別卡低階圖</strong>：一轉衝 Job 50 刷<strong>斐揚洞穴（Job Cap 49）</strong>；二轉衝 Job 50 刷<strong>古城（Job Cap 50）</strong>；進階二轉＆覺醒拳聖／悟靈士直接進任一 <strong>T4 圖或深淵湖（Job Cap 100）</strong>一路吃滿！</li>
-          <li><strong>Base Lv 90–99 終局衝等路線（v2.15.0 更新）</strong>：<strong>Lv 90–95</strong> 首選<strong>冰之洞窟</strong>（小怪 Lv 90–94、<code>4.60×</code> 最高倍率＋單人 500% 怪海速刷）；<strong>Lv 95–99</strong> 可轉戰新大型遠征<strong>無名島修道院</strong>（小怪 Lv 95–98、MVP 貝雷傑 Lv 99、<code>4.40×</code> 且無裝分門檻），全程無全怪折半懲罰直衝 99 滿等光環！</li>
-          <li><strong>多人組隊分工刷高等圖</strong>：主坦開坦克姿態拉怪、神官顧全隊血線、範圍職清怪＋遠程職打王，搭配 <a href="./guide.html?v=2.15.0#stages">關卡與掉落圖鑑 ↗</a> 即時查看各關最新等級與掉落。</li>
+          <li><strong>Base Lv 90–99 終局衝等路線（v2.16.0 更新）</strong>：<strong>Lv 90–95</strong> 首選<strong>冰之洞窟</strong>（小怪 Lv 90–94、<code>4.60×</code> 最高倍率＋單人 500% 怪海速刷）；<strong>Lv 95–99</strong> 可轉戰新大型遠征<strong>無名島修道院</strong>（小怪 Lv 95–98、MVP 貝雷傑 Lv 99、<code>5.00×</code> 且難度再乘 1.5–3× Base EXP、無裝分門檻），全程無全怪折半懲罰直衝 99 滿等光環！</li>
+          <li><strong>多人組隊分工刷高等圖</strong>：主坦開坦克姿態拉怪、神官顧全隊血線、範圍職清怪＋遠程職打王，搭配 <a href="./guide.html?v=2.16.0#stages">關卡與掉落圖鑑 ↗</a> 即時查看各關最新等級與掉落。</li>
         </ul>
       </div>
     </section>
@@ -619,7 +619,7 @@
     <!-- ==================== TAB 4: FULL PET CATALOG ==================== -->
     <section class="panel" id="panel-pets">
       <div class="card">
-        <h2>🐾 全 33 隻寵物完整圖鑑（v2.15.0 引擎實算：忠誠 1.0× vs 飾品滿配 1.5×）</h2>
+        <h2>🐾 全 33 隻寵物完整圖鑑（v2.16.0 引擎實算：忠誠 1.0× vs 飾品滿配 1.5×）</h2>
         <div class="callout green" style="margin-bottom:12px">
           <strong>核心公式：</strong>最終加成 ＝ 親密度倍率（普通 0.5× ／ 親密 0.75× ／ <strong>忠誠 910+ 為 1.0×</strong>）× <strong>寵物飾品 1.5×</strong>（僅可戴飾品之寵物適用）。<br/>
           所以<strong>哥布靈首領（+7.5% 傷）</strong>、<strong>土波利（+6% 傷）</strong>、<strong>波波利（-4.5% 受傷）</strong>戴上飾品後，單項數值反而贏過無飾品的 MVP 寵！
@@ -652,7 +652,7 @@
     <!-- ==================== TAB 5: COMBAT & BUILD TIPS ==================== -->
     <section class="panel" id="panel-combat">
       <div class="card" style="border-color:rgba(56,189,248,.45)">
-        <h2>🎯 三大流派實戰定位（v2.15.0 全 51 套實測配裝核心邏輯）</h2>
+        <h2>🎯 三大流派實戰定位（v2.16.0 全 51 套實測配裝核心邏輯）</h2>
         <div class="grid-2">
           <div class="stat-box" style="border-color:rgba(56,189,248,.45)">
             <div class="label">🌊 通關推圖流（clear）· 遠征隊長／節慶活動</div>
@@ -680,7 +680,7 @@
       </div>
 
       <div class="card">
-        <h2>⚔️ RO 倖存者 v2.15.0 實戰通關 6 大核心心法</h2>
+        <h2>⚔️ RO 倖存者 v2.16.0 實戰通關 6 大核心心法</h2>
         <div class="grid-2">
           <div class="stat-box" style="border-color:rgba(245,196,81,.45)">
             <div class="label">心法 0 · 技能封印 ＋ 關卡專注 ＋ 大型遠征累積選卡</div>
@@ -700,7 +700,7 @@
             <div class="label">心法 2 · 5 格技能與「零浪費天賦」（3 選 2 專精）</div>
             <div class="val" style="font-size:16px;color:var(--cyan)">100 點可不對稱分配 · 不點未裝技能！</div>
             <div class="sub">
-              進階二轉＆覺醒職（拳聖／悟靈士／忍者／神槍手）皆為 <strong>100 點雙專精</strong>（絕不跨 3 分支，可不對稱如 60/40、55/45）；<code>C6</code> 天賦 0 門檻且計入分支點數，點滿全域被動與已裝 5 招即可。一轉 50 點則<strong>自由跨三線</strong>依流派客製（詳見 <a href="./builds.html?v=2.15.0">配裝＋模擬天賦樹 ↗</a>）。
+              進階二轉＆覺醒職（拳聖／悟靈士／忍者／神槍手）皆為 <strong>100 點雙專精</strong>（絕不跨 3 分支，可不對稱如 60/40、55/45）；<code>C6</code> 天賦 0 門檻且計入分支點數，點滿全域被動與已裝 5 招即可。一轉 50 點則<strong>自由跨三線</strong>依流派客製（詳見 <a href="./builds.html?v=2.16.0">配裝＋模擬天賦樹 ↗</a>）。
             </div>
           </div>
           <div class="stat-box">
