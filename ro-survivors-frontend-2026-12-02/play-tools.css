@@ -458,3 +458,19 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
   #cp-tab-stats #cp-prim .prim-adjust {grid-template-columns:repeat(4,42px);justify-content:end}
   #cp-tab-stats #cp-prim .prim-adjust .prim-btn {width:42px;height:24px}
 }
+
+
+.ec-toolbar .ec-priority{box-sizing:border-box;min-height:44px;font:700 14px system-ui;color:white;background:#13325bed;border:1px solid #a9c6ea;border-radius:14px;padding:6px 8px;touch-action:manipulation}
+.ec-bot .ec-toolbar .ec-priority{color:#9feccc;background:#080e13;border-color:#405569;border-radius:3px}
+@media(max-width:540px){
+  .ec-panel .ec-toolbar{gap:3px}
+  .ec-panel .ec-toolbar .ec-mode-select{min-width:64px!important;width:64px;padding-inline:3px!important}
+  .ec-panel .ec-toolbar .ec-priority{width:96px;padding-inline:3px}
+  .ec-panel .ec-toolbar button{min-width:44px;padding-inline:4px;font-size:14px}
+  .ec-bot .ec-card .ec-toolbar{padding-inline:4px}
+}
+@media(max-width:365px){
+  .ec-panel .ec-toolbar{flex-wrap:wrap;width:calc(100vw - 24px);justify-content:center}
+  .ec-bot .ec-card .ec-toolbar{width:auto}
+  .ec-panel .ec-toolbar .ec-priority{order:1;flex-basis:100%}
+}

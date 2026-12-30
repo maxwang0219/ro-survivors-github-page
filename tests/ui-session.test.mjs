@@ -362,6 +362,32 @@ test("display limits redraws without slowing simulation, then restores input and
     attach(g,{round:1,plan:{rounds:2,viewMode,guard:true}});
     try{
       assert.equal(g._m7Q.button.disabled,true);
+      const picker=nodes.findLast(n=>n.className==="ec-priority"),plan=g._m7Q.plan;
+      assert.equal(picker.value,"boss");
+      picker.value="safe";picker.onchange();
+      assert.equal(picker.value,"boss");
+      plan.guard=false;
+      plan.stage="A";plan.byStage={A:{distance:"auto"},B:{strategy:"crowd"}};
+      for(const value of ["crowd","safe","boss"]){
+        let released=false;
+        g._m7Q.releaseFocus=()=>{released=true};
+        picker.value=value;picker.onchange();
+        assert.equal(plan.strategy,value);
+        assert.ok(released);
+        assert.deepEqual(plan.byStage,{A:{distance:"auto",strategy:value},B:{strategy:"crowd"}});
+      }
+      delete g._m7Q.releaseFocus;
+      Object.assign(g,{time:1,player:{x:0,y:0},pickups:[],enemies:[
+        ...Array.from({length:10},()=>({x:0,y:400})),{x:990,y:0,def:{boss:"mvp"}}
+      ]});
+      assert.ok(move(g)[0]>.9);
+      picker.value="crowd";picker.onchange();
+      assert.ok(move(g)[1]>.9,"change direction immediately without advancing time");
+      g.hp=5;g.pickups=[{kind:"meat",x:-180,y:0}];
+      picker.value="safe";picker.onchange();
+      assert.ok(move(g)[0]<-.9,"prioritize healing");
+      g.hp=8;
+      plan.guard=true;
       if(viewMode===2||viewMode===4){
         const session=g._m7Q, button=nodes.findLast(n=>n.className==="term-pause");
         button.onclick();
