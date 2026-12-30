@@ -424,21 +424,24 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 #cp-tab-stats #cp-prim .prim-row {
   grid-template-columns:auto minmax(0,1fr) auto;
   grid-template-areas:"name value cost" "adjust adjust adjust" "effect effect effect";
-  gap:6px 8px; padding:8px 0;
+  align-items:baseline;
+  gap:3px 8px; padding:5px 0;
 }
-#cp-prim .prim-name {grid-area:name}
-#cp-prim .prim-val {grid-area:value;overflow-wrap:anywhere}
-#cp-prim .prim-cost {grid-area:cost}
-#cp-prim .prim-effect {grid-area:effect}
-#cp-prim .prim-adjust {grid-area:adjust;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-#cp-prim .prim-adjust .prim-btn {width:100%;height:44px;font-size:15px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#cp-prim .prim-name {grid-area:name;font-size:15px;line-height:1.2}
+#cp-prim .prim-val {grid-area:value;overflow-wrap:anywhere;font-size:20px;line-height:1.15;font-weight:900;color:#162a52;letter-spacing:-0.01em}
+#cp-prim .prim-val .prim-bonus {font-size:17px;font-weight:800;color:#1d5bd6;margin-left:3px}
+#cp-prim .prim-cost {grid-area:cost;font-size:12px}
+#cp-tab-stats #cp-prim .prim-effect {grid-area:effect;font-size:12.5px;line-height:1.4}
+#cp-prim .prim-adjust {grid-area:adjust;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#cp-prim .prim-adjust .prim-btn {width:100%;height:28px;font-size:13px;border-radius:6px;box-shadow:0 1px #bcc7e6;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #cp-prim .prim-adjust .prim-btn[data-d^="-"] {color:#334d81}
 #cp-prim .prim-adjust .prim-btn[data-d="10"] {
-  color:white;background:linear-gradient(#799ce2,#3859a5);border-color:#2f4a8a;box-shadow:0 2px #2f4a8a;text-shadow:1px 1px 0 #1d2d57;
+  color:white;background:linear-gradient(#799ce2,#3859a5);border-color:#2f4a8a;box-shadow:0 1px #2f4a8a;text-shadow:1px 1px 0 #1d2d57;
 }
 @container (min-width:426px) {
   #cp-tab-stats #cp-prim .prim-row {
-    grid-template-columns:auto minmax(0,1fr) minmax(194px,46%) auto;
+    grid-template-columns:auto minmax(0,1fr) minmax(168px,40%) auto;
     grid-template-areas:"name value adjust cost" "effect effect effect effect";
+    align-items:center;
   }
 }
