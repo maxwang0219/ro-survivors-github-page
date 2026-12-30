@@ -752,13 +752,14 @@ function HI(a) {
   game.abbeyControlEnd=end;
 }
 // Location is a sparse index, never a second copy of any item or currency.
-let cachedFlowWeapons;
+let cachedFlowWeapons,cachedFlowEquipment;
+const flowEquipmentCatalog=()=>cachedFlowEquipment??=[...new Set(We.filter(t=>t.tier===4).flatMap(t=>
+  [...t.monsters,...t.minis.map(o=>o.id),t.mvp.id].flatMap(o=>(qi[o]??[]).map(i=>i.id))
+))].filter(i=>Ae[i]?.slot&&!Ae[i].starter);
 const flowWeaponRules={
-  learningRuleset:()=>String(EV.commit||"")+"-gem-focus-v1",
-  canUseWeapon:Ao,twoHand:Vo,
-  weaponCatalog:()=>cachedFlowWeapons??=[...new Set(We.filter(t=>t.tier===4).flatMap(t=>
-    [...t.monsters,...t.minis.map(o=>o.id),t.mvp.id].flatMap(o=>(qi[o]??[]).map(i=>i.id))
-  ))].filter(i=>Ae[i]?.slot==="weapon"&&!Ae[i].starter)
+  learningRuleset:()=>String(EV.commit||"")+"-equipment-focus-v1",
+  canUseWeapon:Ao,twoHand:Vo,equipmentCatalog:flowEquipmentCatalog,
+  weaponCatalog:()=>cachedFlowWeapons??=flowEquipmentCatalog().filter(i=>Ae[i]?.slot==="weapon")
 };
 function bagBlocked(hero){
   return new Set(Tn().filter(c=>c.id!==hero.id).flatMap(c=>Object.values(c.equipped||{})));

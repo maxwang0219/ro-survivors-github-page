@@ -2704,6 +2704,102 @@ function gearTrial(ctx,hero,spec,slot,old,id,strict){
   return {trial,win};
 }
 
+// Compare equivalent T4 items with the actual final selected focus, deity,
+// talent tree, cards and gems. This is a numerical estimate, not battle DPS.
+// The inventory scan is limited to owned, empty, socket-compatible items;
+// requirements, manual locks and existing protected hands stay unchanged.
+export function equipmentFocusValue(ctx,stats,spec,mode,profile,job){
+  const power=skillPower(ctx,spec.skill),p=waveHeadProfile(ctx,mode,spec,profile,null),ext=stats.ext||{};
+  const attack=attackPower(stats,power);
+  if(!(attack>0)||!(stats.maxHp>0))return null;
+  const physical=power==="powerHybrid"?.5:power==="powerMagic"?0:1;
+  const magic=1-physical,boss=Math.min(1,Math.max(0,p.boss||0));
+  const mobShare=p.crowd/(p.crowd+boss||1);
+  const incomingPhysical=(1-(ext.physicalResist||0))*(1+(2*mobShare-1)*(ext.aliceGuard||0));
+  const incomingMagic=(1-(ext.magicResist||0))*(1-(ext.magicWardChance||0))*(mode==="raid"?1-(ext.spellBreakChance||0):1);
+  const exposure=Math.max(.05,incomingPhysical*(1-p.magic)+incomingMagic*p.magic);
+  const life=stats.maxHp*(1+(stats.armor||0)/100)/
+    ((1-Math.min(.6,stats.damageReduction||0))*(1-Math.min(.5,stats.flee||0)*(mode==="raid"?1-p.magic:1))*exposure);
+  const mastery=usesMastery(ctx,spec);
+  const rhythm=mode==="boss"?Math.log(expectedCrit(stats,stats.critChance,stats.critMult,mastery))+p.cycle*Math.log1p(Math.max(0,stats.haste||0)):headOutput(stats,p,mastery);
+  const output=Math.log(attack)+Math.log(stats.damageMult||1)+rhythm+
+    boss*(Math.log(stats.bossUndeadMult||1)+Math.log(stats.bossEliteMult||1)+physical*Math.log1p(ext.physicalBossDamage||0))+
+    physical*Math.log1p(ext.physicalDamage||0)+Math.log1p(magic*boss*(ext.magicBossDamage||0))+
+    Math.log1p(physical*(1-boss)*(ext.physicalMobDamage||0))+
+    (power==="powerRanged"?Math.log1p(ext.xmasRangedPhysicalDamage||0):0)+
+    (["arrow_vulcan","dissonance"].includes(spec.skill)?Math.log1p(ext.performerDamage||0):0)+
+    (["fire_pillar","meteor_storm"].includes(spec.skill)?Math.log1p(ext.wizardFireDamage||0):0)+
+    (spec.skill==="advanced_martyr"?Math.log(78+.1*stats.maxHp):0);
+  const large=mode==="raid"?raidLargeShare(ctx,ctx.flowStage??ctx.raidStage,boss):mode==="boss"?1:0;
+  const timing=spellTiming(ctx.skillRegistry?.[spec.skill]);
+  let cast=0;
+  if(timing){
+    const cd=timing.cd/(1+Math.max(0,stats.haste||0)),base=timing.cast*Math.max(0,1-(stats.dex||0)/timing.dex);
+    cast=Math.log((base+cd)/Math.max(.001,base*Math.max(0,1-(ext.darkIllusion||0))+cd));
+  }
+  const focusContext=abbeyContext(ctx,{...spec,skillIds:[spec.skill]},mode,null,p);
+  const value=output+focusContext.score(stats)+physical*(large??0)*Math.log1p(ext.physicalLargeDamage||0)+cast+
+    p.move*Math.log(stats.speedMult||1)+p.life*(Math.log(life)+Math.log1p(5*(stats.regen||0)/stats.maxHp));
+  return Number.isFinite(value)&&Number.isFinite(life)?{value,life,hp:stats.maxHp,dr:stats.damageReduction??0,speed:stats.speedMult??1}:null;
+}
+export function reviewManagedEquipment(ctx,hero,job,mode,spec,profile,history,used){
+  if(!ctx.equipmentCatalog||!ctx.stats||!ctx.gearRules||!ctx.flowSkills||!ctx.equipItem||!ctx.unequipHolder||
+     !ctx.skillRegistry?.[spec.skill]||spec.skill!==spec.deity)return "";
+  const choices=ctx.flowSkills(hero);
+  if(!choices.get(spec.skill)?.deity||!spec.skillIds.every(id=>choices.has(id)))return "";
+  const jobEntry=LOADOUT_JOBS.find(j=>j.id===job);
+  if(!jobEntry)return "";
+  const catalog=new Set(ctx.equipmentCatalog()),notes=[];
+  // Retain existing fixed boss-mask handling on previously applied outfits.
+  if(mode==="boss"&&spec.gear.head_mid?.[0]===5090){
+    const fixedNote=compareGear(ctx,hero,spec,profile,used,[{slot:"head_mid",primary:5090}],job,mode);
+    if(fixedNote&&hero.inventory.find(x=>x.uid===hero.equipped.head_mid)?.itemId===5090)notes.push(fixedNote);
+  }
+  const score=h=>equipmentFocusValue(ctx,ctx.stats(h),spec,mode,profile,job);
+  const baseline=score(hero);if(!baseline)return "";
+  const manualWeapon=mode==="raid"&&job==="assassin_cross"?raidWeapon(ctx,hero)!=="auto":
+    (ctx.pendingWeapons?.[weaponKey(hero,job,mode)]??savedWeapon(ctx,weaponKey(hero,job,mode)))!=="auto";
+  let current=baseline;
+  // Each candidate receives the same sockets; use the original whole-outfit
+  // survival floor, not an accumulating 5% loss at each slot.
+  for(const slot of SLOTS){
+    const uid=hero.equipped[slot],old=hero.inventory.find(x=>x.uid===uid),def=ctx.itemsRegistry[old?.itemId];
+    if(!old||!def||old.locked||old.unid||old.tier!==4||old.quality!==5||!Array.isArray(old.cards))continue;
+    if(slot==="weapon"&&(manualWeapon||fixedLoadoutWeapon(jobEntry,mode)||job==="assassin_cross"&&mode==="raid"))continue;
+    if(slot==="shield"&&def.slot==="weapon")continue;
+    if(slot==="head_mid"&&mode==="boss"&&spec.gear.head_mid?.[0]===5090)continue;
+    if(slot==="head_low"&&job==="assassin_cross"&&mode==="clear")continue;
+    const ids=[...new Set(hero.inventory.filter(x=>x.itemId!==old.itemId&&catalog.has(x.itemId)&&!x.locked&&!x.unid&&x.tier===4&&x.quality===5).map(x=>x.itemId))];
+    let best=null;
+    for(const id of ids){
+      const candidate=ctx.itemsRegistry[id];
+      if(!candidate||candidate.slot!==def.slot||def.slot==="weapon"&&(candidate.wtype!==def.wtype||ctx.twoHand?.(candidate)!==ctx.twoHand?.(def))||
+         ctx.canUseWeapon&&!ctx.canUseWeapon(hero,candidate))continue;
+      const pool=ctx.gearRules.pool(id,hero.job,4).map(canonicalSkill);
+      const preferred=[spec.skill,...spec.skillIds].find(k=>pool.includes(k));
+      const trialSpec=preferred?{...spec,slotAffixes:{...spec.slotAffixes,[slot]:[preferred]}}:spec;
+      // verifyKit expects the current bound affix. Never swap to a different
+      // affix unless the whole kit was explicitly rebuilt for that skill.
+      if(preferred&&!slotSkills(spec,slot).map(canonicalSkill).includes(preferred))continue;
+      const option=gearTrial(ctx,hero,trialSpec,slot,old,id,true);if(!option)continue;
+      const valid=ctx.flowSkills(option.trial);
+      if(!valid.get(spec.skill)?.deity||!spec.skillIds.every(k=>valid.has(k)))continue;
+      const after=score(option.trial);
+      if(!after||after.hp<baseline.hp*.95-1e-8||after.life<baseline.life*.95-1e-8)continue;
+      if(mode==="raid"&&baseline.dr>=.6-1e-9&&after.dr<.6-1e-9||
+         mode==="raid"&&profile.raidLoss&&after.speed<baseline.speed)continue;
+      // Small estimated differences are not sufficient to disturb a proven outfit.
+      if(after.value<=current.value+Math.log(1.01)||best&&after.value<=best.after.value)continue;
+      best={...option,after};
+    }
+    if(!best)continue;
+    hero.inventory=best.trial.inventory;hero.equipped=best.trial.equipped;
+    used?.delete(old.uid);used?.add(best.win.uid);current=best.after;
+    notes.push((SLOT_LABELS[slot]||slot)+"改用 "+(ctx.gearName?.(best.win.itemId)||"#"+best.win.itemId));
+  }
+  return notes.length?"全身裝備依 "+(ctx.skillName?.(spec.skill)||SKILL_ZH[spec.skill]||spec.skill)+" 及神祈評估："+notes.join("、"):"";
+}
+
 export function adaptOutfit(ctx,hero,job,mode,spec,profile,history,used){
   if(mode==="raid")profile=raidAttackProfile(ctx,spec,profile);
   const rules=outfitRules(spec,mode==="raid"?"clear":mode,job,profile,mode==="raid"?null:history);
@@ -3477,8 +3573,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const k=hole.item.jewels[hole.i];
     if(k?.startsWith("b.dr.")){allocated++;dr+=[.005,.0075,.01,.0125,.015][Number(k.at(-1))];}
   }
-  const headNote=adaptHeads(ctx,draft,job.id,mode,spec,profile);
-  const outfitNote=adaptOutfit(ctx,draft,job.id,mode,spec,profile,history);
+  const headNote=ctx.equipmentCatalog?"":adaptHeads(ctx,draft,job.id,mode,spec,profile);
+  const outfitNote=ctx.equipmentCatalog?"":adaptOutfit(ctx,draft,job.id,mode,spec,profile,history);
   if(outfitNote){
     changed=true;
     if(meta)meta.note+=" · "+outfitNote;
@@ -3549,6 +3645,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       return false;
     }
     changed ||= settled.changed>0;
+    const gearNote=reviewManagedEquipment({...ctx,flowStage:stage},draft,job.id,mode,final,profile,history);
+    if(gearNote){changed=true;if(meta)meta.note+=" · "+gearNote}
     if(final.slotAffixes)try{verifyKit(ctx,draft,final)}catch(error){
       if(beforePlan&&ctx.session?.plan){Object.assign(ctx.session.plan,beforePlan);ctx.session.flowLast=beforeFlowLast}
       if(meta)meta.note=error.message;return false;
@@ -3916,9 +4014,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     }
   }
   restoreUnfilled(stashJewels);
-  const headNote=adaptHeads(ctx,target,jobEntry.id,mode,spec,profile,usedUids);
+  const headNote=ctx.equipmentCatalog?"":adaptHeads(ctx,target,jobEntry.id,mode,spec,profile,usedUids);
   if(headNote)cardNote+=" · "+headNote;
-  const outfitNote=adaptOutfit(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
+  const outfitNote=ctx.equipmentCatalog?"":adaptOutfit(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(outfitNote)cardNote+=" · "+outfitNote;
   const talentNote=spec.bossKit||spec.manualPick&&mode==="raid"?"":tuneFlowTalents(ctx,target,jobEntry,mode,spec,history,profile);
   if(spec.calibration?.skillReason)cardNote+=" · "+spec.calibration.skillReason;
@@ -3960,6 +4058,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     jewelCount+=settled.changed;
     if(settled.missing.length&&!ctx.preview)throw Error("缺少正確技能寶石，已保留原配裝："+settled.missing.join("、"));
   }
+  const reviewedGear=reviewManagedEquipment(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
+  if(reviewedGear)cardNote+=" · "+reviewedGear;
   if(linked&&!ctx.preview)verifyKit(ctx,target,spec);
   persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.confirmedStats);
   notifySupply(ctx,target,added,deliveredCards);
