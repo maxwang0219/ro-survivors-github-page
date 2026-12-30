@@ -497,3 +497,18 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
   .ec-bot .ec-card .ec-toolbar>select{padding-inline:2px 11px!important;
     background-position:calc(100% - 7px) center,calc(100% - 3px) center!important}
 }
+
+
+/* Settled retained equipment: one accessible, expandable row per equipment slot. */
+.run-loot-panel .rl-kept-part{border-bottom:1px solid #233648}
+.run-loot-panel .rl-kept-summary{display:flex;gap:6px;align-items:center;justify-content:space-between;
+  min-height:44px;line-height:1.4;margin:0;padding:8px 0;color:#dceaff;list-style:none;box-sizing:border-box;font-size:15px}
+.run-loot-panel .rl-kept-summary::-webkit-details-marker{display:none}
+.run-loot-panel .rl-kept-summary::before{content:"▸";color:#95ebd1;flex:none}
+.run-loot-panel .rl-kept-part[open]>.rl-kept-summary::before{content:"▾"}
+.run-loot-panel .rl-kept-summary span{flex:1;min-width:0}
+.run-loot-panel .rl-kept-summary b{text-align:right;max-width:62%;overflow-wrap:anywhere;font-size:14px}
+.run-loot-panel .rl-kept-list{margin:0 0 8px 10px;padding-left:10px;border-left:2px solid #314c60}
+.run-loot-panel .rl-kept-item{padding:7px 0;gap:2px 8px}
+.run-loot-panel .rl-kept-item small{font-size:13px}
+.run-loot-panel .rl-kept-legacy{padding:8px 0;color:#ffdc89}

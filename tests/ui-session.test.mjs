@@ -942,3 +942,54 @@ test("retro toolbar follows the five speed columns, preserves paused exit and re
     assert.match(css,/\.ec-bot \.ec-card \.ec-toolbar>select\{[^}]*width:100%!important;min-width:0!important;max-width:none!important/);
   }finally{stop(g)}
 });
+
+test("settled retained equipment records only received drops, groups exact rolls and survives resume",async t=>{
+  const {z3:checkpoint,z4:readTraining,retainedGearDetails}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const oldDoc=globalThis.document,oldStore=Object.getOwnPropertyDescriptor(globalThis,"localStorage"),store=new Map();
+  globalThis.document={getElementById:()=>null};
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}});
+  t.after(()=>{globalThis.document=oldDoc;if(oldStore)Object.defineProperty(globalThis,"localStorage",oldStore);else delete globalThis.localStorage});
+  const plan={stage:"field",rounds:5,skills:[],targets:[]},receipt=indices=>new Map(indices.map(i=>[i,"uid"+i]));
+  const weapon={id:1262,tier:4,quality:5,affixes:[{stat:"str",value:4},{stat:"skill",skill:"sonic_blow",value:.2}]};
+  const otherRoll={...weapon,affixes:[{stat:"dex",value:4},{stat:"skill",skill:"sonic_blow",value:.19}]};
+  const head={id:5013,tier:4,quality:5,affixes:[{stat:"skill",skill:"storm_gust",value:.19}]};
+  const unid={id:2353,tier:4,quality:5,unid:true,affixes:[{stat:"skill",skill:"secret",value:.2}]};
+  const slot=id=>({1262:"weapon",5013:"head_top",2353:"armor",1370:"weapon"})[id];
+  const start={id:"hero",round:1,plan,difficulty:{},timing:{current:1000,total:0,count:0},button:{remove(){}},clock:{sample(){},dispose(){}}};
+  const settle=(session,drops,received)=>{
+    const g={_m7Q:session,runLoot:drops,runCards:[]};
+    finish(g,()=>{},receipt(received),slot,{won:true,label:"field",sale:{sold:new Set([4]),points:50},legend:()=>false,card:()=>({})});
+    clearInterval(g._m7Q.timer);delete g._m7Q.timer;
+    return g._m7Q;
+  };
+  const a=settle(start,[weapon,structuredClone(weapon),otherRoll,head,{...weapon,id:1370},unid],[0,1,2,3,5]);
+  assert.equal(a.report.kept,5);assert.deepEqual(a.report.gear.weapon,{19:1,20:2});
+  let list=retainedGearDetails(a.report,"weapon");
+  assert.equal(list.recorded,3);assert.equal(list.missing,0);assert.equal(list.items.length,2);
+  assert.equal(list.items.find(x=>x.pct===20).qty,2);assert.ok(list.items.every(x=>x.item.id===1262));
+  assert.equal(retainedGearDetails(a.report,"head").items[0].part,"head_top");
+  assert.deepEqual(retainedGearDetails(a.report,"armor").items[0].item.affixes,[],"unidentified rolls stay hidden");
+  const snap=JSON.parse(JSON.stringify(checkpoint(a)));snap.round=2;
+  const resumed=readTraining("hero",{stage:"field",leiji:snap});
+  assert.deepEqual(resumed.report.keptDetails,a.report.keptDetails);
+  const b=settle({...resumed,button:{remove(){}},clock:{sample(){},dispose(){}}},[weapon],[0]);
+  list=retainedGearDetails(b.report,"weapon");
+  assert.equal(list.total,4);assert.equal(list.items.find(x=>x.pct===20).qty,3);
+  const book=JSON.parse(store.get("ro.results.v2.hero"));
+  assert.equal(book.recent[0].kept,6);
+  assert.ok(!book.recent[0].keptDetails&&!book.stages[0].keptDetails,"historical aggregate records do not duplicate the active-session list");
+});
+
+test("retained equipment preserves legacy totals, accurately labels unrecorded items and ignores malformed details",async()=>{
+  const {recordRetainedGear,retainedGearDetails}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const report={gear:{weapon:{19:63,20:32}}};
+  assert.deepEqual(retainedGearDetails(report,"weapon"),{total:95,recorded:0,missing:95,items:[]});
+  const weapon={id:1262,tier:4,quality:5,affixes:[{stat:"skill",skill:"sonic_blow",value:.2}]};
+  recordRetainedGear(report,"weapon","weapon",weapon);
+  report.gear.weapon[20]++;
+  report.keptDetails.weapon.invalid=1;
+  const list=retainedGearDetails(JSON.parse(JSON.stringify(report)),"weapon");
+  assert.equal(list.total,96);assert.equal(list.recorded,1);assert.equal(list.missing,95);
+  assert.deepEqual(list.items[0].item.affixes,weapon.affixes);
+  assert.equal(retainedGearDetails(report,"shoes").total,0);
+});
