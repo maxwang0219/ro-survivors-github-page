@@ -63,7 +63,7 @@ test("syncSocketRows syncs all 51 profiles' 10-slot cards with upper JOBS/RAID_B
   );
   assert.equal(hpClear["頭中"], "墨蛇君 ×2");
   assert.equal(hpClear["護甲"], "水晶龍 ×2");
-  assert.equal(hpClear["飾品 2"], "火焰龜 ＋ 貝雷傑");
+  assert.equal(hpClear["飾品 2"], "貝雷傑 ×2");
 
   const hwClear = Object.fromEntries(
     ctx.syncSocketRows(
@@ -73,7 +73,7 @@ test("syncSocketRows syncs all 51 profiles' 10-slot cards with upper JOBS/RAID_B
   );
   assert.equal(hwClear["頭中"], "墨蛇君 ×2");
   assert.equal(hwClear["護甲"], "水晶龍 ×2");
-  assert.equal(hwClear["飾品 2"], "火焰龜 ＋ 貝雷傑");
+  assert.equal(hwClear["飾品 2"], "貝雷傑 ×2");
 
   const sniperClear = Object.fromEntries(
     ctx.syncSocketRows(

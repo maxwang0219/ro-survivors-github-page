@@ -368,7 +368,8 @@ export function raidBlue(pair,slot,mode,job,history){
   return pair;
 }
 const waveYellowSkills=new Set(["huuma","lightning_strike","desperado","spread_attack"]);
-const waveCards=[4331,4225,4418,4297];
+const waveCards=[4331,4225,4418,4297,4145];
+const abbeyWeaponIds=[4147,4121,4305,4137,4140,4126,4440];
 // Match isRangedPhysicalSkill in the game, including the Taekwon exceptions.
 export function waveRanged(id,tags){
   return !!tags?.includes("physical")&&!["melee","magic","hybrid"].some(t=>tags.includes(t))&&
@@ -377,10 +378,10 @@ export function waveRanged(id,tags){
 // Share the inventory across both hands, comparing multisets rather than
 // socket permutations. Keep leech, unique magic cards and procs in place.
 const waveWeaponIds=[4147,4305,4121,4155,4246,4140,4126,4137,4318];
-export function waveWeaponPlans(n,{physicalShare,ranged,raid,pressure,slow}){
+export function waveWeaponPlans(n,{physicalShare,ranged,raid,pressure,slow,necromancer=false}){
   const plans=new Map();
   const add=row=>plans.set(row.slice().sort().join(),row);
-  const pool=[4147,4121,4155,4246];
+  const pool=[4147,4121,4155,4246,...(necromancer?[4440]:[])];
   if(physicalShare>0)pool.push(4305);
   for(const id of pool)for(const count of [1,2,3,n]){
     if(count<=n)add(Array(count).fill(4147).concat(Array(n-count).fill(id)));
@@ -1149,8 +1150,8 @@ function effectSignature(card){
 // Abbey extension effects are not interchangeable with arbitrary new effect groups.
 // Re-review the card if upstream changes its socket, unique flag or bonus signature.
 const abbeyEffects=new Map([
-  [4145,"accessory|false|41,0.15|93,0.05"],[4441,"shoes|false|93,0.06"],
-  [4440,"weapon|false|38,1|93,0.05"],[4435,"shoes|false|94,0.03|95,3|27,0.03"],
+  [4145,"accessory|false|41,0.15|2,0.05|93,0.05"],[4441,"shoes|false|93,0.06"],
+  [4440,"weapon|false|38,4|93,0.05"],[4435,"shoes|false|94,0.03|95,3|27,0.03"],
   [4436,"accessory|false|94,0.05|7,0.03"],[4437,"accessory|false|7,0.02|33,0.2"],
   [4438,"headgear|false|96,0.15"],[4439,"shield|false|97,0.3"]
 ]);
@@ -1227,11 +1228,10 @@ export function abbeyContext(ctx,spec,mode,history,profile){
 }
 // Use flexible sockets only. Preserve revival, drain, Time Holder, dedicated MVP and proc cards.
 function abbeyOptions(original,slot,mode,info,history){
-  if(original===4145)return [mode==="boss"?4331:4225];
+  if(original===4145)return []; // Compare all ordinary accessory sockets together.
   if(original===4438)return [4330];
   if([4331,4225,4418,4297].includes(original)){
     const ids=[];
-    if(info.magic>0)ids.push(4145);
     if(info.human>0)ids.push(4436);
     if(mode!=="boss"&&history?.meat>0)ids.push(4437);
     return ids;
@@ -1243,7 +1243,6 @@ function abbeyOptions(original,slot,mode,info,history){
     return ids;
   }
   if(slot==="shield"&&[4128,4138].includes(original)&&info.pressure>0)return [4439];
-  if(slot==="weapon"&&[4147,4121,4305].includes(original)&&info.magic>0)return [4440];
   if(slot.startsWith("head_")&&[4330,4148].includes(original)&&info.soul>0)return [4438];
   return [];
 }
@@ -1385,7 +1384,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   if(green.length)planGreen(ctx,draft,green,stock,mode,spec,history).forEach((key,k)=>{
     const {item,i}=green[k];item.jewels[i]=available(key);
   });
-  const focus=desired("weapon").find(key=>key.startsWith("r."))?.split(".")[1]||spec.skill;
+  const focus=spec.skill||desired("weapon").find(key=>key.startsWith("r."))?.split(".")[1];
   const tags=ctx.skillRegistry?.[focus]?.tags||[];
   const hybrid=tags.includes("hybrid")||focus==="advanced_acid_bomb"||focus==="advanced_soul_rend";
   const magic=tags.includes("magic")||(!tags.length&&spec.primaryStats.includes("int"));
@@ -1394,7 +1393,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   const power=(mode!=="boss"?spec.wavePower??skillPower(ctx,focus):null)??(hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee");
   const defend=mode!=="raid"&&history?.style==="防禦",attack=mode==="raid"||history?.style==="攻擊";
   const profile=waveHeadProfile(ctx,mode,spec,scoringProfile(mode,activeParty(target,mode,ctx),history),history);
-  const abbey=abbeyContext(ctx,spec,mode,history,profile);
+  const abbey=abbeyContext(ctx,mode==="boss"&&!(history?.n>=3)?{...spec,skillIds:[focus]}:spec,mode,history,profile);
   const physicalShare=hybrid?.5:magic?0:1;
   const raid=mode==="raid";
   const [mob=0,mini=0,mvp=0]=history?.rx||[];
@@ -1485,7 +1484,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       const original=row[i];
       if(mode==="raid"&&((slot==="armor"&&i===0)||slot==="acc1"&&[4144,4384].includes(original)||slot==="shoes"&&original===4123))continue;
       let options=[];
-      if(mode!=="boss"&&slot.startsWith("acc")&&[4144,4384,4145].includes(original))continue;
+      if(slot.startsWith("acc")&&[4144,4384,4145].includes(original))continue;
       if(!original || (scan.changes.has(original)&&!measurable(ctx.cardsRegistry[original])))continue;
       if(defend&&slot==="shoes"&&original===300297)options=[4123,4378];
       if(slot==="shield"&&shieldPool.includes(original)&&expectedCardCompound(ctx,slot,gear[slot])==="shield"){
@@ -1515,7 +1514,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(mode==="raid"&&slot.startsWith("head_")&&[4148,4330,4372,4112].includes(original)){
         options.push(4148,4330,4109,4229);
       }
-      if(mode==="raid"&&slot==="weapon"&&original===4147&&row.filter(id=>id===4147).length===1)continue;
+      if(mode!=="boss"&&slot==="weapon"&&original===4147&&row.filter(id=>id===4147).length===1)continue;
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
       if(measurable(ctx.cardsRegistry[original])&&!(raidWeapon&&[4126,4140,4137].includes(original))){
@@ -1523,7 +1522,14 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
         if(protect)options.push(worn);
       }
       const special=abbeyOptions(original,slot,mode,abbey,history);
-      for(const id of special)if(!abbeyEffects.has(id)||extra[slot]?.includes(id))options.push(id);
+      if(expectedCardCompound(ctx,slot,gear[slot])==="weapon"&&abbeyWeaponIds.includes(original)){
+        if((magic||hybrid)&&measurable(ctx.cardsRegistry[4440])){
+          special.push(4440);
+          if(mode==="boss")options.push(4137,4121);
+        }else if(mode==="boss"&&[4137,4121,4440].includes(original))options.push(4140,4126);
+        if(original===4440)options.push(...(mode==="boss"?[4137,4140,4126]:[4147,4121,4305]));
+      }
+      for(const id of special)if(!abbeyEffects.has(id)||extra[slot]?.includes(id)||id===4440&&expectedCardCompound(ctx,slot,gear[slot])==="weapon")options.push(id);
       if(body&&slot==="garment"&&[4303,4183,4174].includes(original)){
         if(!body.stable&&!body.risk&&(original!==4303||whisper))continue;
         options=body.risk?[4183,4174,4525,4129]:[4183,4129];
@@ -1548,7 +1554,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
         if(abbeyEffects.has(id)){
           if(!special.includes(id)||!measurable(ctx.cardsRegistry[id]))continue;
           // Avoid concentrating conditional effects in every flexible socket.
-          if(Object.values(cards).some(row=>row.includes(id)))continue;
+          if(id!==4440&&Object.values(cards).some(row=>row.includes(id)))continue;
         }
         if(fresh&&(!measurable(ctx.cardsRegistry[id])||(!ctx.makeOwnerItem&&!(free[id]>0))||(!special.includes(id)&&!measurable(ctx.cardsRegistry[original]))))continue;
         if(id===original||ctx.cardsRegistry[id]?.compound!==expectedCardCompound(ctx,slot,gear[slot])||(!ctx.isOwner&&!(free[id]>0)))continue;
@@ -1562,19 +1568,18 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   }
   // Re-evaluate the complete crit/damage split after other cards are settled.
   if(!accessoriesOnly)optimizeSplit(["head_top","head_mid","head_low"],4330,4148,6);
-  if(mode==="boss")optimizeSplit(["acc1","acc2"],4331,4225,katar?2:3);
-  if(mode!=="boss"){
-    // Keep Osiris, Hydrolancer, Beelzebub and conditional effects in place.
-    // At most three flexible sockets: 20 unordered mixes, evaluated after
-    // the six headgear sockets and their crit gems have been settled.
+  {
+    // Keep revival, ward and conditional effects in place. Compare all flexible
+    // sockets jointly, including Beelzebub's actual haste even on physical skills.
+    // Known revised signatures are eligible; unknown future signatures stay locked.
     const holes=[];
     const available={...free};
     for(const slot of ["acc1","acc2"])for(const [i,id] of (cards[slot]||[]).entries()){
-      if(!waveCards.includes(id)||scan.changes.has(id))continue;
+      if(!waveCards.includes(id)||scan.changes.has(id)&&!measurable(ctx.cardsRegistry[id]))continue;
       holes.push({slot,i,id});available[id]=(available[id]||0)+1;
     }
     const options=waveCards.filter(id=>ctx.cardsRegistry[id]?.compound==="accessory"&&
-      !scan.changes.has(id)&&(id!==4297||ranged));
+      (!scan.changes.has(id)||measurable(ctx.cardsRegistry[id]))&&(id!==4297||ranged));
     if(holes.length&&holes.length<=3&&options.length){
       const original=holes.map(h=>h.id);
       let winner=original,high=score();
@@ -1596,6 +1601,8 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       }
       compare(0);
       set(winner);
+      for(const id of original)free[id]=(free[id]||0)+1;
+      for(const id of winner)free[id]=(free[id]||0)-1;
     }
   }
 
@@ -1644,18 +1651,18 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const dual=cards.shield?.length===4&&gear.shield&&expectedCardCompound(ctx,"shield",gear.shield)==="weapon";
     const slots=dual?["weapon","shield"]:["weapon"];
     const holes=slots.flatMap(slot=>(cards[slot]||[]).map((id,i)=>({slot,i,id})))
-      .filter(h=>waveWeaponIds.includes(h.id)&&!scan.changes.has(h.id));
+      .filter(h=>(waveWeaponIds.includes(h.id)&&!scan.changes.has(h.id)||h.id===4440&&measurable(ctx.cardsRegistry[h.id])));
     if(holes.length&&slots.every(slot=>cards[slot]?.length===4)){
       const available={...free};
       for(const h of holes)available[h.id]=(available[h.id]||0)+1;
       const set=row=>holes.forEach(({slot,i},k)=>cards[slot][i]=row[k]);
       let winner=holes.map(h=>h.id),high=score()+.005;
-      for(const row of waveWeaponPlans(holes.length,{physicalShare,ranged,raid,pressure:bossPressure,slow:profile.slow})){
+      for(const row of waveWeaponPlans(holes.length,{physicalShare,ranged,raid,pressure:bossPressure,slow:profile.slow,necromancer:(magic||hybrid)&&measurable(ctx.cardsRegistry[4440])})){
         const need={};
         if(row.some(id=>{
           need[id]=(need[id]||0)+1;
           const def=ctx.cardsRegistry[id];
-          return def?.compound!=="weapon"||scan.changes.has(id)||def.uniquePerCharacter&&need[id]>1||
+          return def?.compound!=="weapon"||scan.changes.has(id)&&(id!==4440||!measurable(def))||def.uniquePerCharacter&&need[id]>1||
             !ctx.isOwner&&need[id]>(available[id]||0);
         }))continue;
         set(row);
@@ -2988,8 +2995,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
-  const compareCrit=mode!=="boss"||katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>[4225,4331,4418].includes(id));
-  const compareFlow=!!ctx.cardsRegistry&&(mode!=="boss"||spec.cards.weapon.includes(4625)||
+  const compareCrit=mode!=="boss"||katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>waveCards.includes(id));
+  const bossCardWeapon=mode==="boss"&&measurable(ctx.cardsRegistry?.[4440])&&
+    (job.id==="assassin_cross"||["advanced_soul_rend","advanced_acid_bomb"].includes(spec.skill)||ctx.skillRegistry?.[spec.skill]?.tags?.some(t=>t==="magic"||t==="hybrid"));
+  const compareFlow=!!ctx.cardsRegistry&&(mode!=="boss"||bossCardWeapon||spec.cards.weapon.includes(4625)||
     (hasFlowCards(spec)&&mode!=="boss")||["head_top","head_mid","head_low"].some(k=>spec.cards[k]?.some(id=>[4148,4330].includes(id))));
   const rescoreGems=adapt||compareFlow;
   if(!reviewedFlows.has(job.id+"/"+mode)&&!skillPolicyFor(job.id,mode) && !rescoreGems && !compareCrit && !craft && !ctx.makeOwnerItem && !(ctx.gearRules&&ctx.equipItem) && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
@@ -3068,11 +3077,12 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const raidWeapon=mode==="raid"&&(slot==="weapon"||slot==="shield"&&spec.cards.shield?.length===4);
     const head=slot.startsWith("head_");
     const waveWeapon=mode!=="boss"&&(slot==="weapon"||slot==="shield"&&spec.cards.shield?.length===4);
+    const revisedWeapon=bossCardWeapon&&slot==="weapon";
     if(compareFlow&&mode!=="boss"&&bodySlots.includes(slot)&&job.id!=="paladin"){
       const known=slot==="armor"?[4008,4417,4419,4299]:slot==="garment"?[4303,4174,4183,4525,4129]:[300297,4123,4100,4441,4435];
       if(items[slot]?.cards.every(id=>!id||known.includes(id)))continue;
     }
-    if(!compareFlow||(!waveWeapon&&!shield&&!time&&!raidWeapon&&!head)){delete plan[slot];continue;}
+    if(!compareFlow||(!waveWeapon&&!shield&&!time&&!raidWeapon&&!head&&!revisedWeapon)){delete plan[slot];continue;}
     const worn=items[slot]?.cards||[];
     if(time&&worn.includes(4625)&&spec.cards.weapon.indexOf(4625)!==worn.indexOf(4625)){
       delete plan[slot];continue;
@@ -3080,7 +3090,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     plan[slot]=plan[slot].map((id,i)=>{
       const prior=worn[i];
       if(!prior)return id;
-      if(waveWeapon&&waveWeaponIds.includes(prior)&&waveWeaponIds.includes(id))return id;
+      if(waveWeapon&&[...waveWeaponIds,4440].includes(prior)&&[...waveWeaponIds,4440].includes(id))return id;
+      if(revisedWeapon&&abbeyWeaponIds.includes(prior)&&abbeyWeaponIds.includes(id))return id;
       if(shield&&shieldPool.includes(prior))return id;
       if(head&&mode!=="boss"&&[4109,4148,4330,4524,4372,4112,4143].includes(prior)&&[4109,4148,4330,4524,4372,4112,4143].includes(id))return id;
       if(head&&[4148,4330,4438].includes(id)&&[4109,4148,4330,4438].includes(prior))return id;

@@ -83,7 +83,7 @@ test("all 51 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4297]],id+" "+key);
   }
-  assert.equal(fireTurtleCards, 85, "Fire Turtle across 51 presets");
+  assert.equal(fireTurtleCards, 54, "Fire Turtle across 51 presets");
 });
 
 test("all 51 focus and Lv20 deity presets match the skill recommended by builds.html", () => {
@@ -1765,7 +1765,7 @@ test("Raid presets reserve Baphomet coverage, MVP accessories keep revival, and 
     }
     if(["high_wizard","professor","soul_linker","lord_knight","whitesmith","star_gladiator"].includes(j.id)){
       const c=j.modes.boss.cards;
-      assert.deepEqual([...c.acc1,...c.acc2],[4144,4331,4331,["high_wizard","professor","soul_linker"].includes(j.id)?4145:4331]);
+      assert.deepEqual([...c.acc1,...c.acc2],[4144,...Array(3).fill(["high_wizard","professor","soul_linker"].includes(j.id)?4145:4331)]);
     }
   }
 });
@@ -1887,22 +1887,39 @@ test("Upstream pulse and talent review: 4 presets and 5 encounter-specific switc
   assert.match(fire.calibration.skillReason,/6.0%/);
 });
 
-test("Abbey defaults cover only the 12 caster flows and one Napalm profile",()=>{
-  let count=0;
+test("Latest Abbey card defaults cover 17 profiles and keep revival and raid ward",()=>{
+  let profiles=0,sockets=0;
   for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
-    const magic=["high_wizard","professor","high_priest","soul_linker"].includes(j.id);
-    const napalm=j.id==="high_wizard"&&["boss"].includes(mode);
-    const ids=Object.values(s.cards).flat();
-    assert.equal(ids.filter(id=>id===4145).length,Number(magic));
-    assert.equal(ids.filter(id=>id===4438).length,Number(napalm));
-    if(magic){
-      assert.equal(s.cards.acc2[mode==="raid"?0:1],4145);
-      assert.equal(s.cards.acc1[0],4144);
-      if(napalm)assert.deepEqual(s.cards.head_mid,[4438,mode==="boss"?4169:4109]);
-    }
-    count+=ids.filter(id=>id===4145||id===4438).length;
+    const magic=["high_wizard","professor","high_priest","soul_linker"].includes(j.id)||
+      j.id==="paladin"&&mode!=="boss"||["clown","gypsy","ninja"].includes(j.id)&&mode==="raid";
+    const napalm=j.id==="high_wizard"&&mode==="boss";
+    const ids=[...s.cards.acc1,...s.cards.acc2];
+    const count=ids.filter(id=>id===4145).length;
+    assert.equal(count,magic?(mode==="raid"?2:3):0,j.id+"/"+mode);
+    assert.equal(ids.filter(id=>id===4144).length,1);
+    if(mode==="raid")assert.equal(ids.filter(id=>id===4384).length,1);
+    if(napalm)assert.deepEqual(s.cards.head_mid,[4438,4169]);
+    if(count)profiles++;
+    sockets+=count;
   }
-  assert.equal(count,13);
+  assert.equal(profiles,17);
+  assert.equal(sockets,43);
+  assert.deepEqual(LOADOUT_JOBS.find(j=>j.id==="assassin_cross").modes.boss.cards.weapon,[4137,4121,4121,4121]);
+});
+test("New Beelzebub and Necromancer signatures are measurable; old/future revisions require review",async()=>{
+  const {indexCardUpdates,waveWeaponPlans}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const make=(id,compound,pairs)=>({id,compound,bonuses:pairs.map(([id,value])=>({group:{id,value}}))});
+  const registry={4145:make(4145,"accessory",[[41,.15],[2,.05],[93,.05]]),4440:make(4440,"weapon",[[38,4],[93,.05]])};
+  const scan=indexCardUpdates(registry);
+  assert.deepEqual(scan.review,[]);
+  for(const slots of scan.profiles.values()){
+    assert(slots.acc1.includes(4145));assert(slots.acc2.includes(4145));assert(slots.weapon.includes(4440));
+  }
+  const old=indexCardUpdates({4145:make(4145,"accessory",[[41,.15],[93,.05]]),4440:make(4440,"weapon",[[38,1],[93,.05]])});
+  assert.deepEqual(old.review,[4145,4440]);
+  const wave={physicalShare:0,ranged:false,raid:true,pressure:false,slow:false};
+  assert(waveWeaponPlans(4,{...wave,necromancer:true}).some(row=>row.filter(id=>id===4440).length===3&&row.includes(4147)));
+  assert(waveWeaponPlans(4,wave).every(row=>!row.includes(4440)));
 });
 test("Abbey decisions separate cast, spell tags, race, control, recovery and party",async()=>{
   const {abbeyContext,scoringProfile}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
