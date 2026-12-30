@@ -2507,7 +2507,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const manualRaid=ctx.session?.plan&&!managedSkills(ctx,rec,base);
   let spec=flowWeapons(ctx,hero,job.id,mode,manualRaid?base:learnFlow(ctx,hero,job,mode,history)).spec;
   if(manualRaid){const p=ctx.session.plan;spec={...spec,skillIds:p.skills,skill:p.focus||base.skill,deity:p.deity||base.deity}}else if(ctx.session?.plan)spec=rankedFlow(ctx,hero,job,mode,spec,true);
-  if(ctx.gearRules&&ctx.flowSkills&&ctx.session?.plan&&(mode==="raid"||mode==="clear"&&rec.manualPick)){
+  if(ctx.gearRules&&ctx.flowSkills&&ctx.session?.plan&&(mode==="boss"||mode==="raid"||mode==="clear"&&rec.manualPick)){
+    if(mode==="boss"){if(!bossFocusIds(job.id).includes(spec.skill)||spec.deity!==spec.skill)return false;spec={...spec,bossKit:true,cooldownOnly:true}}
     try{spec=bindKit(ctx,hero,spec)}catch(e){if(meta)meta.note=e.message;return false}
   }
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
@@ -2760,7 +2761,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const requiredAffixes = spec.requiredAffixes ?? [{ stat: "cd", min: 0.04 }];
 
   const copyClear=useClearTree(ctx,jobEntry,mode);
-  const linked=ctx.gearRules&&ctx.flowSkills&&ctx.skillRegistry&&(mode==="raid"||mode==="clear"&&ctx.skillChoices);
+  const linked=ctx.gearRules&&ctx.flowSkills&&ctx.skillRegistry&&(mode==="boss"||mode==="raid"||mode==="clear"&&ctx.skillChoices);
   if(linked){
     const trial={...target,talents:{...target.talents}};
     planTalents(ctx,jobEntry,copyClear?"clear":mode,trial);
@@ -3084,7 +3085,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if(headNote)cardNote+=" · "+headNote;
   const outfitNote=adaptOutfit(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(outfitNote)cardNote+=" · "+outfitNote;
-  const talentNote=spec.manualPick&&mode==="raid"?"":tuneFlowTalents(ctx,target,jobEntry,mode,spec,history,profile);
+  const talentNote=spec.bossKit||spec.manualPick&&mode==="raid"?"":tuneFlowTalents(ctx,target,jobEntry,mode,spec,history,profile);
   if(spec.calibration?.skillReason)cardNote+=" · "+spec.calibration.skillReason;
   if(talentNote)cardNote+=" · "+talentNote;
   const gemNote=refineGemSet(ctx,target,jobEntry.id,mode,spec,profile,history,stashJewels);
@@ -3893,7 +3894,7 @@ export function openLoadoutManager(ctx) {
         const hands=target&&job.id==="assassin_cross"&&mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):undefined;
         const shown=stageBuild(hands==null?job:raidVariant(job,hands),mode,ctx.raidStage);
         const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):shown.modes[mode]);
-        const previewKit=target&&ctx.flowSkills&&ctx.gearRules&&(mode==="raid"||mode==="clear");
+        const previewKit=target&&ctx.flowSkills&&ctx.gearRules&&(mode==="boss"||mode==="raid"||mode==="clear");
         const previewHero=previewKit?{...target,talents:{...target.talents}}:target;
         if(previewKit)planTalents(ctx,shown,useClearTree(ctx,job,mode)?"clear":mode,previewHero);
         const m=rankedFlow(ctx,previewHero,shown,mode,options.spec);
@@ -4347,6 +4348,12 @@ export function prepareSkillPlan(ctx,c,p,rec,manual){
     if(!id)throw Error("請重新套用特殊副本推圖流，解鎖範圍技能「"+base.slots5[0].split("（")[0]+"」。");
     p.focus=p.deity=id;
   }
+  if(mode==="boss"&&rec?.jobId===job){
+    const ids=bossFocusIds(job);
+    if(!ids.includes(p.focus)||!p.skills.includes(p.focus)||!ctx.flowSkills(c).get(p.focus)?.deity)
+      throw Error("請重新套用極限打王 MVP 流或選擇有單王傷害紀錄的主攻。");
+    p.deity=p.focus;
+  }
   const clearKit=mode==="raid"&&rec?.manualPick&&rec.skill===p.focus&&dummyRanks[job+"/clear"]?.some(r=>r[0]===p.focus);
   const n=fitSkillTree(ctx,c,{...p,mode:clearKit?"clear":mode});
   return {n,record(){
@@ -4388,8 +4395,8 @@ function bindKit(ctx,c,spec){
 function verifyKit(ctx,c,spec){
   const errors=[];
   const choices=ctx.flowSkills(c);
-  if(spec.skill==="finger_offensive"&&!c.talents?.["monk.0.s2bf"])errors.push("死亡之指（彈指神通範圍）");
-  if(spec.skill==="arrow_vulcan"&&!c.talents?.["bard.0.s1bf"])errors.push("盛大終章（奧義箭亂舞範圍）");
+  if(!spec.bossKit&&spec.skill==="finger_offensive"&&!c.talents?.["monk.0.s2bf"])errors.push("死亡之指（彈指神通範圍）");
+  if(!spec.bossKit&&spec.skill==="arrow_vulcan"&&!c.talents?.["bard.0.s1bf"])errors.push("盛大終章（奧義箭亂舞範圍）");
   if(spec.skill!==spec.deity||!spec.skillIds.includes(spec.skill)||!choices.get(spec.skill)?.deity||
      new Set(spec.skillIds).size!==5||spec.skillIds.some(x=>!choices.has(x)))errors.push("技能與天賦");
   for(const [slot,[id]] of Object.entries(spec.slotAffixes)){
@@ -4496,15 +4503,50 @@ function raidMenuHtml(ctx,key,m,name){
   const {pick,clear,pool,other,sub}=m.raidMenu;
   const option=(value,label,current)=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+label+'</option>';
   const select=(attr,html)=>'<select '+attr+' style="width:100%;min-height:44px;font-size:16px;background:white;color:#132643">'+html+'</select>';
-  const label=(key.endsWith("/clear")?"通關推圖":"特殊副本")+"技能組 · 專注與 Lv20 神祈連動";
-  const items=key.endsWith("/clear")?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+name(m.alternatives[i]||clear)+(m.alternatives[i]?"":key.startsWith("assassin_cross")?(i===1?" · 暗影步＋偽裝":" · 暗影步＋隱匿"):" · 支援優先")]),["custom","自訂五招"]]:[["","AI ① · "+name(m.alternatives[0])],["second","AI ② · "+name(other)+(sub?" ＋ "+name(sub):other===m.alternatives[0]?" · 支援與冷卻":"")],["clear-kit","沿用通關五招 · "+name(clear)+(key==="assassin_cross/raid"?"（雙刀）":"")],["custom","自訂五招"]];
-  return '<div class="lm-meta"><label>'+label+select('data-skill-choice="'+esc(key)+'"',items.map(([v,t])=>option(v,t,pick)).join(""))+'</label>'+
-    (pick==="custom"?m.skillIds.map((id,i)=>'<label>'+(i?"副技能 "+i:"範圍主攻")+select('data-raid-slot="'+i+'" data-kit="'+esc(key)+'"',(i?pool.filter(x=>x!==m.skill):m.alternatives).map(x=>option(x,name(x),id)).join(""))+'</label>').join(""):"")+
+  const label=(m.bossKit?"極限打王 MVP":key.endsWith("/clear")?"通關推圖":"特殊副本")+"技能組 · 專注與 Lv20 神祈連動";
+  const items=m.bossKit?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+(m.alternatives[i]?name(m.alternatives[i]):"無其他單王傷害紀錄")]),["custom","自訂五招"]]:key.endsWith("/clear")?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+name(m.alternatives[i]||clear)+(m.alternatives[i]?"":key.startsWith("assassin_cross")?(i===1?" · 暗影步＋偽裝":" · 暗影步＋隱匿"):" · 支援優先")]),["custom","自訂五招"]]:[["","AI ① · "+name(m.alternatives[0])],["second","AI ② · "+name(other)+(sub?" ＋ "+name(sub):other===m.alternatives[0]?" · 支援與冷卻":"")],["clear-kit","沿用通關五招 · "+name(clear)+(key==="assassin_cross/raid"?"（雙刀）":"")],["custom","自訂五招"]];
+  return '<div class="lm-meta"><label>'+label+select('data-skill-choice="'+esc(key)+'"',items.map(([v,t],i)=>m.bossKit&&i<3&&!m.alternatives[i]?'<option disabled>'+t+'</option>':option(v,t,pick)).join(""))+'</label>'+
+    (pick==="custom"?m.skillIds.map((id,i)=>'<label>'+(i?"副技能 "+i:m.bossKit?"單王主攻":"範圍主攻")+select('data-raid-slot="'+i+'" data-kit="'+esc(key)+'"',(i?pool.filter(x=>x!==m.skill):m.alternatives).map(x=>option(x,name(x),id)).join(""))+'</label>').join(""):"")+
     esc(m.calibration.skillReason)+' · 一鍵套用後生效</div>';
+}
+
+// Measured Lv20 single-boss DPS, regardless of skill geometry.
+const bossDamage={"lord_knight":[["advanced_spiral",384005],["pierce",349377]],"paladin":[["holy_cross",481589],["advanced_martyr",103144],["advanced_pressure",2128]],"high_wizard":[["advanced_napalm_vulcan",332840],["advanced_gravity",39811],["meteor_storm",22919],["advanced_ganbantein",5683]],"professor":[["advanced_soul_burn",466843],["earth_spike",106578],["advanced_mind_breaker",48257]],"sniper":[["beast_strafing",2830841],["advanced_falcon_assault",249604],["advanced_sharpshot",178702]],"clown":[["arrow_vulcan",1525484],["advanced_tarot",4057],["advanced_marionette",1432]],"gypsy":[["arrow_vulcan",1452641],["advanced_tarot",5349],["advanced_marionette",1432]],"high_priest":[["magnus_exorcismus",369359],["advanced_lex_aeterna",18237],["benedictio",4022]],"champion":[["advanced_investigate",181273],["asura_strike",113409],["advanced_palm_strike",63974]],"assassin_cross":[["sonic_blow",669173],["advanced_create_poison",78461],["advanced_soul_rend",78147]],"stalker":[["back_stab",744416],["advanced_strip_armor",104273],["advanced_close_confine",26988]],"whitesmith":[["advanced_cart_termination",302521],["axe_tornado",29858]],"creator":[["advanced_acid_bomb",244972],["advanced_cultivation",116072],["acid_terror",67694]],"star_gladiator":[["warmth_sun",343647],["falling_star",342653],["solar_burst",101169]],"soul_linker":[["esma",265537],["estun",187303],["estin",102988]],"ninja":[["kunai",202546],["huuma",67557],["shuriken",48380],["lightning_strike",859],["flaming_petals",328]],"gunslinger":[["rapid_shower",42081],["tracking",30076],["triple_action",21623],["spread_attack",6285],["ground_drift",4310],["desperado",3674]]};
+export function bossFocusIds(job){
+  return (bossDamage[job]||[]).map(([id])=>id);
+}
+function bossKit(ctx,c,job,spec,actual){
+  const key=job.id+"/boss",pick=ctx.skillChoices?.[key]||"";
+  const options=ctx.flowSkills(c),rank=bossDamage[job.id];
+  const main=bossFocusIds(job.id);
+  const custom=pick==="custom"?ctx.raidCustom?.[key]:null;
+  const id=custom?.focus||main[pick==="ai2"?1:pick==="ai3"?2:0];
+  if(!id||!main.includes(id))throw Error("沒有這個技能的單王傷害紀錄，請重新選擇。");
+  const base=job.modes.boss;
+  const support=[...firstSupport].filter(x=>options.has(x));
+  const pool=[...new Set([...main,...classSkills[key],...support,...(job.id==="ninja"?["mirror_image"]:[])])];
+  const defaults=base.skillIds.filter(x=>pool.includes(x));
+  const skills=custom?.skills?.slice()||[...new Set([...defaults,...main,...pool])].slice(0,5);
+  if(!skills.includes(id)&&!custom){
+    // Retain at least one skill that can roll on the equipped weapon.
+    const legal=ctx.gearRules?.pool(spec.gear.weapon[0],c.job,4)||[];
+    let i=skills.findLastIndex(x=>!legal.includes(x)&&ctx.skillRegistry[x]?.type!=="buff");
+    if(i<0)i=skills.findLastIndex(x=>!legal.includes(x));
+    skills[i<0?4:i]=id;
+  }
+  if(!skills.includes(id)||skills.length!==5||new Set(skills).size!==5||skills.some(x=>!pool.includes(x)))throw Error("請確認 MVP 技能組的五招。");
+  if(actual&&(!options.get(id)?.deity||skills.some(x=>!options.has(x))))throw Error("MVP 技能或神祈尚未解鎖，請檢查武器、天賦與 Job 等級。");
+  skills.unshift(skills.splice(skills.indexOf(id),1)[0]);
+  const name=x=>ctx.skillName?.(x)||SKILL_ZH[x]||x;
+  return {...spec,skill:id,deity:id,skillIds:skills,slots5:skills.map(name),manualPick:!!pick,
+    bossKit:true,cooldownOnly:true,alternatives:main,extras:[],raidMenu:{pick,pool:pool.filter(x=>main.includes(x)||options.has(x)),rank},
+    calibration:{...spec.calibration,samples:spec.calibration?.samples||0,tuned:{},top:id,
+      skillReason:name(id)+" · Lv20 神祈單王木樁 DPS "+rank.find(x=>x[0]===id)[1].toLocaleString("zh-TW")}};
 }
 
 export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   if(!c||!ctx.flowSkills||!ctx.skillRegistry||!spec)return spec;
+  if(mode==="boss"&&bossDamage[job.id])return bossKit(ctx,c,job,spec,actual);
   if(mode==="clear"&&!ctx.kitProbe&&ctx.gearRules&&ctx.skillChoices)return clearForm(ctx,c,job,spec,actual);
   const dual=!!venomSpec(spec),key=job.id+"/"+mode;
   const poolKey=dual&&mode==="raid"?job.id+"/dual":key;
@@ -4542,7 +4584,7 @@ export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const choices=actual?ctx.flowSkills(c):null;
   const old=!trainingLearningEnabled()?[]:readSkillMemory(ctx.weaponStore??ctx.storage??globalThis.localStorage,skillMemoryKey(c,job.id,mode,dual));
   const weight=id=>old.reduce((n,v,i)=>n+(v.focus===id||v.deity===id?2:v.skills.includes(id)?1:0)/(i+1),0);
-  const score=([id,dps])=>mode==="boss"?dps:dps*(1+Math.min(.25,weight(id)*.06)+Math.min(.15,Math.max(0,Number(spec.calibration?.shares?.[id])||0)*.15));
+  const score=([id,dps])=>dps*(1+Math.min(.25,weight(id)*.06)+Math.min(.15,Math.max(0,Number(spec.calibration?.shares?.[id])||0)*.15));
   const pool=rows.filter(([id])=>!choices||choices.get(id)?.deity).sort((a,b)=>score(b)-score(a)).map(([id])=>id);
   const choice=ctx.skillChoices?.[key];
   if(choice&&actual&&!pool.includes(choice))throw Error("所選技能與目前天賦或武器不符，請改選其他技能。");
@@ -4566,7 +4608,7 @@ export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const slot=slots.findLastIndex(id=>id!==focus&&id!==spec.gearSkill&&ctx.skillRegistry[id]?.type!=="buff");
   if(second&&slot>=0&&!slots.includes(second))slots[slot]=second;
   const name=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
-  const reason=(mode==="boss"&&["high_wizard","high_priest","whitesmith"].includes(job.id)?"無純單體技，依單王傷害 · ":"")+(slots.length<5?"可用 "+slots.length+" 招 · ":"")+(choice?"手選":old.length?"木樁與雷基手選紀錄":"木樁推薦")+" · "+name(focus)+(second&&slot>=0?" · "+(bonus?"手選":"依偏好")+"副技能 "+name(second):"");
+  const reason=(slots.length<5?"可用 "+slots.length+" 招 · ":"")+(choice?"手選":old.length?"木樁與雷基手選紀錄":"木樁推薦")+" · "+name(focus)+(second&&slot>=0?" · "+(bonus?"手選":"依偏好")+"副技能 "+name(second):"");
   return {...spec,skill:focus,deity:focus,skillIds:slots,slots5:slots.map((x,i)=>x===spec.skillIds[i]?spec.slots5[i]:name(x)),
     alternatives:pool.slice(0,4),extras:slot>=0?[...new Set([...(extras.includes(bonus)?[bonus]:[]),...extras])].slice(0,3):[],manualPick:!!(choice||bonus),calibration:{samples:0,tuned:{},...spec.calibration,top:focus,skillReason:reason}};
 }

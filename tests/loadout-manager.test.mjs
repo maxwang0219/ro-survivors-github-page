@@ -1975,3 +1975,34 @@ test("Abbey: measured area damage and density adjust coverage while single-targe
  assert.ok(area("clear",90,500)>area("clear",10,500));
  assert.equal(area("boss",90,5000),0);
 });
+
+test("MVP focus ranks Lv20 single-boss DPS independently of skill shape",async()=>{
+  const {bossFocusIds,rankedFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const ctx={flowSkills:()=>new Map([['sprint',{}]]),skillRegistry:{},skillChoices:{}};
+  let count=0;
+  for(const job of LOADOUT_JOBS){
+    const ids=bossFocusIds(job.id),key=job.id+"/boss";
+    assert.equal(new Set(ids).size,ids.length);
+    assert.ok(ids.length>=2);
+    const get=()=>rankedFlow(ctx,{},job,"boss",job.modes.boss);
+    for(const [i,pick] of ["","ai2","ai3"].entries()){
+      ctx.skillChoices[key]=pick;
+      if(!ids[i]){assert.throws(get,/單王傷害紀錄/);continue;}
+      const spec=get();
+      assert.equal(spec.skill,ids[i]);assert.equal(spec.deity,ids[i]);
+      assert.equal(spec.skillIds[0],ids[i]);assert.equal(new Set(spec.skillIds).size,5);
+      assert.equal(spec.cooldownOnly,true);
+      count++;
+    }
+    ctx.skillChoices[key]="custom";
+    const skills=get().skillIds.slice(),focus=ids.at(-1);
+    if(!skills.includes(focus))skills[0]=focus;
+    ctx.raidCustom={[key]:{focus,skills}};
+    assert.equal(get().deity,focus);
+    ctx.raidCustom[key].focus="not_a_benchmark";
+    assert.throws(get,/單王傷害紀錄/);
+  }
+  assert.equal(count,49);
+  assert.equal(bossFocusIds("creator")[0],"advanced_acid_bomb");
+  assert.equal(bossFocusIds("professor")[0],"advanced_soul_burn");
+});
