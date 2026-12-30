@@ -372,7 +372,6 @@ export function raidBlue(pair,slot,mode,job,history){
   }
   return pair;
 }
-const waveYellowSkills=new Set(["huuma","lightning_strike","desperado","spread_attack"]);
 const waveCards=[4331,4225,4418,4297,4145];
 const abbeyWeaponIds=[4147,4121,4305,4137,4140,4126,4440];
 // Match isRangedPhysicalSkill in the game, including the Taekwon exceptions.
@@ -401,74 +400,151 @@ export function waveWeaponPlans(n,{physicalShare,ranged,raid,pressure,slow,necro
   }
   return [...plans.values()];
 }
+const skillGemSlots=new Set(["weapon","shield","acc1","acc2"]);
+const nativeJewelCatalog=catalog=>catalog?.official??catalog;
+function focusRecipe(catalog,id){
+  // The production catalog exposes the exact native table. Test fixtures that
+  // lack it must not accidentally promote one of the ten custom-only recipes.
+  if(!catalog?.official&&customOnlyRecipes.has(id))return null;
+  return nativeJewelCatalog(catalog)?.lookup?.(id);
+}
+function greenSkillPair(spec){
+  const valid=(spec?.gemPrimaryStats||spec?.primaryStats||[]).filter(k=>["str","agi","vit","int","dex","luk"].includes(k));
+  const [a="vit",b=a]=valid;
+  return ["g."+a+".4","g."+b+".4"];
+}
+function recordedFocusPair(spec,mode,slot,recipe){
+  const pair=spec?.testedJewels?.[slot]??spec?.recommendedJewels?.[slot];
+  if(!Array.isArray(pair)||pair.length!==2)return null;
+  // Only a deliberate, still-current utility recommendation may survive a
+  // learned policy. Historical foreign skill gems never survive a focus change.
+  if(!slot.startsWith("acc")||!pair.every(k=>{
+    const [color,id,util,grade]=String(k).split(".");
+    return color==="y"&&id===spec.skill&&grade==="4"&&recipe?.utils?.includes(util)&&
+      (mode!=="boss"&&!spec.cooldownOnly||util==="haste"||!recipe?.utils?.includes("haste"));
+  }))return null;
+  return pair.slice();
+}
+export function focusJewelsForSlot(spec,mode,slot,catalog,hero=null,{preferHaste=false,forceDefault=false}={}){
+  const id=spec?.skill,red=slot==="weapon"||slot==="shield",native=nativeJewelCatalog(catalog);
+  const recipe=id&&spec.skillIds?.includes(id)?focusRecipe(catalog,id):null;
+  const allowed=gem=>!hero||(!native?.canCraft||native.canCraft(hero,gem))&&(!native?.canUse||native.canUse(hero,gem));
+  if(red){
+    if(recipe?.dmg&&allowed({color:"r",what:id}))return Array(2).fill("r."+id+".4");
+    return greenSkillPair(spec);
+  }
+  if(!recipe?.utils?.length)return greenSkillPair(spec);
+  const legal=util=>recipe.utils.includes(util)&&allowed({color:"y",what:id,util});
+  const keep=!forceDefault&&!preferHaste&&recordedFocusPair(spec,mode,slot,recipe);
+  if(keep&&keep.every(k=>legal(k.split(".")[2])))return keep;
+  const want=slot==="acc2"&&mode!=="boss"&&!spec.cooldownOnly&&!preferHaste?["area","haste","reach","duration","pierce"]:["haste","area","reach","duration","pierce"];
+  const util=want.find(legal);
+  return util?Array(2).fill("y."+id+"."+util+".4"):greenSkillPair(spec);
+}
+export function alignFocusJewels(ctx,hero,spec,mode,history){
+  if(!spec?.skill||!spec.skillIds?.includes(spec.skill)||!ctx.skillJewels?.lookup)return spec;
+  const actualPower=skillPower(ctx,spec.skill);
+  // Fallback stats follow the real selected attack even when a manually
+  // chosen MVP skill differs from the original guide's stat family.
+  const gemPrimaryStats=spec.skill==="advanced_martyr"?["vit"]:wavePowerStats[actualPower]||spec.primaryStats;
+  spec={...spec,gemPrimaryStats};
+  const saturated=history?.n>=3&&ctx.stats?.(hero)?.areaMult>=1.85&&history.style==="攻擊"&&!history.waveSlow&&
+    !(history.revives>0)&&(ctx.stats?.(hero)?.haste??Infinity)<1;
+  const gems={...spec.testedJewels},tuned={...spec.calibration?.tuned};
+  for(const slot of skillGemSlots){
+    if(!spec.gear?.[slot]?.length||slot==="shield"&&spec.twoHand)continue;
+    const forceDefault=true,preferHaste=slot.startsWith("acc")&&(mode==="boss"||spec.cooldownOnly&&!history?.waveSlow||saturated);
+    const pair=focusJewelsForSlot(spec,mode,slot,ctx.skillJewels,hero,{preferHaste,forceDefault});
+    // Engine parser, not string shape alone, is the final source of legality.
+    gems[slot]=pair.every(k=>!ctx.parseJewel||ctx.parseJewel(k))?pair:greenSkillPair(spec);
+    delete tuned[slot];
+  }
+  return {...spec,focusGemAligned:spec.skill+"/"+mode,testedJewels:gems,...(spec.calibration?{calibration:{...spec.calibration,tuned}}:{})};
+}
 export function waveRed(ctx,hero,spec,mode){
   if(mode!=="raid"&&mode!=="clear")return spec;
-  const id=spec.skill,cat=ctx.skillJewels,key="r."+id+".4",gem={color:"r",what:id};
-  if(!spec.skillIds?.includes(id)||!cat?.lookup?.(id)?.dmg||
-      (customOnlyRecipes.has(id)&&!waveYellowSkills.has(id))||
-      (cat.canUse&&!cat.canUse(hero,gem))||(cat.canCraft&&!cat.canCraft(hero,gem))||
-      (ctx.parseJewel&&!ctx.parseJewel(key)))return spec;
-  const gems={...spec.testedJewels};
-  for(const slot of ["weapon","shield"]){
-    if(!spec.gear?.[slot]?.length||slot==="shield"&&spec.twoHand)continue;
-    gems[slot]=[key,key];
-  }
-  return {...spec,testedJewels:gems};
+  return alignFocusJewels(ctx,hero,spec,mode);
 }
 export function waveYellow(ctx,hero,spec,mode,history){
-  if(mode!=="clear"&&mode!=="raid")return spec;
-  spec=waveRed(ctx,hero,spec,mode);
-  const id=spec.skill;
-  if(!spec.skillIds?.includes(id)||customOnlyRecipes.has(id)&&!waveYellowSkills.has(id))return spec;
-  const catalog=ctx.skillJewels,utils=catalog?.lookup?.(id)?.utils;
-  function legal(util){
-    const gem={color:"y",what:id,util};
-    return utils?.includes(util)&&(!catalog.canUse||catalog.canUse(hero,gem))&&
-      (!catalog.canCraft||catalog.canCraft(hero,gem))&&(!ctx.parseJewel||ctx.parseJewel("y."+id+"."+util+".4"));
+  return alignFocusJewels(ctx,hero,spec,mode,history);
+}
+function sameSkillGem(actual,want){
+  return typeof actual==="string"&&typeof want==="string"&&actual.slice(0,-1)===want.slice(0,-1);
+}
+export function reconcileFocusSockets(ctx,hero,spec,mode,stock,take){
+  if(!ctx.skillJewels?.official||!spec.skillIds?.includes(spec.skill))return {changed:0,missing:[]};
+  let changed=0;const missing=[],holes=[];
+  const native=ctx.skillJewels.official,attrs=new Set(spec.gemPrimaryStats||spec.primaryStats||[]);
+  const isLegal=(key,want)=>{
+    if(!key||ctx.parseJewel&&!ctx.parseJewel(key))return false;
+    if(!/^[ry]\./.test(key))return want?.startsWith("g.")&&key.startsWith("g.")&&attrs.has(key.split(".")[1]);
+    if(!sameSkillGem(key,want))return false;
+    const [color,what,util]=key.split(".");
+    const gem={color,what,...(color==="y"?{util}:{})};
+    return native.canCraft(hero,gem)&&native.canUse(hero,gem);
+  };
+  // Release all incompatible occupied gems into the same draft stock first.
+  // A correct gem already worn elsewhere can then fill the intended slot.
+  for(const slot of skillGemSlots){
+    const uid=hero.equipped?.[slot],i=hero.inventory?.findIndex(x=>x.uid===uid),item=hero.inventory?.[i];
+    if(!item||!spec.gear?.[slot]?.length||slot==="shield"&&spec.twoHand)continue;
+    const desired=recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels),n=ctx.jewelHoles?.(item.tier,item.quality)||0;
+    const row=(item.jewels||[]).slice(),copy={...item,jewels:row};
+    for(let k=0;k<n;k++){
+      const current=row[k],want=desired[k];
+      if(!want||isLegal(current,want))continue;
+      if(current)stock[current]=(stock[current]||0)+1;
+      row[k]=null;holes.push({row,k,current,want,slot});
+    }
+    if(row.some((k,n)=>k!==item.jewels?.[n])||holes.some(h=>h.row===row))hero.inventory[i]=copy;
   }
-  if(!legal("haste"))return spec;
-  // K5 already sums equipment, global area gems and talents. A skill-specific
-  // utility is not added again to global area. Keep coverage for slow waves.
-  const stats=history?.n>=3?ctx.stats?.(hero):null;
-  const saturated=stats?.areaMult>=1.85&&history.style==="攻擊"&&!history.waveSlow&&
-    !(history.revives>0)&&stats.haste<1;
-  const area=legal("area")&&(!spec.cooldownOnly||history?.waveSlow)&&!saturated;
-  const pair=util=>Array(2).fill("y."+id+"."+util+".4");
-  return {...spec,testedJewels:{...spec.testedJewels,acc1:pair("haste"),acc2:pair(area?"area":"haste")}};
+  for(const {row,k,current,want,slot} of holes){
+    let replacement=take(want);
+    if(!replacement||!isLegal(replacement,want)){
+      if(replacement)stock[replacement]=(stock[replacement]||0)+1;
+      // An occupied incompatible socket must not be silently committed. The
+      // caller discards the entire private draft and retains its prior plan.
+      if(current)missing.push((SLOT_LABELS[slot]||slot)+" "+want);
+      continue;
+    }
+    row[k]=replacement;changed++;
+  }
+  return {changed,missing};
 }
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
-  // Keep the build's damage gems independent of the fallback affix.
-  const fixedSkill = spec?.gearSkill === "basic" && spec.gearSkills?.includes("axe_tornado")
-    ? spec.skill
-    : ["clear","raid"].includes(mode) && spec?.gearSkill === "estin" && spec.gearSkills?.includes("esma") ? "esma" : null;
-  const affix = fixedSkill || gearSkillOverride || spec?.gearSkill || spec?.skill;
-  // The generator only emits slot-validated universal, head and armor pairs.
-  if(!spec.slotAffixes&&mode!=="raid"&&venomSpec(spec)&&["acc1","acc2"].includes(slot))return ["y.venom_knife.haste.4","y.venom_knife.haste.4"];
+  // For a bound flow, all named skill gems follow the actual focus. Affixes can
+  // legally enhance a different active skill when the focus has no affix pool.
+  if(spec?.skillIds&&skillGemSlots.has(slot)){
+    const aligned=spec.focusGemAligned===spec.skill+"/"+mode&&spec.testedJewels?.[slot];
+    if(aligned?.length===2&&aligned.every(k=>{
+      const [color,id,util,grade]=String(k).split(".");
+      if(color==="g")return (spec.gemPrimaryStats||spec.primaryStats||[]).includes(id);
+      if(id!==spec.skill||color!==(slot==="weapon"||slot==="shield"?"r":"y"))return false;
+      const recipe=focusRecipe(skillJewels,id);
+      return !skillJewels?.lookup||(color==="r"?!!recipe?.dmg:!!recipe?.utils?.includes(util)&&grade==="4");
+    }))return [...aligned];
+    if(skillJewels?.lookup)return focusJewelsForSlot(spec,mode,slot,skillJewels);
+    // Static/isolated previews use the audited generated preset when the live
+    // catalog is unavailable. Never manufacture a custom-only skill recipe.
+    const pair=spec?.testedJewels?.[slot]??spec?.recommendedJewels?.[slot];
+    if(pair?.length===2&&pair.every(k=>!/^([ry])\./.test(k)||k.split(".")[1]===spec.skill&&!customOnlyRecipes.has(spec.skill)))return [...pair];
+    return greenSkillPair(spec);
+  }
   const pair = spec?.testedJewels?.[slot] ?? spec?.recommendedJewels?.[slot];
   if (pair?.length === 2) return [...pair];
-  if(mode!=="boss"&&spec.allowInactiveAffix&&!spec.skillIds.includes(affix)&&["weapon","shield","acc1","acc2"].includes(slot))
-    return Array(2).fill("g."+(spec.primaryStats?.[0]||"vit")+".4");
-  // Basic attacks have no cooldown. Enhance the build's active attack instead.
-  const skill = affix === "basic" ? (spec.gearSkill === "basic" ? spec.skill : spec.gearSkill) : affix;
-  if (spec?.skillIds && customOnlyRecipes.has(skill) && ["weapon","shield","acc1","acc2"].includes(slot)) {
-    const stat = spec.primaryStats?.find(key => ["str","agi","vit","int","dex","luk"].includes(key)) || "vit";
-    return Array(2).fill(`g.${stat}.4`);
+  // Unbound legacy helper callers do not select a full skill module.
+  const affix=gearSkillOverride||spec?.gearSkill||spec?.skill;
+  const skill=affix==="basic"?spec?.skill:affix;
+  if((slot==="weapon"||slot==="shield")&&skill){
+    return skillJewels?.lookup?.(skill)?.dmg?Array(2).fill("r."+skill+".4"):[];
   }
-  if ((slot === "weapon" || slot === "shield") && skill) {
-    const recipe = skillJewels?.lookup?.(skill);
-    return recipe?.dmg ? [`r.${skill}.4`, `r.${skill}.4`] : [];
+  if((slot==="acc1"||slot==="acc2")&&skill){
+    const utils=skillJewels?.lookup?.(skill)?.utils??[];
+    const picked=["haste","area","reach","duration","pierce"].filter(k=>utils.includes(k));
+    return picked.length?Array(2).fill("y."+skill+"."+(picked[slot==="acc1"?0:1]??picked[0])+".4"):[];
   }
-  if ((slot === "acc1" || slot === "acc2") && skill) {
-    const utils = skillJewels?.lookup?.(skill)?.utils ?? [];
-    const picked = ["haste", "area", "reach", "duration", "pierce"].filter(key => utils.includes(key));
-    if (!picked.length) return [];
-    return [`y.${skill}.${picked[slot === "acc1" ? 0 : 1] ?? picked[0]}.4`, `y.${skill}.${picked[slot === "acc1" ? 0 : 1] ?? picked[0]}.4`];
-  }
-  if (["head_top", "head_mid", "head_low"].includes(slot)) {
-
-    return mode === "clear" ? ["o.cd.4", "o.area.4"] : ["o.cd.4", "o.critDmg.4"];
-  }
-  if (["armor", "garment", "shoes"].includes(slot)) return ["b.dr.4", "b.hp.4"];
+  if(["head_top","head_mid","head_low"].includes(slot))return mode==="clear"?["o.cd.4","o.area.4"]:["o.cd.4","o.critDmg.4"];
+  if(["armor","garment","shoes"].includes(slot))return ["b.dr.4","b.hp.4"];
   return [];
 }
 
@@ -540,6 +616,9 @@ function writeCustomStore(ctx, data) {
 // Keep the first DEX pair and the ninja raid VIT pair as the build's anchors.
 function planGreen(ctx, target, holes, stock, mode, spec, history) {
   const defaults=holes.map(h=>h.want);
+  // A native recipe does not exist for these selected attacks. Green fallback
+  // sockets are anchored to the actual attack family, not the old guide's stats.
+  if(spec.gemPrimaryStats?.length)return defaults;
   const draft={...target,inventory:target.inventory.slice()};
   const groups=new Map();
   for(const h of holes){
@@ -2292,50 +2371,11 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
     slots5:ids.map(id=>base.slots5[base.skillIds.indexOf(id)]??labels.get(id)??id)};
   const tuned={};
   const pressure=wavePressure(rows,flowProfile,history);
-  const ranked=attacks.slice().sort((a,b)=>rank(b)*(1+coverage(b)*.2)-rank(a)*(1+coverage(a)*.2));
-  const red=ranked.filter(id=>score(id)>=.15&&!customOnlyRecipes.has(id)&&ctx.skillJewels?.lookup?.(id)?.dmg);
-  const split=!base.twoHand&&base.gear.shield?.length&&red.length>1&&
-    score(red[1])>=.20&&score(red[1])>=.5*score(red[0]);
-  const utility=ranked.filter(id=>score(id)>=.15&&!customOnlyRecipes.has(id)&&ctx.skillJewels?.lookup?.(id)?.utils?.includes("haste"));
-  for(const slot of ["weapon","shield","acc1","acc2"]){
-    if(!base.gear[slot]?.length)continue;
-    const old=recommendedJewelsForSlot(base,mode,slot,ctx.skillJewels);
-    if(old.length!==2||!old.every(k=>/^[ry]\./.test(k)))continue;
-    const before=old[0].split(".")[1];
-    if(split&&old[0][0]==="r"){
-      const key="r."+red[slot==="shield"?1:0]+".4";
-      if(!ctx.parseJewel||ctx.parseJewel(key)){
-        if(key!==old[0])tuned[slot]=[key,key];
-        continue;
-      }
-    }
-    const pick=ranked.find(id=>{
-      if(customOnlyRecipes.has(id)||score(id)<.15||score(id)<=score(before)+.06)return false;
-      const recipe=ctx.skillJewels?.lookup?.(id);
-      return old[0][0]==="r"?recipe?.dmg:recipe?.utils?.length;
-    });
-    if(slot==="acc2"&&pressure){
-      const areaId=ranked.find(id=>coverage(id)&&score(id)>=.15&&!customOnlyRecipes.has(id));
-      const key="y."+areaId+".area.4";
-      if(areaId&&(!ctx.parseJewel||ctx.parseJewel(key))){tuned[slot]=[key,key];continue;}
-    }
-    if(old[0][0]==="y"&&utility.length&&(pressure||mode==="boss"||split)){
-      const id=slot==="acc2"&&split&&utility.includes(red[1])?red[1]:utility[0];
-      const key="y."+id+".haste.4";
-      if(!ctx.parseJewel||ctx.parseJewel(key)){
-        if(key!==old[0])tuned[slot]=[key,key];
-        continue;
-      }
-    }
-    if(!pick)continue;
-    const pair=recommendedJewelsForSlot({...spec,testedJewels:null,recommendedJewels:null,gearSkills:[]},mode,slot,ctx.skillJewels,pick);
-    if(pair.length===2&&pair.every(k=>k.startsWith(old[0][0]+"."+pick+".")&&(!ctx.parseJewel||ctx.parseJewel(k))))tuned[slot]=pair;
-  }
-  if(Object.keys(tuned).length)spec.testedJewels={...base.testedJewels,...tuned};
   spec.calibration={samples:rows.length,top,share:score(top),factor:factors.get(top),shares:Object.fromEntries(scores),pressure,tuned};
   const reviewed=reviewedFlows.has(job.id+"/"+mode)?reviewSkills(ctx,hero,job,mode,spec,history,rows):applySkillPolicy(ctx,hero,job,mode,spec,history);
   const final=mode==="raid"?raidSkillReview(ctx,hero,job,reviewed,history,rows):reviewed;
-  return mode!=="boss"&&ctx.skillRegistry&&ctx.flowSkills?compatibleWaveKit(ctx,hero,job.id,mode,final,false):final;
+  const selected=mode!=="boss"&&ctx.skillRegistry&&ctx.flowSkills?compatibleWaveKit(ctx,hero,job.id,mode,final,false):final;
+  return ctx.skillJewels?.lookup?alignFocusJewels(ctx,hero,selected,mode,history):selected;
 }
 
 // Only these presets opt into comparing their previous headgear.
@@ -2468,7 +2508,7 @@ export function refineGemSet(ctx,hero,job,mode,spec,profile,history,stock){
     switch(key[0]){
       case "o":return ["o.crit.4","o.critDmg.4","o.cd.4",...(profile.area>0?["o.area.4"]:[])];
       case "b":return ["b.dr.4","b.hp.4"];
-      case "g":return [...new Set([...(spec.primaryStats||[]),...(spec.secondaryStats||[])])].map(x=>"g."+x+".4");
+      case "g":return skillGemSlots.has(h.slot)&&h.want?.startsWith("g.")?[h.want]:[...new Set([...(spec.primaryStats||[]),...(spec.secondaryStats||[])])].map(x=>"g."+x+".4");
       default:return [];
     }
   };
@@ -3220,7 +3260,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
         }catch{if(meta)meta.syncFailed=true;}
         if(meta)Object.assign(meta,{spec,history:raidHistory,job:job.name,difficulty,note:next?"拳刃近期死亡偏多，切換雙短劍毒刃":"依近期通關與死亡紀錄切回拳刃"});
         return true;
-      }catch(err){if(meta)meta.note="保留原配置 · "+err.message;return false;}
+      }catch(err){
+        if(meta)meta.note="替代武器未能套用，保留現用配置並核對技能寶石 · "+err.message;
+        job=stageBuild(raidVariant(job,current),mode,stage);base=job.modes.raid;
+      }
     }
   }
   const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
@@ -3236,6 +3279,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }
   if(mode!=="boss"&&ctx.flowSkills&&ctx.session?.plan)spec=compatibleWaveKit(ctx,hero,job.id,mode,spec,false);
   spec=waveAttributes(ctx,job.id,mode,spec);
+  spec=alignFocusJewels(ctx,hero,spec,mode,history);
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
@@ -3273,7 +3317,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const holes=ctx.jewelHoles(item.tier,item.quality);
     for(let i=0;i<holes;i++){
       const k=item.jewels[i], want=desired[slot][i];
-      if((spec.slotAffixes||mode!=="boss"&&/^[ry]\./.test(want))&&want&&want!==k&&(/^[ry]\./.test(want)||/^[ry]\./.test(k))){
+      if(skillGemSlots.has(slot)&&want&&want!==k&&(/^[ry]\./.test(want)||/^[ry]\./.test(k))){
         const replacement=take(want);
         if(replacement){
           if(k)stock[k]=(stock[k]||0)+1;
@@ -3477,8 +3521,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(meta)meta.note="未能保留迪塔勒泰晤勒斯卡片，取消本次自動換裝";
     return false;
   }
-  if(spec.slotAffixes)try{verifyKit(ctx,draft,spec)}catch(e){if(meta)meta.note=e.message;return false}
+  if(spec.slotAffixes&&!ctx.skillJewels?.official)try{verifyKit(ctx,draft,spec)}catch(e){if(meta)meta.note=e.message;return false}
   if(meta)meta.short=!!missing.size;
+  const beforePlan=ctx.session?.plan?{skills:ctx.session.plan.skills?.slice(),focus:ctx.session.plan.focus,deity:ctx.session.plan.deity}:null;
+  const beforeFlowLast=ctx.session?.flowLast;
   if(spec.alternatives||mode==="raid"||skillPolicyFor(job.id,mode)||reviewedFlows.has(job.id+"/"+mode)){
     if(!manualRaid&&!spec.lockedVenom&&!spec.alternatives&&spec.calibration&&mode!=="raid")Object.assign(spec,applySkillPolicy(ctx,draft,job,mode,spec,history));
     if(mode!=="boss"&&ctx.flowSkills)Object.assign(spec,compatibleWaveKit(ctx,draft,job.id,mode,spec,false));
@@ -3492,6 +3538,22 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(mode!=="boss"&&ctx.session?.plan){
     const review=waveTalentReview(ctx,draft,mode,ctx.session.plan,history);
     if(review){changed=true;talentNote+=review;if(meta)meta.note+=" · "+review;}
+  }
+  if(ctx.skillJewels?.official){
+    const p=ctx.session?.plan,actual=p?.skills?.includes(p.focus)?{...spec,skill:p.focus,deity:p.deity,skillIds:p.skills.slice()}:spec;
+    const final=alignFocusJewels(ctx,draft,waveAttributes(ctx,job.id,mode,actual),mode,history);
+    const settled=reconcileFocusSockets(ctx,draft,final,mode,stock,take);
+    if(settled.missing.length){
+      if(beforePlan&&ctx.session?.plan){Object.assign(ctx.session.plan,beforePlan);ctx.session.flowLast=beforeFlowLast}
+      if(meta)meta.note="缺少正確技能寶石，保留完整原配裝 · "+settled.missing.join("、");
+      return false;
+    }
+    changed ||= settled.changed>0;
+    if(final.slotAffixes)try{verifyKit(ctx,draft,final)}catch(error){
+      if(beforePlan&&ctx.session?.plan){Object.assign(ctx.session.plan,beforePlan);ctx.session.flowLast=beforeFlowLast}
+      if(meta)meta.note=error.message;return false;
+    }
+    if(meta)meta.spec=final;
   }
   if(!changed && !rolls.size && !assignedStats){ctx.bagReady?.();return false;}
   // A preliminary allocation can be undone by the final pass. Skip a no-op save.
@@ -3681,7 +3743,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       calibration:applied.calibration,testedJewels:applied.testedJewels});
   }
   if(ctx.flowSkills&&ctx.skillRegistry)Object.assign(spec,rankedFlow(ctx,target,jobEntry,mode,spec,true));
-  if(linked)Object.assign(spec,waveYellow(ctx,target,bindKit(ctx,target,spec,jobEntry.id,mode),mode,history));
+  if(linked)Object.assign(spec,bindKit(ctx,target,spec,jobEntry.id,mode));
+  if(ctx.skillJewels?.lookup&&spec.skillIds?.includes(spec.skill))Object.assign(spec,alignFocusJewels(ctx,target,spec,mode,history));
   // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
   const deliveredCards = new Map();
   const missingCards = new Map();
@@ -3891,6 +3954,12 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   else if(added.length)account.unlocks=supplyAccount.unlocks;
   if(mode==="raid"&&(!ctx.preview||target.equipped.armor)&&!target.inventory.find(item=>item.uid===target.equipped.armor)?.cards?.includes(4386))
     throw Error("特殊副本推圖流必備迪塔勒泰晤勒斯卡片（#4386），未能裝上，已取消換裝。");
+  if(ctx.skillJewels?.official){
+    Object.assign(spec,alignFocusJewels(ctx,target,waveAttributes(ctx,jobEntry.id,mode,spec),mode,history));
+    const settled=reconcileFocusSockets(ctx,target,spec,mode,stashJewels,take);
+    jewelCount+=settled.changed;
+    if(settled.missing.length&&!ctx.preview)throw Error("缺少正確技能寶石，已保留原配裝："+settled.missing.join("、"));
+  }
   if(linked&&!ctx.preview)verifyKit(ctx,target,spec);
   persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.confirmedStats);
   notifySupply(ctx,target,added,deliveredCards);
@@ -5301,19 +5370,10 @@ export function bindKit(ctx,c,spec,job,mode){
       inactiveAffixes.push(slot);
     }
   }
-  const gems={...spec.testedJewels};
-  const skill=spec.skill,recipe=ctx.skillJewels?.lookup(skill);
-  for(const slot of ["weapon","shield","acc1","acc2"]){
-    if(!slotAffixes[slot])continue;
-    const damage=slot==="weapon"||slot==="shield";
-    const util=slot==="acc2"&&recipe?.utils?.includes("area")&&!spec.cooldownOnly?"area":"haste";
-    const key=!customOnlyRecipes.has(skill)&&(damage?recipe?.dmg:recipe?.utils?.includes(util))
-      ?damage?"r."+skill+".4":"y."+skill+"."+util+".4"
-      :"g."+(spec.primaryStats?.[0]||"vit").toLowerCase()+".4";
-    gems[slot]=[key,key];
-  }
-  return {...spec,slotAffixes,inactiveAffixes,gearSkill:slotAffixes.weapon[0],weaponSkills:slotAffixes.weapon,
-    gearSkills:slotAffixes.armor,testedJewels:gems,calibration:{samples:0,...spec.calibration,tuned:{}}};
+  const bound={...spec,slotAffixes,inactiveAffixes,gearSkill:slotAffixes.weapon[0],weaponSkills:slotAffixes.weapon,
+    gearSkills:slotAffixes.armor,calibration:{samples:0,...spec.calibration,tuned:{}}};
+  return alignFocusJewels(ctx,c,bound,mode);
+
 }
 function verifyKit(ctx,c,spec){
   const errors=[];
@@ -5546,7 +5606,8 @@ function rawRankedFlow(ctx,c,job,mode,spec,actual=false){
 
 export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const result=rawRankedFlow(ctx,c,job,mode,spec,actual);
-  return c&&result?compatibleWaveKit(ctx,c,job.id,mode,result,actual):result;
+  const selected=c&&result?compatibleWaveKit(ctx,c,job.id,mode,result,actual):result;
+  return selected&&ctx.skillJewels?.lookup?alignFocusJewels(ctx,actual?c:null,selected,mode):selected;
 }
 
 function skillChoiceMenu(ctx,key,m){

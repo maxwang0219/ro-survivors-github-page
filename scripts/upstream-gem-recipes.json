@@ -1,0 +1,2352 @@
+{
+  "revision": "84a447c7b8cde2d9e457a1837c290bf0dc3091d0",
+  "source": "Unknown-ai-game/ro-survivors-github-page main",
+  "jobs": {
+    "lord_knight": {
+      "basic-swordsman": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "bash": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "magnum": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "sword_dance": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "demoralizing_shout": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "shield_bash": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "brandish_spear": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "charge_attack": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "pierce": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "spear_boomerang": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "auto_counter": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "bowling_bash": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_spiral": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "provoke": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "endure": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "hp_recovery": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_concentration": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_tension_relax": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_aura_blade": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_parrying": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_berserk": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "paladin": {
+      "basic-swordsman": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "bash": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "magnum": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "sword_dance": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "demoralizing_shout": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "shield_bash": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "shield_charge": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "holy_cross": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "grand_cross": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "shield_boomerang": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_martyr": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_pressure": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_shield_chain": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "provoke": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "endure": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "hp_recovery": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "spear_quicken": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "auto_guard": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_defender": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_gospel": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_reflect_shield": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "high_wizard": {
+      "basic-mage": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "napalm": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_wall": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "thunderstorm": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "firebolt": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "coldbolt": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "lightning": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "soul_strike": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "sight": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "meteor_storm": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_pillar": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "frost_nova": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "storm_gust": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "jupitel_thunder": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "lord_of_vermilion": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_ganbantein": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_gravity": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_napalm_vulcan": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_magic_crasher": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_soul_drain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "frost_diver": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_magic_power": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "professor": {
+      "basic-mage": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "napalm": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_wall": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "thunderstorm": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "firebolt": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "coldbolt": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "lightning": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "soul_strike": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "sight": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "volcano": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "deluge": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "earth_spike": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "heavens_drive": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "abracadabra": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_fog": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_spider_web": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_soul_burn": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_mind_breaker": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "frost_diver": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "hindsight": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_double_casting": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_memorize": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "sniper": {
+      "basic-archer": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "double_strafe": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_repel": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "retreat": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_shower": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arrow_rain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_arrow": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arcane_shot": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "blitz_beat": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "claymore_trap": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "beast_strafing": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "phantasmic_arrow": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_falcon_assault": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_ankle_snare": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_freezing_trap": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_sharpshot": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "concentration": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "detecting": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "sandman": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_wind_walk": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_true_sight": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "clown": {
+      "basic-archer": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "double_strafe": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_repel": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "retreat": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_shower": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arrow_rain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_arrow": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arcane_shot": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "arrow_vulcan": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "dissonance": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_marionette": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_frost_joke": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_moonlit": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_tarot": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "concentration": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "lullaby": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "lokis_veil": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "drum_battlefield": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "siegfried": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_hermode": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_special_singer": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "gypsy": {
+      "basic-archer": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "double_strafe": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_repel": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "retreat": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_shower": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arrow_rain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_arrow": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arcane_shot": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "arrow_vulcan": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "dissonance": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_marionette": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_scream": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_moonlit": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_tarot": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "concentration": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "lullaby": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "lokis_veil": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "drum_battlefield": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "siegfried": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_hermode": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_special_singer": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "high_priest": {
+      "basic-acolyte": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach",
+          "pierce"
+        ]
+      },
+      "holy_smite": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "heal": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "signum_crucis": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "aqua_benedicta": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "holy_light": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "ruwach": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "sanctuary": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "benedictio": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "magnus_exorcismus": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_basilica": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_lex_aeterna": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "decrease_agi": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "blessing": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "safety_wall": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "impositio": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "magnificat": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_assumptio": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_meditatio": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_mana_recharge": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_gloria": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "champion": {
+      "basic-acolyte": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach",
+          "pierce"
+        ]
+      },
+      "holy_smite": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "heal": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "signum_crucis": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "aqua_benedicta": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "holy_light": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "ruwach": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "call_spirits": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "finger_offensive": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "chain_combo": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "combo_finish": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "asura_strike": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_investigate": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_glacier_fist": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_chain_crush": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_palm_strike": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "decrease_agi": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "blessing": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "fury": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_zen": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_steel_body": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "assassin_cross": {
+      "basic-thief": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "envenom": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "sand_attack": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "poison_bomb": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "fan_of_knives": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "caltrops": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "throw_stone": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "sonic_blow": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "grimtooth": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "venom_dust": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "venom_knife": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_soul_rend": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_create_poison": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_meteor_assault": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "shadowstep": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "hiding": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "enchant_poison": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "cloaking": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_katar_mastery": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_deadly_poison": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_poison_react": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "stalker": {
+      "basic-thief": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "envenom": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "sand_attack": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "poison_bomb": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "fan_of_knives": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "caltrops": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "throw_stone": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "back_stab": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "raid": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "intimidate": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "steal_coin": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "graffiti": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_close_confine": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_full_strip": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_preserve": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_strip_armor": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "shadowstep": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "hiding": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "divest_weapon": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "advanced_reject_sword": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_chase_walk": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "whitesmith": {
+      "basic-merchant": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "mammonite": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "cart_revolution": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "cart_rush": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "zeny_rain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "vending": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "axe_tornado": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "axe_boomerang": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "rush_quake": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "greed": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "ore_discovery": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_cart_termination": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_shatter": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_hammer_fall": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "crazy_uproar": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "enlarge_weight": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "weapon_perfection": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_cart_boost": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_weapon_refine": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_overthrust_max": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "creator": {
+      "basic-merchant": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "mammonite": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "cart_revolution": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "cart_rush": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "zeny_rain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "vending": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "acid_terror": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "demonstration": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "call_homunculus": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "summon_flora": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_acid_bomb": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_sphere_mine": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_cultivation": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "crazy_uproar": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "enlarge_weight": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "potion_pitcher": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "chemical_protection": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_berserk_pitcher": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "advanced_slim_pitcher": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "advanced_full_protection": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "star_gladiator": {
+      "warmth_sun": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "solar_burst": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "full_moon_kick": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "new_moon_kick": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "falling_star": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "union": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      }
+    },
+    "soul_linker": {
+      "esma": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "estin": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "estun": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "kaizel": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "kaahi": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "duration"
+        ]
+      },
+      "kaupe": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      }
+    },
+    "ninja": {},
+    "gunslinger": {}
+  },
+  "firstJobs": {
+    "swordsman": {
+      "basic": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "bash": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "magnum": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "sword_dance": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "provoke": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "demoralizing_shout": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "shield_bash": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ],
+        "legacy": [
+          "pierce"
+        ]
+      },
+      "endure": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "hp_recovery": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      }
+    },
+    "mage": {
+      "basic": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "napalm": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_wall": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "thunderstorm": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "firebolt": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "coldbolt": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "lightning": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "soul_strike": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "frost_diver": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "sight": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      }
+    },
+    "archer": {
+      "basic": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "double_strafe": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_repel": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ],
+        "legacy": [
+          "pierce"
+        ]
+      },
+      "retreat": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "arrow_shower": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arrow_rain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "fire_arrow": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "arcane_shot": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "concentration": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      }
+    },
+    "acolyte": {
+      "basic": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach",
+          "pierce"
+        ]
+      },
+      "holy_smite": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "heal": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "decrease_agi": {
+        "dmg": false,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "signum_crucis": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "aqua_benedicta": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "holy_light": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "ruwach": {
+        "dmg": true,
+        "utils": [
+          "haste"
+        ]
+      },
+      "blessing": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      }
+    },
+    "thief": {
+      "basic": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "envenom": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "sand_attack": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "poison_bomb": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "fan_of_knives": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "caltrops": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "throw_stone": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "pierce"
+        ]
+      },
+      "shadowstep": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "hiding": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      }
+    },
+    "merchant": {
+      "basic": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "mammonite": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "reach"
+        ]
+      },
+      "cart_revolution": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "cart_rush": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area",
+          "reach"
+        ]
+      },
+      "zeny_rain": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "vending": {
+        "dmg": true,
+        "utils": [
+          "haste",
+          "area"
+        ]
+      },
+      "crazy_uproar": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      },
+      "enlarge_weight": {
+        "dmg": false,
+        "utils": [
+          "haste"
+        ]
+      }
+    }
+  }
+}

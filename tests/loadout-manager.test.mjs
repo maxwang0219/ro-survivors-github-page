@@ -647,7 +647,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
         jewelHoles:()=>1,skillJewels:{lookup:k=>k==="beast_strafing"?{dmg:true}:null},cardName:String};
       const result=applyBuiltInLoadout(ctx,job,mode,hero);
       assert.equal(result.syncFailed,false);
-      const expected = recommendedJewelsForSlot(spec,mode,"weapon",ctx.skillJewels,spec.weaponSkills.at(-1))[0] || "original";
+      const expected = recommendedJewelsForSlot(result.flow,mode,"weapon",ctx.skillJewels,spec.weaponSkills.at(-1))[0] || "original";
       assert.equal(item.jewels[0],expected,job.id+"/"+mode);
       const rec=JSON.parse(storage.getItem("leiji.loadout.v1.hero"));
       assert.deepEqual(resume(id,saved).plan.skills,["old"]);
@@ -947,10 +947,11 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
     assert.ok(catalog.canUse(hero,{color:"y",what,util:"haste"}));
     assert.ok(!catalog.canUse({job:"ninja"},{color:"r",what}));
     assert.equal(catalog.canCraft(hero,{color:"y",what,util:"area"}),what==="desperado");
+    assert.equal(catalog.official.canCraft(hero,{color:"r",what}),false);
   }
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
-    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),Array(2).fill(slot==="weapon"?"r.spread_attack.4":slot==="acc2"?"y.spread_attack.area.4":"y.spread_attack.haste.4"));
+    assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["g.dex.4","g.dex.4"]);
   assert.deepEqual(spec.cards.weapon,[4147,4305,4626,4626]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
@@ -1045,11 +1046,11 @@ test("T4 recommendations keep weapon alternatives separate from armor and active
   const smith = modes("whitesmith").clear;
   assert.deepEqual(smith.gearSkills, ["basic","axe_tornado"]);
   assert.ok(smith.skillIds.includes("axe_tornado"));
-  assert.deepEqual(recommendedJewelsForSlot(smith,"clear","weapon",{lookup:id=>({dmg:id==="axe_tornado"})}),
-    ["r.axe_tornado.4","r.axe_tornado.4"]);
+  assert.deepEqual(recommendedJewelsForSlot(smith,"clear","weapon",{lookup:id=>({dmg:id==="advanced_cart_termination"})}),
+    ["r.advanced_cart_termination.4","r.advanced_cart_termination.4"]);
 });
 
-test("Only verified wave red and yellow recipes may use the four special attacks", () => {
+test("Managed flow recommendations never craft the ten custom-only skill recipes", () => {
   const custom = new Set(["huuma","kunai","shuriken","lightning_strike","tracking",
     "desperado","spread_attack","triple_action","tornado_kick","heel_drop"]);
   const catalog = {lookup: () => ({dmg:true,utils:["haste","area"]})};
@@ -1062,10 +1063,9 @@ test("Only verified wave red and yellow recipes may use the four special attacks
       for (const affix of [undefined, ...choices]) {
         const pair = recommendedJewelsForSlot(spec,mode,slot,catalog,affix);
         assert.equal(pair.length,2,job.id+"/"+mode+"/"+slot);
-        for (const key of pair) if(custom.has(key.split(".")[1])){
-          assert.ok(["clear","raid"].includes(mode)&&["weapon","acc1","acc2"].includes(slot));
-          if(slot==="weapon"){assert.equal(key,"r."+spec.skill+".4");continue;}
-          assert.equal(key,"y."+({ninja:{raid:"lightning_strike",clear:"huuma"},gunslinger:{raid:"spread_attack",clear:"desperado"}})[job.id][mode]+(slot==="acc1"?".haste.4":".area.4"));
+        for (const key of pair) {
+          assert.ok(!custom.has(key.split(".")[1]));
+          if(/^[ry]\./.test(key))assert.equal(key.split(".")[1],spec.skill);
         }
       }
     }
@@ -2066,19 +2066,18 @@ test("Wave scoring separates nightmare, slower clears, revives and MVP",async()=
  assert.equal(waveHeadProfile({raidTier:3},"boss",spec,p),p);
 });
 
-test("Both wave presets protect resurrection and raid ward and bind all nine yellow sets",()=>{
-  const target={sniper:"phantasmic_arrow",champion:"finger_offensive",whitesmith:"axe_tornado",soul_linker:"estin",ninja:"huuma",gunslinger:"desperado"};
+test("All wave presets protect resurrection and ward and keep yellow gems on actual focus",()=>{
+  const official=JSON.parse(fs.readFileSync(new URL("../scripts/upstream-gem-recipes.json",import.meta.url),"utf8")).jobs;
   for(const j of LOADOUT_JOBS)for(const mode of ["clear","raid"]){
-    const s=j.modes[mode],cards=s.cards;
+    const s=j.modes[mode],cards=s.cards,recipe=official[j.id][s.skill];
     assert.equal(cards.acc1[0],4144);
     if(mode==="raid")assert.equal(cards.acc1[1],4384);
     assert.equal(cards.acc1.length+cards.acc2.length,4);
-    const skill=mode==="clear"?target[j.id]:({ninja:"lightning_strike",gunslinger:"spread_attack"})[j.id];
-    if(!skill)continue;
-    assert.ok(s.skillIds.includes(skill));
     for(const slot of ["acc1","acc2"]){
-      const area=slot==="acc2"&&!["finger_offensive","acid_terror"].includes(skill);
-      assert.deepEqual(recommendedJewelsForSlot(s,mode,slot,{}),Array(2).fill("y."+skill+(area?".area.4":".haste.4")));
+      const pair=recommendedJewelsForSlot(s,mode,slot,{});
+      assert.equal(pair.length,2);
+      if(!recipe?.utils.length){assert.ok(pair.every(k=>k.startsWith("g.")&&s.primaryStats.includes(k.split(".")[1])));continue;}
+      for(const k of pair){const [color,id,util]=k.split(".");assert.equal(color,"y");assert.equal(id,s.skill);assert.ok(recipe.utils.includes(util));}
     }
   }
 });
@@ -2088,14 +2087,14 @@ test("Wave accessory effects follow damage tags, legal recipes and same-stage pr
  for(const tag of ["melee","magic","hybrid"])assert.equal(waveRanged("skill",["physical",tag]),false);
  assert.equal(waveRanged("counter_kick",["physical"]),false);
  const ctx={skillJewels:{lookup:()=>({utils:["haste","area"]})},stats:()=>({areaMult:2,haste:.5})};
- const s={skill:"huuma",skillIds:["huuma"]},h={n:6,style:"攻擊"};
+ const s={skill:"heavens_drive",skillIds:["heavens_drive"],primaryStats:["int"],gear:{acc1:[1],acc2:[2]}},h={n:6,style:"攻擊"};
  const get=x=>waveYellow(ctx,{},s,"clear",x).testedJewels.acc2[0];
- assert.equal(get(h),"y.huuma.haste.4");
- assert.equal(get({...h,waveSlow:true}),"y.huuma.area.4");
- assert.equal(get({...h,revives:2}),"y.huuma.area.4");
- assert.equal(waveYellow(ctx,{},s,"boss",h),s);
+ assert.equal(get(h),"y.heavens_drive.haste.4");
+ assert.equal(get({...h,waveSlow:true}),"y.heavens_drive.area.4");
+ assert.equal(get({...h,revives:2}),"y.heavens_drive.area.4");
+ assert.equal(waveYellow(ctx,{},s,"boss",h).testedJewels.acc2[0],"y.heavens_drive.haste.4");
  ctx.skillJewels.canUse=()=>false;
- assert.equal(waveYellow(ctx,{},s,"raid",h),s);
+ assert.deepEqual(waveYellow(ctx,{},s,"raid",h).testedJewels.acc2,["g.int.4","g.int.4"]);
 });
 
 test("Wave weapon plans score both hands and reserve boss variants for raids",async()=>{
@@ -2112,7 +2111,7 @@ test("Wave weapon plans score both hands and reserve boss variants for raids",as
 });
 test("Red gems follow only legal wave attacks, including dual hands and COPY",async()=>{
  const {waveRed}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
- const spec={skill:"venom_knife",skillIds:["venom_knife"],gear:{weapon:[1265],shield:[1219]}};
+ const spec={skill:"venom_knife",skillIds:["venom_knife"],primaryStats:["str"],gear:{weapon:[1265],shield:[1219]}};
  const ctx={skillJewels:{lookup:()=>({dmg:true}),canUse:()=>true,canCraft:()=>true}};
  for(const mode of ["clear","raid"]){
    const gems=waveRed(ctx,{},spec,mode).testedJewels;
@@ -2121,7 +2120,7 @@ test("Red gems follow only legal wave attacks, including dual hands and COPY",as
  }
  assert.equal(waveRed(ctx,{},spec,"boss"),spec);
  ctx.skillJewels.canUse=()=>false;
- assert.equal(waveRed(ctx,{},spec,"raid"),spec);
+ assert.deepEqual(waveRed(ctx,{},spec,"raid").testedJewels.weapon,["g.str.4","g.str.4"]);
 });
 
 test("all Loadout NPC skill IDs map to Traditional Chinese names without raw English fallbacks",async()=>{

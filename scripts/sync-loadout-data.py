@@ -551,7 +551,7 @@ def main():
                     "squad": squad_for(jid, "raid", builds_squad),
                 }
                 abbey = raid_abbey[jid]
-                if any(abbey.get(k) != rj.get(k) for k in ("base", "weapon", "shield", "head", "acc", "redJewelSkill", "yellowJewels", "orangePreset", "blueDrCount")):
+                if any(abbey.get(k) != rj.get(k) for k in ("base", "weapon", "shield", "head", "acc", "redJewelSkill", "yellowJewels", "skillGemPreset", "orangePreset", "blueDrCount")):
                     raise ValueError(f"Review new Abbey gear/skill differences: {jid}")
                 abbey_cards = cards_from_builds(jid, "raid", two_hand, abbey, card_names, card_map, cards_for(jid, "raid", two_hand))
                 if abbey_cards != entry["modes"][mode]["cards"] or gear_from_builds(abbey, fb_gear, two_hand) != entry["modes"][mode]["gear"]:
@@ -671,6 +671,30 @@ def main():
                     ):
                         raise ValueError(f"Invalid split gem for {jid}/{mode}: {gem}")
                 spec.setdefault("testedJewels", {})[slot] = pair
+            # Current focus-gem audit is authoritative for the four skill sockets.
+            # Historical red/yellow and test rows remain documentation, not live selection.
+            focus_pairs = source_build.get("skillGemPreset")
+            if focus_pairs is not None:
+                official = json.loads((ROOT.parent / "scripts/upstream-gem-recipes.json").read_text())["jobs"][jid]
+                recipe = official.get(spec["skill"], {})
+                expected_slots = {slot for slot in ("weapon", "shield", "acc1", "acc2") if spec["gear"].get(slot) and not (slot == "shield" and spec["twoHand"])}
+                if set(focus_pairs) != expected_slots:
+                    raise ValueError(f"Missing audited gem slot {jid}/{mode}")
+                for slot, pair in focus_pairs.items():
+                    if len(pair) != 2:
+                        raise ValueError(f"Invalid audited gem pair {jid}/{mode}/{slot}")
+                    red = slot in ("weapon", "shield")
+                    for gem in pair:
+                        parts = gem.split(".")
+                        if gem.startswith("g."):
+                            if len(parts) != 3 or parts[2] != "4" or parts[1] not in spec["primaryStats"] or (red and recipe.get("dmg")) or (not red and recipe.get("utils")):
+                                raise ValueError(f"Invalid primary-stat fallback {jid}/{mode}/{slot}: {gem}")
+                        elif red:
+                            if gem != f"r.{spec['skill']}.4" or not recipe.get("dmg"):
+                                raise ValueError(f"Invalid native red gem {jid}/{mode}/{slot}: {gem}")
+                        elif len(parts) != 4 or parts[0] != "y" or parts[1] != spec["skill"] or parts[2] not in recipe.get("utils", []) or parts[3] != "4":
+                            raise ValueError(f"Invalid native yellow gem {jid}/{mode}/{slot}: {gem}")
+                    spec.setdefault("testedJewels", {})[slot] = pair
             count = source_build.get("blueDrCount")
             if count is not None:
                 if count not in (1, 2, 3, 4):

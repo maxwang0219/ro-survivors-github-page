@@ -61,7 +61,7 @@ window.__localLearningTest={
     const info=m.localLearningSummary(this.id),history=readPref("combat."+this.id,[]);
     return {before,armor:armor.cards,stock:h.cards,info,historyBuild:history[0]?.build,saved:saved.filter(k=>/ro-survivors[.]((characters|account)[.]v1)/.test(k)),allWrites:saved,pending:!!info.trial};
   },
-  checkHold(){return holdLocalFlowTrial(st(this.id),{plan:this.plan},this.plan.stage,this.diff,String(EV.commit||""))},
+  checkHold(){return holdLocalFlowTrial(st(this.id),{plan:this.plan},this.plan.stage,this.diff,flowWeaponRules.learningRuleset())},
   async panel(){
     cl();ve("gameover");ve("pause");Gt.hide();
     const holder=document.createElement("dialog");holder.id="local-learning-test-panel";document.body.append(holder);

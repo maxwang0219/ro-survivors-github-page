@@ -754,7 +754,7 @@ function HI(a) {
 // Location is a sparse index, never a second copy of any item or currency.
 let cachedFlowWeapons;
 const flowWeaponRules={
-  learningRuleset:()=>String(EV.commit||""),
+  learningRuleset:()=>String(EV.commit||"")+"-gem-focus-v1",
   canUseWeapon:Ao,twoHand:Vo,
   weaponCatalog:()=>cachedFlowWeapons??=[...new Set(We.filter(t=>t.tier===4).flatMap(t=>
     [...t.monsters,...t.minis.map(o=>o.id),t.mvp.id].flatMap(o=>(qi[o]??[]).map(i=>i.id))
@@ -16384,7 +16384,7 @@ function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!ma
   },
   loot:trainingLootView(),name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q);
   try{if(isStandaloneGame()&&!e.standaloneParty&&!e.coop&&!e.serverDrops&&Ht?.id===t.id)
-    startLocalFlowLearning(e,Ht,ds,JSON.stringify([e.guildArtifact?.id??e.guildArtifact??null,e.perksMax??null,e.player?.pet?.id??null]),Th(e.stageId),String(EV.commit||""));
+    startLocalFlowLearning(e,Ht,ds,JSON.stringify([e.guildArtifact?.id??e.guildArtifact??null,e.perksMax??null,e.player?.pet?.id??null]),Th(e.stageId),flowWeaponRules.learningRuleset());
   }catch(error){console.warn("本機校準初始化略過",error)}
 }function trainingFloorRaids(){return FLOOR_RAIDS.map(id=>({id,name:uiText(FLOOR_RAID_NAMES[id]),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}))}
 function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},...trainingFloorRaids()],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealPlanFor(hero){
@@ -16500,7 +16500,7 @@ function makeOwnerItem(hero,itemId){
   return Lh(itemId,ig(itemId,5));
 }
 async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
-const localTrialHold=isStandaloneGame()&&!en()&&!ce&&holdLocalFlowTrial(t,e,n,diff,String(EV.commit||""));
+const localTrialHold=isStandaloneGame()&&!en()&&!ce&&holdLocalFlowTrial(t,e,n,diff,flowWeaponRules.learningRuleset());
 let teamReport="";
 if(!localTrialHold&&isStandaloneGame()&&!en()&&!ce){
   try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed())}
@@ -17088,7 +17088,7 @@ function makeSquadBuild(hero,row,index,alternate=false,promotedGear=false){
   const initial=K5(c);
   let dr=initial.damageReduction,crit=initial.critChance;
   for(const {slot,inst} of zo(c)){
-    const pair=recommendedJewelsForSlot({...spec,skill,gearSkill:skill},mode,slot,skillJewels,skill);
+    const pair=recommendedJewelsForSlot({...spec,skill,skillIds:ids,deity,gearSkill:skill},mode,slot,skillJewels,skill);
 
     for(let i=0;i<ub(tier,quality);i++){
       let key=pair[i]||green;

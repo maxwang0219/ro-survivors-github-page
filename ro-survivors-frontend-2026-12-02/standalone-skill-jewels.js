@@ -18,7 +18,7 @@ function promotedRecipe(id, definition, advanced) {
 
 // Parsing is account-wide. Only the selected character's routes grant crafting
 // and equipment bonuses, including the shared and exclusive performer skills.
-export function createSkillJewelCatalog({ firstJobs, secondJobs, talents, skills, jobLine }) {
+export function createSkillJewelCatalog({ firstJobs, secondJobs, talents, skills, jobLine, includeCustom = true }) {
   const recipes = new Map();
   const groups = new Map();
 
@@ -39,7 +39,7 @@ export function createSkillJewelCatalog({ firstJobs, secondJobs, talents, skills
     ninja: ["huuma", "kunai", "shuriken", "lightning_strike"],
     taekwon: ["tornado_kick", "heel_drop"],
   };
-  for (const [job, ids] of Object.entries(extended)) {
+  if(includeCustom) for (const [job, ids] of Object.entries(extended)) {
     for (const id of ids) {
       if (skills[id]?.create && !groups.get(job)?.has(id)) {
         add(job, id, promotedRecipe(id, skills[id]));
@@ -74,7 +74,7 @@ export function createSkillJewelCatalog({ firstJobs, secondJobs, talents, skills
     return unlocked(character).some(job => groups.get(job)?.has(what));
   }
 
-  return {
+  const catalog = {
     lookup: what => recipes.get(what),
     groupsFor(character, color) {
       return unlocked(character).map(job => ({
@@ -96,4 +96,8 @@ export function createSkillJewelCatalog({ firstJobs, secondJobs, talents, skills
       return belongsTo(character, jewel.what);
     },
   };
+  // Automation uses the exact unextended upstream catalog. The manual
+  // jeweler and existing custom gems retain their original routes and recipes.
+  if(includeCustom)catalog.official=createSkillJewelCatalog({firstJobs,secondJobs,talents,skills,jobLine,includeCustom:false});
+  return catalog;
 }
