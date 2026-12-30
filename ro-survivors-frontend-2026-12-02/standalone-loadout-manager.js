@@ -238,7 +238,7 @@ export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkil
   // Keep the build's damage gems independent of the fallback affix.
   const fixedSkill = spec?.gearSkill === "basic" && spec.gearSkills?.includes("axe_tornado")
     ? spec.skill
-    : mode === "clear" && spec?.gearSkill === "estin" && spec.gearSkills?.includes("esma") ? "esma" : null;
+    : ["clear","raid"].includes(mode) && spec?.gearSkill === "estin" && spec.gearSkills?.includes("esma") ? "esma" : null;
   const affix = fixedSkill || gearSkillOverride || spec?.gearSkill || spec?.skill;
   // The generator only emits slot-validated universal, head and armor pairs.
   if(venomSpec(spec)&&["acc1","acc2"].includes(slot))return ["y.venom_knife.haste.4","y.venom_knife.haste.4"];

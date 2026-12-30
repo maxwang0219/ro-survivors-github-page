@@ -1011,6 +1011,14 @@ test("extended job recommendations retain craftable attack and utility recipes",
   for (const entry of LOADOUT_JOBS.filter(j => jobs.includes(j.id))) {
     for (const spec of Object.values(entry.modes)) {
       for (const what of spec.gearSkills) {
+        // Five-shot has a legal gear affix but no red/yellow recipe in this catalog.
+        if (entry.id === "gunslinger" && what === "rapid_shower") {
+          assert.equal(spec,entry.modes.boss);
+          for (const slot of ["weapon","acc1","acc2"]) {
+            assert.deepEqual(recommendedJewelsForSlot(spec,"boss",slot,catalog,what),["g.dex.4","g.dex.4"]);
+          }
+          continue;
+        }
         if (entry.id === "star_gladiator" && ["warmth_sun","solar_burst","falling_star"].includes(what)) continue;
         const hero = {job:entry.baseJob};
         assert.ok(catalog.canCraft(hero,{color:"r",what}),what);
@@ -1023,10 +1031,14 @@ test("extended job recommendations retain craftable attack and utility recipes",
 
 test("T4 recommendations keep weapon alternatives separate from armor and active slots", () => {
   const modes = job => LOADOUT_JOBS.find(j => j.id === job).modes;
-  assert.deepEqual(modes("gunslinger").boss.weaponSkills, ["tracking","triple_action","spread_attack"]);
-  assert.deepEqual(modes("gunslinger").boss.gearSkills, ["tracking"]);
-  assert.deepEqual(modes("ninja").raid.weaponSkills, ["kunai","huuma","lightning_strike"]);
-  assert.deepEqual(modes("ninja").raid.gearSkills, ["kunai","huuma"]);
+  assert.deepEqual(modes("gunslinger").boss.weaponSkills, ["rapid_shower","tracking","triple_action","spread_attack"]);
+  assert.deepEqual(modes("gunslinger").boss.gearSkills, ["rapid_shower","tracking"]);
+  assert.deepEqual(modes("ninja").raid.weaponSkills, ["huuma","kunai","lightning_strike"]);
+  assert.deepEqual(modes("ninja").raid.gearSkills, ["huuma","kunai"]);
+  for(const [id,order] of [["gunslinger",["spread_attack","tracking","desperado"]],["soul_linker",["estin","esma","estun"]]]){
+    assert.deepEqual(modes(id).raid.gearSkills,order);
+    assert.deepEqual(modes(id).raid.weaponSkills,order);
+  }
   assert.deepEqual(modes("creator").clear.weaponSkills, ["acid_terror"]);
   assert.deepEqual(modes("high_wizard").raid.gearSkills, ["meteor_storm","storm_gust"]);
   const smith = modes("whitesmith").clear;

@@ -101,7 +101,7 @@ def read_affix_pools(txt):
 def recommended_gear_skills(labels, skill_ids):
     names = {**skill_ids, "旋風斧": "axe_tornado", "普通攻擊": "basic", "聖錘 十字星": "grand_cross",
              "流星墜落": "falling_star", "艾斯提": "estin", "生命體召喚": "call_homunculus",
-             "投擲風魔飛鏢": "huuma", "投擲飛刀": "kunai", "百步穿楊": "tracking"}
+             "投擲風魔飛鏢": "huuma", "投擲飛刀": "kunai", "百步穿楊": "tracking", "五連擊": "rapid_shower"}
 
     def parse(label):
         main, _, note = label.partition("（")
