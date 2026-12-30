@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import { prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -16244,6 +16244,34 @@ if((!bagChecked||traceError)&&isStandaloneGame()&&!ce&&!en()&&$wQ0Z()&&matchesTr
       notifySupply(tools,t,reserve.added,new Map());
     }
   }catch(error){console.warn("三流派背包整理失敗",error)}
+}
+if(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
+  try{
+    const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+t.id)||"null")||readPref("flow."+t.id,null),p=e.plan;
+    if(resolveLoadoutJobId(t)==="assassin_cross"&&raidHands(t)===1&&["clear","raid"].includes(rec?.mode)&&rec?.jobId==="assassin_cross"){
+      Object.assign(p,{skills:venomFive.slice(),focus:"venom_knife",deity:"venom_knife",editedSkills:false});
+    }
+    const key=JSON.stringify([t.id,t.job,p.skills,p.focus,p.deity]);
+    if(key!==e.checkedSkillTree&&(p.editedSkills||rec?.jobId===resolveLoadoutJobId(t)||between&&e.flowLast)){
+      const manual=!between&&p.editedSkills===true;
+      const saved=rec?.synced||rec;
+      if(!manual&&!between&&(!saved?.skills||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity))e.manualSkills=true;
+      const tools={storage:ds,mode:isRaidStage(n)?"raid":"clear",talentsRegistry:It,activeAdvancedTalents,lineage:ao,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,flowSkills};
+      const draft={...t,talents:{...t.talents}};
+      const check=prepareSkillPlan(tools,draft,p,rec,manual);
+      if(check.n){
+        const all=Tn(),at=all.findIndex(x=>x.id===t.id);
+        if(at<0||Jm.get(t)!==Qr())throw Error("角色已變更，請重新開啟雷基。");
+        all[at]={...all[at],talents:draft.talents};
+        sd(all);
+        t=st(e.id);
+        if(!t||JSON.stringify(Object.entries(t.talents).sort())!==JSON.stringify(Object.entries(draft.talents).sort()))throw Error("天賦未能儲存，請檢查裝置空間。");
+      }
+      if(manual){e.manualSkills=true;check.record()}
+      e.checkedSkillTree=key;
+      flowTrace.meta.note=(flowTrace.meta.note||"")+" · 出發前確認天賦，調整 "+check.n+" 點";
+    }
+  }catch(error){os(e.id);return $uP7Q("出發前檢查失敗 · "+error.message)}
 }
 if(syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
 await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(t,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}

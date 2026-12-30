@@ -704,8 +704,8 @@ function fixedLoadoutWeapon(job, mode, choice="auto") {
 
 // Heuristic utility coefficients, not simulated damage or probabilities.
 const objectives={
-  clear: {boss:.05,crowd:1,area:.40,move:.17,life:.46,magic:.32,cycle:1.10},
-  boss:  {boss:1,crowd:0,area:0,move:0,life:.085,magic:.5,cycle:1},
+  clear: {boss:0,crowd:1,area:.40,move:.17,life:.46,magic:.32,cycle:1.10},
+  boss:  {boss:1,crowd:0,area:0,move:0,life:0,magic:0,cycle:1},
   raid:  {boss:.30,crowd:.7,area:.32,move:.23,life:.58,magic:.60,cycle:1.12}
 };
 export function scoringProfile(mode,config,history){
@@ -717,14 +717,14 @@ export function scoringProfile(mode,config,history){
   const team=1;
   const defence=history?.style==="防禦",stable=history?.style==="攻擊";
   const risk=defence?Math.min(.75,.33+.25*(history.deaths||0)/Math.max(1,history.n||0)):0;
-  const life=b.life*(1+team*((party.tank?.32:0)-mitigation))*(stable?.72:1)+risk;
+  const life=mode==='boss'?0:b.life*(1+team*((party.tank?.32:0)-mitigation))*(stable?.72:1)+risk;
   const area=b.area*(1+team*((front?.06:0)-(has("strike")?.05:0)));
   const cycle=b.cycle*(has("aid")?1-.04*team:1);
   const roles={tank:"坦",heal:"補",aid:"輔",cover:"協防",reserve:"後援",strike:"主攻"};
   const label=({clear:"清怪生存",boss:"單體排名與尾刀",raid:"清怪、魔防與走位"})[mode]+
     (mode==="boss"?" · 不計虛擬隊友":" · "+party.count+"人"+(party.tank?" 主坦":"")+
       party.members.map(r=>" "+(roles[r.role]||"隊友")+(r.stance?"盾":"")).join(""));
-  const base={...b,area,cycle,life,party,label};
+  const base={...b,area,cycle,life:mode==='clear'?Math.min(1,life):life,party,label};
   if(mode!=="raid")return base;
   const [mob,mini,mvp,heavy,pool,spell]=history?.n>=3&&history.rx||[];
   if(!(mob||mini||mvp||heavy||pool||spell))return base;
@@ -2153,7 +2153,7 @@ export function syncFlowBag(ctx,hero,account,active){
   hero.inventory.forEach(register);
   const order=x=>worn.has(x.uid)?0:carried.has(x.uid)?1:2;
   const canIssue=ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const presets=Object.entries(job.modes).map(([mode,spec])=>flowWeapons(mode===ctx.equipMode?ctx:{...ctx,pendingWeapons:null},hero,job.id,mode,spec).spec);
+  const presets=Object.entries(job.modes).map(([mode,spec])=>flowWeapons(mode===ctx.equipMode?ctx:{...ctx,pendingWeapons:null},hero,job.id,mode,classAffixes(job.id,mode,spec)).spec);
   for(const spec of [...presets,...(active?[active]:[])]){
     const used=new Set();
     for(const [slot,ids] of Object.entries(spec.gear)){
@@ -2377,6 +2377,7 @@ export function analysisPanel(host,id){
 
 
 function managedSkills(ctx,rec,base){
+  if(rec.manualPick||ctx.session?.manualSkills)return false;
   const p=ctx.session?.plan;
   if(!Array.isArray(p?.skills))return false;
   const same=(a,b)=>a?.length===b?.length&&a.every(x=>b.includes(x));
@@ -2432,7 +2433,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     job=stageBuild(raidVariant(job,next),mode,stage);base=job.modes.raid;
     const p=ctx.session?.plan;
     if(current!==next){
-      const managed=p&&[rec.synced,rec,ctx.session.flowLast,{skills:currentSpec.skillIds,focus:currentSpec.skill,deity:currentSpec.deity}].some(s=>
+      const managed=!rec.manualPick&&!ctx.session?.manualSkills&&p&&[rec.synced,rec,ctx.session.flowLast,{skills:currentSpec.skillIds,focus:currentSpec.skill,deity:currentSpec.deity}].some(s=>
         s&&s.skills?.length===5&&p.skills?.length===5&&p.skills.every(id=>s.skills.includes(id))&&p.focus===(s.focus??s.skill)&&p.deity===s.deity);
       if(!managed||!ctx.talentsRegistry){if(meta)meta.note="保留手動技能或目前天賦";return false;}
       const raidHistory=cardHistory(ctx,hero,job.id,mode,next).find(row=>row.key===key);
@@ -2467,8 +2468,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     }
   }
   const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
-  const manualRaid=mode==="raid"&&ctx.session?.plan&&!managedSkills(ctx,rec,base);
-  const spec=flowWeapons(ctx,hero,job.id,mode,manualRaid?base:learnFlow(ctx,hero,job,mode,history)).spec;
+  const manualRaid=ctx.session?.plan&&!managedSkills(ctx,rec,base);
+  let spec=flowWeapons(ctx,hero,job.id,mode,manualRaid?base:learnFlow(ctx,hero,job,mode,history)).spec;
+  if(manualRaid){const p=ctx.session.plan;spec={...spec,skillIds:p.skills,skill:p.focus||base.skill,deity:p.deity||base.deity}}else if(ctx.session?.plan)spec=rankedFlow(ctx,hero,job,mode,spec,true);
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
@@ -2667,8 +2669,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     return false;
   }
   if(meta)meta.short=!!missing.size;
-  if(mode==="raid"||skillPolicyFor(job.id,mode)||reviewedFlows.has(job.id+"/"+mode)){
-    if(spec.calibration&&mode!=="raid")Object.assign(spec,applySkillPolicy(ctx,draft,job,mode,spec,history));
+  if(spec.alternatives||mode==="raid"||skillPolicyFor(job.id,mode)||reviewedFlows.has(job.id+"/"+mode)){
+    if(!manualRaid&&!spec.lockedVenom&&!spec.alternatives&&spec.calibration&&mode!=="raid")Object.assign(spec,applySkillPolicy(ctx,draft,job,mode,spec,history));
     const choices=ctx.flowSkills?.(draft);
     if(spec.skillIds.length===5&&new Set(spec.skillIds).size===5&&[spec.skill,spec.deity].every(id=>spec.skillIds.includes(id))&&
        spec.skillIds.every(id=>choices?.has(id))){
@@ -2701,7 +2703,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const handChoice=target&&jobEntry.id==="assassin_cross"&&mode==="raid"?raidWeapon(ctx,target):"auto";
   const history=ctx.raidVariant!=null?ctx.raidHistory:target?selectedHistory(ctx,target,jobEntry.id,mode):null;
   const selection=flowWeapons(ctx,target,jobEntry.id,mode,learnFlow(ctx,target,jobEntry,mode,history));
-  const spec=selection.spec;
+  const spec=selection.spec&&(ctx.flowSkills?classAffixes(jobEntry.id,mode,{...selection.spec}):{...selection.spec});
   if (!spec) throw new Error("找不到對應流派設定。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
 
@@ -2849,7 +2851,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     Object.assign(spec,{skillIds:applied.skillIds,slots5:applied.slots5,skill:applied.skill,deity:applied.deity,
       calibration:applied.calibration,testedJewels:applied.testedJewels});
   }
-
+  if(ctx.flowSkills&&ctx.skillRegistry)Object.assign(spec,rankedFlow(ctx,target,jobEntry,mode,spec,true));
   // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
   const deliveredCards = new Map();
   const missingCards = new Map();
@@ -3029,7 +3031,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if(spec.calibration?.skillReason)cardNote+=" · "+spec.calibration.skillReason;
   if(talentNote)cardNote+=" · "+talentNote;
   const gemNote=refineGemSet(ctx,target,jobEntry.id,mode,spec,profile,history,stashJewels);
-  if(mode!=="raid"&&spec.calibration&&skillPolicyFor(jobEntry.id,mode))Object.assign(spec,applySkillPolicy(ctx,target,jobEntry,mode,spec,history));
+  if(spec.alternatives||spec.lockedVenom){const moved=fitSkillTree(ctx,target,{mode,skills:spec.skillIds,focus:spec.skill,deity:spec.deity});cardNote+=" · 天賦調整 "+moved+" 點"}else   if(mode!=="raid"&&spec.calibration&&skillPolicyFor(jobEntry.id,mode))Object.assign(spec,applySkillPolicy(ctx,target,jobEntry,mode,spec,history));
   if(gemNote){
     const keys=SLOTS.flatMap(slot=>target.inventory.find(it=>it.uid===target.equipped[slot])?.jewels||[]);
     const summary=color=>Object.entries(keys.filter(k=>k?.startsWith(color+".")).reduce((a,k)=>{
@@ -3059,7 +3061,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   try {
     const ls = ctx.storage ?? globalThis.localStorage;
     ls?.setItem?.(`leiji.loadout.v1.${target.id}`, JSON.stringify({
-      jobId: jobEntry.id,
+      jobId: jobEntry.id, manualPick:!!spec.manualPick,
       jobName: jobEntry.name,
       mode,
       label: spec.label,
@@ -3617,7 +3619,7 @@ globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
   const scan=indexCardUpdates(ctx.cardsRegistry||{});
-  ctx={...ctx,cardSelections:{},pendingWeapons:{}};
+  ctx={...ctx,cardSelections:{},pendingWeapons:{},skillChoices:{},extraChoices:{}};
   const raids=ctx.floorRaids||[];
   let savedStage;
   try{savedStage=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+ctx.hero.id))?.stage}catch{}
@@ -3726,6 +3728,15 @@ export function openLoadoutManager(ctx) {
     dialog.remove();
   };
   dialog.addEventListener("change",event=>{
+    if(event.target.matches("[data-extra-choice]")){
+      ctx.extraChoices[event.target.dataset.extraChoice]=event.target.value;
+      render();return;
+    }
+    if(event.target.matches("[data-skill-choice]")){
+      delete ctx.extraChoices[event.target.dataset.skillChoice];
+      ctx.skillChoices[event.target.dataset.skillChoice]=event.target.value;
+      render();return;
+    }
     if(event.target.matches("[data-flow-weapon]")){
       const key=event.target.dataset.flowWeapon;
       ctx.pendingWeapons[key]=event.target.value;
@@ -3816,7 +3827,7 @@ export function openLoadoutManager(ctx) {
         const hands=target&&job.id==="assassin_cross"&&mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):undefined;
         const shown=stageBuild(hands==null?job:raidVariant(job,hands),mode,ctx.raidStage);
         const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):shown.modes[mode]);
-        const m=options.spec;
+        const m=rankedFlow(ctx,target,shown,mode,options.spec);
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
         const raidInfo=mode==="raid"&&raids.length?(shown.raidStages?.[ctx.raidStage]?.spec||((raidTitle()||"深淵湖地下洞穴")+" · 依所選關卡校準")):null;
         const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);
@@ -3845,7 +3856,7 @@ export function openLoadoutManager(ctx) {
         const learned=job.id===activeJobId?trainingEvidence(target,job.id,mode):"";
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
-            ${m.calibration?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
+            ${m.calibration?.samples?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
             ${mode==="clear"&&target?supplyHistory(ctx,target):""}
             <h4><span>${esc(mode==="raid"&&raids.length?"特殊副本推圖流":m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(hands!=null?raidBuildText(hands===1):raidInfo || m.spec || "標準雙專精")}</div>
@@ -3870,6 +3881,7 @@ export function openLoadoutManager(ctx) {
             ${mode==="raid"?'<div class="lm-meta">🔒 護甲必備 · 迪塔勒泰晤勒斯卡片 #4386（受到魔法傷害 −10%）</div>':""}
             ${job.id===activeJobId&&mode==="raid"?raidSelector():""}
             ${picker}
+            ${m.lockedVenom?"🔒 雙刀毒刃 · 五招固定":m.alternatives?skillChoiceMenu(ctx,job.id+"/"+mode,m):""}
             ${hands!=null?handSelector(raidWeapon(ctx,target),hands===1):""}
             ${job.id===activeJobId?cardSelector(target,job.id,mode,hands):""}
             ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
@@ -4184,3 +4196,135 @@ export function openLoadoutManager(ctx) {
   render();
   dialog.showModal();
 }
+
+
+// Offline dummy trials. Do not simulate during gameplay.
+const classSkills={"lord_knight/clear":["auto_counter","bowling_bash","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"lord_knight/raid":["auto_counter","bowling_bash","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"lord_knight/boss":["pierce","auto_counter","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"paladin/clear":["spear_quicken","grand_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"paladin/raid":["spear_quicken","grand_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"paladin/boss":["spear_quicken","holy_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"high_wizard/clear":["meteor_storm","storm_gust","advanced_magic_power","advanced_gravity","advanced_napalm_vulcan"],"high_wizard/raid":["meteor_storm","storm_gust","advanced_magic_power","advanced_gravity","advanced_napalm_vulcan"],"high_wizard/boss":["meteor_storm","advanced_magic_power","advanced_ganbantein","advanced_gravity","advanced_napalm_vulcan"],"professor/clear":["hindsight","heavens_drive","advanced_soul_burn","advanced_double_casting","advanced_memorize"],"professor/raid":["heavens_drive","advanced_soul_burn","advanced_mind_breaker","advanced_double_casting","advanced_memorize"],"professor/boss":["earth_spike","advanced_soul_burn","advanced_mind_breaker","advanced_double_casting","advanced_memorize"],"sniper/clear":["blitz_beat","detecting","phantasmic_arrow","advanced_sharpshot","advanced_true_sight"],"sniper/raid":["beast_strafing","detecting","advanced_falcon_assault","advanced_sharpshot","advanced_true_sight"],"sniper/boss":["beast_strafing","detecting","advanced_falcon_assault","advanced_sharpshot","advanced_true_sight"],"clown/clear":["arrow_vulcan","advanced_marionette","advanced_frost_joke","advanced_tarot","advanced_special_singer"],"clown/raid":["arrow_vulcan","advanced_marionette","advanced_frost_joke","advanced_tarot","advanced_special_singer"],"clown/boss":["arrow_vulcan","drum_battlefield","advanced_marionette","advanced_tarot","advanced_special_singer"],"gypsy/clear":["arrow_vulcan","advanced_marionette","advanced_scream","advanced_tarot","advanced_special_singer"],"gypsy/raid":["arrow_vulcan","advanced_marionette","advanced_scream","advanced_tarot","advanced_special_singer"],"gypsy/boss":["arrow_vulcan","drum_battlefield","advanced_marionette","advanced_tarot","advanced_special_singer"],"high_priest/clear":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"high_priest/raid":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"high_priest/boss":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"champion/clear":["finger_offensive","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"champion/raid":["asura_strike","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"champion/boss":["fury","asura_strike","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"assassin_cross/clear":["enchant_poison","cloaking","venom_knife","advanced_deadly_poison"],"assassin_cross/raid":["grimtooth","advanced_soul_rend","advanced_katar_mastery","advanced_deadly_poison","advanced_create_poison"],"assassin_cross/boss":["sonic_blow","advanced_soul_rend","advanced_katar_mastery","advanced_deadly_poison","advanced_create_poison"],"assassin_cross/dual":["enchant_poison","cloaking","venom_knife","advanced_deadly_poison"],"stalker/clear":["raid","advanced_close_confine","advanced_reject_sword","advanced_full_strip","advanced_preserve"],"stalker/raid":["back_stab","advanced_close_confine","advanced_reject_sword","advanced_full_strip","advanced_preserve"],"stalker/boss":["back_stab","advanced_close_confine","advanced_reject_sword","advanced_chase_walk","advanced_strip_armor"],"whitesmith/clear":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"whitesmith/raid":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"whitesmith/boss":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"creator/clear":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"creator/raid":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"creator/boss":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"star_gladiator/clear":["warmth_sun","falling_star","solar_burst","union"],"star_gladiator/raid":["warmth_sun","falling_star","solar_burst","union"],"star_gladiator/boss":["warmth_sun","falling_star","solar_burst","union"],"soul_linker/clear":["esma","estun","estin","kaizel"],"soul_linker/raid":["esma","estun","estin","kaizel"],"soul_linker/boss":["esma","estun","estin","kaizel"],"ninja/clear":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"ninja/raid":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"ninja/boss":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"gunslinger/clear":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"],"gunslinger/raid":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"],"gunslinger/boss":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"]};
+export const venomFive=Object.freeze(["enchant_poison","advanced_deadly_poison","hiding","cloaking","venom_knife"]);
+const firstSupport=new Set(["endure","hp_recovery","concentration","blessing","hiding","shadowstep","crazy_uproar","enlarge_weight","sprint"]);
+function classAffixes(job,mode,spec){
+  const allowed=classSkills[job+"/"+mode];
+  if(!allowed)return spec;
+  const filtered=ids=>(ids||[]).filter(id=>allowed.includes(id));
+  const gearSkills=filtered(spec.gearSkills);
+  if(!gearSkills.length&&job==="whitesmith")gearSkills.push("axe_tornado");
+  if(!gearSkills.length)return spec;
+  const weapon=filtered(spec.weaponSkills);
+  return {...spec,gearSkill:gearSkills[0],gearSkills,weaponSkills:weapon.length?weapon:gearSkills};
+}
+const benchExtras={"lord_knight/clear":["bowling_bash","advanced_spiral"],"lord_knight/raid":["bowling_bash","advanced_spiral"],"lord_knight/boss":["pierce","advanced_spiral"],"paladin/clear":["grand_cross","advanced_martyr","advanced_pressure"],"paladin/raid":["grand_cross","advanced_martyr","advanced_pressure"],"paladin/boss":["holy_cross","advanced_martyr","advanced_pressure"],"high_wizard/clear":["storm_gust","advanced_napalm_vulcan","advanced_gravity","meteor_storm"],"high_wizard/raid":["advanced_napalm_vulcan","advanced_gravity","meteor_storm","storm_gust"],"high_wizard/boss":["advanced_napalm_vulcan","advanced_gravity","meteor_storm","advanced_ganbantein"],"professor/clear":["heavens_drive","advanced_soul_burn"],"professor/raid":["heavens_drive","advanced_soul_burn","advanced_mind_breaker"],"professor/boss":["advanced_soul_burn","earth_spike","advanced_mind_breaker"],"sniper/clear":["phantasmic_arrow","advanced_sharpshot","blitz_beat"],"sniper/raid":["advanced_sharpshot","beast_strafing","advanced_falcon_assault"],"sniper/boss":["beast_strafing","advanced_sharpshot","advanced_falcon_assault"],"clown/clear":["arrow_vulcan","advanced_tarot","advanced_marionette","advanced_frost_joke"],"clown/raid":["arrow_vulcan","advanced_tarot","advanced_marionette","advanced_frost_joke"],"clown/boss":["arrow_vulcan","advanced_tarot","advanced_marionette"],"gypsy/clear":["arrow_vulcan","advanced_tarot","advanced_marionette","advanced_scream"],"gypsy/raid":["arrow_vulcan","advanced_tarot","advanced_marionette","advanced_scream"],"gypsy/boss":["arrow_vulcan","advanced_tarot","advanced_marionette"],"high_priest/clear":["magnus_exorcismus","advanced_lex_aeterna","benedictio"],"high_priest/raid":["magnus_exorcismus","advanced_lex_aeterna","benedictio"],"high_priest/boss":["magnus_exorcismus","advanced_lex_aeterna","benedictio"],"champion/clear":["advanced_palm_strike","finger_offensive","advanced_investigate"],"champion/raid":["asura_strike","advanced_palm_strike","advanced_investigate"],"champion/boss":["advanced_investigate","asura_strike","advanced_palm_strike"],"assassin_cross/clear":["venom_knife"],"assassin_cross/raid":["grimtooth","advanced_create_poison","advanced_soul_rend"],"assassin_cross/boss":["sonic_blow","advanced_create_poison","advanced_soul_rend"],"stalker/clear":["advanced_close_confine","raid","advanced_full_strip","advanced_preserve"],"stalker/raid":["back_stab","advanced_close_confine","advanced_full_strip","advanced_preserve"],"stalker/boss":["back_stab","advanced_strip_armor","advanced_close_confine"],"whitesmith/clear":["axe_tornado","advanced_cart_termination"],"whitesmith/raid":["axe_tornado","advanced_cart_termination"],"whitesmith/boss":["advanced_cart_termination","axe_tornado"],"creator/clear":["advanced_acid_bomb","advanced_cultivation","acid_terror"],"creator/raid":["advanced_acid_bomb","advanced_cultivation","acid_terror"],"creator/boss":["advanced_acid_bomb","advanced_cultivation","acid_terror"],"star_gladiator/clear":["warmth_sun","falling_star","solar_burst"],"star_gladiator/raid":["falling_star","warmth_sun","solar_burst"],"star_gladiator/boss":["warmth_sun","falling_star","solar_burst"],"soul_linker/clear":["estin","estun","esma"],"soul_linker/raid":["estin","esma","estun"],"soul_linker/boss":["estun","esma","estin"],"ninja/clear":["huuma","kunai","shuriken","flaming_petals","lightning_strike"],"ninja/raid":["huuma","kunai","shuriken","lightning_strike","flaming_petals"],"ninja/boss":["kunai","huuma","shuriken","lightning_strike","flaming_petals"],"gunslinger/clear":["desperado","spread_attack","triple_action","ground_drift","tracking","rapid_shower"],"gunslinger/raid":["desperado","spread_attack","tracking","ground_drift","triple_action","rapid_shower"],"gunslinger/boss":["rapid_shower","tracking","triple_action","spread_attack","desperado","ground_drift"],"assassin_cross/dual":["venom_knife"]};
+const dummyRanks={"lord_knight/clear":[["bowling_bash",1283369,""],["advanced_spiral",256368,""]],"lord_knight/raid":[["bowling_bash",296292,""],["advanced_spiral",87697,""]],"lord_knight/boss":[["advanced_spiral",361777,""],["pierce",294474,""]],"paladin/clear":[["grand_cross",406282,""],["advanced_martyr",289942,""],["advanced_pressure",3466,""]],"paladin/raid":[["grand_cross",342025,""],["advanced_martyr",85919,""],["advanced_pressure",209,""]],"paladin/boss":[["holy_cross",408382,""]],"high_wizard/clear":[["storm_gust",453894,""],["advanced_napalm_vulcan",208073,""],["advanced_gravity",172424,""],["meteor_storm",83076,"meteor_storm.a"]],"high_wizard/raid":[["advanced_napalm_vulcan",119996,""],["advanced_gravity",116991,""],["meteor_storm",111400,"meteor_storm.a"],["storm_gust",82564,""]],"high_wizard/boss":[["advanced_napalm_vulcan",316524,""],["advanced_gravity",37561,""],["meteor_storm",14315,""],["advanced_ganbantein",5362,""]],"professor/clear":[["heavens_drive",1285523,"heavens_drive.a"],["advanced_soul_burn",286293,""]],"professor/raid":[["heavens_drive",580483,""],["advanced_soul_burn",119736,""],["advanced_mind_breaker",67999,""]],"professor/boss":[["earth_spike",83813,""]],"sniper/clear":[["phantasmic_arrow",5640561,""],["advanced_sharpshot",124315,""],["blitz_beat",94525,""]],"sniper/raid":[["beast_strafing",222717,""],["advanced_falcon_assault",135385,""],["advanced_sharpshot",42230,""]],"sniper/boss":[["beast_strafing",3000889,""],["advanced_falcon_assault",251178,""]],"clown/clear":[["arrow_vulcan",1066045,""],["advanced_tarot",16611,""],["advanced_frost_joke",13775,""],["advanced_marionette",8071,""]],"clown/raid":[["arrow_vulcan",342429,""],["advanced_frost_joke",7425,""],["advanced_tarot",6129,""],["advanced_marionette",2453,""]],"clown/boss":[["arrow_vulcan",1393323,""]],"gypsy/clear":[["arrow_vulcan",919484,""],["advanced_tarot",17908,""],["advanced_scream",12845,""],["advanced_marionette",7019,""]],"gypsy/raid":[["arrow_vulcan",361185,""],["advanced_scream",6634,""],["advanced_tarot",6453,""],["advanced_marionette",2616,""]],"gypsy/boss":[["arrow_vulcan",1307578,""]],"high_priest/clear":[["magnus_exorcismus",2297784,"magnus_exorcismus.a"],["advanced_lex_aeterna",50910,""],["benedictio",35538,""]],"high_priest/raid":[["magnus_exorcismus",1511351,""],["advanced_lex_aeterna",28276,""],["benedictio",25509,""]],"high_priest/boss":[["magnus_exorcismus",313523,""],["advanced_lex_aeterna",17207,""],["benedictio",4322,""]],"champion/clear":[["finger_offensive",842611,""],["advanced_palm_strike",472679,""],["advanced_investigate",147178,""]],"champion/raid":[["advanced_palm_strike",161997,""],["asura_strike",84572,""],["advanced_investigate",73638,""]],"champion/boss":[["advanced_investigate",182416,""],["asura_strike",92066,""]],"assassin_cross/clear":[["venom_knife",836402,"venom_knife.a"]],"assassin_cross/raid":[["advanced_create_poison",105122,""],["advanced_soul_rend",30161,""]],"assassin_cross/boss":[["sonic_blow",562847,""]],"stalker/clear":[["raid",289664,""],["advanced_full_strip",139320,""],["advanced_close_confine",135906,""],["advanced_preserve",26281,""]],"stalker/raid":[["back_stab",568178,""],["advanced_close_confine",66040,""],["advanced_full_strip",46359,""],["advanced_preserve",8756,""]],"stalker/boss":[["back_stab",594972,""]],"whitesmith/clear":[["axe_tornado",852133,"axe_tornado.a"],["advanced_cart_termination",412645,""]],"whitesmith/raid":[["axe_tornado",722699,""],["advanced_cart_termination",19271,""]],"whitesmith/boss":[["advanced_cart_termination",270024,""],["axe_tornado",27639,""]],"creator/clear":[["acid_terror",450790,"acid_terror.a"],["advanced_acid_bomb",274579,""],["advanced_cultivation",106185,""]],"creator/raid":[["advanced_acid_bomb",164087,""],["advanced_cultivation",74150,""],["acid_terror",17999,""]],"creator/boss":[["acid_terror",83890,""]],"star_gladiator/clear":[["warmth_sun",2900095,""],["falling_star",1148293,""],["solar_burst",16694,""]],"star_gladiator/raid":[["falling_star",2365937,"falling_star.a"],["warmth_sun",1116383,""],["solar_burst",12292,""]],"star_gladiator/boss":[["falling_star",267921,""]],"soul_linker/clear":[["estin",6835452,""],["estun",257247,"estun.a"],["esma",103384,"esma.a"]],"soul_linker/raid":[["estin",1372165,""],["estun",180367,""],["esma",179617,""]],"soul_linker/boss":[["esma",222616,""],["estun",164738,""]],"ninja/clear":[["huuma",2088824,""],["shuriken",107769,""],["kunai",64360,""],["lightning_strike",18932,""],["flaming_petals",2336,""]],"ninja/raid":[["huuma",284342,""],["kunai",10755,""],["shuriken",10563,""],["lightning_strike",8273,""]],"ninja/boss":[["kunai",253965,""],["huuma",144903,""],["shuriken",87845,""]],"gunslinger/clear":[["desperado",177898,""],["triple_action",80278,""],["spread_attack",59829,""],["rapid_shower",43299,""],["tracking",39950,""],["ground_drift",11143,""]],"gunslinger/raid":[["spread_attack",34752,""],["desperado",31502,""],["tracking",24686,""],["triple_action",4296,""],["rapid_shower",2044,""],["ground_drift",619,""]],"gunslinger/boss":[["rapid_shower",49004,""],["triple_action",32625,""],["tracking",25246,""]],"assassin_cross/dual":[["venom_knife",641016,"venom_knife.a"]]};
+const skillMemoryKey=(c,job,mode,dual)=>"leiji.skills.v2."+JSON.stringify([c.id,job,mode,+dual]);
+function readSkillMemory(storage,key){
+  try{const a=JSON.parse(storage.getItem(key));return Array.isArray(a)?a.filter(x=>Array.isArray(x?.skills)).slice(0,8):[]}catch{return []}
+}
+export function fitSkillTree(ctx,c,p){
+  const ids=[...new Set([p.focus,p.deity,...p.skills].filter(id=>id&&id!=="@basic"))];
+  const reg=ctx.talentsRegistry,sel=ctx.talentSelection(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
+  const legal=t=>ctx.validateTalents(Object.entries(t),c.job,c.jobLevel,sel);
+  const ready=t=>{const opts=ctx.flowSkills({...c,talents:t});return ids.every(id=>opts.has(id))&&(!p.deity||opts.get(p.deity)?.deity)};
+  let ranks={...c.talents};
+  const mode=p.mode,job=resolveLoadoutJobId(c);
+  const table=dummyRanks[job+"/"+(mode==="raid"&&job==="assassin_cross"&&raidHands(c)===1?"dual":mode)]||[];
+  const locks=new Set();
+  for(const id of ids){
+    const path=table.find(row=>row[0]===id)?.[2]||(mode==="clear"&&id==="finger_offensive"?"finger_offensive.b":"");
+    if(!path)continue;
+    const next={...ranks};
+    const nodes=Object.values(reg).filter(t=>t.path?.startsWith(id+".")&&ctx.lineage(c.job).includes(t.job));
+    for(const t of nodes)delete next[t.id];
+    for(const t of nodes)if(t.path===path)next[t.id]=t.maxRank;
+    const sum=obj=>Object.values(obj).reduce((a,b)=>a+b,0);
+    if(sum(next)!==sum(ranks))continue;
+    const checked=legal(next);
+    if(talentSignature(checked)===talentSignature(next)){ranks=checked;locks.add(id)}
+  }
+  if(!ready(ranks))throw Error("技能尚未解鎖或武器、專精不符，請重新選技。");
+  const priority=id=>!id?0:id===p.focus?4:id===p.deity?3:ids.includes(id)?2:0;
+  const advanced=ctx.activeAdvancedTalents(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
+  const receivers=Object.values(reg).filter(t=>priority(t.mod?.skill)&&
+    (t.job===c.job||ctx.lineage(c.job).includes(t.job))&&(!t.advanced||advanced.has(t)))
+    .sort((a,b)=>priority(b.mod.skill)-priority(a.mod.skill)||a.row-b.row);
+  let changed=Object.keys(ranks).reduce((n,k)=>n+Math.max(0,ranks[k]-(c.talents[k]||0)),0),checks=0;
+  outer:for(const to of receivers){
+    while((ranks[to.id]||0)<to.maxRank){
+      let found=false;
+      const donors=Object.keys(ranks).map(k=>reg[k]).filter(t=>t?.job===to.job&&t.mod?.skill&&!t.learn&&
+        !locks.has(t.mod.skill)&&!priority(t.mod.skill))
+        .sort((a,b)=>priority(a.mod.skill)-priority(b.mod.skill)||b.row-a.row);
+      for(const from of [null,...donors]){
+        if(++checks>48||changed>=12)break outer;
+        const next={...ranks};
+        if(from&&!--next[from.id])delete next[from.id];
+        if(!ctx.canRankTalent(to,c.job,c.jobLevel,next,sel))continue;
+        next[to.id]=(next[to.id]||0)+1;
+        const checked=legal(next);
+        if(Object.entries(next).some(([id,n])=>checked[id]!==n))continue;
+        ranks=checked;changed++;found=true;break;
+      }
+      if(!found)break;
+    }
+  }
+  if(changed){if(!ready(ranks))throw Error("天賦調整後技能不可用，已取消。");c.talents=ranks;}
+  return changed;
+}
+export function prepareSkillPlan(ctx,c,p,rec,manual){
+  const job=resolveLoadoutJobId(c),mode=rec?.jobId===job?rec.mode:ctx.mode;
+  const n=fitSkillTree(ctx,c,{...p,mode});
+  return {n,record(){
+    if(!trainingLearningEnabled()||!manual||!dummyRanks[job+"/"+mode])return;
+    const key=skillMemoryKey(c,job,mode,job==="assassin_cross"&&raidHands(c)===1);
+    const prev=readSkillMemory(ctx.storage,key),row={skills:p.skills.slice(0,5),focus:p.focus,deity:p.deity};
+    ctx.storage.setItem(key,JSON.stringify([row,...prev.slice(0,7)]));
+  }};
+}
+export function rankedFlow(ctx,c,job,mode,spec,actual=false){
+  if(!c||!ctx.flowSkills||!ctx.skillRegistry||!spec)return spec;
+  const dual=!!venomSpec(spec),key=job.id+"/"+mode;
+  const poolKey=dual&&mode==="raid"?job.id+"/dual":key;
+  const rows=dummyRanks[poolKey];
+  spec=classAffixes(job.id,mode,spec);
+  const allowed=classSkills[poolKey]||[];
+  if(job.id==="assassin_cross"&&(mode==="clear"||poolKey==="assassin_cross/dual")){
+    return {...spec,skillIds:venomFive.slice(),slots5:["塗毒","進階・致命塗毒","隱匿","偽裝","毒刃"],skill:"venom_knife",deity:"venom_knife",lockedVenom:true,manualPick:false,
+      calibration:{samples:0,tuned:{},...spec.calibration,top:"venom_knife",skillReason:"雙刀毒刃 · 五招固定"}};
+  }
+  if(!rows)return spec;
+  const choices=actual?ctx.flowSkills(c):null;
+  const old=!trainingLearningEnabled()?[]:readSkillMemory(ctx.weaponStore??ctx.storage??globalThis.localStorage,skillMemoryKey(c,job.id,mode,dual));
+  const weight=id=>old.reduce((n,v,i)=>n+(v.focus===id||v.deity===id?2:v.skills.includes(id)?1:0)/(i+1),0);
+  const score=([id,dps])=>mode==="boss"?dps:dps*(1+Math.min(.25,weight(id)*.06)+Math.min(.15,Math.max(0,Number(spec.calibration?.shares?.[id])||0)*.15));
+  const pool=rows.filter(([id])=>!choices||choices.get(id)?.deity).sort((a,b)=>score(b)-score(a)).map(([id])=>id);
+  const choice=ctx.skillChoices?.[key];
+  if(choice&&actual&&!pool.includes(choice))throw Error("所選技能與目前天賦或武器不符，請改選其他技能。");
+  if(!pool.length)throw Error("目前沒有符合流派的已解鎖輸出技能，請先確認職業等級和武器。");
+  const focus=pool.includes(choice)?choice:pool[0],slots=spec.skillIds.filter(id=>(allowed.includes(id)||firstSupport.has(id))&&(!choices||choices.has(id)));
+  const replace=id=>{
+    if(slots.includes(id))return;
+    if(slots.length<5){slots.push(id);return}
+    let index=slots.findIndex(x=>choices&&!choices.has(x));
+    if(index<0)index=slots.findIndex(x=>x===spec.skill&&x!==spec.gearSkill);
+    if(index<0)index=slots.findLastIndex(x=>x!==spec.gearSkill&&ctx.skillRegistry[x]?.type!=="buff");
+    slots[index<0?slots.length-1:index]=id;
+  };
+  replace(focus);
+  for(const id of [spec.gearSkill,...pool,...allowed,...(["star_gladiator","soul_linker"].includes(job.id)?["sprint"]:[])])if(slots.length<5&&(allowed.includes(id)||firstSupport.has(id))&&!slots.includes(id)&&(!choices||choices.has(id)))slots.push(id);
+  const extras=(benchExtras[dual&&mode==="raid"?job.id+"/dual":key]||[]).filter(id=>!slots.includes(id)&&(!choices||choices.has(id)));
+  const bonus=ctx.extraChoices?.[key];
+  if(actual&&bonus&&!slots.includes(bonus)&&!extras.includes(bonus))throw Error("副技能尚未解鎖，請重新選擇。");
+  const learned=extras.find(id=>old.filter(v=>v.skills.includes(id)).length>=2);
+  const second=extras.includes(bonus)?bonus:learned;
+  const slot=slots.findLastIndex(id=>id!==focus&&id!==spec.gearSkill&&ctx.skillRegistry[id]?.type!=="buff");
+  if(second&&slot>=0&&!slots.includes(second))slots[slot]=second;
+  const name=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
+  const reason=(mode==="boss"&&["high_wizard","high_priest","whitesmith"].includes(job.id)?"無純單體技，依單王傷害 · ":"")+(slots.length<5?"可用 "+slots.length+" 招 · ":"")+(choice?"手選":old.length?"木樁與雷基手選紀錄":"木樁推薦")+" · "+name(focus)+(second&&slot>=0?" · "+(bonus?"手選":"依偏好")+"副技能 "+name(second):"");
+  return {...spec,skill:focus,deity:focus,skillIds:slots,slots5:slots.map((x,i)=>x===spec.skillIds[i]?spec.slots5[i]:name(x)),
+    alternatives:pool.slice(0,4),extras:slot>=0?[...new Set([...(extras.includes(bonus)?[bonus]:[]),...extras])].slice(0,3):[],manualPick:!!(choice||bonus),calibration:{samples:0,tuned:{},...spec.calibration,top:focus,skillReason:reason}};
+}
+
+function skillChoiceMenu(ctx,key,m){
+  const current=ctx.skillChoices?.[key],name=id=>esc(ctx.skillName?.(id)||SKILL_ZH[id]||id);
+  const extra=m.extras.length?'<label class="lm-meta">替換副技能 · 保留主攻<select data-extra-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">沿用推薦</option>'+m.extras.map(id=>'<option value="'+esc(id)+'" '+(ctx.extraChoices?.[key]===id?'selected':'')+'>'+name(id)+'</option>').join("")+'</select></label>':"";
+  return '<label class="lm-meta">主攻技能 · 連動專注、Lv20 神祈與天賦<select data-skill-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">AI 推薦 · '+name(m.alternatives[0])+'</option>'+m.alternatives.map(id=>'<option value="'+esc(id)+'" '+(id===current?'selected':'')+'>固定 · '+name(id)+'</option>').join("")+'</select></label><div class="lm-meta">'+esc(m.calibration.skillReason)+' · 一鍵套用後生效</div>'+extra;
+}
+

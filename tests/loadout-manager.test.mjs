@@ -1559,7 +1559,7 @@ test("51 plans score solo and active parties; MVP ignores all virtual teammates"
  let n=0;
  for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes)){
    const base=scoringProfile(mode,null);
-   assert.equal(base.boss,{clear:.05,boss:1,raid:.3}[mode]);
+   assert.equal(base.boss,{clear:0,boss:1,raid:.3}[mode]);
    for(let count=1;count<=5;count++){
      const config={enabled:true,count,members},score=scoringProfile(mode,config);
      if(mode==="boss"||count===1)assert.deepEqual(score,base);
@@ -1612,17 +1612,18 @@ test("MVP middle is fixed for all jobs and head swaps retain sockets at effectiv
   low.cards=[4148,4148];low.jewels=["o.cd.4","o.cd.4"];
   const stats={critChance:1,critMult:2,damageMult:1,damageReduction:0,haste:.8};
   const ctx={gearRules:{pool:()=>[spec.gearSkill]},unequipHolder:()=>null,equipItem:(h,u,s)=>{h.equipped[s]=u},
-    stats:h=>({...stats,critChance:stats.critChance+(h.equipped.head_low==="steel"?0:.04),damageReduction:h.equipped.head_low==="steel"?.04:0})};
+    stats:h=>({...stats,damageMult:h.equipped.head_low==='steel'?1.01:1,critChance:stats.critChance+(h.equipped.head_low==="steel"?0:.04),damageReduction:h.equipped.head_low==="steel"?.04:0})};
   const run=()=>adaptHeads(ctx,hero,job.id,"boss",spec,profile);
   run();
   assert.equal(hero.equipped.head_mid,"bossMask");
-  assert.equal(hero.equipped.head_low,"steel");
+  assert.equal(hero.equipped.head_low,"steel"); // At cap a 1% damage bonus wins. Defence alone must not change the score.
   stats.critChance=.3;run();
   assert.equal(hero.equipped.head_low,low.uid);
   assert.deepEqual(hero.inventory.find(x=>x.uid===low.uid).cards,[4148,4148]);
   assert.deepEqual(hero.inventory.find(x=>x.uid===low.uid).jewels,["o.cd.4","o.cd.4"]);
   assert.equal(run(),"");
   const value=patch=>headValue({...stats,...patch},profile,false);
+  assert.equal(value({damageReduction:0}),value({damageReduction:.6}));
   assert.equal(value({damageReduction:.6}),value({damageReduction:.7}));
   assert.equal(value({critChance:1}),value({critChance:1.1}));
   assert.ok(value({haste:.84})>value({}));
