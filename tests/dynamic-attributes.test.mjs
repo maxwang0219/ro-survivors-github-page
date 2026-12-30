@@ -86,3 +86,104 @@ test("all 51 automatic allocations stay within the declared attributes, even wit
  }
  assert.equal(count,51);
 });
+// The published guide previously carried old Acid Terror STR examples even
+// though Acid Demonstration was the default focus and prayer.
+import {readFileSync} from "node:fs";
+import {waveAttributes,rankedFlow} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+const creator=LOADOUT_JOBS.find(j=>j.id==="creator");
+const creatorTags={advanced_acid_bomb:{tags:["hybrid","area","ground"]},advanced_cultivation:{tags:["magic","area"]},acid_terror:{tags:["physical","melee"]}};
+const mainStat=v=>v<=50?v:50+20*(Math.sqrt(1+(v-50)/10)-1);
+// Use the upstream ranged ATK + MATK relationship; other derived values are
+// deliberately fixtures, so this is a stat/skill-path test, not a DPS claim.
+const creatorContext={...ctx,skillRegistry:creatorTags,stats:h=>({...ctx.stats(h),
+  powerHybrid:100+mainStat(h.stats.str)+3*mainStat(h.stats.dex)+3*mainStat(h.stats.int)})};
+test("Creator clear guide, examples, NPC and green jewels agree on hybrid DEX/INT",()=>{
+ const html=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/builds.html",import.meta.url),"utf8");
+ const raw=JSON.parse(html.match(/const JOBS = (\[.*?\]);/)[1]).find(j=>j.id==="creator").clear;
+ const spec=creator.modes.clear;
+ assert.equal(spec.skill,"advanced_acid_bomb");assert.equal(spec.deity,spec.skill);
+ assert.deepEqual(spec.primaryStats,["dex","int"]);assert.deepEqual(spec.secondaryStats,["agi","vit"]);
+ assert.deepEqual(spec.waveGreen,["dex","int"]);assert.deepEqual(raw.stats.green,spec.waveGreen);
+ for(const level of [70,99]){
+  const v=raw.stats.example["lv"+level];
+  assert.equal(left(level,v),0);assert.equal(v.str,1);assert.equal(v.luk,1);
+  assert.ok(Math.min(v.int,v.dex)>Math.max(v.agi,v.vit));
+  const prior=level===70?{str:80,agi:45,vit:36,int:1,dex:1,luk:1}:{str:99,agi:74,vit:60,int:2,dex:2,luk:1};
+  assert.ok(creatorContext.stats({stats:v}).powerHybrid>creatorContext.stats({stats:prior}).powerHybrid);
+ }
+});
+test("Creator default and every AI choice bind current focus/prayer to appropriate damage family",()=>{
+ const spec=creator.modes.clear;
+ const choices=new Map(spec.skillIds.map(id=>[id,{deity:true}]));
+ const c={...hero,job:"alchemist",advancedJob:"creator"};
+ const base={...creatorContext,flowSkills:()=>choices,gearRules:{},skillChoices:{}};
+ const primary=rankedFlow(base,c,creator,"clear",spec,true);
+ assert.equal(primary.skill,"advanced_acid_bomb");assert.equal(primary.deity,primary.skill);
+ assert.equal(primary.alternatives.length,3);
+ assert.deepEqual(new Set(primary.alternatives),new Set(Object.keys(creatorTags)));
+ for(let i=0;i<3;i++){
+   const selected=rankedFlow({...base,skillChoices:{"creator/clear":"ai"+(i+1)}},c,creator,"clear",spec,true);
+   assert.equal(selected.skill,primary.alternatives[i]);assert.equal(selected.deity,selected.skill);
+   const a=waveAttributes(base,"creator","clear",selected);
+   assert.deepEqual(a.primaryStats,selected.skill==="advanced_acid_bomb"?["dex","int"]:selected.skill==="advanced_cultivation"?["int"]:["str"]);
+ }
+});
+test("Creator Acid Demonstration never retains STR99, even before registry loads; manual locks remain respected",()=>{
+ const stale={...creator.modes.clear,primaryStats:["str"],secondaryStats:["str","agi","vit","dex","int"],waveGreen:["str"]};
+ const j={...creator,modes:{...creator.modes,clear:stale}};
+ const before={...hero,level:99,stats:{str:99,agi:74,vit:60,int:2,dex:2,luk:1}};
+ const backup=structuredClone(before);
+ for(const skillRegistry of [creatorTags,{},undefined]){
+   const config={...creatorContext,skillRegistry};
+   const a=planDynamicStats(config,before,j,"clear");
+   assert.equal(a.power,"powerHybrid");
+   assert.deepEqual(a.pri,["dex","int"]);
+   assert.equal(a.result.stats.str,1);assert.equal(a.result.stats.luk,1);
+   assert.ok(a.result.stats.int>10&&a.result.stats.dex>10);assert.ok(a.remaining>=0);
+   assert.ok(a.result.power>a.origin.power);
+   const locked=planDynamicStats(config,before,j,"clear",{str:{kind:"fixed",value:12},vit:{kind:"min",value:40}});
+   assert.equal(locked.result.stats.str,12);assert.ok(locked.result.stats.vit>=40);
+ }
+ assert.deepEqual(before,backup);
+});
+
+import {adjustTrainingSockets,syncTraining} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+test("Leiji saves a Creator stat-only review and respects later manual stats and opt-in",()=>{
+ const spec=creator.modes.clear;
+ const old={str:99,agi:74,vit:60,int:2,dex:2,luk:1};
+ const h={...hero,id:"creator-review",job:"alchemist",advancedJob:"creator",level:99,jobLevel:99,
+   inventory:[],equipped:{},cards:{},talents:{},stats:{...old}};
+ const key="leiji.loadout.v1."+h.id;
+ const rows=Array.from({length:3},()=>({auto:true,job:"creator",mode:"clear",stage:"prt_castle",cardDifficulty:"普通",squad:1,deaths:0,win:true}));
+ const store=new Map([["ro.custom.tools.v1.combat."+h.id,JSON.stringify(rows)]]);
+ const st={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};
+ const previous=globalThis.localStorage;globalThis.localStorage=st;
+ let saves=0;
+ const base={...creatorContext,storage:st,readAccount:()=>({jewels:{}}),jewelHoles:()=>0,
+   saveCharacterWithStash:()=>{saves++},stats:c=>({...creatorContext.stats(c),areaMult:1,speedMult:1,flee:0,ext:{}})};
+ const rec={jobId:"creator",mode:"clear",gearSkill:spec.gearSkill,skills:spec.skillIds,skill:spec.skill,deity:spec.deity};
+ try {
+   // No opt-in: never modify the player.
+   st.setItem(key,JSON.stringify(rec));
+   assert.equal(adjustTrainingSockets(base,h,"prt_castle",{}),false);assert.deepEqual(h.stats,old);assert.equal(saves,0);
+   // The old marker may match; the revision must still permit exactly one review.
+   const oldMark=JSON.stringify([JSON.stringify(["prt_castle","普通",1]),99,spec.skill,null,"攻擊",null,false]);
+   st.setItem(key,JSON.stringify({...rec,autoStats:{limits:{},last:old,mark:oldMark}}));
+   const planKey="leiji.plan.v1."+h.id;
+   st.setItem(planKey,JSON.stringify({runs:50,stage:"prt_castle",profiles:{prt_castle:{runs:50}}}));
+   syncTraining(st,h.id,{skills:spec.skillIds,focus:spec.skill,deity:spec.deity,strategy:"crowd"});
+   const plan=JSON.parse(st.getItem(planKey));
+   assert.equal(plan.runs,50);assert.equal(plan.profiles.prt_castle.runs,50);
+   assert.equal(plan.focus,"advanced_acid_bomb");assert.equal(plan.deity,plan.focus);assert.deepEqual(plan.skills,spec.skillIds);
+   const session={plan};
+   const ai={...base,session,flowSkills:()=>new Map(spec.skillIds.map(k=>[k,{deity:true}]))};
+   assert.equal(adjustTrainingSockets(ai,h,"prt_castle",{}),true);
+   assert.equal(session.plan.focus,"advanced_acid_bomb");assert.equal(session.plan.deity,session.plan.focus);
+   assert.equal(h.stats.str,1);assert.ok(h.stats.int>10&&h.stats.dex>10);assert.equal(saves,1);
+   const saved=JSON.parse(st.getItem(key));assert.deepEqual(saved.autoStats.last,h.stats);assert.match(saved.autoStats.mark,/creator-hybrid-v1/);
+   assert.equal(adjustTrainingSockets(base,h,"prt_castle",{}),false);assert.equal(saves,1);
+   // A later manual edit must not be overwritten, including an old auto marker.
+   h.stats={...old,str:98};st.setItem(key,JSON.stringify({...rec,autoStats:{limits:{},last:old,mark:oldMark}}));
+   assert.equal(adjustTrainingSockets(base,h,"prt_castle",{}),false);assert.equal(h.stats.str,98);assert.equal(saves,1);
+ } finally {if(previous===undefined)delete globalThis.localStorage;else globalThis.localStorage=previous;}
+});

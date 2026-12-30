@@ -485,7 +485,7 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
   }
   const stats=[...new Set([...(spec.primaryStats||[]),...(spec.secondaryStats||[])])];
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
-  const power=tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&stats[0]==="int")?"powerMagic":
+  const power=spec.skill==="advanced_acid_bomb"?"powerHybrid":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&stats[0]==="int")?"powerMagic":
     tags.includes("melee")||stats[0]==="str"?"powerMelee":"powerRanged";
   let anchored=false;
   const slots=[...groups.values()];
@@ -2932,7 +2932,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   if(manualRaid){const p=ctx.session.plan;spec={...spec,skillIds:p.skills,skill:p.focus||base.skill,deity:p.deity||base.deity}}else if(ctx.session?.plan)spec=rankedFlow(ctx,hero,job,mode,spec,true);
   if(ctx.gearRules&&ctx.flowSkills&&ctx.session?.plan&&(mode==="boss"||mode==="raid"||mode==="clear"&&rec.manualPick)){
     if(mode==="boss"){if(!bossFocusIds(job.id).includes(spec.skill)||spec.deity!==spec.skill)return false;spec={...spec,bossKit:true,cooldownOnly:true}}
-    try{spec=bindKit(ctx,hero,spec)}catch(e){if(meta)meta.note=e.message;return false}
+    try{spec=bindKit(ctx,hero,spec,job.id,mode)}catch(e){if(meta)meta.note=e.message;return false}
   }
   if(mode!=="boss"&&ctx.session?.plan){
     spec=waveYellow(ctx,hero,spec,mode,history);
@@ -3149,7 +3149,10 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   // Only reallocate after an opted-in NPC application. Respect later manual edits.
   const auto=rec.autoStats;
   let assignedStats=false;
-  const mark=mode!=="boss"&&auto&&JSON.stringify([key,hero.level,spec.skill,raidHands(hero),history?.style,history?.waveSlow,history?.n>=3&&Math.max(history.deaths||0,history.revives||0)>=history.n*.5]);
+  // Invalidate only the affected Creator review marker so an older opt-in
+  // STR allocation can be reviewed once; explicit/manual locks still win.
+  const acidReview=job.id==="creator"&&mode==="clear"&&spec.skill==="advanced_acid_bomb"?["creator-hybrid-v1"]:[];
+  const mark=mode!=="boss"&&auto&&JSON.stringify([key,hero.level,spec.skill,raidHands(hero),history?.style,history?.waveSlow,history?.n>=3&&Math.max(history.deaths||0,history.revives||0)>=history.n*.5,...acidReview]);
   if(mark&&auto?.last&&ctx.statRules&&ctx.stats&&history?.n>=3&&auto.mark!==mark&&ctx.session?.lastStatReview!==mark&&
      ATTRS.every(k=>hero.stats?.[k]===auto.last[k])){
     const allocation=planDynamicStats({...ctx,waveHistory:history},draft,{...job,modes:{...job.modes,[mode]:spec}},mode,auto.limits||{});
@@ -3183,7 +3186,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     const review=waveTalentReview(ctx,draft,mode,ctx.session.plan,history);
     if(review){changed=true;talentNote+=review;if(meta)meta.note+=" · "+review;}
   }
-  if(!changed && !rolls.size){ctx.bagReady?.();return false;}
+  if(!changed && !rolls.size && !assignedStats){ctx.bagReady?.();return false;}
   // A preliminary allocation can be undone by the final pass. Skip a no-op save.
   if(!assignedStats&&!reserve?.changed&&!talentNote&&!rolls.size&&!added.length&&!delivered.size&&draft.inventory.length===hero.inventory.length&&
     SLOTS.every(s=>draft.equipped[s]===hero.equipped[s])&&
@@ -3226,7 +3229,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if(linked){
     const trial={...target,talents:{...target.talents}};
     planTalents(ctx,jobEntry,copyClear?"clear":mode,trial);
-    Object.assign(spec,bindKit(ctx,trial,rankedFlow(ctx,trial,jobEntry,mode,spec,false)));
+    Object.assign(spec,bindKit(ctx,trial,rankedFlow(ctx,trial,jobEntry,mode,spec,false),jobEntry.id,mode));
   }
   if(mode!=="boss")Object.assign(spec,waveAttributes(ctx,jobEntry.id,mode,spec));
   if (ctx.inventorySkillsFor) {
@@ -3371,7 +3374,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       calibration:applied.calibration,testedJewels:applied.testedJewels});
   }
   if(ctx.flowSkills&&ctx.skillRegistry)Object.assign(spec,rankedFlow(ctx,target,jobEntry,mode,spec,true));
-  if(linked)Object.assign(spec,waveYellow(ctx,target,bindKit(ctx,target,spec),mode,history));
+  if(linked)Object.assign(spec,waveYellow(ctx,target,bindKit(ctx,target,spec,jobEntry.id,mode),mode,history));
   // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
   const deliveredCards = new Map();
   const missingCards = new Map();
@@ -3918,14 +3921,15 @@ export function waveAttributes(ctx,id,mode,spec){
   if(mode==="boss"||!spec)return spec;
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
   const assassin=id==="assassin_cross",dual=assassin&&venomSpec(spec);
-  const hybrid=tags.includes("hybrid")||tags.length>0&&["advanced_acid_bomb","advanced_soul_rend"].includes(spec.skill);
+  const creatorAcid=id==="creator"&&spec.skill==="advanced_acid_bomb";
+  const hybrid=creatorAcid||tags.includes("hybrid")||tags.length>0&&["advanced_acid_bomb","advanced_soul_rend"].includes(spec.skill);
   const power=dual||assassin&&spec.skill==="advanced_create_poison"?"powerMelee":hybrid?"powerHybrid":tags.includes("magic")?"powerMagic":
     tags.includes("physical")?waveRanged(spec.skill,tags)?"powerRanged":"powerMelee":null;
-  if(!spec.waveGreen)return {...spec,wavePower:power};
+  if(!spec.waveGreen&&!creatorAcid)return {...spec,wavePower:power};
   const primaryStats=power==="powerHybrid"?["dex","int"]:power==="powerMagic"?["int"]:
     power==="powerRanged"?["dex"]:power==="powerMelee"?["str"]:spec.primaryStats;
   const secondaryStats=[...new Set([...(spec.secondaryStats||[]),"vit","agi",
-    ...(power==="powerMagic"?["dex"]:[])])].filter(k=>!primaryStats.includes(k)&&(k!=="int"||dual||!assassin));
+    ...(power==="powerMagic"?["dex"]:[])])].filter(k=>!primaryStats.includes(k)&&(k!=="int"||dual||!assassin)&&(!creatorAcid||k!=="str"));
   return {...spec,wavePower:power,primaryStats,secondaryStats,waveGreen:primaryStats};
 }
 function waveCast(ctx,spec,s){
@@ -4413,7 +4417,7 @@ export function openLoadoutManager(ctx) {
         const previewHero=previewKit?{...target,talents:{...target.talents}}:target;
         if(previewKit)planTalents(ctx,shown,useClearTree(ctx,job,mode)?"clear":mode,previewHero);
         const m=rankedFlow(ctx,previewHero,shown,mode,options.spec);
-        if(previewKit)try{Object.assign(m,waveYellow(ctx,previewHero,bindKit(ctx,previewHero,m),mode,selectedHistory(ctx,target,job.id,mode)))}catch(e){m.calibration.skillReason=e.message}
+        if(previewKit)try{Object.assign(m,waveYellow(ctx,previewHero,bindKit(ctx,previewHero,m,job.id,mode),mode,selectedHistory(ctx,target,job.id,mode)))}catch(e){m.calibration.skillReason=e.message}
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
         const raidInfo=mode==="raid"&&raids.length?(shown.raidStages?.[ctx.raidStage]?.spec||((raidTitle()||"深淵湖地下洞穴")+" · 依所選關卡校準")):null;
         const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);
@@ -4887,7 +4891,8 @@ const raidReserves={
   stalker:["advanced_preserve","hiding"],whitesmith:["advanced_cart_termination","crazy_uproar"],
   ninja:["shuriken","mirror_image"]
 };
-function bindKit(ctx,c,spec){
+function bindKit(ctx,c,spec,job,mode){
+  if(job==="creator"&&mode==="clear")spec=waveAttributes(ctx,job,mode,spec);
   const order=[...new Set([spec.skill,...spec.skillIds])],slotAffixes={};
   for(const [slot,ids] of Object.entries(spec.gear)){
     if(!ids.length||slot==="shield"&&spec.twoHand)continue;
@@ -5103,6 +5108,11 @@ export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const weight=id=>old.reduce((n,v,i)=>n+(v.focus===id||v.deity===id?2:v.skills.includes(id)?1:0)/(i+1),0);
   const score=([id,dps])=>dps*(1+Math.min(.25,weight(id)*.06)+Math.min(.15,Math.max(0,Number(spec.calibration?.shares?.[id])||0)*.15));
   const pool=rows.filter(([id])=>!choices||choices.get(id)?.deity).sort((a,b)=>score(b)-score(a)).map(([id])=>id);
+  // Creator's published clear preset focuses Acid Demonstration. The old dummy
+  // ranking preferred Acid Terror and silently changed the stat family to STR.
+  // Keep both alternatives available, but align the automatic default with the guide.
+  if(job.id==="creator"&&mode==="clear"&&pool.includes("advanced_acid_bomb"))
+    pool.unshift(pool.splice(pool.indexOf("advanced_acid_bomb"),1)[0]);
   const choice=ctx.skillChoices?.[key];
   if(choice&&actual&&!pool.includes(choice))throw Error("所選技能與目前天賦或武器不符，請改選其他技能。");
   if(!pool.length)throw Error("目前沒有符合流派的已解鎖輸出技能，請先確認職業等級和武器。");
