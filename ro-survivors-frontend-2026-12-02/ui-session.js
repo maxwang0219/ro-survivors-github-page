@@ -44,7 +44,8 @@ export function stoppedTrainingText(session,mode){
   return lines.join("\n");
 }
 // Only read settled totals. Never run the reward or history writers again.
-export function showStoppedTraining(session,mode,game){
+export function showStoppedTraining(session,mode,game,api=session.lootView){
+  persistTrainingReport(session);
   const text=stoppedTrainingText(session,mode);
   try{localStorage.setItem(ct(session.id),text)}catch{}
   const dialog=h(document.body,"dialog",null,"pt-modal");
@@ -57,8 +58,9 @@ export function showStoppedTraining(session,mode,game){
   const body=h(dialog,"section");
   h(body,"div",text,"pt-banner lj-total").style.whiteSpace="pre-line";
   const r=session.report;
-  if(r?.rounds)try{vt(tt(body,"刷寶統計 · 淨收入 "+T(r.sales-r.cost)+" 點",true),r)}catch{h(body,"small","部分統計無法顯示。")}
+  if(r?.rounds)try{vt(tt(body,"刷寶統計 · 淨收入 "+T(r.sales-r.cost)+" 點",true),r,api)}catch{h(body,"small","部分統計無法顯示。")}
   if(session.noBook)h(body,"small","統計紀錄未完整儲存，請檢查本機空間。");
+  if(session.historyPending){const status=h(body,"small","明細正在保存至最近掛機紀錄…");session.historyPending.then(ok=>{if(dialog.isConnected)status.textContent=ok?"明細已保存，可由雷基的最近掛機紀錄再次開啟。":"明細封存失敗；請在關閉前檢視本次紀錄。"})}
   const pause=mode==="manual"&&game?.state==="playing";
   dialog.onclose=()=>{
     dialog.remove();
@@ -70,7 +72,7 @@ export function showStoppedTraining(session,mode,game){
 }
 function Ct(t){const e=t.clock;if(!e)return;e.sample(),e.dispose(),delete t.clock;const n=t.timing;n.total+=n.current,n.current=0,n.count++;const o=t.hit||t.round>=t.plan.rounds,a=(t.hit?t.reason||"\u5DF2\u53D6\u5F97\u6307\u5B9A\u76EE\u6A19":o?"\u7DF4\u529F\u5B8C\u6210":"\u7DF4\u529F\u9032\u5EA6")+" "+t.round+"\uFF0F"+t.plan.rounds+" \u5834"+(n.count<t.round?"\uFF08\u5F9E\u63A5\u7E8C\u5F8C\u8A08\u6642\uFF09":"")+`
 `+nt(n)+(t.awayUsed?"\n其中離線補跑 "+Q(t.awayUsed):"")+(o?`
-`+Mt(t):""),i=document.getElementById("go-stats");if(i){const s=document.createElement("div");if(s.className="pt-banner lj-total",s.textContent=a,i.prepend(s),t.report)try{const f=tt(s,"\u5237\u5BF6\u7D71\u8A08 \xB7 \u6DE8\u6536\u5165 "+T(t.report.sales-t.report.cost)+" \u9EDE",o);vt(f,t.report)}catch{t.noBook=!0}t.noBook&&h(s,"small","\u7D71\u8A08\u7D00\u9304\u672A\u5B8C\u6574\u5132\u5B58\uFF0C\u8ACB\u6AA2\u67E5\u672C\u6A5F\u7A7A\u9593\u3002")}if(o)try{localStorage.setItem(ct(t.id),a)}catch{}}function at(t){if(!t)return;const{id:e,round:n,plan:o,difficulty:a}=t;return t.clock?.sample(),{version:1,id:e,round:n,plan:o,difficulty:a,...t.report?{report:t.report}:{},...t.paid?{paid:K(t.paid),spend:K(t.spend)}:{},...t.kept?{kept:ut(t.kept),keptFrom:Number.isInteger(t.keptFrom)&&t.keptFrom>=1&&t.keptFrom<=n?t.keptFrom:1}:{},...t.timing?{timing:lt(t.timing)}:{},...t.awayUsed>0?{awayUsed:Math.floor(t.awayUsed)}:{},...t.lastExp?{lastExp:{basePct:t.lastExp.basePct===null?null:Number.isFinite(t.lastExp.basePct)?Math.max(0,t.lastExp.basePct):0,jobPct:t.lastExp.jobPct===null?null:Number.isFinite(t.lastExp.jobPct)?Math.max(0,t.lastExp.jobPct):0}}:{},...t.prevProg?{prevProg:{base:t.prevProg.base===null?null:Number.isFinite(t.prevProg.base)?t.prevProg.base:null,job:t.prevProg.job===null?null:Number.isFinite(t.prevProg.job)?t.prevProg.job:null}}:{}}}function St(t,e){const n=e?.\u006c\u0065\u0069\u006a\u0069,o=n?.plan;return n?.version!==1||n.id!==t||!o||!o.stage||o.stage!==e.stage||!Number.isInteger(n.round)||!Number.isInteger(o.rounds)||n.round<1||n.round>o.rounds||o.rounds>200||!Array.isArray(o.skills)||!Array.isArray(o.targets)||!n.difficulty?null:resumeSkills(at(n),loadoutFor(t))}function ft(t,e,n,o,a){if(document.querySelector("#\u006c\u0065\u0069\u006a\u0069-resume"))return;const i=document.createElement("dialog");i.className="pt-modal",i.id="\u006c\u0065\u0069\u006a\u0069-resume";const{round:s,plan:f}=t,l=n==null;i.innerHTML=`
+`+Mt(t):""),i=document.getElementById("go-stats");if(i){const s=document.createElement("div");if(s.className="pt-banner lj-total",s.textContent=a,i.prepend(s),t.report)try{const f=tt(s,"\u5237\u5BF6\u7D71\u8A08 \xB7 \u6DE8\u6536\u5165 "+T(t.report.sales-t.report.cost)+" \u9EDE",o);vt(f,t.report,t.lootView)}catch{t.noBook=!0}t.noBook&&h(s,"small","\u7D71\u8A08\u7D00\u9304\u672A\u5B8C\u6574\u5132\u5B58\uFF0C\u8ACB\u6AA2\u67E5\u672C\u6A5F\u7A7A\u9593\u3002")}if(o)try{localStorage.setItem(ct(t.id),a)}catch{}}function at(t){if(!t)return;const{id:e,round:n,plan:o,difficulty:a}=t;return t.clock?.sample(),{version:1,id:e,round:n,plan:o,difficulty:a,...t.report?{report:t.report}:{},...t.paid?{paid:K(t.paid),spend:K(t.spend)}:{},...t.kept?{kept:ut(t.kept),keptFrom:Number.isInteger(t.keptFrom)&&t.keptFrom>=1&&t.keptFrom<=n?t.keptFrom:1}:{},...t.timing?{timing:lt(t.timing)}:{},...t.awayUsed>0?{awayUsed:Math.floor(t.awayUsed)}:{},...t.lastExp?{lastExp:{basePct:t.lastExp.basePct===null?null:Number.isFinite(t.lastExp.basePct)?Math.max(0,t.lastExp.basePct):0,jobPct:t.lastExp.jobPct===null?null:Number.isFinite(t.lastExp.jobPct)?Math.max(0,t.lastExp.jobPct):0}}:{},...t.prevProg?{prevProg:{base:t.prevProg.base===null?null:Number.isFinite(t.prevProg.base)?t.prevProg.base:null,job:t.prevProg.job===null?null:Number.isFinite(t.prevProg.job)?t.prevProg.job:null}}:{}}}function St(t,e){const n=e?.\u006c\u0065\u0069\u006a\u0069,o=n?.plan;return n?.version!==1||n.id!==t||!o||!o.stage||o.stage!==e.stage||!Number.isInteger(n.round)||!Number.isInteger(o.rounds)||n.round<1||n.round>o.rounds||o.rounds>200||!Array.isArray(o.skills)||!Array.isArray(o.targets)||!n.difficulty?null:resumeSkills(at(n),loadoutFor(t))}function ft(t,e,n,o,a){if(document.querySelector("#\u006c\u0065\u0069\u006a\u0069-resume"))return;const i=document.createElement("dialog");i.className="pt-modal",i.id="\u006c\u0065\u0069\u006a\u0069-resume";const{round:s,plan:f}=t,l=n==null;i.innerHTML=`
     <header><strong>\u25C6 \u96F7\u57FA \xB7 \u7DF4\u529F\u9032\u5EA6</strong><button class="inv-chip" data-close>\u8FD4\u56DE\u57CE\u5167</button></header>
     <section><strong></strong><small data-time></small><p></p>
       <button class="inv-chip active" data-continue>\u7E7C\u7E8C\u81EA\u52D5\u7DF4\u529F\uFF08${s}\uFF0F${f.rounds}\uFF09</button>
@@ -135,7 +137,7 @@ export function autoPickSkillSeals(available, chosenSkills, capacity, { protecte
   for (const id of pool) add(id);
   return picked;
 }
-function It({id:t,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,skills:o,fixed:a,max:i,held:heldName,weaponBasic,basic:s,osirisEquipped:f,reviveCost:l,revives:u,balance:k,items:c=[],hunts:d=[],sealCapacity=0,sealedSkills=[],sealAvailable=null,sealBuild=[],sealContext={},saveSeals=null,start:v}){if(document.querySelector("#\u006c\u0065\u0069\u006a\u0069-plan"))return;const w="\u006c\u0065\u0069\u006a\u0069.plan.v1."+t;let m={};try{m=normalizeSkills(JSON.parse(localStorage.getItem(w)))||{}}catch{}const x=document.createElement("dialog");x.className="pt-modal",x.id="\u006c\u0065\u0069\u006a\u0069-plan",x.innerHTML=`
+function It({id:t,lootView,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,skills:o,fixed:a,max:i,held:heldName,weaponBasic,basic:s,osirisEquipped:f,reviveCost:l,revives:u,balance:k,items:c=[],hunts:d=[],sealCapacity=0,sealedSkills=[],sealAvailable=null,sealBuild=[],sealContext={},saveSeals=null,start:v}){if(document.querySelector("#\u006c\u0065\u0069\u006a\u0069-plan"))return;const w="\u006c\u0065\u0069\u006a\u0069.plan.v1."+t;let m={};try{m=normalizeSkills(JSON.parse(localStorage.getItem(w)))||{}}catch{}const x=document.createElement("dialog");x.className="pt-modal",x.id="\u006c\u0065\u0069\u006a\u0069-plan",x.innerHTML=`
     <header><strong>\u25C6 \u96F7\u57FA \xB7 \u81EA\u52D5\u7DF4\u529F</strong><button class="inv-chip" data-close>\u53D6\u6D88</button></header>
     <section>
       <div class="lj-total" data-last hidden></div><label>\u55AE\u4EBA\u95DC\u5361<select></select></label>
@@ -154,7 +156,7 @@ function It({id:t,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,skills:o,fi
       <label class="lj-awake"><input type="checkbox">\u7DF4\u529F\u6642\u4FDD\u6301\u87A2\u5E55\u4EAE\u8D77</label><small data-power>\u50C5\u9650\u524D\u666F\u4F7F\u7528\uFF0C\u6703\u589E\u52A0\u8017\u96FB\u3002\u82E5\u7CFB\u7D71\u62D2\u7D55\uFF0C\u505C\u6B62\u9375\u4E0B\u65B9\u6703\u63D0\u793A\u3002</small>
       <p>\u6BCF\u5834\u7ACB\u5373\u5347\u7D1A\uFF0C\u8ACB\u4FDD\u6301\u904A\u6232\u5728\u524D\u666F\u3002\u52DD\u6557\u90FD\u7B97\u4E00\u5834\u3002\u6309\u300C\u505C\u6B62\u300D\u53EF\u63A5\u624B\u672C\u5C40\u4E26\u53D6\u6D88\u9023\u6253\u3002</p>
     </section>
-    <footer><button class="inv-chip active">\u4E0B\u4E00\u6B65 \xB7 \u8A2D\u5B9A\u96E3\u5EA6</button></footer>`;const b=p=>x.querySelector(p);try{const p=localStorage.getItem(ct(t));if(p){const M=b("[data-last]");M.hidden=!1,M.textContent="\u4E0A\u6B21"+p}}catch{}try{Ht(b("[data-last]"),t)}catch{}const S=b("select"),C=b(".lj-revive input");b("[data-osiris]").textContent=f?"\u5DF2\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u512A\u5148\u4F7F\u7528\u5361\u7247\u53CA\u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u3002":"\u672A\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u4ECD\u512A\u5148\u4F7F\u7528\u3002",C.checked=m.autoRevive!==!1;const z=p=>p.toLocaleString("zh-TW");b("[data-revive]").textContent=(u?"\u6BCF\u5834\u53EF\u4ED8\u8CBB\u5FA9\u6D3B "+u+" \u6B21\uFF0C\u76EE\u524D\u6BCF\u6B21 "+z(l)+" \u9EDE\uFF0C\u9918\u984D "+z(k)+" \u9EDE\u3002\u8CBB\u7528\u96A8\u7B49\u7D1A\u8ABF\u6574\u3002":"\u5FA9\u6D3B\u7279\u6B0A\u5C1A\u672A\u555F\u7528\uFF0C\u76EE\u524D\u7121\u6CD5\u4ED8\u8CBB\u5FA9\u6D3B\u3002")+"\u6B21\u6578\u7528\u5B8C\u6216\u9EDE\u6578\u4E0D\u8DB3\u6642\uFF0C\u6B7B\u4EA1\u5F8C\u7D50\u7B97\u4E26\u4F9D\u5834\u6578\u7E8C\u6253\u3002";const A=b(".lj-awake:not(.lj-revive) input");A.disabled=!navigator.wakeLock?.request,A.checked=!A.disabled&&m.awake===!0,A.disabled&&(b("[data-power]").textContent="\u6B64\u700F\u89BD\u5668\u4E0D\u652F\u63F4\u4FDD\u6301\u4EAE\u5C4F\uFF0C\u8ACB\u7559\u610F\u81EA\u52D5\u9396\u5B9A\u3002");const V0={};stageGroups(S,e,m.stage,evMin,B0,V0);
+    <footer><button class="inv-chip active">\u4E0B\u4E00\u6B65 \xB7 \u8A2D\u5B9A\u96E3\u5EA6</button></footer>`;const b=p=>x.querySelector(p);try{const p=localStorage.getItem(ct(t));if(p){const M=b("[data-last]");M.hidden=!1,M.textContent="\u4E0A\u6B21"+p}}catch{}void Ht(b("[data-last]"),t,lootView);const S=b("select"),C=b(".lj-revive input");b("[data-osiris]").textContent=f?"\u5DF2\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u512A\u5148\u4F7F\u7528\u5361\u7247\u53CA\u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u3002":"\u672A\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u4ECD\u512A\u5148\u4F7F\u7528\u3002",C.checked=m.autoRevive!==!1;const z=p=>p.toLocaleString("zh-TW");b("[data-revive]").textContent=(u?"\u6BCF\u5834\u53EF\u4ED8\u8CBB\u5FA9\u6D3B "+u+" \u6B21\uFF0C\u76EE\u524D\u6BCF\u6B21 "+z(l)+" \u9EDE\uFF0C\u9918\u984D "+z(k)+" \u9EDE\u3002\u8CBB\u7528\u96A8\u7B49\u7D1A\u8ABF\u6574\u3002":"\u5FA9\u6D3B\u7279\u6B0A\u5C1A\u672A\u555F\u7528\uFF0C\u76EE\u524D\u7121\u6CD5\u4ED8\u8CBB\u5FA9\u6D3B\u3002")+"\u6B21\u6578\u7528\u5B8C\u6216\u9EDE\u6578\u4E0D\u8DB3\u6642\uFF0C\u6B7B\u4EA1\u5F8C\u7D50\u7B97\u4E26\u4F9D\u5834\u6578\u7E8C\u6253\u3002";const A=b(".lj-awake:not(.lj-revive) input");A.disabled=!navigator.wakeLock?.request,A.checked=!A.disabled&&m.awake===!0,A.disabled&&(b("[data-power]").textContent="\u6B64\u700F\u89BD\u5668\u4E0D\u652F\u63F4\u4FDD\u6301\u4EAE\u5C4F\uFF0C\u8ACB\u7559\u610F\u81EA\u52D5\u9396\u5B9A\u3002");const V0={};stageGroups(S,e,m.stage,evMin,B0,V0);
 const large=e.filter(x=>x.special&&x.levels);
 const raidPanel=h(S.parentElement.parentElement,"div",null,"solo-row");
 S.parentElement.after(raidPanel);
@@ -993,19 +995,121 @@ function zt(t,e,speed){const n=document.createElement("button");n.id="\u006c\u00
   it(t);
   session.saveManual?.();
   showStoppedTraining(session,between?"between":"manual",t);
-},document.body.append(n);const o=xt(t,e.timing,n,e);t._m7Q={...e,clock:o,timing:o.timing,button:n,releaseScreen:e.plan.awake?Et(n):null};if(!t._m7Q.prevProg){const xp=speed?.characterProgress?.();if(xp){const toProg=([lv,cur,need])=>need===null?null:lv+(need>0?Math.min(1,Math.max(0,cur/need)):0);t._m7Q.prevProg={base:toProg(xp.base),job:toProg(xp.job)}}}Rt(t,t._m7Q,speed);t._m7Q.away=offlineTraining(t,t._m7Q,speed)}function it(t,e=!1){const n=t?._m7Q;n&&(n.releaseFocus?.(),n.away?.dispose(),e||n.cancelQueue?.(),n.detach?.(),n.clock?.dispose(),clearInterval(n.timer),n.releaseScreen?.(),n.button.remove(),delete t._m7Q)}function At(t,e,n,o,a){const i=t._m7Q;if(!i||i.timer)return;i.between?.();i.away?.dispose();const s=i.plan;i.clock?.sample();const f=((i.timing?.total||0)+(i.timing?.current||0))/6e4;if(s.fails=a?.won===!1?(s.fails||0)+1:0,s.remaining?.length){const k=new Set((t.runCards||[]).map(c=>"c"+c));s.remaining=s.remaining.filter(c=>!k.has(c.key)),i.hit=!s.remaining.length}else i.hit=Pt(i,t,n);if(i.reason=i.hit?"\u5DF2\u53D6\u5F97\u6307\u5B9A\u76EE\u6A19":s.losses&&s.fails>=s.losses?"\u9023\u6557\u4FDD\u8B77":s.minutes&&f>=s.minutes||s.deadline&&Date.now()>=s.deadline?"\u5DF2\u9054\u505C\u6B62\u6642\u9593":"",i.hit=!!i.reason,a)try{Tt(t,a,n,o)}catch{i.noBook=!0}if(a&&("baseProg" in a||"jobProg" in a||"basePct" in a||"jobPct" in a)){const calcDelta=(cur,prev,fb)=>cur===null?null:Number.isFinite(cur)&&Number.isFinite(prev)?Math.max(0,Math.round((cur-prev)*1000)/10):fb===null?null:Number.isFinite(fb)?Math.max(0,fb):0;i.lastExp={basePct:calcDelta(a.baseProg,i.prevProg?.base,a.basePct),jobPct:calcDelta(a.jobProg,i.prevProg?.job,a.jobPct)};if("baseProg" in a||"jobProg" in a)i.prevProg={base:a.baseProg===null?null:Number.isFinite(a.baseProg)?a.baseProg:null,job:a.jobProg===null?null:Number.isFinite(a.jobProg)?a.jobProg:null}}if(dt(i,t.runLoot,n,o),Ct(i),i.hit||i.round>=i.plan.rounds)return it(t);if(s.remaining?.length||s.route?.length){const k=s.remaining?.[0]?.id||Ft(i.plan,i.round+1);i.plan={...i.plan,...i.plan.byStage?.[k],stage:k}}i.queueNext?.();let l=5;function u(){i.button.textContent=l+" \u79D2\u5F8C\u958B\u59CB\u7B2C "+(i.round+1)+" \u5834 \xB7 \u505C\u6B62"}u(),i.timer=setInterval(()=>{if(!document.hidden){if(--l>0)return u();it(t,!0),e({...at(i),round:i.round+1,awayCarry:i.away?.carry()})}},1e3)}function rt(t,e){return t.kind==="loot"||t.kind==="drop"&&t.value===0?0:t.kind==="chest"&&e?1:t.kind==="magnet"?2:3}function qt(t,e){const n=st.get(t);let o=3;for(const a of t.pickups){if(a.dead||n?.skip.get(a)>t.time)continue;const i=rt(a,e);if(!i)return 0;i<o&&(o=i)}return o}const K=t=>Number.isSafeInteger(t)&&t>=0?t:0,T=t=>t.toLocaleString("zh-TW"),mt=t=>"ro.results.v2."+t;function gt(t){try{const e=JSON.parse(localStorage.getItem(mt(t)));if(Array.isArray(e?.recent)&&Array.isArray(e?.stages))return e}catch{}return{recent:[],stages:[]}}// The settled receipt, not the predicted sale filter, is authoritative.
-// Compact exact roll signatures for the current training session only; older
-// aggregate reports remain readable and never claim details that were not stored.
-export function recordRetainedGear(report,slot,part,item){
+},document.body.append(n);const o=xt(t,e.timing,n,e);t._m7Q={...e,lootView:speed?.loot,clock:o,timing:o.timing,button:n,releaseScreen:e.plan.awake?Et(n):null};if(!t._m7Q.prevProg){const xp=speed?.characterProgress?.();if(xp){const toProg=([lv,cur,need])=>need===null?null:lv+(need>0?Math.min(1,Math.max(0,cur/need)):0);t._m7Q.prevProg={base:toProg(xp.base),job:toProg(xp.job)}}}Rt(t,t._m7Q,speed);t._m7Q.away=offlineTraining(t,t._m7Q,speed)}function it(t,e=!1){const n=t?._m7Q;n&&(n.releaseFocus?.(),n.away?.dispose(),e||n.cancelQueue?.(),n.detach?.(),n.clock?.dispose(),clearInterval(n.timer),n.releaseScreen?.(),n.button.remove(),delete t._m7Q)}function At(t,e,n,o,a){const i=t._m7Q;if(!i||i.timer)return;i.between?.();i.away?.dispose();const s=i.plan;i.clock?.sample();const f=((i.timing?.total||0)+(i.timing?.current||0))/6e4;if(s.fails=a?.won===!1?(s.fails||0)+1:0,s.remaining?.length){const k=new Set((t.runCards||[]).map(c=>"c"+c));s.remaining=s.remaining.filter(c=>!k.has(c.key)),i.hit=!s.remaining.length}else i.hit=Pt(i,t,n);if(i.reason=i.hit?"\u5DF2\u53D6\u5F97\u6307\u5B9A\u76EE\u6A19":s.losses&&s.fails>=s.losses?"\u9023\u6557\u4FDD\u8B77":s.minutes&&f>=s.minutes||s.deadline&&Date.now()>=s.deadline?"\u5DF2\u9054\u505C\u6B62\u6642\u9593":"",i.hit=!!i.reason,a)try{Tt(t,a,n,o)}catch{i.noBook=!0}if(a&&("baseProg" in a||"jobProg" in a||"basePct" in a||"jobPct" in a)){const calcDelta=(cur,prev,fb)=>cur===null?null:Number.isFinite(cur)&&Number.isFinite(prev)?Math.max(0,Math.round((cur-prev)*1000)/10):fb===null?null:Number.isFinite(fb)?Math.max(0,fb):0;i.lastExp={basePct:calcDelta(a.baseProg,i.prevProg?.base,a.basePct),jobPct:calcDelta(a.jobProg,i.prevProg?.job,a.jobPct)};if("baseProg" in a||"jobProg" in a)i.prevProg={base:a.baseProg===null?null:Number.isFinite(a.baseProg)?a.baseProg:null,job:a.jobProg===null?null:Number.isFinite(a.jobProg)?a.jobProg:null}}if(dt(i,t.runLoot,n,o),Ct(i),i.hit||i.round>=i.plan.rounds)return it(t);if(s.remaining?.length||s.route?.length){const k=s.remaining?.[0]?.id||Ft(i.plan,i.round+1);i.plan={...i.plan,...i.plan.byStage?.[k],stage:k}}i.queueNext?.();let l=5;function u(){i.button.textContent=l+" \u79D2\u5F8C\u958B\u59CB\u7B2C "+(i.round+1)+" \u5834 \xB7 \u505C\u6B62"}u(),i.timer=setInterval(()=>{if(!document.hidden){if(--l>0)return u();it(t,!0),e({...at(i),round:i.round+1,awayCarry:i.away?.carry()})}},1e3)}function rt(t,e){return t.kind==="loot"||t.kind==="drop"&&t.value===0?0:t.kind==="chest"&&e?1:t.kind==="magnet"?2:3}function qt(t,e){const n=st.get(t);let o=3;for(const a of t.pickups){if(a.dead||n?.skip.get(a)>t.time)continue;const i=rt(a,e);if(!i)return 0;i<o&&(o=i)}return o}const K=t=>Number.isSafeInteger(t)&&t>=0?t:0,T=t=>t.toLocaleString("zh-TW"),mt=t=>"ro.results.v2."+t;function gt(t){try{const e=JSON.parse(localStorage.getItem(mt(t)));if(Array.isArray(e?.recent)&&Array.isArray(e?.stages))return e}catch{}return{recent:[],stages:[]}}// Preserve exact per-session drops in the recent book and keep an IndexedDB copy
+// so a long farming session cannot exhaust localStorage or lose all item details.
+const lootDbName="ro.leiji.loot-history.v1",historyLimit=10;
+const historyWrites=new Map();
+const reportOrder=(a,b)=>(b.date||0)-(a.date||0)||(b.rounds||0)-(a.rounds||0);
+function compactReport(report){const {keptDetails,soldDetails,...summary}=report;return summary}
+function mergeRecent(local=[],device=[]){
+  const rows=new Map();
+  for(const r of [...device,...local]){
+    if(!r||!Number.isSafeInteger(r.rounds)||r.rounds<=0)continue;
+    const key=r.token||JSON.stringify([r.date,r.stage,r.from,r.rounds]);
+    const old=rows.get(key);
+    if(!old||r.rounds>old.rounds||r.rounds===old.rounds&&(r.date||0)>=(old.date||0)){
+      rows.set(key,old&&r.rounds===old.rounds?{...old,...r}:r);
+    }
+  }
+  return [...rows.values()].sort(reportOrder).slice(0,historyLimit);
+}
+function lootDb(){
+  return new Promise((resolve,reject)=>{
+    if(!globalThis.indexedDB)return reject(Error("IndexedDB unavailable"));
+    const request=indexedDB.open(lootDbName,1);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("recent"))request.result.createObjectStore("recent")};
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>{request.onsuccess=()=>request.result.close();reject(Error("IndexedDB blocked"))};
+  });
+}
+async function deviceHistory(id,rows){
+  const db=await lootDb();
+  try{return await new Promise((resolve,reject)=>{
+    const tx=db.transaction("recent",rows?"readwrite":"readonly"),store=tx.objectStore("recent"),get=store.get(id);
+    let result=[];
+    get.onsuccess=()=>{
+      const prior=Array.isArray(get.result)?get.result:[];
+      try{result=rows?mergeRecent(rows,prior):prior;if(rows)store.put(result,id)}catch{tx.abort()}
+    };
+    tx.oncomplete=()=>resolve(result);
+    tx.onerror=tx.onabort=()=>reject(tx.error||Error("loot history write failed"));
+  })}finally{db.close()}
+}
+function writeDeviceHistory(id,recent){
+  if(!globalThis.indexedDB)return null;
+  const snapshot=JSON.parse(JSON.stringify(recent));
+  const next=(historyWrites.get(id)||Promise.resolve()).catch(()=>{}).then(()=>deviceHistory(id,snapshot));
+  historyWrites.set(id,next);
+  next.finally(()=>{if(historyWrites.get(id)===next)historyWrites.delete(id)}).catch(()=>{});
+  return next;
+}
+export async function readTrainingHistory(id){
+  const local=gt(id);
+  try{
+    const pending=historyWrites.get(id);if(pending)await pending;
+    const device=await deviceHistory(id);
+    return {...local,recent:mergeRecent(local.recent,device)};
+  }catch{return local}
+}
+export function persistTrainingReport(session,book=gt(session.id)){
+  const r=session.report;if(!r?.rounds)return;
+  // Reopening a receipt or stopping after a settlement updates the same token,
+  // never re-adds drops or changes the cumulative stage report.
+  if(!r.token)r.token=(r.date||Date.now())+"-"+session.id+"-"+(r.from||1);
+  book.recent=mergeRecent([r],book.recent);
+  const device=writeDeviceHistory(session.id,book.recent);
+  const inline={...book,recent:book.recent.slice()};
+  if(device){
+    // Small reports travel with the existing cloud/profile history; large exact
+    // roll lists remain on this device. Keep all aggregate totals in either case.
+    for(let i=inline.recent.length-1;i>=0&&JSON.stringify(inline).length>240000;i--)
+      inline.recent[i]=compactReport(inline.recent[i]);
+  }
+  let localSaved=false,fullLocal=false;
+  try{
+    localStorage.setItem(mt(session.id),JSON.stringify(inline));localSaved=true;
+    fullLocal=inline.recent.find(x=>x.token===r.token)===book.recent.find(x=>x.token===r.token);
+  }catch{
+    try{localStorage.setItem(mt(session.id),JSON.stringify({...book,recent:book.recent.map(compactReport)}));localSaved=true}catch{}
+  }
+  if(!localSaved)session.noBook=true;
+  if(device){
+    const pending=device.then(()=>true,()=>{if(!fullLocal)session.noBook=true;return fullLocal;});
+    session.historyPending=pending;
+  }else if(!fullLocal)session.noBook=true;
+}
+// The settled receipt, not the predicted sale filter, is authoritative.
+// Old aggregate reports remain readable and never invent missing details.
+export function recordRetainedGear(report,slot,part,item,field="keptDetails"){
   if(!Object.hasOwn(ot,slot)||!Number.isSafeInteger(item?.id)||item.id<=0||
      !Number.isSafeInteger(item.tier)||!Number.isSafeInteger(item.quality))return;
   const affixes=item.unid?[]:(item.affixes||[]).filter(a=>typeof a?.stat==="string"&&Number.isFinite(a.value))
     .map(a=>[a.stat,a.value,typeof a.skill==="string"?a.skill:null]);
   const signature=JSON.stringify([item.id,item.tier,item.quality,item.unid?1:0,part,affixes]);
   const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
-  const parts=object(report.keptDetails)?report.keptDetails:(report.keptDetails={});
+  const parts=object(report[field])?report[field]:(report[field]={});
   const entries=object(parts[slot])?parts[slot]:(parts[slot]={});
   entries[signature]=K(entries[signature])+1;
+}
+function recordSettledExtras(report,game){
+  const extras=report.extras??(report.extras={});
+  for(const [key,items] of [["jewels",game.runJewels],["eggs",game.runEggs],["balls",game.runBalls]]){
+    const rows=extras[key]??(extras[key]={});
+    for(const id of items||[])if(typeof id==="string"&&id.length<=80&&id!=="__proto__"&&id!=="constructor"||Number.isSafeInteger(id)&&id>0)rows[id]=K(rows[id])+1;
+  }
+}
+export function recordSoldGear(report,loot,sold,received,slotFor){
+  for(const index of sold?.keys()??[]){
+    if(received?.has?.(index))continue;
+    const item=loot?.[index];if(!item)continue;
+    const part=slotFor(item.id),slot=["head_top","head_mid","head_low"].includes(part)?"head":part;
+    if(!Object.hasOwn(ot,slot))continue;
+    const pct=item.unid?0:Math.round(Math.max(0,...(item.affixes||[]).filter(a=>a.stat==="skill"&&a.skill&&Number.isFinite(a.value)).map(a=>a.value))*100);
+    const bucket=pct>=15&&pct<=20?pct:0,gear=report.soldGear??(report.soldGear={}),rows=gear[slot]??(gear[slot]={});
+    rows[bucket]=(rows[bucket]||0)+1;
+    recordRetainedGear(report,slot,part,item,"soldDetails");
+  }
 }
 export function retainedGearDetails(report,slot){
   const total=Object.values(report?.gear?.[slot]||{}).reduce((n,v)=>n+K(v),0);
@@ -1025,7 +1129,20 @@ export function retainedGearDetails(report,slot){
   }
   return {total,recorded,missing:Math.max(0,total-recorded),items};
 }
-function kt(t,e,n,o,a){var u,k;const i=e._m7Q;if(typeof n.won==="boolean"){t.decided=(t.decided||0)+1;t.victories=(t.victories||0)+Number(n.won)}t.rounds++,t.kills+=K(e.kills),t.boss+=K(e.bossKills),t.time+=Math.floor(i.timing?.current||0),t.paid+=K(i.paid),t.cost+=K(i.spend),t.free+=K(e.revivesUsed),t.deaths+=K(e.revivesUsed)+K(i.paid)+(e.player?.dead?1:0),t.sales+=K(n.sale?.points),t.sold+=K(n.sale?.sold?.size);let s=0;for(const c of o?.keys()??[]){const d=e.runLoot?.[c];if(!d)continue;if(d.tier===4&&d.quality===5)t.relicCount=(t.relicCount||0)+1;const v=a(d.id),w=["head_top","head_mid","head_low"].includes(v)?"head":v;if(!Object.hasOwn(ot,w))continue;const m=d.unid?0:Math.max(0,...(d.affixes||[]).filter(C=>C?.stat==="skill"&&C.skill&&Number.isFinite(C.value)).map(C=>C.value)),x=Math.round(m*100),b=x>=15&&x<=20?x:0,S=(u=t.gear)[w]??(u[w]={});S[b]=(S[b]||0)+1,s++;if(t===i.report)recordRetainedGear(t,w,v,d)}t.kept+=s,s&&t.gearHits++;const f=new Set;for(const c of e.runCards||[]){if(!Number.isSafeInteger(c)||c<=0)continue;const d=(k=t.cards)[c]??(k[c]={...n.card(c),qty:0,hits:0});d.qty++,t.cardCount++,f.has(c)||(d.hits++,f.add(c))}f.size&&t.cardHits++;const l=(e.runJewels||[]).filter(c=>n.legend(c)).length;t.gems+=l,l&&t.gemHits++}function yt(t,e){return{stage:t,label:e,time:0,rounds:0,kills:0,boss:0,paid:0,cost:0,free:0,deaths:0,sales:0,sold:0,kept:0,gearHits:0,cardHits:0,gemHits:0,cardCount:0,cards:{},gear:{},gems:0}}function Tt(t,e,n,o){const a=t._m7Q,i=a.plan.stage;a.clock?.sample();const s=a.report??(a.report={...yt(i,e.label),token:Date.now()+"-"+a.id,from:a.round});if(s.last===a.round)return;s.stage!==i&&(s.label="\u8DE8\u95DC\u5361"),a.hit&&(s.hit=!0),kt(s,t,e,n,o),s.last=a.round,s.date=Date.now(),s.target=a.plan.rounds;const f=gt(a.id);let l=f.stages.find(u=>u.stage===i);l||(l=yt(i,e.label),f.stages.push(l)),(l.token!==s.token||l.last<s.last)&&(kt(l,t,e,n,o),l.token=s.token,l.last=s.last),a.paid=0,a.spend=0;const {keptDetails:detail,...summary}=s;f.recent=[summary,...f.recent.filter(u=>u.token!==s.token)].slice(0,10);try{localStorage.setItem(mt(a.id),JSON.stringify(f))}catch{a.noBook=!0}}function h(t,e,n,o){const a=document.createElement(e);return o&&(a.className=o),n!=null&&(a.textContent=n),t.append(a),a}function tt(t,e,n=!1){const o=h(t,"details",null,"sr-fold");return o.open=n,h(o,"summary",e),o}function bt(t,e,n){const o=h(t,"div",null,"sr-scroll"),a=h(o,"table");for(const[i,s]of[e,...n].entries()){const f=h(a,"tr");for(const l of s)h(f,i?"td":"th",l)}}function vt(t,e){const n=e.sales-e.cost,o=d=>(100*d/e.rounds).toFixed(1)+"%",a=h(t,"div",null,"sr-body");h(a,"b",e.label+" \xB7 "+T(e.rounds)+" \u5834"+(e.from>1?"\uFF08\u7B2C "+e.from+" \u5834\u8D77\uFF09":"")),h(a,"div","\u7E3D\u8A08 "+Q(e.time)+" \xB7 \u5E73\u5747 "+Q(e.time/e.rounds));const i=h(a,"div",null,"sr-grid");for(const[d,v]of[["\u64CA\u6BBA\uFF08\u542B\u982D\u76EE\uFF09",T(e.kills)],["\u982D\u76EE",T(e.boss)],["\u6B7B\u4EA1",T(e.deaths)],["\u514D\u8CBB\uFF0F\u4ED8\u8CBB\u5FA9\u6D3B",e.free+"\uFF0F"+e.paid],["\u51FA\u552E "+T(e.sold)+" \u4EF6","+"+T(e.sales)],["\u5FA9\u6D3B\u652F\u51FA",T(e.cost)],["\u6DE8\u6536\u5165\uFF08\u9EDE\uFF09",T(n)],["\u6DE8\u6536\u5165\uFF0F\u5C0F\u6642",e.time?T(Math.round(n*36e5/e.time)):"\u2014"]]){const w=h(i,"div",d);h(w,"strong",v)}h(a,"small","\u5361\u666E\u62C9\u6DE8\u6536\u5165\u53EA\u8A08\u81EA\u52D5\u51FA\u552E\u6E1B\u4ED8\u8CBB\u5FA9\u6D3B\u3002");const s=tt(a,"\u4FDD\u7559\u88DD\u5099 \xB7 "+T(e.kept)+" \u4EF6",!0),f=[15,16,17,18,19,20,0].filter(d=>d>=19||Object.values(e.gear).some(v=>v[d])),l=f.map(()=>0),u=Object.entries(ot).map(([d,v])=>{const w=f.map((m,x)=>{const b=e.gear[d]?.[m]||0;return l[x]+=b,b});return[v,...w,w.reduce((m,x)=>m+x,0)]});bt(s,["\u90E8\u4F4D",...f.map(d=>d?d+"%":"\u5176\u4ED6"),"\u5408\u8A08"],[...u,["\u5408\u8A08",...l,e.kept]]);const k=tt(a,"\u5361\u7247 "+e.cardCount+" \u5F35 \xB7 \u50B3\u8AAA\u5BF6\u77F3 "+e.gems+" \u9846",!0),c=Object.values(e.cards).sort((d,v)=>v.rank-d.rank||v.qty-d.qty);c.length&&bt(k,["\u5361\u7247","\u5F35\u6578","\u51FA\u73FE\u5834\u6B21"],c.map(d=>[(d.rank===2?"\u2605 MVP \xB7 ":d.rank===1?"\u25C6 \u5C0F\u738B \xB7 ":"")+d.name,d.qty,d.hits+" ("+o(d.hits)+")"])),h(k,"small","\u6709\u4FDD\u7559\u88DD\u5099 "+o(e.gearHits)+" \xB7 \u6709\u5361\u7247 "+o(e.cardHits)+" \xB7 \u6709\u50B3\u8AAA\u5BF6\u77F3 "+o(e.gemHits)),h(k,"small","\u51FA\u73FE\u7387\u6309\u7D50\u7B97\u5834\u6B21\u7D71\u8A08\uFF0C\u540C\u5834\u591A\u5F35\u53EA\u7B97\u4E00\u5834\u3002")}function Ht(t,e){const n=gt(e);if(!n.recent.length)return;const o=document.createElement("div");o.className="sr-book",t.after(o);for(const[a,i]of[["\u6700\u8FD1\u639B\u6A5F\u7D00\u9304",n.recent],["\u5404\u95DC\u5361\u7D2F\u8A08",n.stages]]){const s=tt(o,a+" \xB7 "+i.length);for(const f of i){const l=tt(s,(f.date?new Date(f.date).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})+" \xB7 ":"")+f.label+" \xB7 "+f.rounds+" \u5834");l.ontoggle=()=>{l.open&&l.childElementCount===1&&vt(l,f)}}}}function Dt(t,e,n,o,a,i,s){const f=tt(t,"\u9032\u968E\u8A2D\u5B9A \xB7 \u6392\u7A0B\u3001\u76EE\u6A19\u8207\u5FA9\u6D3B\u9810\u7B97"),l=h(f,"div",null,"sr-body"),u=Array.isArray(n.route)&&n.route.every(r=>r&&e.some(y=>y.id===r.id)&&Number.isInteger(r.n)&&r.n>0)&&n.route.reduce((r,y)=>r+y.n,0)<=200?n.route.slice():[],k=h(l,"div");function c(r,y){const I=h(l,"label",r+" "),j=h(I,"input");return j.type="number",j.min=0,j.step=1,j.inputMode="numeric",j.value=y??"",j}const d=c("\u6392\u7A0B\u5834\u6578",10);d.min=1,d.max=200;const v=h(l,"button","\u52A0\u5165\u4E0A\u65B9\u95DC\u5361","inv-chip");v.type="button";function w(){k.replaceChildren(),u.forEach((r,y)=>{const I=h(k,"div",(e.find(Y=>Y.id===r.id).event?"\u3010\u6D3B\u52D5\u3011":"")+e.find(Y=>Y.id===r.id).name+" \xD7 "+r.n+" "),j=h(I,"button","\u79FB\u9664","inv-chip");j.type="button",j.onclick=()=>{u.splice(y,1),w()}}),h(k,"small",u.length?"\u5171 "+u.reduce((r,y)=>r+y.n,0)+" \u5834\uFF0C\u4EE5\u6B64\u6392\u7A0B\u53D6\u4EE3\u55AE\u95DC\u5834\u6578\u3002":"\u672A\u6392\u7A0B\u6642\u6CBF\u7528\u55AE\u4E00\u95DC\u5361\u3002\u6700\u591A 200 \u5834\uFF0C\u5171\u7528\u96E3\u5EA6\u8207\u6280\u80FD\u3002")}v.onclick=()=>{const r=+d.value;if(!Number.isInteger(r)||r<1||u.reduce((y,I)=>y+I.n,r)>200)return alert("\u5834\u6578\u5408\u8A08\u9808\u70BA 1 \u81F3 200\u3002");u.push({id:i.value,n:r}),w()},w();const m=c("\u6574\u6B21\u5FA9\u6D3B\u9810\u7B97\uFF08\u9EDE\uFF09",n.budget);m.placeholder="\u7559\u767D\u4E0D\u9650\uFF0C0 \u4E0D\u4ED8\u8CBB",h(l,"small","\u6BCF\u6B21\u4ED8\u8CBB\u524D\u6AA2\u67E5\u5269\u9918\u9810\u7B97\u3002\u514D\u8CBB\u5FA9\u6D3B\u512A\u5148\u3002");const x=(Array.isArray(n.hunts)?n.hunts:[]).filter(r=>s.some(y=>y.key===r.key&&y.stages.includes(r.id))).slice(0,20),b=tt(l,"\u667A\u6167\u5237\u5BF6 \xB7 \u7F3A\u5361\u9054\u6A19\u63DB\u95DC");h(b,"small","\u53EA\u5217\u53EF\u9032\u5165\u7684\u55AE\u4EBA\u95DC\u5361\u3002\u512A\u5148\u63A8\u85A6\u540C\u6642\u53EF\u6389\u843D\u8F03\u591A\u7F3A\u5361\u7684\u95DC\u5361\u3002\u6BCF\u500B\u76EE\u6A19\u53D6\u5F97 1 \u5F35\u5F8C\u63DB\u95DC\uFF0C\u5168\u90E8\u53D6\u5F97\u6216\u7528\u5B8C\u4E0A\u65B9\u7E3D\u5834\u6578\u5C31\u505C\u6B62\u3002\u8ACB\u5148\u6E05\u7A7A\u56FA\u5B9A\u5834\u6B21\u6392\u7A0B\u3002");const S=h(b,"input");S.type="search",S.placeholder="\u641C\u5C0B\u7F3A\u5361";const C=h(b,"select"),z=h(b,"select");C.setAttribute("aria-label","\u7F3A\u5C11\u7684\u5361\u7247"),z.setAttribute("aria-label","\u63A8\u85A6\u5237\u5BF6\u95DC\u5361");const A=new Map;for(const r of s)for(const y of r.stages)A.set(y,(A.get(y)||0)+1);function G(){const r=s.find(y=>y.key===C.value)?.stages||[];z.replaceChildren();for(const y of[...r].sort((I,j)=>A.get(j)-A.get(I)))z.add(new Option((e.find(I=>I.id===y).event?"\u3010\u6D3B\u52D5\u3011":"")+e.find(I=>I.id===y).name+" \xB7 \u53EF\u5237 "+A.get(y)+" \u7A2E\u7F3A\u5361",y))}function U(){C.replaceChildren();for(const r of s)r.name.includes(S.value.trim())&&C.add(new Option(r.name,r.key));C.options.length||C.add(new Option("\u6C92\u6709\u7B26\u5408\u7684\u7F3A\u5361","")),G()}C.onchange=G,S.oninput=U,U();const g=h(b,"button","\u52A0\u5165\u5237\u5BF6\u9806\u5E8F","inv-chip");g.type="button";const H=h(b,"div");function R(){H.replaceChildren(),x.forEach((r,y)=>{const I=h(H,"div",y+1+". "+s.find(Y=>Y.key===r.key).name+" \xB7 "+e.find(Y=>Y.id===r.id).name),j=h(I,"button","\u79FB\u9664","inv-chip");j.type="button",j.onclick=()=>{x.splice(y,1),R()}})}g.onclick=()=>{if(!z.value||x.some(r=>r.key===C.value)||x.length>=20)return alert("\u8ACB\u9078\u5C1A\u672A\u52A0\u5165\u7684\u7F3A\u5361\uFF0C\u6700\u591A 20 \u5F35\u3002");x.push({id:z.value,key:C.value}),R()},R();const _=h(l,"input");_.type="search",_.placeholder="\u641C\u5C0B\u76EE\u6A19\u5361\u7247\u6216\u88DD\u5099";const O=h(l,"select");O.setAttribute("aria-label","\u53D6\u5F97\u5F8C\u505C\u6B62");function W(){const r=_.value.trim().toLowerCase(),y=O.value;O.replaceChildren(new Option("\u4E0D\u6307\u5B9A\u505C\u6B62\u76EE\u6A19",""));for(const[I,j]of o)(!r||j.toLowerCase().includes(r))&&O.add(new Option(j,I));y&&[...O.options].some(I=>I.value===y)&&(O.value=y)}_.oninput=W,W(),n.goal&&[...O.options].some(r=>r.value===n.goal)&&(O.value=n.goal);const V=h(l,"select");V.setAttribute("aria-label","\u76EE\u6A19\u6280\u80FD\u4E0B\u9650");for(const r of[0,15,16,17,18,19,20])V.add(new Option(r?"\u6280\u80FD\u81F3\u5C11 "+r+"%":"\u4E0D\u9650\u6280\u80FD\u767E\u5206\u6BD4",r));[0,15,16,17,18,19,20].includes(n.cut)&&(V.value=n.cut);const D=c("\u53D6\u5F97\u5E7E\u4EF6\u5F8C\u505C\u6B62",n.quantity||1);D.min=1,D.max=9999;const F=c("\u9023\u6557\u505C\u6B62\uFF080 \u95DC\u9589\uFF09",n.losses||0),q=c("\u7D2F\u8A08\u7DF4\u529F\u5206\u9418\uFF080 \u95DC\u9589\uFF09",n.minutes||0),X=h(l,"label","\u6BCF\u65E5\u505C\u6B62\u6642\u9593\uFF08\u7576\u5730\uFF09 "),E=h(X,"input");return E.type="time",E.value=n.until||"",h(l,"small","\u6642\u9593\u8207\u9023\u6557\u9650\u5236\u65BC\u7576\u5C40\u7D50\u7B97\u6642\u6AA2\u67E5\u3002\u5207\u63DB\u95DC\u5361\u6642\u81EA\u52D5\u8B80\u53D6\u8A72\u95DC\u7684\u6280\u80FD\u8207\u5BF6\u7BB1\u8A2D\u5B9A\u3002"),h(l,"small","\u53D6\u5F97\u6307\u5B9A\u5361\u7247\u6216\u5BE6\u969B\u4FDD\u7559\u7684\u6307\u5B9A\u88DD\u5099\u5F8C\uFF0C\u65BC\u8A72\u5834\u7D50\u7B97\u505C\u6B62\u3002\u6280\u80FD\u4E0B\u9650\u53EA\u7528\u65BC\u88DD\u5099\u3002"),()=>{const r=m.value===""?null:Number(m.value);if(m.validity.badInput||r!=null&&(!Number.isSafeInteger(r)||r<0))return alert("\u8ACB\u586B\u5165\u975E\u8CA0\u6574\u6578\u3002"),!1;if([D,F,q].some(y=>!y.checkValidity()||!Number.isSafeInteger(+y.value))||+D.value<1)return alert("\u8ACB\u78BA\u8A8D\u6578\u91CF\u8207\u505C\u6B62\u689D\u4EF6"),!1;if(a.quantity=+D.value,a.losses=+F.value,a.minutes=+q.value,a.until=E.value,E.value){const y=new Date,[I,j]=E.value.split(":").map(Number);y.setHours(I,j,0,0),+y<=Date.now()&&y.setDate(y.getDate()+1),a.deadline=+y}return x.length&&(u.length||O.value)?alert("\u667A\u6167\u5237\u5BF6\u4E0D\u80FD\u540C\u6642\u4F7F\u7528\u56FA\u5B9A\u6392\u7A0B\u6216\u55AE\u4E00\u505C\u6B62\u76EE\u6A19\u3002"):(a.hunts=x,a.budget=r,a.route=u,a.goal=O.value,a.cut=+V.value,u.length&&(a.stage=u[0].id,a.rounds=u.reduce((y,I)=>y+I.n,0)),!0)}}function Ft(t,e){for(const n of t.route||[]){if(e<=n.n)return n.id;e-=n.n}return t.stage}function Pt(t,e,n){const{goal:o,cut:a}=t.plan;if(!o)return!1;let i=0;o.startsWith("c")&&(i=(e.runCards||[]).filter(s=>"c"+s===o).length);for(const s of n?.keys()??[]){const f=e.runLoot?.[s];f&&"g"+f.id===o&&(!a||!f.unid&&f.affixes?.some(l=>l.stat==="skill"&&l.value>=a/100-Number.EPSILON))&&i++}return t.plan.found=(t.plan.found||0)+i,t.plan.found>=(t.plan.quantity||1)}const et=["\u4E00\u822C","\u7701\u96FB","\u6975\u7C21","\u81EA\u52D5","懷舊"];const viewOrder=[0,1,2,4,3],viewSelectOrder=[3,0,1,2,4];function Bt(t,e,n){const o=document.createElement("div");t.before(o),h(o,"h4","\u639B\u6A5F\u756B\u9762");const a=h(o,"div",null,"ec-modes"),i=h(o,"small"),s=Number.isInteger(e.viewMode)&&et[e.viewMode]?e.viewMode:globalThis.matchMedia?.("(pointer: coarse)").matches?1:0,f=viewOrder.map(S=>{const C=h(a,"button",et[S],"inv-chip");return C.type="button",C.onclick=()=>l(S),C});function l(b){n.viewMode=b,f.forEach((S,C)=>{S.classList.toggle("active",b===viewOrder[C]),S.setAttribute("aria-pressed",String(b===viewOrder[C]))}),i.textContent=["沿用遊戲畫面設定。","戰鬥畫面上限 20 FPS，×4 降至 15 FPS、×5 降至 12 FPS。隱藏傷害數字並簡化特效。","以深色戰況面板取代戰鬥畫面，保留進度及血量。","依負載調整畫面，×4 最高 20 FPS、×5 最高 15 FPS。戰鬥倍速不變。","黑底文字顯示戰況、升級與掉落紀錄，保留調速及鎖定。"][b]}l(s);const u=h(o,"label",null,"lj-awake"),k=h(u,"input");k.type="checkbox",k.checked=e.guard===!0,u.append("\u958B\u59CB\u6642\u9396\u5B9A\u89F8\u63A7\uFF08\u9577\u6309 1.2 \u79D2\u89E3\u9396\uFF09");const c=h(o,"label",null,"lj-awake"),d=h(o,"label",null,"lj-awake"),v=h(d,"input");v.type="checkbox",v.checked=e.oled===!0,d.append("\u6975\u7C21\u6A21\u5F0F\u4F7F\u7528 OLED \u7D14\u9ED1\u80CC\u666F");const w=h(c,"input");w.type="checkbox",w.checked=e.quiet===!0,c.append("\u4E00\u822C\u6A21\u5F0F\u4E5F\u96B1\u85CF\u50B7\u5BB3\u6578\u5B57");const m=h(o,"label",null,"lj-awake"),x=h(m,"input");const awayLabel=h(o,"label",null,"lj-awake"),away=h(awayLabel,"input");away.type="checkbox";away.checked=e.catchUp===true;awayLabel.append("離線掛機補算（回到遊戲後補跑）");h(o,"small","限此裝置同一分頁，最多累積 8 小時。請保持前景完成補跑。會照設定消耗復活點數與活動道具。手動暫停不計。");return x.type="checkbox",x.checked=e.lite===!0,m.append("\u4E00\u822C\u6A21\u5F0F\u4E5F\u7C21\u5316\u7279\u6548"),()=>Object.assign(n,{catchUp:away.checked,guard:k.checked,quiet:w.checked,lite:x.checked,oled:v.checked})}function roundEstimate(timing,plan,round){
+function kt(t,e,n,o,a){var u,k;const i=e._m7Q;if(typeof n.won==="boolean"){t.decided=(t.decided||0)+1;t.victories=(t.victories||0)+Number(n.won)}t.rounds++,t.kills+=K(e.kills),t.boss+=K(e.bossKills),t.time+=Math.floor(i.timing?.current||0),t.paid+=K(i.paid),t.cost+=K(i.spend),t.free+=K(e.revivesUsed),t.deaths+=K(e.revivesUsed)+K(i.paid)+(e.player?.dead?1:0),t.sales+=K(n.sale?.points),t.sold+=K(n.sale?.sold?.size);let s=0;for(const c of o?.keys()??[]){const d=e.runLoot?.[c];if(!d)continue;if(d.tier===4&&d.quality===5)t.relicCount=(t.relicCount||0)+1;const v=a(d.id),w=["head_top","head_mid","head_low"].includes(v)?"head":v;if(!Object.hasOwn(ot,w))continue;const m=d.unid?0:Math.max(0,...(d.affixes||[]).filter(C=>C?.stat==="skill"&&C.skill&&Number.isFinite(C.value)).map(C=>C.value)),x=Math.round(m*100),b=x>=15&&x<=20?x:0,S=(u=t.gear)[w]??(u[w]={});S[b]=(S[b]||0)+1,s++;if(t===i.report)recordRetainedGear(t,w,v,d)}if(t===i.report)recordSoldGear(t,e.runLoot,n.sale?.sold,o,a);t.kept+=s,s&&t.gearHits++;const f=new Set;for(const c of e.runCards||[]){if(!Number.isSafeInteger(c)||c<=0)continue;const d=(k=t.cards)[c]??(k[c]={...n.card(c),qty:0,hits:0});d.qty++,t.cardCount++,f.has(c)||(d.hits++,f.add(c))}f.size&&t.cardHits++;const l=(e.runJewels||[]).filter(c=>n.legend(c)).length;t.gems+=l,l&&t.gemHits++;if(t===i.report)recordSettledExtras(t,e)}function yt(t,e){return{stage:t,label:e,time:0,rounds:0,kills:0,boss:0,paid:0,cost:0,free:0,deaths:0,sales:0,sold:0,kept:0,gearHits:0,cardHits:0,gemHits:0,cardCount:0,cards:{},gear:{},gems:0}}function Tt(t,e,n,o){const a=t._m7Q,i=a.plan.stage;a.clock?.sample();const s=a.report??(a.report={...yt(i,e.label),token:Date.now()+"-"+a.id,from:a.round});if(s.last===a.round)return;s.stage!==i&&(s.label="\u8DE8\u95DC\u5361"),a.hit&&(s.hit=!0),kt(s,t,e,n,o),s.last=a.round,s.date=Date.now(),s.target=a.plan.rounds;const f=gt(a.id);let l=f.stages.find(u=>u.stage===i);l||(l=yt(i,e.label),f.stages.push(l)),(l.token!==s.token||l.last<s.last)&&(kt(l,t,e,n,o),l.token=s.token,l.last=s.last),a.paid=0,a.spend=0;persistTrainingReport(a,f)}function h(t,e,n,o){const a=document.createElement(e);return o&&(a.className=o),n!=null&&(a.textContent=n),t.append(a),a}function tt(t,e,n=!1){const o=h(t,"details",null,"sr-fold");return o.open=n,h(o,"summary",e),o}function bt(t,e,n){const o=h(t,"div",null,"sr-scroll"),a=h(o,"table");for(const[i,s]of[e,...n].entries()){const f=h(a,"tr");for(const l of s)h(f,i?"td":"th",l)}}function vt(t,e,api){e={...yt(e.stage,e.label||"掛機"),...e,cards:e.cards||{},gear:e.gear||{}};const n=e.sales-e.cost,o=d=>(100*d/e.rounds).toFixed(1)+"%",a=h(t,"div",null,"sr-body");h(a,"b",e.label+" \xB7 "+T(e.rounds)+" \u5834"+(e.from>1?"\uFF08\u7B2C "+e.from+" \u5834\u8D77\uFF09":"")),h(a,"div","\u7E3D\u8A08 "+Q(e.time)+" \xB7 \u5E73\u5747 "+Q(e.time/e.rounds));const i=h(a,"div",null,"sr-grid");for(const[d,v]of[["\u64CA\u6BBA\uFF08\u542B\u982D\u76EE\uFF09",T(e.kills)],["\u982D\u76EE",T(e.boss)],["\u6B7B\u4EA1",T(e.deaths)],["\u514D\u8CBB\uFF0F\u4ED8\u8CBB\u5FA9\u6D3B",e.free+"\uFF0F"+e.paid],["\u51FA\u552E "+T(e.sold)+" \u4EF6","+"+T(e.sales)],["\u5FA9\u6D3B\u652F\u51FA",T(e.cost)],["\u6DE8\u6536\u5165\uFF08\u9EDE\uFF09",T(n)],["\u6DE8\u6536\u5165\uFF0F\u5C0F\u6642",e.time?T(Math.round(n*36e5/e.time)):"\u2014"]]){const w=h(i,"div",d);h(w,"strong",v)}h(a,"small","\u5361\u666E\u62C9\u6DE8\u6536\u5165\u53EA\u8A08\u81EA\u52D5\u51FA\u552E\u6E1B\u4ED8\u8CBB\u5FA9\u6D3B\u3002");const s=tt(a,"\u4FDD\u7559\u88DD\u5099 \xB7 "+T(e.kept)+" \u4EF6",!0),f=[15,16,17,18,19,20,0].filter(d=>d>=19||Object.values(e.gear).some(v=>v[d])),l=f.map(()=>0),u=Object.entries(ot).map(([d,v])=>{const w=f.map((m,x)=>{const b=e.gear[d]?.[m]||0;return l[x]+=b,b});return[v,...w,w.reduce((m,x)=>m+x,0)]});renderSettledEquipment(s,e,api);bt(tt(s,"部位與詞綴統計"),["\u90E8\u4F4D",...f.map(d=>d?d+"%":"\u5176\u4ED6"),"\u5408\u8A08"],[...u,["\u5408\u8A08",...l,e.kept]]);const k=tt(a,"卡片 "+e.cardCount+" 張 · 傳說寶石 "+e.gems+" 顆",true);renderSettledCards(k,e,api);renderSettledExtras(k,e,api),h(k,"small","\u6709\u4FDD\u7559\u88DD\u5099 "+o(e.gearHits)+" \xB7 \u6709\u5361\u7247 "+o(e.cardHits)+" \xB7 \u6709\u50B3\u8AAA\u5BF6\u77F3 "+o(e.gemHits)),h(k,"small","\u51FA\u73FE\u7387\u6309\u7D50\u7B97\u5834\u6B21\u7D71\u8A08\uFF0C\u540C\u5834\u591A\u5F35\u53EA\u7B97\u4E00\u5834\u3002")}async function Ht(anchor,id,api){
+  if(!anchor)return;
+  const n=await readTrainingHistory(id);
+  if(!anchor.isConnected||(!n.recent.length&&!n.stages.length))return;
+  const panel=document.createElement("div");panel.className="sr-book";anchor.after(panel);
+  for(const [title,rows] of [["最近掛機紀錄",n.recent],["各關卡累積（總數）",n.stages]]){
+    const group=tt(panel,title+" · "+rows.length,title==="最近掛機紀錄");
+    for(const r of rows){
+      const fold=tt(group,(r.date?new Date(r.date).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})+" · ":"")+r.label+" · "+r.rounds+" 場");
+      fold.ontoggle=()=>{if(fold.open&&fold.childElementCount===1)vt(fold,r,api)};
+    }
+  }
+}
+function Dt(t,e,n,o,a,i,s){const f=tt(t,"\u9032\u968E\u8A2D\u5B9A \xB7 \u6392\u7A0B\u3001\u76EE\u6A19\u8207\u5FA9\u6D3B\u9810\u7B97"),l=h(f,"div",null,"sr-body"),u=Array.isArray(n.route)&&n.route.every(r=>r&&e.some(y=>y.id===r.id)&&Number.isInteger(r.n)&&r.n>0)&&n.route.reduce((r,y)=>r+y.n,0)<=200?n.route.slice():[],k=h(l,"div");function c(r,y){const I=h(l,"label",r+" "),j=h(I,"input");return j.type="number",j.min=0,j.step=1,j.inputMode="numeric",j.value=y??"",j}const d=c("\u6392\u7A0B\u5834\u6578",10);d.min=1,d.max=200;const v=h(l,"button","\u52A0\u5165\u4E0A\u65B9\u95DC\u5361","inv-chip");v.type="button";function w(){k.replaceChildren(),u.forEach((r,y)=>{const I=h(k,"div",(e.find(Y=>Y.id===r.id).event?"\u3010\u6D3B\u52D5\u3011":"")+e.find(Y=>Y.id===r.id).name+" \xD7 "+r.n+" "),j=h(I,"button","\u79FB\u9664","inv-chip");j.type="button",j.onclick=()=>{u.splice(y,1),w()}}),h(k,"small",u.length?"\u5171 "+u.reduce((r,y)=>r+y.n,0)+" \u5834\uFF0C\u4EE5\u6B64\u6392\u7A0B\u53D6\u4EE3\u55AE\u95DC\u5834\u6578\u3002":"\u672A\u6392\u7A0B\u6642\u6CBF\u7528\u55AE\u4E00\u95DC\u5361\u3002\u6700\u591A 200 \u5834\uFF0C\u5171\u7528\u96E3\u5EA6\u8207\u6280\u80FD\u3002")}v.onclick=()=>{const r=+d.value;if(!Number.isInteger(r)||r<1||u.reduce((y,I)=>y+I.n,r)>200)return alert("\u5834\u6578\u5408\u8A08\u9808\u70BA 1 \u81F3 200\u3002");u.push({id:i.value,n:r}),w()},w();const m=c("\u6574\u6B21\u5FA9\u6D3B\u9810\u7B97\uFF08\u9EDE\uFF09",n.budget);m.placeholder="\u7559\u767D\u4E0D\u9650\uFF0C0 \u4E0D\u4ED8\u8CBB",h(l,"small","\u6BCF\u6B21\u4ED8\u8CBB\u524D\u6AA2\u67E5\u5269\u9918\u9810\u7B97\u3002\u514D\u8CBB\u5FA9\u6D3B\u512A\u5148\u3002");const x=(Array.isArray(n.hunts)?n.hunts:[]).filter(r=>s.some(y=>y.key===r.key&&y.stages.includes(r.id))).slice(0,20),b=tt(l,"\u667A\u6167\u5237\u5BF6 \xB7 \u7F3A\u5361\u9054\u6A19\u63DB\u95DC");h(b,"small","\u53EA\u5217\u53EF\u9032\u5165\u7684\u55AE\u4EBA\u95DC\u5361\u3002\u512A\u5148\u63A8\u85A6\u540C\u6642\u53EF\u6389\u843D\u8F03\u591A\u7F3A\u5361\u7684\u95DC\u5361\u3002\u6BCF\u500B\u76EE\u6A19\u53D6\u5F97 1 \u5F35\u5F8C\u63DB\u95DC\uFF0C\u5168\u90E8\u53D6\u5F97\u6216\u7528\u5B8C\u4E0A\u65B9\u7E3D\u5834\u6578\u5C31\u505C\u6B62\u3002\u8ACB\u5148\u6E05\u7A7A\u56FA\u5B9A\u5834\u6B21\u6392\u7A0B\u3002");const S=h(b,"input");S.type="search",S.placeholder="\u641C\u5C0B\u7F3A\u5361";const C=h(b,"select"),z=h(b,"select");C.setAttribute("aria-label","\u7F3A\u5C11\u7684\u5361\u7247"),z.setAttribute("aria-label","\u63A8\u85A6\u5237\u5BF6\u95DC\u5361");const A=new Map;for(const r of s)for(const y of r.stages)A.set(y,(A.get(y)||0)+1);function G(){const r=s.find(y=>y.key===C.value)?.stages||[];z.replaceChildren();for(const y of[...r].sort((I,j)=>A.get(j)-A.get(I)))z.add(new Option((e.find(I=>I.id===y).event?"\u3010\u6D3B\u52D5\u3011":"")+e.find(I=>I.id===y).name+" \xB7 \u53EF\u5237 "+A.get(y)+" \u7A2E\u7F3A\u5361",y))}function U(){C.replaceChildren();for(const r of s)r.name.includes(S.value.trim())&&C.add(new Option(r.name,r.key));C.options.length||C.add(new Option("\u6C92\u6709\u7B26\u5408\u7684\u7F3A\u5361","")),G()}C.onchange=G,S.oninput=U,U();const g=h(b,"button","\u52A0\u5165\u5237\u5BF6\u9806\u5E8F","inv-chip");g.type="button";const H=h(b,"div");function R(){H.replaceChildren(),x.forEach((r,y)=>{const I=h(H,"div",y+1+". "+s.find(Y=>Y.key===r.key).name+" \xB7 "+e.find(Y=>Y.id===r.id).name),j=h(I,"button","\u79FB\u9664","inv-chip");j.type="button",j.onclick=()=>{x.splice(y,1),R()}})}g.onclick=()=>{if(!z.value||x.some(r=>r.key===C.value)||x.length>=20)return alert("\u8ACB\u9078\u5C1A\u672A\u52A0\u5165\u7684\u7F3A\u5361\uFF0C\u6700\u591A 20 \u5F35\u3002");x.push({id:z.value,key:C.value}),R()},R();const _=h(l,"input");_.type="search",_.placeholder="\u641C\u5C0B\u76EE\u6A19\u5361\u7247\u6216\u88DD\u5099";const O=h(l,"select");O.setAttribute("aria-label","\u53D6\u5F97\u5F8C\u505C\u6B62");function W(){const r=_.value.trim().toLowerCase(),y=O.value;O.replaceChildren(new Option("\u4E0D\u6307\u5B9A\u505C\u6B62\u76EE\u6A19",""));for(const[I,j]of o)(!r||j.toLowerCase().includes(r))&&O.add(new Option(j,I));y&&[...O.options].some(I=>I.value===y)&&(O.value=y)}_.oninput=W,W(),n.goal&&[...O.options].some(r=>r.value===n.goal)&&(O.value=n.goal);const V=h(l,"select");V.setAttribute("aria-label","\u76EE\u6A19\u6280\u80FD\u4E0B\u9650");for(const r of[0,15,16,17,18,19,20])V.add(new Option(r?"\u6280\u80FD\u81F3\u5C11 "+r+"%":"\u4E0D\u9650\u6280\u80FD\u767E\u5206\u6BD4",r));[0,15,16,17,18,19,20].includes(n.cut)&&(V.value=n.cut);const D=c("\u53D6\u5F97\u5E7E\u4EF6\u5F8C\u505C\u6B62",n.quantity||1);D.min=1,D.max=9999;const F=c("\u9023\u6557\u505C\u6B62\uFF080 \u95DC\u9589\uFF09",n.losses||0),q=c("\u7D2F\u8A08\u7DF4\u529F\u5206\u9418\uFF080 \u95DC\u9589\uFF09",n.minutes||0),X=h(l,"label","\u6BCF\u65E5\u505C\u6B62\u6642\u9593\uFF08\u7576\u5730\uFF09 "),E=h(X,"input");return E.type="time",E.value=n.until||"",h(l,"small","\u6642\u9593\u8207\u9023\u6557\u9650\u5236\u65BC\u7576\u5C40\u7D50\u7B97\u6642\u6AA2\u67E5\u3002\u5207\u63DB\u95DC\u5361\u6642\u81EA\u52D5\u8B80\u53D6\u8A72\u95DC\u7684\u6280\u80FD\u8207\u5BF6\u7BB1\u8A2D\u5B9A\u3002"),h(l,"small","\u53D6\u5F97\u6307\u5B9A\u5361\u7247\u6216\u5BE6\u969B\u4FDD\u7559\u7684\u6307\u5B9A\u88DD\u5099\u5F8C\uFF0C\u65BC\u8A72\u5834\u7D50\u7B97\u505C\u6B62\u3002\u6280\u80FD\u4E0B\u9650\u53EA\u7528\u65BC\u88DD\u5099\u3002"),()=>{const r=m.value===""?null:Number(m.value);if(m.validity.badInput||r!=null&&(!Number.isSafeInteger(r)||r<0))return alert("\u8ACB\u586B\u5165\u975E\u8CA0\u6574\u6578\u3002"),!1;if([D,F,q].some(y=>!y.checkValidity()||!Number.isSafeInteger(+y.value))||+D.value<1)return alert("\u8ACB\u78BA\u8A8D\u6578\u91CF\u8207\u505C\u6B62\u689D\u4EF6"),!1;if(a.quantity=+D.value,a.losses=+F.value,a.minutes=+q.value,a.until=E.value,E.value){const y=new Date,[I,j]=E.value.split(":").map(Number);y.setHours(I,j,0,0),+y<=Date.now()&&y.setDate(y.getDate()+1),a.deadline=+y}return x.length&&(u.length||O.value)?alert("\u667A\u6167\u5237\u5BF6\u4E0D\u80FD\u540C\u6642\u4F7F\u7528\u56FA\u5B9A\u6392\u7A0B\u6216\u55AE\u4E00\u505C\u6B62\u76EE\u6A19\u3002"):(a.hunts=x,a.budget=r,a.route=u,a.goal=O.value,a.cut=+V.value,u.length&&(a.stage=u[0].id,a.rounds=u.reduce((y,I)=>y+I.n,0)),!0)}}function Ft(t,e){for(const n of t.route||[]){if(e<=n.n)return n.id;e-=n.n}return t.stage}function Pt(t,e,n){const{goal:o,cut:a}=t.plan;if(!o)return!1;let i=0;o.startsWith("c")&&(i=(e.runCards||[]).filter(s=>"c"+s===o).length);for(const s of n?.keys()??[]){const f=e.runLoot?.[s];f&&"g"+f.id===o&&(!a||!f.unid&&f.affixes?.some(l=>l.stat==="skill"&&l.value>=a/100-Number.EPSILON))&&i++}return t.plan.found=(t.plan.found||0)+i,t.plan.found>=(t.plan.quantity||1)}const et=["\u4E00\u822C","\u7701\u96FB","\u6975\u7C21","\u81EA\u52D5","懷舊"];const viewOrder=[0,1,2,4,3],viewSelectOrder=[3,0,1,2,4];function Bt(t,e,n){const o=document.createElement("div");t.before(o),h(o,"h4","\u639B\u6A5F\u756B\u9762");const a=h(o,"div",null,"ec-modes"),i=h(o,"small"),s=Number.isInteger(e.viewMode)&&et[e.viewMode]?e.viewMode:globalThis.matchMedia?.("(pointer: coarse)").matches?1:0,f=viewOrder.map(S=>{const C=h(a,"button",et[S],"inv-chip");return C.type="button",C.onclick=()=>l(S),C});function l(b){n.viewMode=b,f.forEach((S,C)=>{S.classList.toggle("active",b===viewOrder[C]),S.setAttribute("aria-pressed",String(b===viewOrder[C]))}),i.textContent=["沿用遊戲畫面設定。","戰鬥畫面上限 20 FPS，×4 降至 15 FPS、×5 降至 12 FPS。隱藏傷害數字並簡化特效。","以深色戰況面板取代戰鬥畫面，保留進度及血量。","依負載調整畫面，×4 最高 20 FPS、×5 最高 15 FPS。戰鬥倍速不變。","黑底文字顯示戰況、升級與掉落紀錄，保留調速及鎖定。"][b]}l(s);const u=h(o,"label",null,"lj-awake"),k=h(u,"input");k.type="checkbox",k.checked=e.guard===!0,u.append("\u958B\u59CB\u6642\u9396\u5B9A\u89F8\u63A7\uFF08\u9577\u6309 1.2 \u79D2\u89E3\u9396\uFF09");const c=h(o,"label",null,"lj-awake"),d=h(o,"label",null,"lj-awake"),v=h(d,"input");v.type="checkbox",v.checked=e.oled===!0,d.append("\u6975\u7C21\u6A21\u5F0F\u4F7F\u7528 OLED \u7D14\u9ED1\u80CC\u666F");const w=h(c,"input");w.type="checkbox",w.checked=e.quiet===!0,c.append("\u4E00\u822C\u6A21\u5F0F\u4E5F\u96B1\u85CF\u50B7\u5BB3\u6578\u5B57");const m=h(o,"label",null,"lj-awake"),x=h(m,"input");const awayLabel=h(o,"label",null,"lj-awake"),away=h(awayLabel,"input");away.type="checkbox";away.checked=e.catchUp===true;awayLabel.append("離線掛機補算（回到遊戲後補跑）");h(o,"small","限此裝置同一分頁，最多累積 8 小時。請保持前景完成補跑。會照設定消耗復活點數與活動道具。手動暫停不計。");return x.type="checkbox",x.checked=e.lite===!0,m.append("\u4E00\u822C\u6A21\u5F0F\u4E5F\u7C21\u5316\u7279\u6548"),()=>Object.assign(n,{catchUp:away.checked,guard:k.checked,quiet:w.checked,lite:x.checked,oled:v.checked})}function roundEstimate(timing,plan,round){
     const remaining=plan.rounds-round+1;
     const eta=timing.count?new Date(Date.now()+Math.max(0,timing.total/timing.count*remaining-timing.current)+5000*(remaining-1)).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:!1}):"--:--";
     return "平均 "+(timing.count?Q(timing.total/timing.count):"--:--:--")+"   預計 "+eta+" 結束";
@@ -1134,6 +1251,78 @@ function trainingConsole(root,game,session,controls){
       row(feed[seen].includes("MVP")?"rare":"item","掉落",feed[seen].replace(/^第 \d+ 場 · /,""));
   };
 }
+function renderSettledCards(body,report,api){
+  const rows=Object.entries(report.cards||{}).sort(([,a],[,b])=>b.rank-a.rank||b.qty-a.qty);
+  if(!rows.length){h(body,"small","尚未取得卡片");return}
+  for(const [id,c] of rows){
+    const fold=h(body,"details",null,"rl-kept-part");fold.dataset.cardId=id;
+    const summary=h(fold,"summary",null,"rl-kept-summary");
+    h(summary,"span",(c.rank===2?"★ MVP · ":c.rank===1?"◆ 小王 · ":"")+(c.name||"#"+id));
+    h(summary,"b","× "+T(K(c.qty)));
+    h(fold,"small","出現 "+K(c.hits)+" 場"+(report.rounds?"（"+(100*K(c.hits)/report.rounds).toFixed(1)+"%）":""));
+    let effects;try{effects=api?.cardDetails?.(Number(id))}catch{}
+    if(effects)h(fold,"small",effects);
+  }
+}
+function renderSettledExtras(body,report,api){
+  if(!report.extras)return;
+  for(const [key,title] of [["jewels","寶石"],["eggs","寵物蛋"],["balls","活動道具"]]){
+    const data=Object.entries(report.extras[key]||{});if(!data.length)continue;
+    const fold=h(body,"details",null,"rl-kept-part");h(fold,"summary",title+" · "+T(data.reduce((n,[,v])=>n+K(v),0))+" 件","rl-kept-summary");
+    for(const [id,count] of data.sort((a,b)=>b[1]-a[1])){
+      let name;try{name=api?.extraName?.(key,id)}catch{}
+      const row=h(fold,"div",null,"rl-row rl-kept-item");h(row,"span",name||id);h(row,"b","× "+T(K(count)));
+    }
+  }
+}
+// A settled report is usable even after the battle scene and its drawer have been removed.
+export function renderSettledEquipment(body,report,api,openSlots=new Set()){
+  for(const sold of [false,true]){
+    const r=sold?{gear:report.soldGear,keptDetails:report.soldDetails}:report;
+    const total=sold?K(report.sold):K(report.kept);
+    h(body,"h4",(sold?"已自動出售裝備 · ":"已保留裝備 · ")+T(total)+" 件");
+    let listed=0;
+    for(const [slot,name] of Object.entries(ot)){
+      const rolls=Object.entries(r.gear?.[slot]||{}).filter(([,qty])=>K(qty)).reverse();
+      if(!rolls.length)continue;
+      const list=retainedGearDetails(r,slot);listed+=list.total;
+      const key=(sold?"sold/":"")+slot;
+      const fold=h(body,"details",null,"rl-kept-part");fold.dataset.gearSlot=key;fold.open=openSlots.has(key);
+      const summary=h(fold,"summary",null,"rl-kept-summary");
+      h(summary,"span",name+" · "+T(list.total)+" 件");
+      h(summary,"b",rolls.map(([pct,qty])=>(+pct?pct+"%":"其他")+" × "+qty).join("　"));
+      const detail=h(fold,"div",null,"rl-kept-list");
+      let rendered=false;
+      function renderDetail(){
+        if(rendered||!fold.open)return;rendered=true;
+        const partName={head_top:"頭上",head_mid:"頭中",head_low:"頭下",weapon:"武器",shield:"盾牌",armor:"護甲",garment:"披肩",shoes:"鞋子",acc:"飾品"};
+        const rows=list.items.map(entry=>{
+          let text;
+          try{text=api?.gear?.(entry.item)}catch{/* Missing catalogue data never hides the record. */}
+          if(typeof text?.name!=="string")text={name:"#"+entry.item.id,quality:"品質 "+entry.item.quality,skills:entry.item.affixes.filter(a=>a.stat==="skill").map(a=>a.skill+" +"+Math.round(a.value*100)+"%").join(" · ")};
+          return {...entry,text};
+        }).sort((a,b)=>b.pct-a.pct||a.text.name.localeCompare(b.text.name,"zh-Hant")||b.qty-a.qty);
+        for(const entry of rows){
+          const line=h(detail,"div",null,"rl-row rl-kept-item");
+          h(line,"span",entry.text.name);h(line,"b","× "+T(entry.qty));
+          h(line,"small",[partName[entry.part],"T"+entry.item.tier,entry.text.quality].filter(Boolean).join(" · "));
+          h(line,"small",entry.item.unid?"未鑑定":entry.text.skills||"無技能詞綴");
+          if(!entry.item.unid){
+            const labels={str:"STR",agi:"AGI",vit:"VIT",int:"INT",dex:"DEX",luk:"LUK",cd:"冷卻縮減",spd:"移速",basic:"普攻"};
+            const others=entry.item.affixes.filter(a=>a.stat!=="skill").map(a=>{
+              const percent=["cd","spd","basic"].includes(a.stat),val=percent?Math.round(a.value*10000)/100:a.value;
+              return (labels[a.stat]||a.stat.toUpperCase())+" "+(val>=0?"+":"")+val+(percent?"%":"");
+            });
+            if(others.length)h(line,"small",others.join(" · "));
+          }
+        }
+        if(list.missing)h(detail,"small","另有 "+T(list.missing)+" 件只有統計，沒有可還原的裝備明細。","rl-kept-legacy");
+      }
+      fold.ontoggle=renderDetail;renderDetail();
+    }
+    if(total>listed)h(body,"small","另有 "+T(total-listed)+" 件舊紀錄只有總數，沒有可還原的部位或明細。","rl-kept-legacy");
+  }
+}
 function runDropPanel(host,bar,game,session,api,blocked){
   const trigger=h(bar,"button","戰利品","run-loot-trigger");
   trigger.type="button";
@@ -1176,46 +1365,9 @@ function runDropPanel(host,bar,game,session,api,blocked){
     if(past){
       if(!r?.rounds){h(body,"p","本次掛機尚未完成第一場。");return}
       h(body,"small","已完成 "+r.rounds+" 場 · 已售 "+r.sold+" 件 · 卡普拉 +"+T(r.sales));
-      cards(r.cards||{},r.cardCount||0);
-      h(body,"h4","已保留裝備 · "+r.kept+" 件");
-      for(const [slot,name] of Object.entries(ot)){
-        const rolls=Object.entries(r.gear?.[slot]||{}).filter(([,qty])=>qty).reverse();
-        if(!rolls.length)continue;
-        const list=retainedGearDetails(r,slot);
-        const fold=h(body,"details",null,"rl-kept-part");fold.dataset.gearSlot=slot;fold.open=openSlots.has(slot);
-        const summary=h(fold,"summary",null,"rl-kept-summary");
-        h(summary,"span",name+" · "+T(list.total)+" 件");
-        h(summary,"b",rolls.map(([pct,qty])=>(+pct?pct+"%":"其他")+" × "+qty).join("　"));
-        const detail=h(fold,"div",null,"rl-kept-list");
-        let rendered=false;
-        function renderDetail(){
-        if(rendered||!fold.open)return;rendered=true;
-        const partName={head_top:"頭上",head_mid:"頭中",head_low:"頭下",weapon:"武器",shield:"盾牌",armor:"護甲",garment:"披肩",shoes:"鞋子",acc:"飾品"};
-        const rows=list.items.map(entry=>{
-          let text;
-          try{text=api.gear(entry.item)}catch{/* Keep a missing catalog item identifiable. */}
-          if(typeof text?.name!=="string")text={name:"#"+entry.item.id,quality:"",skills:""};
-          return {...entry,text};
-        }).sort((a,b)=>b.pct-a.pct||a.text.name.localeCompare(b.text.name,"zh-Hant")||b.qty-a.qty);
-        for(const entry of rows){
-          const line=row(detail,entry.text.name,"× "+T(entry.qty),"rl-kept-item");
-          h(line,"small",[partName[entry.part],"T"+entry.item.tier,entry.text.quality].filter(Boolean).join(" · "));
-          h(line,"small",entry.item.unid?"未鑑定":entry.text.skills||"無技能詞綴");
-          if(!entry.item.unid){
-            const labels={str:"STR",agi:"AGI",vit:"VIT",int:"INT",dex:"DEX",luk:"LUK",cd:"冷卻縮減",spd:"移速",basic:"普攻"};
-            const others=entry.item.affixes.filter(a=>a.stat!=="skill").map(a=>{
-              const percent=["cd","spd","basic"].includes(a.stat);
-              const val=percent?Math.round(a.value*10000)/100:a.value;
-              return (labels[a.stat]||a.stat.toUpperCase())+" "+(val>=0?"+":"")+val+(percent?"%":"");
-            });
-            if(others.length)h(line,"small",others.join(" · "));
-          }
-        }
-        if(list.missing)h(detail,"small","另有 "+T(list.missing)+" 件舊版只保留統計，沒有可還原的裝備明細。","rl-kept-legacy");
-        }
-        fold.ontoggle=renderDetail;renderDetail();
-      }
-      h(body,"small","傳說寶石 "+r.gems+" 顆");
+      h(body,"h4","卡片 · "+K(r.cardCount)+" 張");renderSettledCards(body,r,api);
+      renderSettledEquipment(body,r,api,openSlots);
+      h(body,"small","傳說寶石 "+r.gems+" 顆");renderSettledExtras(body,r,api);
     }else{
       h(body,"small","第 "+session.round+" 場 · 已拾取裝備 "+loot.length+" 件 · 寶石 "+extras[0]+" · 寵物蛋 "+extras[1]+" · 活動道具 "+extras[2]);
       const data={};

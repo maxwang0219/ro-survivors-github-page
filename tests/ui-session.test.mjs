@@ -691,7 +691,7 @@ test("Pause quit shows saved training totals before town and never on save failu
     let close;
     runInNewContext("("+handler+")()",{
       W,Ht:{id:"test"},ve(){},gt(){},Ts:()=>mode!=="failed",
-      cl(){delete W._m7Q},os:()=>calls.push("town"),
+      cl(){delete W._m7Q},os:()=>calls.push("town"),trainingLootView:()=>({}),
       $uP7Q:()=>calls.push("error"),quitTrainingRaid:()=>calls.push("raid"),
       $pX:{showStoppedTraining(s,m){
         calls.push(s,m);
@@ -977,7 +977,9 @@ test("settled retained equipment records only received drops, groups exact rolls
   assert.equal(list.total,4);assert.equal(list.items.find(x=>x.pct===20).qty,3);
   const book=JSON.parse(store.get("ro.results.v2.hero"));
   assert.equal(book.recent[0].kept,6);
-  assert.ok(!book.recent[0].keptDetails&&!book.stages[0].keptDetails,"historical aggregate records do not duplicate the active-session list");
+  assert.deepEqual(book.recent[0].keptDetails,b.report.keptDetails,"exact session details persist after stop");
+  assert.ok(!book.stages[0].keptDetails,"lifetime stage aggregate does not duplicate session roll lists");
+  assert.equal(book.recent[0].soldDetails.weapon[Object.keys(book.recent[0].soldDetails.weapon)[0]],1);
 });
 
 test("retained equipment preserves legacy totals, accurately labels unrecorded items and ignores malformed details",async()=>{
@@ -992,4 +994,38 @@ test("retained equipment preserves legacy totals, accurately labels unrecorded i
   assert.equal(list.total,96);assert.equal(list.recorded,1);assert.equal(list.missing,95);
   assert.deepEqual(list.items[0].item.affixes,weapon.affixes);
   assert.equal(retainedGearDetails(report,"shoes").total,0);
+});
+
+test("manual retreat detaches auto-next before normal rewards, keeps completed rounds and does not replay between rounds",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const {runInNewContext}=await import("node:vm");
+  const src=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");
+  const fn=src.slice(src.indexOf("function stopTrainingAndRetreat("),src.indexOf("\nfunction $uP5Q",src.indexOf("function stopTrainingAndRetreat(")));
+  for(const between of [false,true]){
+    const calls=[],session={plan:{guard:false},round:5,report:{rounds:between?5:4},clock:{sample(){calls.push("sample")}},...(between?{timer:1}:{})};
+    const W={_m7Q:session};
+    runInNewContext(fn+"\nstopTrainingAndRetreat(W)",{
+      W,Js:false,Ot:null,Ko:null,Ht:{id:"hero"},$fr9:{clear(){calls.push("clear")}},ve(){},
+      trainingLootView:()=>({}),Pc(){assert.equal(W._m7Q,undefined);calls.push("retreat rewards")},
+      $pX:{persistTrainingReport(s){assert.equal(s,session);calls.push("archive")},
+        z11(game){calls.push("detach");delete game._m7Q},
+        showStoppedTraining(s,mode){assert.equal(s,session);assert.equal(s.report.rounds,between?5:4);calls.push(mode)}}
+    });
+    assert.deepEqual(calls,["sample","archive","clear","detach",...(between?[]:["retreat rewards"]),between?"between":"retreat"]);
+  }
+});
+test("history re-opening a stop is idempotent, ignores stale checkpoints, and keeps legacy reports",async t=>{
+  const {persistTrainingReport,readTrainingHistory}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const old=Object.getOwnPropertyDescriptor(globalThis,"localStorage"),store=new Map();
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}});
+  t.after(()=>{if(old)Object.defineProperty(globalThis,"localStorage",old);else delete globalThis.localStorage});
+  const key="ro.results.v2.abc";
+  const legacy={token:"old",date:1,rounds:10,kept:9,gear:{weapon:{20:9}}};
+  const report={token:"current",date:5,rounds:2,stage:"map",kept:2,gear:{weapon:{20:2}},keptDetails:{weapon:{"signature":2}},sold:1,soldGear:{armor:{18:1}},soldDetails:{armor:{signature:1}},cards:{4145:{qty:3,hits:2}},cardCount:3};
+  store.set(key,JSON.stringify({recent:[legacy],stages:[{rounds:12}]}));
+  persistTrainingReport({id:"abc",report});persistTrainingReport({id:"abc",report});
+  persistTrainingReport({id:"abc",report:{...report,date:4,rounds:1,kept:1}});
+  const b=await readTrainingHistory("abc");
+  assert.equal(b.recent.length,2);assert.deepEqual(b.recent[0],report);assert.deepEqual(b.recent[1],legacy);
+  assert.deepEqual(b.stages,[{rounds:12}]);
 });

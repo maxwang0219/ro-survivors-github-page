@@ -512,3 +512,21 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 .run-loot-panel .rl-kept-item{padding:7px 0;gap:2px 8px}
 .run-loot-panel .rl-kept-item small{font-size:13px}
 .run-loot-panel .rl-kept-legacy{padding:8px 0;color:#ffdc89}
+
+/* Use the same expandable drop rows in the final receipt and saved reports.
+   Native details stay operable on touch screens even after the battle is gone. */
+.sr-body .rl-kept-part{margin:5px 0;border:1px solid #d4e0f3;border-radius:8px;background:#f8fbff}
+.sr-body .rl-kept-summary{display:flex;align-items:center;gap:8px;justify-content:space-between;
+  min-height:44px;padding:8px;list-style:none;color:#264f99;font-weight:700;box-sizing:border-box}
+.sr-body .rl-kept-summary::-webkit-details-marker{display:none}
+.sr-body .rl-kept-summary::before{content:"▸";flex:none}
+.sr-body .rl-kept-part[open]>.rl-kept-summary::before{content:"▾"}
+.sr-body .rl-kept-summary span{flex:1;min-width:0}
+.sr-body .rl-kept-summary b{text-align:right;max-width:62%;font-size:13px;overflow-wrap:anywhere}
+.sr-body .rl-kept-list{padding:0 8px 6px 14px}
+.sr-body .rl-kept-item{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  padding:7px 0;gap:2px 8px;border-top:1px solid #e1eaf8;overflow-wrap:anywhere}
+.sr-body .rl-kept-item span{min-width:0;flex:1}
+.sr-body .rl-kept-item small{flex-basis:100%;margin:1px 0}
+.sr-body .rl-kept-legacy{padding:6px;color:#8a581b}
+#leiji-stopped[open]{max-height:min(85dvh,calc(100dvh - 20px));overflow-y:auto;overscroll-behavior:contain}
