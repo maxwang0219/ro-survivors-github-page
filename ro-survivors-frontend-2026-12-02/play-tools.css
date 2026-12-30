@@ -422,26 +422,39 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 /* Character attributes: fit the controls to the panel, including split-screen. */
 #cp-tab-stats #cp-prim { container-type:inline-size; min-width:0; width:100%; }
 #cp-tab-stats #cp-prim .prim-row {
-  grid-template-columns:auto minmax(0,1fr) auto;
-  grid-template-areas:"name value cost" "adjust adjust adjust" "effect effect effect";
-  align-items:baseline;
-  gap:3px 8px; padding:5px 0;
+  grid-template-columns:76px auto minmax(0,1fr) auto;
+  grid-template-areas:"name value cost adjust" "effect effect effect effect";
+  align-items:center;
+  gap:2px 6px; padding:5px 0;
 }
-#cp-prim .prim-name {grid-area:name;font-size:15px;line-height:1.2}
-#cp-prim .prim-val {grid-area:value;overflow-wrap:anywhere;font-size:20px;line-height:1.15;font-weight:900;color:#162a52;letter-spacing:-0.01em}
-#cp-prim .prim-val .prim-bonus {font-size:17px;font-weight:800;color:#1d5bd6;margin-left:3px}
-#cp-prim .prim-cost {grid-area:cost;font-size:12px}
-#cp-tab-stats #cp-prim .prim-effect {grid-area:effect;font-size:12.5px;line-height:1.4}
-#cp-prim .prim-adjust {grid-area:adjust;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-#cp-prim .prim-adjust .prim-btn {width:100%;height:28px;font-size:13px;border-radius:6px;box-shadow:0 1px #bcc7e6;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-#cp-prim .prim-adjust .prim-btn[data-d^="-"] {color:#334d81}
-#cp-prim .prim-adjust .prim-btn[data-d="10"] {
+#cp-tab-stats #cp-prim .prim-name {grid-area:name;font-size:14px;font-weight:700;line-height:1.25;white-space:nowrap}
+#cp-tab-stats #cp-prim .prim-name span {font-weight:700;color:inherit}
+#cp-tab-stats #cp-prim .prim-row:nth-child(1) .prim-name {color:#b42318}
+#cp-tab-stats #cp-prim .prim-row:nth-child(2) .prim-name {color:#0f766e}
+#cp-tab-stats #cp-prim .prim-row:nth-child(3) .prim-name {color:#b45309}
+#cp-tab-stats #cp-prim .prim-row:nth-child(4) .prim-name {color:#1d4ed8}
+#cp-tab-stats #cp-prim .prim-row:nth-child(5) .prim-name {color:#15803d}
+#cp-tab-stats #cp-prim .prim-row:nth-child(6) .prim-name {color:#6d28d9}
+#cp-tab-stats #cp-prim .prim-val {
+  grid-area:value;display:inline-flex;align-items:baseline;gap:3px;text-align:left;white-space:nowrap;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI Variable","Noto Sans TC",sans-serif;
+  font-variant-numeric:tabular-nums;font-size:14px;line-height:1.25;font-weight:400;color:#1c325e;letter-spacing:0;
+}
+#cp-tab-stats #cp-prim .prim-val .prim-bonus {font-size:14px;font-weight:400;color:#2b63d9;margin-left:0}
+#cp-tab-stats #cp-prim .prim-cost {grid-area:cost;font-size:11.5px;color:#6b7d9e;white-space:nowrap;justify-self:start;padding-left:2px}
+#cp-tab-stats #cp-prim .prim-effect {grid-area:effect;font-size:12px;line-height:1.38}
+#cp-tab-stats #cp-prim .prim-adjust {grid-area:adjust;display:grid;grid-template-columns:repeat(4,34px);justify-content:end;gap:3px}
+#cp-tab-stats #cp-prim .prim-adjust .prim-btn {width:34px;height:24px;font-size:12px;font-weight:600;border-radius:5px;box-shadow:0 1px #bcc7e6;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#cp-tab-stats #cp-prim .prim-adjust .prim-btn[data-d^="-"] {color:#334d81}
+#cp-tab-stats #cp-prim .prim-adjust .prim-btn[data-d="10"] {
   color:white;background:linear-gradient(#799ce2,#3859a5);border-color:#2f4a8a;box-shadow:0 1px #2f4a8a;text-shadow:1px 1px 0 #1d2d57;
 }
-@container (min-width:426px) {
+@container (max-width:350px) {
   #cp-tab-stats #cp-prim .prim-row {
-    grid-template-columns:auto minmax(0,1fr) minmax(168px,40%) auto;
-    grid-template-areas:"name value adjust cost" "effect effect effect effect";
-    align-items:center;
+    grid-template-columns:76px auto minmax(0,1fr);
+    grid-template-areas:"name value cost" "adjust adjust adjust" "effect effect effect";
   }
+  #cp-tab-stats #cp-prim .prim-cost {justify-self:end}
+  #cp-tab-stats #cp-prim .prim-adjust {grid-template-columns:repeat(4,42px);justify-content:end}
+  #cp-tab-stats #cp-prim .prim-adjust .prim-btn {width:42px;height:24px}
 }
