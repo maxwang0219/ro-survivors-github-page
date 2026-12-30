@@ -898,3 +898,47 @@ test("boss pursuit follows raid boss even outside enemy list, and does not stick
  assert.ok(move(g)[0]>.9);b.hiddenUntil=2;g.time=1.01;assert.ok(move(g)[0]<0);
  g.time=2;assert.ok(move(g)[0]>.9);b.hp=0;g.time=2.01;assert.ok(move(g)[0]<0);
 });
+
+test("retro toolbar follows the five speed columns, preserves paused exit and restores other mode order",async t=>{
+  const {z10:attach}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const {readFileSync}=await import("node:fs");
+  const oldWindow=globalThis.window,oldDocument=globalThis.document;
+  const doc=new EventTarget(),win=new EventTarget(),nodes=[];
+  function makeNode(tagName){
+    const n=Object.assign(new EventTarget(),{
+      tagName,children:[],classList:{toggle(){},remove(){}},style:{},dataset:{},setAttribute(){},
+      append(...children){for(const child of children){
+        if(child.parentNode)child.parentNode.children=child.parentNode.children.filter(x=>x!==child);
+        child.parentNode=this;this.children.push(child);
+      }},
+      remove(){this.removed=true;if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(x=>x!==this)}
+    });
+    nodes.push(n);return n;
+  }
+  doc.createElement=tag=>makeNode(tag);doc.body=makeNode("body");doc.getElementById=()=>null;
+  globalThis.window=win;globalThis.document=doc;
+  t.after(()=>{globalThis.window=oldWindow;globalThis.document=oldDocument});
+  let pace=5;
+  const g={state:"playing",keys:new Set(),stats:{maxHp:100},hp:100,difficulty:{pace:5}};
+  const speed={get:()=>pace,set:n=>pace=n,values:[1,2,3,4,5],quitRaid(){}};
+  attach(g,{round:1,plan:{rounds:2,viewMode:4,guard:false}},speed);
+  try{
+    const toolbar=nodes.find(n=>n.className==="ec-toolbar"),speeds=nodes.find(n=>n.className==="ec-speeds");
+    const select=nodes.find(n=>n.className==="ec-mode-select"),pause=nodes.find(n=>n.className==="term-pause");
+    const visible=()=>toolbar.children.filter(n=>n.style.display!=="none").map(n=>n.className||n.textContent);
+    assert.deepEqual(speeds.children.map(n=>n.textContent),["×1","×2","×3","×4","×5"]);
+    assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
+    pause.onclick();assert.equal(g.state,"paused");
+    assert.deepEqual(visible(),["term-pause","ec-priority","term-exit","run-loot-trigger","鎖定"]);
+    pause.onclick();assert.equal(g.state,"playing");
+    assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
+    select.value="2";select.onchange();
+    assert.deepEqual(visible(),["term-pause","ec-mode-select","ec-priority","run-loot-trigger","鎖定"]);
+    select.value="4";select.onchange();
+    assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
+    const css=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/play-tools.css",import.meta.url),"utf8");
+    assert.match(css,/\.ec-bot \.ec-card \.ec-speeds,\.ec-bot \.ec-card \.ec-toolbar\{[^}]*display:grid;grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:5px/);
+    assert.match(css,/\.ec-bot \.ec-card \.ec-speeds,\.ec-bot \.ec-card \.ec-toolbar\{padding-inline:4px\}/);
+    assert.match(css,/\.ec-bot \.ec-card \.ec-toolbar>select\{[^}]*width:100%!important;min-width:0!important;max-width:none!important/);
+  }finally{stop(g)}
+});

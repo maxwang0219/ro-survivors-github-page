@@ -254,7 +254,8 @@ body:has(.ec-panel.ec-bot .ec-overview:not([hidden])) :is(#leiji-time,#leiji-sto
 .ec-bot .term-history time,.ec-bot .term-eta{color:#9daebc}
 .ec-bot .term-sys{color:#88d3ff}
 .ec-bot .term-cmd{padding:4px 12px 7px}
-.ec-bot .ec-card .ec-speeds,.ec-bot .ec-card .ec-toolbar{position:static;width:auto;margin:0;padding:6px 10px;display:flex;gap:5px;border-top:1px solid #33404b}
+/* Both retro rows use the same five equal columns, including the two native selects. */
+.ec-bot .ec-card .ec-speeds,.ec-bot .ec-card .ec-toolbar{position:static;width:auto;margin:0;padding:6px 10px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;justify-content:stretch;justify-items:stretch;border-top:1px solid #33404b}
 .ec-bot .ec-card button{flex:1;min-width:0;min-height:44px;background:#080e13;border:1px solid #405569;border-radius:3px;color:#c3daec;padding:0;font:700 15px monospace}
 .ec-bot .ec-card button[aria-pressed=true]{color:#000;background:#83ef9d;border-color:#83ef9d}
 .ec-bot .ec-card .term-pause{color:#ffdc89}
@@ -467,10 +468,32 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
   .ec-panel .ec-toolbar .ec-mode-select{min-width:64px!important;width:64px;padding-inline:3px!important}
   .ec-panel .ec-toolbar .ec-priority{width:96px;padding-inline:3px}
   .ec-panel .ec-toolbar button{min-width:44px;padding-inline:4px;font-size:14px}
-  .ec-bot .ec-card .ec-toolbar{padding-inline:4px}
+  .ec-bot .ec-card .ec-speeds,.ec-bot .ec-card .ec-toolbar{padding-inline:4px}
 }
 @media(max-width:365px){
   .ec-panel .ec-toolbar{flex-wrap:wrap;width:calc(100vw - 24px);justify-content:center}
   .ec-bot .ec-card .ec-toolbar{width:auto}
   .ec-panel .ec-toolbar .ec-priority{order:1;flex-basis:100%}
+}
+
+
+/* Keep retro columns exact even when the shared toolbar switches to its small-screen layout.
+   The native mode/priority selects remain interactive, including iOS's native picker. */
+.ec-bot .ec-card :is(.ec-speeds,.ec-toolbar)>button{
+  box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding-inline:0;
+  font-size:clamp(11px,3vw,15px);
+}
+.ec-bot .ec-card .ec-toolbar>select{
+  box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none!important;
+  min-height:44px;order:0;flex-basis:auto;
+  appearance:none;-webkit-appearance:none;
+  font-size:clamp(10px,2.8vw,14px)!important;
+  padding-inline:4px 15px!important;text-align:center;text-overflow:ellipsis;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)!important;
+  background-position:calc(100% - 9px) center,calc(100% - 5px) center!important;
+  background-size:4px 4px!important;background-repeat:no-repeat!important;
+}
+@media(max-width:400px){
+  .ec-bot .ec-card .ec-toolbar>select{padding-inline:2px 11px!important;
+    background-position:calc(100% - 7px) center,calc(100% - 3px) center!important}
 }
