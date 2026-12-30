@@ -4,6 +4,7 @@ try{retireMixedFlow(globalThis.localStorage)}catch{}
 // Custom published edition. Portable exports remain separate from cloud preferences.
 import { skillDamageFactor as squadDamageFactor } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS } from "./standalone-loadout-data.js";
+import { STRICT_SKILL_ROLL } from "./reward-order.js";
 
 const loadoutGearSkills=new Map();
 for(const job of LOADOUT_JOBS){
@@ -59,8 +60,8 @@ function popup(title){
 }
 const saleLevels=[15,16,17,18,19,20];
 export function saleThreshold(){
-  const value=readPref("stageSale",19);
-  return saleLevels.includes(value)?value:19;
+  const value=readPref("stageSale",STRICT_SKILL_ROLL);
+  return saleLevels.includes(value)?value:STRICT_SKILL_ROLL;
 }
 function stageSaleSettings(body){
   const block=el("div",body,null,"pt-block");
@@ -83,7 +84,7 @@ function stageSaleSettings(body){
     saved=draft;
     render("已儲存。");
   },true);
-  btn(actions,"恢復預設",()=>{draft=19;render()});
+  btn(actions,"恢復預設",()=>{draft=STRICT_SKILL_ROLL;render()});
   note(block,"門檻隨雲端同步，適用各角色新取得的關卡裝備。百分比門檻不處理無技能裝備。「各部位門檻及保留」可設定只保留 T4 聖物。");
   function render(prefix=""){
     buttons.forEach((b,i)=>{
@@ -387,8 +388,8 @@ export function makeTools(api){
 
     btn(top,"裝備願望清單",()=>wishPanel(hero,api));
     const presetRow=el("div",body,null,"pt-wrap");
-    const strict=toggle(body,"嚴格保留 · T4 紅色聖物且技能 ≥ 19%",policies().strict19!==false);
-    note(body,"遠征、節慶活動及自動練功結算時，其餘新掉落裝備一律出售，包含無技能裝備。原有背包、劇情獎勵、卡片和材料不受影響。");
+    const strict=toggle(body,"嚴格保留 · T4 紅色聖物且技能 +20%",policies().strict19!==false);
+    note(body,"手動關卡、遠征、節慶活動及自動練功結算時，只留 T4 紅色聖物技能 +20%；低於 +20% 或無技能的其他新掉落裝備一律出售。原有背包、劇情獎勵、卡片和材料不受影響。");
     const regular=el("div",body);
     regular.hidden=strict.checked;
     const applyPreset=(patch)=>{
@@ -396,7 +397,7 @@ export function makeTools(api){
       if(!writePref("saleRules",next))return alert("設定未儲存");
       policy=next;strict.checked=next.strict19!==false;regular.hidden=strict.checked;
     };
-    btn(presetRow,"極嚴（只留 T4 聖物 ≥19%）",()=>applyPreset({strict19:true,t4Only:true}));
+    btn(presetRow,"極嚴（只留 T4 聖物 +20%）",()=>applyPreset({strict19:true,t4Only:true}));
     btn(presetRow,"依詞綴組合過濾",()=>applyPreset({strict19:false,t4Only:false,requirePair:Boolean(policies().pair?.length)}));
     btn(presetRow,"寬鬆練等（≥15% 保留）",()=>applyPreset({strict19:false,t4Only:false,requirePair:false}));
     strict.onchange=()=>{

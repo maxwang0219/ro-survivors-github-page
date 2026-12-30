@@ -1,4 +1,4 @@
-import { collectGroundLoot } from "../ro-survivors-frontend-2026-12-02/reward-order.js";
+import { collectGroundLoot, STRICT_SKILL_ROLL, keepStrictGear } from "../ro-survivors-frontend-2026-12-02/reward-order.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -48,7 +48,7 @@ function fixture({ standalone = true } = {}) {
   // Dependencies are deliberately small catalogs/curves/storage adapters.
   // BI/Aw/Rw/Pc themselves are always extracted verbatim from the real bundle.
   const context = {
-    isStandaloneGame: () => standalone, awakenRescued, collectGroundLoot, playerTools:()=>({finish(){}}), policies:()=>({perfect:false}), saleThreshold:()=>0,
+    isStandaloneGame: () => standalone, en:()=>false, awakenRescued, collectGroundLoot, STRICT_SKILL_ROLL, keepStrictGear, playerTools:()=>({finish(){}}), policies:()=>({perfect:false}), saleThreshold:()=>0,
     _e: (id) => jobs[id] ?? jobs.swordsman,
     sr: (id) => pairs.filter(([base]) => base === id).map(([, job]) => jobs[job]),
     ao: chain, It: talentDefinitions,

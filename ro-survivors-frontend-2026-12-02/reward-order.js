@@ -67,6 +67,13 @@ export function hasHighSkillRoll(item, threshold = 19) {
     && a.value >= threshold / 100 - Number.EPSILON && a.value <= 0.20 + Number.EPSILON);
 }
 
+// Shared by manual/automatic settlement and LeiJi's live preview. Keep the
+// old preference key for save compatibility; only the strict cutoff changes.
+export const STRICT_SKILL_ROLL = 20;
+export function keepStrictGear(item) {
+  return item?.tier === 4 && item.quality === 5 && hasHighSkillRoll(item, STRICT_SKILL_ROLL);
+}
+
 // Group post-run cards by monster rank (MVP -> Mini -> Normal) and stack identical card IDs.
 export function groupRunCards(cards, rankOf) {
   const buckets = new Map([

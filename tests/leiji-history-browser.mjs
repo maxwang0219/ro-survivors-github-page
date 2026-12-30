@@ -37,6 +37,17 @@ window.__trainingHistoryTest={
     return {weapon:to(1219,''),armor:to(2353,''),sold:to(1370,''),card:jt(4145)};
   },
   settle(){Pc(true);if(!W._m7Q?.timer)throw Error('not between rounds');return $pX.z3(W._m7Q)},
+  async manual(){
+    cl();Gt.hide();Es.ticker.stop();
+    const id='manual-cutoff',c={...OI('swordsman'),id,name:'手動門檻測試',slot:0,job:'swordsman',look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:60,jobLevel:50};
+    io(c);const h=st(id),old={...Lh(2353,ig(2353,5)),tier:4,quality:5,ilvl:60,affixes:[{stat:'skill',skill:'sonic_blow',value:.19}]};h.inventory.push(old);io(h);
+    await Zi(st(id),undefined,{...An,pace:1},'prontera');if(W._m7Q)throw Error('unexpected automation');
+    this.drops();W.state='playing';
+    const before=Pt(),previous=new Set(before.inventory.map(x=>x.uid));Pc(true);
+    const after=Pt(),newGear=after.inventory.filter(x=>!previous.has(x.uid));
+    return {oldKept:after.inventory.some(x=>x.uid===old.uid),allOldKept:before.inventory.every(x=>after.inventory.some(y=>y.uid===x.uid)),
+      newGear:newGear.map(x=>x.affixes),points:after.kafra-before.kafra,cardDifference:(after.cards[4145]||0)-(before.cards[4145]||0)};
+  },
   async advance(){const next=$pX.z3(W._m7Q);next.round++;return this.start(next.id,next.round,next)},
   pause(){W.state='paused';gt('pause')},
   noQueue(id='receipt-test'){return !W?._m7Q&&!$uP1Q(id)},
@@ -65,10 +76,12 @@ window.__trainingHistoryTest={
   assert.equal(await liveCard.evaluate(e=>e.tagName),"DIV");
   assert.equal(await liveCard.evaluate(e=>getComputedStyle(e).color),"rgb(255, 225, 150)");
   assert.equal(await loot.locator('details[data-card-id]').count(),0);
+  assert.match(await loot.innerText(),/預計保留 · 1 件/);
+  assert.match(await loot.innerText(),/預計自售 · 2 件/);
   await loot.getByRole("button",{name:"關閉"}).click();
   const first=await page.evaluate(()=>window.__trainingHistoryTest.settle());
   console.log("first actual settled",first.report.kept,first.report.sold,first.report.cardCount);
-  assert.equal(first.report.rounds,1);assert.equal(first.report.cardCount,3);assert.equal(first.report.kept,2);assert.equal(first.report.sold,1);
+  assert.equal(first.report.rounds,1);assert.equal(first.report.cardCount,3);assert.equal(first.report.kept,1);assert.equal(first.report.sold,2);
   await page.evaluate(()=>window.__trainingHistoryTest.advance());
   await page.evaluate(()=>window.__trainingHistoryTest.drops());
   const second=await page.evaluate(()=>window.__trainingHistoryTest.settle());
@@ -95,14 +108,15 @@ window.__trainingHistoryTest={
   assert.match(await modal.innerText(),/卡片 6 張/);
   const weapon=modal.locator('details[data-gear-slot="weapon"]');await weapon.locator("summary").click();await weapon.locator(".rl-kept-item").first().waitFor();
   assert.match(await weapon.innerText(),/音速投擲 \+20%/);assert.match(await weapon.innerText(),/STR \+4/);
-  const armor=modal.locator('details[data-gear-slot="armor"]');await armor.locator("summary").click();await armor.locator(".rl-kept-item").first().waitFor();
+  assert.equal(await modal.locator('details[data-gear-slot="armor"]').count(),0);
+  const armor=modal.locator('details[data-gear-slot="sold/armor"]');await armor.locator("summary").click();await armor.locator(".rl-kept-item").first().waitFor();
   assert.match(await armor.innerText(),/音速投擲 \+19%/);
   const card=modal.locator('div[data-card-id="4145"]');assert.equal(await modal.locator('details[data-card-id]').count(),0);
   assert.match(await card.innerText(),/× 4/);assert.match(await card.innerText(),/冷卻縮減/);assert.equal(await card.locator("span").evaluate(e=>getComputedStyle(e).color),"rgb(138, 87, 0)");
   const sold=modal.locator('details[data-gear-slot="sold/weapon"]');
   await sold.locator("summary").click();await sold.locator(".rl-kept-item").first().waitFor();assert.match(await sold.innerText(),/音速投擲 \+18%/);
   const prior=await page.evaluate(()=>window.__trainingHistoryTest.snapshot());
-  assert.equal(prior.book.recent[0].rounds,2);assert.equal(prior.book.recent[0].kept,4);assert.equal(prior.book.recent[0].sold,2);assert.equal(prior.cards[4145],4);
+  assert.equal(prior.book.recent[0].rounds,2);assert.equal(prior.book.recent[0].kept,2);assert.equal(prior.book.recent[0].sold,4);assert.equal(prior.cards[4145],4);
   assert.equal(await page.evaluate(()=>window.__trainingHistoryTest.noQueue()),true);
   if(process.env.RO_RECEIPT_SCREENSHOT)await page.screenshot({path:process.env.RO_RECEIPT_SCREENSHOT});
   await modal.getByRole("button",{name:"關閉"}).click();
@@ -130,6 +144,18 @@ window.__trainingHistoryTest={
   await modal.waitFor({state:"visible"});assert.match(await modal.innerText(),/已結算 1／6 場/);assert.match(await modal.innerText(),/卡片 3 張/);
   assert.equal(await page.evaluate(()=>window.__trainingHistoryTest.noQueue("receipt-between")),true);
   await modal.getByRole("button",{name:"關閉"}).click();
+  // The exact same function also handles a manually played expedition.
+  const manual=await page.evaluate(()=>window.__trainingHistoryTest.manual());
+  assert.equal(manual.oldKept,true);
+  assert.equal(manual.allOldKept,true);
+  assert.equal(manual.newGear.length,1);
+  assert.ok(manual.newGear[0].some(x=>x.stat==="skill"&&x.value===.2));
+  assert.ok(manual.points>0);
+  assert.equal(manual.cardDifference,2);
+  const retained=page.locator("#go-stats .go-items img[data-go-loot]");
+  assert.equal(await retained.count(),1);
+  assert.equal(await retained.getAttribute("data-go-loot"),"0");
+  console.log("actual manual +20 cutoff",JSON.stringify(manual));
   // Huge exact roll lists exceed the inline budget; recover the same device archive after reload.
   await page.evaluate(async()=>{
     const m=await import("/ui-session.js");
