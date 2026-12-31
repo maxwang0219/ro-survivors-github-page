@@ -28,7 +28,7 @@ const implementations = [
   extract("function un(", "const fb="),
   extract("function Ft(", "function N_("),
   extract("const fb=1e3,D5=", "function N5("),
-  extract("function z_(", "function yb("),
+  extract("function applyPetRewards(", "function yb("),
   extract("function kw(", "function Aa("),
   "function rollEgg(e,l=false,c=1){" + extract(
     "const h=$n[e.def.id],festivalEgg=", "const m=e.def.boss===",

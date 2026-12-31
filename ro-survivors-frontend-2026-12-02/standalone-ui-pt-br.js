@@ -1827,4 +1827,9 @@ export default {
   "素質點數不足，還差 {0} 點。": "Faltam {0} pontos de atributo.",
   "素質配點 · Lv.{0} · 剩餘 {1} 點": "Atributos · Nív. {0} · Restam {1}",
   "{0}人": "{0}",
+  "結算尚未完成": "Liquidação pendente",
+  "進度尚未全部寫入，請確認儲存空間後重試。": "O progresso não foi totalmente salvo. Verifique o espaço disponível e tente novamente.",
+  "重試儲存": "Tentar salvar novamente",
+  "本機尚有未完成的結算。請確認儲存空間並重試。": "Há uma liquidação pendente neste dispositivo. Verifique o espaço disponível e tente novamente.",
+  "戰利品與經驗尚未全部寫入。請勿關閉遊戲或開始下一場；確認儲存空間後重試。": "Os espólios e a experiência não foram totalmente salvos. Não feche o jogo nem inicie outra partida. Verifique o espaço disponível e tente novamente.",
 };

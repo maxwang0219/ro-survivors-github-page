@@ -1980,4 +1980,9 @@ export default {
   "素質點數不足，還差 {0} 點。": "Faltan {0} puntos de atributo.",
   "素質配點 · Lv.{0} · 剩餘 {1} 點": "Atributos · Niv. {0} · Quedan {1}",
   "{0}人": "{0}",
+  "結算尚未完成": "Liquidación pendiente",
+  "進度尚未全部寫入，請確認儲存空間後重試。": "El progreso no se ha guardado por completo. Comprueba el espacio disponible y vuelve a intentarlo.",
+  "重試儲存": "Reintentar guardado",
+  "本機尚有未完成的結算。請確認儲存空間並重試。": "Hay una liquidación pendiente en este dispositivo. Comprueba el espacio disponible y vuelve a intentarlo.",
+  "戰利品與經驗尚未全部寫入。請勿關閉遊戲或開始下一場；確認儲存空間後重試。": "El botín y la experiencia no se han guardado por completo. No cierres el juego ni empieces otra partida. Comprueba el espacio disponible y vuelve a intentarlo.",
 };

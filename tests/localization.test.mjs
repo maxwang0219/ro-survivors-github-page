@@ -205,7 +205,7 @@ test("the chat relay image contains every module it imports", () => {
   const docker = readFileSync(new URL("server/Dockerfile.chat-relay", repo), "utf8");
   const copied = [...docker.matchAll(/[\w./-]+\.m?js\b/g)].map(match => match[0]);
   // .dockerignore hides everything it does not re-include.
-  const sent = readFileSync(new URL(".dockerignore", repo), "utf8").split("\n").filter(line => line.startsWith("!")).map(line => line.slice(1));
+  const sent = readFileSync(new URL(".dockerignore", repo), "utf8").split(/\r?\n/).filter(line => line.startsWith("!")).map(line => line.slice(1));
   const entry = copied.find(path => path.endsWith("chat-relay.mjs"));
   const pending = [entry.startsWith("server/") ? entry : `server/${entry}`], seen = new Set();
   while (pending.length) {

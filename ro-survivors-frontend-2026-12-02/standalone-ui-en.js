@@ -1755,4 +1755,9 @@ export default {
   "素質點數不足，還差 {0} 點。": "You need {0} more stat points.",
   "素質配點 · Lv.{0} · 剩餘 {1} 點": "Stats · Lv.{0} · {1} left",
   "{0}人": "{0}",
+  "結算尚未完成": "Settlement incomplete",
+  "進度尚未全部寫入，請確認儲存空間後重試。": "Progress has not been fully saved. Check available storage and try again.",
+  "重試儲存": "Retry save",
+  "本機尚有未完成的結算。請確認儲存空間並重試。": "An unfinished settlement remains on this device. Check available storage and try again.",
+  "戰利品與經驗尚未全部寫入。請勿關閉遊戲或開始下一場；確認儲存空間後重試。": "Loot and experience have not been fully saved. Do not close the game or start another run. Check available storage and try again.",
 };
