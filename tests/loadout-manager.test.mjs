@@ -978,7 +978,7 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["g.dex.4","g.dex.4"]);
-  assert.deepEqual(spec.cards.weapon,[4147,4305,4626,4626]);
+  assert.deepEqual(spec.cards.weapon,[4147,4305,4626,4137]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.critDmg.4","o.critDmg.4"]);
@@ -1493,7 +1493,7 @@ test("Stalker MVP reserves Osiris and defaults to three Heater cards",()=>{
 test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield offhand dagger", () => {
   const job = LOADOUT_JOBS.find(j => j.id === "assassin_cross");
   const spec = job.modes.clear;
-  assert.deepEqual(spec.cards.shield, [4305, 4626, 4626, 4626]);
+  assert.deepEqual(spec.cards.shield, [4305, 4626, 4137, 4137]);
   const fixture = matchingGear(job, "clear");
   fixture.itemsRegistry[1219] = { id: 1219, slot: "weapon", slots: 4, weaponType: "dagger", twoHanded: false };
   const daggers = fixture.inventory.filter(i=>i.itemId===1219);
@@ -1508,12 +1508,13 @@ test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield off
     stats: { str: 99, agi: 60, vit: 60, int: 1, dex: 1, luk: 60 },
     inventory: fixture.inventory,
     equipped: { weapon: mainDagger.uid, shield: offDagger.uid },
-    cards: { 4147: 5, 4305: 5, 4140: 5, 4318: 5, 4115: 5, 4626: 5 },
+    cards: { 4147: 5, 4305: 5, 4140: 5, 4318: 5, 4115: 5, 4626: 5, 4137: 5 },
     talents: {},
   };
   const cardsRegistry = {
     4147: { id: 4147, compound: "weapon", uniquePerCharacter: false },
     4305: { id: 4305, compound: "weapon", uniquePerCharacter: false },
+    4137: { id: 4137, compound: "weapon", uniquePerCharacter: false },
     4626: { id: 4626, compound: "weapon", uniquePerCharacter: false },
     4140: { id: 4140, compound: "weapon", uniquePerCharacter: false },
     4318: { id: 4318, compound: "weapon", uniquePerCharacter: true },
@@ -1549,7 +1550,7 @@ test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield off
     cardName: String,
   };
   applyBuiltInLoadout(ctx, job, "clear", hero);
-  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4305, 4305]);
+  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4137, 4137]);
   assert.ok(hero.inventory.find(x=>x.uid===mainDagger.uid).cards.includes(4147));
 });
 
@@ -1585,7 +1586,7 @@ test("Assassin raid alternate keep venom talents and independent samples",async(
  assert.deepEqual(j.raidDual.tree.specs,j.trees.clear.specs);assert.deepEqual(j.raidDual.tree,j.trees.clear);
  assert.deepEqual(alt.trees.raid_first,j.trees.clear_first);
  assert.deepEqual(alt.modes.raid.cards.acc1,[4144,4384]);
- assert.equal(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4626).length,2);
+ assert.equal(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4626).length,1);assert.ok(h.cards.shield.includes(4137));
  assert.ok(h.cards.weapon.includes(4147));
  for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"raid",slot,{}),Array(2).fill("y.venom_knife.haste.4"));
  const key=JSON.stringify(["abyss","普通",1]);
@@ -2367,7 +2368,7 @@ test("Card balance: dynamic recommendations use existing stock per hand, leave l
  const plan=Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,h.inventory.find(i=>i.uid===uid).cards.slice()]));
  const spec={cards:{weapon:[4626,4305,4147,4305],shield:[4626,4137,4147,4305],armor:[4386,4299]}};
  assert.ok(limitRecommendedCards(ctx,h,plan,spec,"raid"));
- assert.deepEqual(plan.weapon,[4626,4305,4147,4305]);assert.deepEqual(plan.shield,[4626,4137,4147,4305]);assert.deepEqual(plan.armor,[4386,4299]);
+ assert.deepEqual(plan.weapon,[4626,4137,4147,4305]);assert.deepEqual(plan.shield,[4626,4137,4147,4305]);assert.deepEqual(plan.armor,[4386,4299]);
  assert.deepEqual(h.inventory[0].cards,[4626,4626,4147,4305]);assert.deepEqual(raidArmor([4386,4386]),[4386,4299]);
  const locked={weapon:[4626,4626,4147,4305]};h.inventory[0].locked=true;
  assert.ok(limitRecommendedCards(ctx,h,locked,spec,"raid"));assert.deepEqual(locked.weapon,[4626,4626,4147,4305]);
@@ -2410,4 +2411,22 @@ test("Leiji bulk card optimizer cannot remove survival cards before local one-ca
  const p={head_top:[4148,4148],armor:[4386,4299],acc1:[4144,4331]};
  assert.deepEqual(protectSurvivalCardPlan(ctx,h,p,"raid"),{head_top:[4372,4372],armor:[4386,4299],acc1:[4144,4331]});
  const c={acc1:[4144,4331]};assert.deepEqual(protectSurvivalCardPlan(ctx,h,c,"clear"),{acc1:[4144,4054]});
+});
+
+test("Clock cap includes nested weapon presets and boss plans never target mobs",async()=>{
+ const {limitRecommendedCards}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ function check(o,mode){
+   if(!o||typeof o!=="object")return;
+   if(Array.isArray(o))assert.ok(o.filter(i=>i===4626).length<=(mode==="boss"?0:1));
+   for(const child of Object.values(o))check(child,mode);
+ }
+ for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes))check(spec,mode);
+ const ctx={itemsRegistry:{1219:{id:1219,slot:"weapon"}},cardsRegistry:Object.fromEntries([4626,4305,4140,4137].map(id=>[id,{compound:"weapon"}]))};
+ const h={equipped:{weapon:"w"},inventory:[{uid:"w",itemId:1219,cards:[4626,4626,4305,4305]}],cards:{4137:2,4140:2}};
+ for(const mode of ["clear","raid","boss"]){
+   const plan={weapon:h.inventory[0].cards.slice()};
+   assert.ok(limitRecommendedCards(ctx,h,plan,{},mode));
+   assert.deepEqual(plan.weapon,mode==="boss"?[4140,4140,4305,4305]:[4626,4137,4305,4305]);
+ }
+ assert.deepEqual(h.cards,{4137:2,4140:2});
 });

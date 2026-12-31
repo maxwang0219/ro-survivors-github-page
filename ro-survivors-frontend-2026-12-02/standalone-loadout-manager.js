@@ -1706,8 +1706,9 @@ export function limitRecommendedCards(ctx,target,plan,spec,mode,previous={}){
     if(!limited||!ctx.cardsRegistry?.[limited])continue;
     let seen=false;plan[slot]=row.slice();
     for(const [i,id] of row.entries()){
-      if(id!==limited)continue;if(!seen){seen=true;continue;}
-      const picks=limited===4386?[4299,4419,4054,4216]:[spec.cards?.[slot]?.[i],...(mode==="raid"?[4137,4305,4140,4126,4147]:[4305,4137,4147,4126])];
+      if(id!==limited)continue;
+      if(!seen&&!(limited===4626&&mode==="boss")){seen=true;continue;}
+      const picks=limited===4386?[4299,4419,4054,4216]:mode==="boss"?[4140,4137,4305,4126,4147]:[4137,spec.cards?.[slot]?.[i],4305,4147,4126,4140];
       const replacement=picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound&&stock[x]>0);
       if(!replacement){ // Preserve current gear when there is no legal stock; never empty a socket to enforce a preference.
         return false;
@@ -3614,7 +3615,7 @@ function legalLocalCard(ctx,hero,t,id){
     item.locked||item.cardLocked||item.socketLocked||!localCardVerified(ctx,id)||
     localProtectedCards.has(id)||ctx.cardsRegistry[id].uniquePerCharacter)return false;
   const compound=expectedCardCompound(ctx,t.slot,item);
-  if(id===t.b&&id===4626&&item.cards.some((c,i)=>i!==t.index&&c===4626))return false;
+  if(id===t.b&&id===4626&&(t.mode==="boss"||item.cards.some((c,i)=>i!==t.index&&c===4626)))return false;
   if(t.mode!=="boss"&&id===t.b&&t.a===4147&&compound==="weapon"){
     const hands=hero.inventory.filter(i=>["weapon","shield"].some(slot=>hero.equipped?.[slot]===i.uid));
     if(hands.flatMap(i=>i.cards||[]).filter(c=>c===4147).length<=1)return false;
@@ -3681,7 +3682,7 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
         if(!legalLocalCard(ctx,hero,proposalKey,id)||!allowed(proposalKey))continue;
         if(id===4297&&!ranged)continue;
         if(id===4169&&!spellTiming(ctx.skillRegistry?.[focus]))continue;
-        if(amatsuIds.has(id)){if(!amatsuCard(c)||!year.can(id,base))continue;}else if(![4145,4303,4297,4169,4140,4126,4305,4626].includes(id)&&(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id))))continue;
+        if(amatsuIds.has(id)){if(!amatsuCard(c)||!year.can(id,base))continue;}else if(![4145,4303,4297,4169,4140,4137,4126,4305,4626].includes(id)&&(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id))))continue;
         if(++checked>48)break;
         const copy={...hero,inventory:hero.inventory.slice()};
         copy.inventory[index]={...item,cards:item.cards.slice()};copy.inventory[index].cards[i]=id;
