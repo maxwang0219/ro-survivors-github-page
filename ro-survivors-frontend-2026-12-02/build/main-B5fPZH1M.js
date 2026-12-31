@@ -1,6 +1,7 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import { prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import {gemEvidenceContext,localPartyConfigKey} from "../standalone-local-learning.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -15786,6 +15787,15 @@ function stopTrainingAndRetreat(game){
   $pX.showStoppedTraining(session,between?"between":"retreat",null,trainingLootView());
 }
 
+function mayResolveTrainingGem(stage){const m=pt[stage];return !!m&&(FLOOR_RAIDS.includes(stage)||!isRaidStage(stage)&&!m.story&&!m.storyOnly&&!m.arena&&!m.season&&!m.worldRun&&!m.guildWar&&!(stage===ANT_NEST_STAGE&&worldBossRunArmed()))}
+function resolvedGemEnvironment(hero,{artifact,perks,pet,seals}){
+  const id=pet??null,entry=id?mg(id,hero.pvpPets??Ln()):null;
+  return JSON.stringify([artifact??null,perks??null,id,entry?{intimacy:entry.intimacy,acc:entry.acc===true}:null,(seals??[]).slice()]);
+}
+function revisionHeroMatch(a,b){const x=a&&outfitSnapshots.get(a),y=b&&outfitSnapshots.get(b);return !!x&&!!y&&a.id===b.id&&Jm.get(a)===Qr()&&Jm.get(b)===Qr()&&x.stashKey===y.stashKey&&x.heroKey===y.heroKey&&x.stash===y.stash&&x.heroes===y.heroes}
+function resolvedGemTools(hero,session,trace,active,context,rollbackOnly=false){
+  return {...flowWeaponRules,session,trace,gemEvidenceContext:context,rollbackOnly,storage:ds,learningStorage:localStorage,readAccount:Pt,beginLoadout:h=>beginLoadout(h,active),stats:K5,gemSkillStats:h=>yg(h).mods,jewelMultiplier:id=>Eh(id),skillRegistry:we,skillJewels,parseJewel:na,itemsRegistry:Ae,jewelHoles:ub,flowSkills,gearRules,bagBlocked};
+}
 function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(FLOOR_RAIDS.includes(e.stageId)){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel,stage:Th(e.stageId),
   difficultyLabel:FLOOR_RAIDS.includes(e.stageId)?uiText((ABYSS_LEVELS[e.difficulty.raid]??ABYSS_LEVELS[1]).name)
     :e.raid?"固定":e.difficulty?.easy===1?"簡單":"普通",
@@ -15803,7 +15813,7 @@ function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!ma
   },
   loot:trainingLootView(),name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q);
   try{if(isStandaloneGame()&&!e.standaloneParty&&!e.coop&&!e.serverDrops&&Ht?.id===t.id)
-    startLocalFlowLearning(e,Ht,ds,JSON.stringify([e.guildArtifact?.id??e.guildArtifact??null,e.perksMax??null,e.player?.pet?.id??null]),Th(e.stageId),flowWeaponRules.learningRuleset());
+    startLocalFlowLearning(e,Ht,ds,JSON.stringify([e.guildArtifact?.id??e.guildArtifact??null,e.perksMax??null,e.player?.pet?.id??null]),Th(e.stageId),flowWeaponRules.learningRuleset(),resolvedGemEnvironment(Ht,{artifact:e.guildArtifact?.id??e.guildArtifact??null,perks:e.perksMax,pet:e.loadout?.pet??null,seals:e.sealedSkills}));
   }catch(error){console.warn("本機校準初始化略過",error)}
 }function trainingFloorRaids(){return FLOOR_RAIDS.map(id=>({id,name:uiText(FLOOR_RAID_NAMES[id]),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}))}
 function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},...trainingFloorRaids()],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealPlanFor(hero){
@@ -15939,7 +15949,7 @@ const trainingSave=hero=>beginLoadout(hero,running);
 let traceError=false,bagChecked=localTrialHold;
 if(between && !localTrialHold && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(await adjustTrainingSockets({...flowWeaponRules,statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},bagBlocked,bagReady:()=>{bagChecked=true},stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
+    if(await adjustTrainingSockets({...flowWeaponRules,statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},bagBlocked,bagReady:()=>{bagChecked=true},stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,deferResolvedGemTrial:mayResolveTrainingGem(n),gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
        isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,beginLoadout:trainingSave,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n))){bagChecked=true;t=st(e.id)}
     if(flowTrace.meta.syncFailed){os(e.id);return $uP7Q("配裝已儲存，但雷基偏好未同步。請檢查裝置空間。")}
@@ -16000,7 +16010,7 @@ if(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
 }
 if(!running())return;
 if(!(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills))&&syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
-await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(t,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
+await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true,{session:e,trace:flowTrace.meta,owner:verifiedTrainingUser,keys:[saveKey(Ir),saveKey(Cw)]}),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(Ht,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}
 // The Festival Host keeps the past festivals: a list like the expedition captain's, with the capsules
 // each one drops. A festival's own panel (gacha, collection, charm) opens from the list.
@@ -16665,14 +16675,18 @@ async function prepareSquad(hero,saved,stage){
     if(i+1<rows.length&&performance.now()-before>12)await new Promise(resolve=>setTimeout(resolve,0));
   }
   const sheets=await Promise.all(builds.map(({c})=>Ta(c.job,characterSpriteLook(c),Qs(c,{}))));
-  return game=>{
+  const resolvedRows=rows.map((row,i)=>({...row,build:builds[i],hp:saved?.soloSquad?.[i]?.hp,down:saved?.soloSquad?.[i]?.down}));
+  const launch=game=>{
     const actors=rows.map(({job},i)=>{
       const actor=new Cc(sheets[i],game.player.x,game.player.y,builds[i].c.job);
       actor.jobName=Ju(builds[i].c);return actor;
     });
-    game.soloSquad=startSquad(game,hero,rows.map((row,i)=>({...row,build:builds[i],hp:saved?.soloSquad?.[i]?.hp,down:saved?.soloSquad?.[i]?.down})),actors,stance,{damage:lg,hp:Qv});
+    game.soloSquad=startSquad(game,hero,resolvedRows,actors,stance,{damage:lg,hp:Qv});
     if(game.raid)for(const member of game.soloSquad.members)if(member.stance)game.raid.tanks.add(member.mid);
   };
+  // This is the exact resolved party subsequently consumed by startSquad.
+  launch.gemSquad={selfTank:stance,members:resolvedRows.map(row=>({job:row.job,role:row.role,stance:row.stance===true,build:row.build}))};
+  return launch;
 }
 // Speed and level last picked for the Abyss Lake, kept until the page closes.
 let abyssPick={pace:3,raid:1};
@@ -16765,7 +16779,7 @@ async function returnFromFailedLaunch(id) {
   }
 }
 
-async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=!1;const XV=2e4;async function YV(a,e,t=Nr(),s="prontera",n=null,o=1,i=null,r=null,l=null,offer){var $,C,L;
+async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=!1;const XV=2e4;async function YV(a,e,t=Nr(),s="prontera",n=null,o=1,i=null,r=null,l=null,offer,trainingLaunch=null){var $,C,L;
   if(pendingStoredSettlements.size)return;
   if(outfitStorage.hasSettlementEffects){try{await outfitStorage.drainSettlementEffects()}catch(error){return qe(uiText("結算尚未完成"),uiText("本機尚有未完成的結算。請確認儲存空間並重試。"),[{label:uiText("確定"),primary:true}])}}
   const c=s==="endless";
@@ -16880,6 +16894,28 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   const onlineHunt=!localMvpHunt&&(stageScript.worldRun||(s===ANT_NEST_STAGE&&worldBossRunArmed()));
   const joinSquad=standalone&&!en()&&!n&&!i&&!c&&!b&&!localParty&&(!m.arena||s===Ou)&&!onlineHunt&&!stageScript.guildWar&&!a.dev&&a.id!=="dev"
     ?await prepareSquad(a,e,s).catch(err=>{console.warn("Squad unavailable",err);return false}):null;
+  // Fresh ordinary LeiJi expeditions and floor raids use the same exact launch boundary.
+  // Native assets and squad resolution have finished; no guessed party or cached
+  // preference alone may authorize a trial. The actual World is checked below.
+  let launchGem=null;
+  if(trainingLaunch&&standalone&&!e&&!n&&!i&&!c&&!b&&!localParty&&mayResolveTrainingGem(s)&&!onlineHunt&&!showGlastStory&&!showBiolabStory&&!stageScript.guildWar&&!a.dev&&a.id!=="dev"&&!en()&&$wQ0Z()&&!ce){
+    if(trainingLaunch.owner!==verifiedTrainingUser||trainingLaunch.keys?.[0]!==saveKey(Ir)||trainingLaunch.keys?.[1]!==saveKey(Cw)){ve("loading");return}
+    const session=trainingLaunch.session,plan=session?.plan;
+    const perks=_I(),hero=st(a.id);
+    if(!revisionHeroMatch(a,hero)){ve("loading");return os(a.id)}
+    const artifact=activeGuildArtifact(),validArtifact=localGuildArtifactRules.isGuildArtifact(artifact)?artifact:null;
+    const sealCapacity=Yu(aC()??{},skillSealPerk.id),seals=savedSkillSeals(hero.sealedSkills,sealCapacity);
+    const pet=Zn(hero),environment=resolvedGemEnvironment(hero,{artifact:validArtifact,perks,pet,seals}),config=localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset=flowWeaponRules.learningRuleset();
+    const difficulty=Sn(t,true);difficulty.pace=SOLO_SPEEDS.includes(difficulty.pace)?difficulty.pace:1;
+    const context=joinSquad===false?null:gemEvidenceContext({stageId:s,difficulty,_m7Q:{plan},soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});
+    const planRaw=JSON.stringify(plan),keys=[saveKey(Ir),saveKey(Cw)],owner=verifiedTrainingUser,perkRaw=ds.getItem(xa(Mw)),sameAccount=()=>X0&&!W&&!ce&&!cloudPlayBlocked&&$uP0Q&&owner===verifiedTrainingUser&&matchesTrainingUser(hero.id)&&keys[0]===saveKey(Ir)&&keys[1]===saveKey(Cw),current=()=>sameAccount()&&perkRaw===ds.getItem(xa(Mw))&&JSON.stringify(session.plan)===planRaw&&config===localPartyConfigKey(readPref("squad."+hero.id,null))&&ruleset===flowWeaponRules.learningRuleset()&&environment===resolvedGemEnvironment(hero,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks,pet:Zn(hero),seals});
+    try{
+      const ctx=resolvedGemTools(hero,session,trainingLaunch.trace,current,context,joinSquad===false);
+      if(await adjustResolvedGem(ctx,hero,s,difficulty,raid))a=st(hero.id);else a=hero;
+      if(trainingLaunch.trace?.syncFailed||!current())throw Error("Resolved gem context changed during save");
+      launchGem={context,environment,config,ruleset,artifact:validArtifact,perks,seals,pet,session,difficulty,sameAccount};
+    }catch(error){console.warn("Resolved gem launch deferred",error);if(sameAccount()&&!current())try{const fresh=st(hero.id);await adjustResolvedGem(resolvedGemTools(fresh,session,{},sameAccount,null,true),fresh,s,difficulty,raid)}catch(err){console.warn("Gem rollback deferred",err)}ve("loading");if(sameAccount())await os(hero.id);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u672a\u80fd\u5b89\u5168\u5b8c\u6210\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002")}
+  }
   ve("loading"),Gt.hide(),Ht=a,Js=!1;const E={...expeditionProgressionEvents(),onLoot:(T,q)=>yt==null?void 0:yt.toast(T,q),onDrop:T=>W?._m7Q?(W.state==="reveal"&&(W.state="playing")):yt==null?void 0:yt.reveal(T,()=>{(W==null?void 0:W.state)==="reveal"&&(W.state="playing")}),onGameOver:T=>{Ko||(closeSharedHuntPick(W),Ot==null||Ot.gameOver(T),Pc(T))},onBosses:T=>yt==null?void 0:yt.bosses(T),onAnnounce:T=>!er&&(yt==null?void 0:yt.announce(T)),onBanhammer:()=>!er&&(yt==null?void 0:yt.banhammer())};if(c){const T=a.id,q=(u==null?void 0:u.last)??Math.max(1,Wc(a));gE=(u==null?void 0:u.wave)??Math.min(o,q),yE=u?{char:a,wave:u.wave,seed:u.seed,preset:u.preset??null}:{char:a,wave:gE,seed:(i==null?void 0:i.seed)??Gk(),tune:(i==null?void 0:i.tune)??QA()};const j=()=>{const D=W,R=()=>window.setTimeout(()=>W===D&&(W==null?void 0:W.endless)&&Pc(!0),4e3),B=D==null?void 0:D.endless;B&&!B.failed?q3(B.wave.n,R):R()},N={onStart:()=>{},onCleared:()=>{},onComplete:()=>{}};if(W=t9(Es,M,E,yE,i?N:u?{...N,onComplete:j,onPick:D=>{!er&&Qt?.local&&Qt.checkpoint();Rm(D)},onStart:()=>{!er&&Qt?.local&&Qt.checkpoint()},onCleared:(D,R)=>{!er&&Qt?.local&&Qt.clearFloor(D,R)}}:{onPick:Rm,onStart:D=>qu(T,R=>R.reached=Math.max(R.reached,D)),onCleared:(D,R)=>qu(T,B=>{B.best=Math.max(B.best,D),B.earned+=R,B.reached=Math.max(B.reached,Math.min(D+1,q))}),onComplete:j}),Qt==null||Qt.attach(W,D=>Gg(D.endless)),Qt){const D=W;Qt.onGone=()=>W===D&&!Js&&Pc(!1,!0)}!i&&W.endless&&rW(W.endless,u?u.best??0:Xn(a).best),!i&&!h&&((C=W.endless)!=null&&C.offer)&&Rm(W.endless)}else{
     sw(Gk());
     const pvpMapStart = localParty?.room.mode === "pvp";
@@ -16898,7 +16934,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
     W.sealedSkills = sealedSkills;
     W.guildExpedition=standalone && !i && !c && !m.story && !showGlastStory && !showBiolabStory &&
       !m.arena && !m.season && localParty?.room.mode!=="pvp" && !W.script.worldRun;
-    const _artId = activeGuildArtifact();
+    const _artId = launchGem?launchGem.artifact:activeGuildArtifact();
     if (W.guildExpedition) (guildArtifactRules ?? localGuildArtifactRules).setGuildArtifact(W, _artId);
     else if (standalone && !i && !c && !m.story && !showGlastStory && !showBiolabStory && localParty?.room.mode !== "pvp" && localGuildArtifactRules.isGuildArtifact(_artId)) W.guildArtifact = _artId;
     W.localStageLoot=standalone&&!i&&(!n||!!localParty),W.serverLoot=!standalone&&zv(a),W.serverDrops=b,W.dropCap=b?p.cap??null:null,W.dropSeed=W.dropCap&&p.seed?p.seed:null,W.incenseNote="inc"in p&&p.inc?a.name:null;const T=b?(L=m.rare)==null?void 0:L.id:void 0;T&&(W.rareAsk=async()=>{const q=await tB();return q&&await Promise.race([re.loadSheets([T]).catch(()=>{}),new Promise(j=>window.setTimeout(j,15e3))]),q}),W.onDrop=W.dropCap?Qx:null;
@@ -16916,10 +16952,20 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   }
   W.charExp=new Iw(a,{jobCap:m.jobCap,jobRank:stageJobRank(s),jobExp:m.jobExp,count:m.story?1:t.count,charExp:m.charExp}),W.look={look:characterSpriteLook(a),equip:Qs(a),promotion:a.promotion,awakened:awakened$(a)},W.recomputeStats();
     if (raid) W.prepareRaid(a.promotion??a.job,raidTanks);
-    if (glastExpedition && hasGlastAdvancement(a)) W.charExp.jobCap = Wi(a);}if(OR(s,a.job),W.perksLeft=c?{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0}:_I(),W.perksMax={...W.perksLeft},W.jobLabel=Ju(a),yt=new J6(W,a.name,M,standalone&&!c&&!i&&!m.story&&!showGlastStory&&!m.arena&&!stageScript.worldRun&&!stageScript.guildWar&&s!==ANT_NEST_STAGE),n?Ot=createStandaloneCoop(W,a,n):!c&&!a.dev&&a.id!=="dev"&&Uc()&&(mu=new HG(Ac(),()=>({name:a.name,look:Yf(a),stage:s,secs:(W==null?void 0:W.time)??0}))),c||W.setDifficulty(showBiolabStory?{...An,easy:1}:m.story?An:t),!c&&!m.story?oW(e?.difficulty?.pace??W.difficulty.pace??1):W1(),W.storyRewards=()=>R3(a,s),(e&&$uP0Q&&standalone&&!n&&!c&&!W.serverDrops&&$pX.z4(a.id,e)&&$uP5Q(W,$pX.z4(a.id,e))),e?(W.restore(e),W._m7Q&&$uP0Q&&$resume9.has(e)&&$fr9.apply(W,$resume9.get(e),m=>{const d=stageEnemyDefinition(W.script,m.id);if(!d||d.boss)return;const u=new um(d,m.x,m.y,1,m.elite,W.enemyCollisions?.positionInitializer);W.entityLayer.addChild(u.view);W.enemies.push(u);return u})):W.openingDue=!c&&!m.story&&!W.script.arena,showGlastStory && (W.glastStory = new GlastHeimStory(W, { snapshot: e, character: a, assets: glastActors })),
+    if (glastExpedition && hasGlastAdvancement(a)) W.charExp.jobCap = Wi(a);}if(OR(s,a.job),W.perksLeft=c?{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0}:launchGem?{...launchGem.perks}:_I(),W.perksMax={...W.perksLeft},W.jobLabel=Ju(a),yt=new J6(W,a.name,M,standalone&&!c&&!i&&!m.story&&!showGlastStory&&!m.arena&&!stageScript.worldRun&&!stageScript.guildWar&&s!==ANT_NEST_STAGE),n?Ot=createStandaloneCoop(W,a,n):!c&&!a.dev&&a.id!=="dev"&&Uc()&&(mu=new HG(Ac(),()=>({name:a.name,look:Yf(a),stage:s,secs:(W==null?void 0:W.time)??0}))),c||W.setDifficulty(showBiolabStory?{...An,easy:1}:m.story?An:t),!c&&!m.story?oW(e?.difficulty?.pace??W.difficulty.pace??1):W1(),W.storyRewards=()=>R3(a,s),(e&&$uP0Q&&standalone&&!n&&!c&&!W.serverDrops&&$pX.z4(a.id,e)&&$uP5Q(W,$pX.z4(a.id,e))),e?(W.restore(e),W._m7Q&&$uP0Q&&$resume9.has(e)&&$fr9.apply(W,$resume9.get(e),m=>{const d=stageEnemyDefinition(W.script,m.id);if(!d||d.boss)return;const u=new um(d,m.x,m.y,1,m.elite,W.enemyCollisions?.positionInitializer);W.entityLayer.addChild(u.view);W.enemies.push(u);return u})):W.openingDue=!c&&!m.story&&!W.script.arena,showGlastStory && (W.glastStory = new GlastHeimStory(W, { snapshot: e, character: a, assets: glastActors })),
     showBiolabStory && (W.story = new BiolabStory(W, { ...labActors, palace })),
     e&&W.serverDrops&&(W.runLoot=[],W.runCards=[],W.runEggs=[]),e&&Ot&&W.dropHostedWorld(),e&&W.dropCap&&!W.onDrop&&(W.onDrop=Qx),i&&(W.replayMoves=i.moves??q1(i.runs??[]),W.endless&&(W.endless.scripted=i.picks??[]),W.endless&&i.autoPicks&&(W.endless.autoPicks=!0)),i&&!ec){const T=performance.now();for(let N=0;W.ticks<i.ticks&&N<i.ticks*2;N++)W.tick(Is.STEP);const q=W.stateHash(),j=i.checks.findIndex((N,D)=>W.checks[D]!==N);bE={ok:q===i.hash,hash:q,expected:i.hash,ticks:W.ticks,ms:Math.round(performance.now()-T),firstBadCheck:j<0?-1:(j+1)*$1},console.info("[replay]",bE)}
   if(joinSquad&&(localMvpHunt||!W.wbRun&&!W.script.worldRun))joinSquad(W);else if(joinSquad===false)W.events.onAnnounce("虛擬隊友載入失敗，本場單人出戰");
+  if(launchGem?.context){
+    const actual=resolvedGemEnvironment(a,{artifact:W.guildArtifact?.id??W.guildArtifact??null,perks:W.perksMax,pet:W.loadout?.pet??null,seals:W.sealedSkills});
+    const observed=gemEvidenceContext({stageId:W.stageId,difficulty:W.difficulty,_m7Q:{plan:launchGem.session.plan},soloSquad:W.soloSquad},{environment:actual,config:localPartyConfigKey(readPref("squad."+a.id,null)),ruleset:flowWeaponRules.learningRuleset()});
+    if(observed!==launchGem.context){
+      console.warn("Resolved gem actual battle mismatch");
+      const characterId=a.id;cl();gt("loading");
+      try{if(launchGem.sameAccount()){const hero=st(characterId),session=launchGem.session;await adjustResolvedGem(resolvedGemTools(hero,session,{},launchGem.sameAccount,null,true),hero,s,launchGem.difficulty,raid)}}catch(error){console.warn("Gem rollback deferred",error)}
+      ve("loading");if(launchGem.sameAccount())await os(characterId);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u689d\u4ef6\u5df2\u6539\u8b8a\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002");
+    }
+  }
   if (standalone && !i) {
     const game = W;
     leaveBattleExtensions = extensions.mount("battle", {
@@ -17078,7 +17124,7 @@ if (isStandaloneGame() && a && !e && W.stageId === Ou) {W.runCards.push(4147);W.
     const complete=()=>{bT(W.stageId,W.time),!e&&isStandaloneGame()&&!W.serverDrops&&(s.tracked=playerTools().finish(W,Ht,a,s.autoSale.points,s.received),(!useAtomic&&!y?.story&&!y?.storyOnly&&Ht.id!=="dev")&&(s.meritAward=awardRunMerit({storage:ds,keyFor:xa,notifyCloudCheckpoint},{kind:W.raid?"raid":(y?.season||y?.arena||W.wbRun)?"event":"expedition",win:!!a,time:W.time,difficultyMult:Dr(W.difficulty??An)}))),a&&(y!=null&&y.arena)&&(isStandaloneGame()?Promise.resolve(useAtomic?s.arenaPrize:grantStandaloneArenaPrize(Ht)):eB(Object.fromEntries(W.killsBy))).then(v=>{v==="sent"&&qe(d("¡Premio!"),"<p>"+(isStandaloneGame()?S("Has vencido a todos los jefes. Tu Baphomet Card [Premio] ya está en tus cartas.","You defeated every boss. Your Baphomet Card [Prize] is now in your cards.","你擊敗了所有頭目！Baphomet Card [獎品] 已放入你的卡片。","Você derrotou todos os chefes. Sua Carta Bafomé [Prêmio] já está nas suas cartas.","全てのボスを倒した！Baphomet Card [賞品] をカードに追加しました。"):d("Has vencido a todos los jefes. Tu Baphomet Card [Premio] te espera en el Cartero de Prontera."))+"</p>",[{label:d("Aceptar"),primary:!0}])}),W.serverDrops&&(n=yB(W.stageId,Object.fromEntries(W.killsBy),W.time,W.lootDisc(),W.dropCap?W.dropsOut():void 0,W.mvpDealt,C3(W))),n!=null&&n.gk&&((g=pt[W.stageId])!=null&&g.season)&&(o=n.gk,delete n.gk,t&&(n.gs=1));const b=ID();n&&b&&(n.pt=b);return render()};
     if(useAtomic){
       const learn=!e&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?
-        (hero,learningStorage)=>finishLocalFlowLearning(game,hero,!!a,{storage:ds,learningStorage,stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:true}):null;
+        (hero,learningStorage)=>finishLocalFlowLearning(game,hero,!!a,{storage:ds,learningStorage,gemEnvironment:resolvedGemEnvironment(original,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:true}):null;
       const merit=!e&&!y?.story&&!y?.storyOnly?{kind:W.raid?"raid":(y?.season||y?.arena||W.wbRun)?"event":"expedition",win:!!a,time:W.time,difficultyMult:Dr(W.difficulty??An)}:null;
       const operation=completeAtomicBattle(game,original,settlingHero,outcome,saleExclusions,removeCheckpoint,{learn,merit,arenaPrize:a&&!!y?.arena}).then(result=>{
         if(!result||W!==game||Ht!==original)return;
@@ -17087,7 +17133,7 @@ if (isStandaloneGame() && a && !e && W.stageId === Ou) {W.runCards.push(4147);W.
       pendingBattleSettlements.set(game,operation);
       return operation;
     }
-    s=Rw(Ht,outcome,saleExclusions,!e&&isStandaloneGame()&&!en()&&!W.serverDrops&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?()=>finishLocalFlowLearning(W,Ht,!!a,{storage:ds,stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:true}):null);
+    s=Rw(Ht,outcome,saleExclusions,!e&&isStandaloneGame()&&!en()&&!W.serverDrops&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?()=>finishLocalFlowLearning(W,Ht,!!a,{storage:ds,gemEnvironment:resolvedGemEnvironment(Ht,{artifact:W.guildArtifact?.id??W.guildArtifact??null,perks:W.perksMax,pet:W.loadout?.pet??null,seals:W.sealedSkills}),stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:true}):null);
     return complete();
   }
   return render();

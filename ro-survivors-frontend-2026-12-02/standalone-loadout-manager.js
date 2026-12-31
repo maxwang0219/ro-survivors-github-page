@@ -182,7 +182,7 @@ function professorAbyssPriorChoice(key,stage,rec,plan){
 const sniperBowIds=new Set([1701,1702,1704,1707,1708,1710,1711,1718,1722,1724,1734]);
 const sniperBow=(ctx,id)=>sniperBowIds.has(id)&&(!ctx.itemsRegistry?.[id]?.wtype||ctx.itemsRegistry[id].wtype==="활");
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
-import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision} from "./standalone-local-learning.js";
+import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision,localGemEvidence,localGemTrial,recordGemDecision,LOCAL_LEARNING_KEY} from "./standalone-local-learning.js";
 export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
   if(!trainingLearningEnabled()&&!hasLocalPending(hero.id))return false;
   return holdLocalTrial(hero,session,stage,diff,undefined,localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset);
@@ -497,23 +497,25 @@ export function focusJewelsForSlot(spec,mode,slot,catalog,hero=null,{preferHaste
 }
 export function alignFocusJewels(ctx,hero,spec,mode,history){
   if(!spec?.skill||!spec.skillIds?.includes(spec.skill)||!ctx.skillJewels?.lookup)return spec;
+  const actualPower=skillPower(ctx,spec.skill);
+  const gemPrimaryStats=spec.skill==="advanced_martyr"?["vit"]:wavePowerStats[actualPower]||spec.primaryStats;
+  spec={...spec,gemPrimaryStats};
   if(spec.verifiedGear&&Object.values(spec.verifiedGear).every(it=>it.jewels.every(k=>!ctx.parseJewel||ctx.parseJewel(k)))){
     // A hand-picked focus may supersede the full-kit skill. Only replace
     // named gems, keeping the original primary-stat sockets and proof intact.
     const testedJewels=Object.fromEntries(Object.entries(spec.verifiedGear).map(([slot,it])=>{
       let pair=it.jewels.slice();
-      if(skillGemSlots.has(slot)&&pair.some(key=>/^[ry]\./.test(key)&&key.split(".")[1]!==spec.skill)){
+      if(skillGemSlots.has(slot)&&(spec.verifiedFocus&&spec.verifiedFocus!==spec.skill||pair.some(key=>{
+        if(!/^[ry]\./.test(key))return false;const gem=ctx.parseJewel?.(key),native=ctx.skillJewels?.official;
+        return key.split(".")[1]!==spec.skill||native&&hero&&(!gem||!native.canCraft(hero,gem)||!native.canUse(hero,gem));
+      }))){
         pair=focusJewelsForSlot(spec,mode,slot,ctx.skillJewels,hero,{forceDefault:true,preferHaste:true});
       }
       return [slot,pair];
     }));
     return {...spec,focusGemAligned:spec.skill+"/"+mode,testedJewels};
   }
-  const actualPower=skillPower(ctx,spec.skill);
-  // Fallback stats follow the real selected attack even when a manually
-  // chosen MVP skill differs from the original guide's stat family.
-  const gemPrimaryStats=spec.skill==="advanced_martyr"?["vit"]:wavePowerStats[actualPower]||spec.primaryStats;
-  spec={...spec,gemPrimaryStats};
+  // Fallback stats follow the real selected attack even when a manually chosen skill differs.
   const saturated=history?.n>=3&&ctx.stats?.(hero)?.areaMult>=1.85&&history.style==="攻擊"&&!history.waveSlow&&
     !(history.revives>0)&&(ctx.stats?.(hero)?.haste??Infinity)<1;
   const gems={...spec.testedJewels},tuned={...spec.calibration?.tuned};
@@ -559,6 +561,7 @@ export function reconcileFocusSockets(ctx,hero,spec,mode,stock,take){
     for(let k=0;k<n;k++){
       const current=row[k],want=desired[k];
       if(!want||isLegal(current,want))continue;
+      if(gemLocked(item)){missing.push((SLOT_LABELS[slot]||slot)+" "+want+"（寶石已鎖定）");continue;}
       if(current)stock[current]=(stock[current]||0)+1;
       row[k]=null;holes.push({row,k,current,want,slot});
     }
@@ -1839,170 +1842,162 @@ function reviewGain(ctx,spec,rows,a,b,slot){
 // five matching outcomes; a new trial needs a fresh fingerprint thereafter.
 // One reversible gem experiment per verified kit. No new save fields: reconstruct
 // the baseline and trial fingerprints from the actual equipment and run history.
+// Static native-panel comparison, not predicted combat DPS. Include the DR cap
+// and the effective value of both flat and maximum-HP-based recovery.
+export function gemLife(s){
+  if(!Number.isFinite(s?.maxHp)||s.maxHp<=0||!Number.isFinite(s.damageReduction))return null;
+  const incoming=1-Math.max(0,Math.min(.6,s.damageReduction));
+  const regen=Math.max(0,s.regen||0)+Math.max(0,s.regen5||0)/5+Math.max(0,s.regenPct5||0)*s.maxHp/5;
+  return {hp:s.maxHp,ehp:s.maxHp/incoming,recovery:regen/incoming,life30:(s.maxHp+30*regen)/incoming};
+}
+const gemExactContext=ctx=>typeof ctx.gemEvidenceContext==="string"&&/^[0-9a-f]{16}$/.test(ctx.gemEvidenceContext)?ctx.gemEvidenceContext:null;
+const gemSampleValid=r=>Number.isFinite(r?.time)&&r.time>=30&&Number.isFinite(r.dps)&&r.dps>0&&Number.isSafeInteger(r.kills)&&r.kills>=0&&
+  [r.deaths,r.revives,r.shield,r.allyDown].every(n=>Number.isSafeInteger(n)&&n>=0)&&(r.win===0||r.win===1||typeof r.win==="boolean");
+const gemClean=r=>gemSampleValid(r)&&!!r.win&&!r.deaths&&!r.revives&&!r.shield&&!r.allyDown;
+const gemMean=(rs,key)=>rs.reduce((n,r)=>n+r[key],0)/rs.length;
+const gemKillRate=rs=>rs.reduce((n,r)=>n+r.kills/r.time,0)/rs.length;
+const gemShare=(rs,id)=>rs.length&&rs.every(r=>Array.isArray(r.top)&&r.top.some(([k,v])=>k===id&&Number.isFinite(v)&&v>=0&&v<=100))?
+  rs.reduce((n,r)=>n+r.top.find(([k])=>k===id)[1],0)/(100*rs.length):0;
+const gemDeclined=(trial,baseline,mode)=>trial.some(r=>!gemClean(r))||trial.length>=3&&baseline.length>=3&&(
+  gemMean(trial,"dps")<.98*gemMean(baseline,"dps")||mode!=="boss"&&(gemMean(trial,"time")>1.05*gemMean(baseline,"time")||gemKillRate(trial)<.95*gemKillRate(baseline)));
+const gemNoBenefit=(trial,base,mode)=>trial.length>=5&&trial.every(gemClean)&&gemMean(trial,"dps")<1.02*gemMean(base,"dps")&&
+  (mode==="boss"||gemMean(trial,"time")>.98*gemMean(base,"time")&&gemKillRate(trial)<1.02*gemKillRate(base));
+const gemLocked=it=>!!(it?.locked||it?.socketLocked||it?.jewelLocked||it?.gemLocked);
+function gemFocusGain(ctx,spec,before,after,beforeMods,afterMods){
+  const focus=spec.skill,power=skillPower(ctx,focus),mastery=usesMastery(ctx,spec);
+  const a=attackPower(before,power),b=attackPower(after,power);
+  if(!(a>0&&b>0)||![before.critChance,before.critMult,after.critChance,after.critMult,before.haste,after.haste].every(Number.isFinite))return null;
+  const m1=beforeMods?.[focus]||{},m2=afterMods?.[focus]||{};
+  const speed=(s,m)=>1+Math.max(0,(s.haste||0)+(m.cd||0));
+  const timing=spellTiming(ctx.skillRegistry?.[focus]);
+  const period=(s,m)=>{const cd=(timing?.cd||1)/speed(s,m);return cd+(timing?timing.cast*Math.max(0,1-(s.dex||0)/timing.dex)*Math.max(0,1-(s.ext?.darkIllusion||0))/(1+Math.max(0,s.castHaste||0)):0)};
+  const crit=s=>expectedCrit(s,s.critChance,s.critMult,mastery);
+  const output=b/a*(after.damageMult||1)/(before.damageMult||1)*crit(after)/crit(before)*period(before,m1)/period(after,m2)*
+    (1+(m2.dmg||0))/(1+(m1.dmg||0))*martyrBase(focus,after.maxHp)/martyrBase(focus,before.maxHp);
+  return Number.isFinite(output)&&output>0?output-1:null;
+}
+function gemHasCoverage(ctx,spec){
+  const tags=ctx.skillRegistry?.[spec.skill]?.tags||[],recipe=ctx.skillJewels?.official?.lookup?.(spec.skill);
+  return tags.includes("area")||recipe?.utils?.includes("area");
+}
+// Exact-context local evidence and a device receipt are required for every
+// learning swap. Historic cloud summaries may be displayed, never authorize it.
 export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.get(history)||[]){
   if(!spec.verifiedGear||!ctx.stats||!stock||!ctx.parseJewel||!spec.skillIds?.includes(spec.skill))return;
-  if(!readPref("autoSockets",true)||!trainingLearningEnabled())return;
-  const stage=(mode==="raid"?ctx.raidStage:null)||ctx.flowStage||history?.stage;
-  const live=ctx.session?.plan;
-  if(!stage||live&&(live.focus!==spec.skill||live.deity!==spec.deity||
-    live.skills?.length!==spec.skillIds.length||!spec.skillIds.every(id=>live.skills.includes(id))))return;
-  const byId=new Map(hero.inventory.map(it=>[it.uid,it]));
-  const slots=[],changes=[];
+  const focus=spec.skill,stage=(mode==="raid"?ctx.raidStage:null)||ctx.flowStage||history?.stage,live=ctx.session?.plan;
+  if(!stage||live&&(live.focus!==focus||live.deity!==spec.deity||live.skills?.length!==spec.skillIds.length||!spec.skillIds.every(id=>live.skills.includes(id))))return;
+  const storage=ctx.learningStorage??ctx.storage,context=gemExactContext(ctx),manual=ctx.session?.manualSkills||live?.editedSkills;
+  const native=ctx.skillJewels?.official,primary=(spec.skill==="advanced_martyr"?["vit"]:wavePowerStats[skillPower(ctx,focus)]||spec.gemPrimaryStats||spec.primaryStats||[]).filter(x=>ATTRS.includes(x));
+  const byId=new Map(hero.inventory.map(it=>[it.uid,it])),slots=[],changes=[];
   for(const [slot,g] of Object.entries(spec.verifiedGear)){
-    const it=byId.get(hero.equipped[slot]);
-    if(!it||it.itemId!==g.id||it.jewels?.length!==g.jewels.length)return;
-    for(const [i,base] of g.jewels.entries()){
+    const it=byId.get(hero.equipped[slot]),basePair=recommendedJewelsForSlot({...spec,gemTrial:null},mode,slot,ctx.skillJewels);
+    if(!it||it.itemId!==g.id||it.jewels?.length!==basePair.length)return;
+    for(const [i,base] of basePair.entries()){
       const key=it.jewels[i],h={slot,it,i,key,base};
-      if(/^[ry]\./.test(base)&&base.split(".")[1]!==spec.skill)return;
       if(!key?.endsWith(".4")||!base?.endsWith(".4"))return;
-      slots.push(h);
-      if(key!==base)changes.push(h);
+      slots.push(h);if(key!==base)changes.push(h);
     }
   }
   if(changes.length>1)return;
-  const locked=h=>h.it.locked||h.it.socketLocked||h.it.jewelLocked||h.it.gemLocked;
-  const copy=(h,key)=>{
-    const jewels=h.it.jewels.slice();jewels[h.i]=key;
-    return {...hero,inventory:hero.inventory.map(it=>it===h.it?{...it,jewels}:it)};
+  const decision=(h,key,note)=>({slot:h.slot,i:h.i,key,note:(SLOT_LABELS[h.slot]||h.slot)+" · "+note});
+  const copy=(h,key)=>({...hero,inventory:hero.inventory.map(it=>it===h.it?{...it,jewels:it.jewels.map((v,i)=>i===h.i?key:v)}:it)});
+  const legal=(h,key)=>{
+    const gem=ctx.parseJewel(key);if(!gem||!key.endsWith(".4"))return false;
+    const [color,what,util]=key.split(".");
+    if(color==="g")return ATTRS.includes(what)&&primary.includes(what);
+    if(color==="b")return bodySlots.includes(h.slot)&&["hp","dr"].includes(what);
+    if(color==="o")return h.slot.startsWith("head_")&&["crit","critDmg","cd","area"].includes(what);
+    if(!native||what!==focus||!native.canCraft(hero,gem)||!native.canUse(hero,gem))return false;
+    const recipe=native.lookup?.(focus);
+    return color==="r"&&["weapon","shield"].includes(h.slot)&&recipe?.dmg||color==="y"&&h.slot.startsWith("acc")&&recipe?.utils?.includes(util);
   };
-  const fingerprint=buildSignature(hero),skills=spec.skillIds;
-  const matched=rows.filter(r=>r.mode===mode&&r.stage===stage&&r.activeSkills?.length===skills.length&&
-    skills.every(id=>r.activeSkills.includes(id))).sort((a,b)=>b.at-a.at);
-  const latest=matched.find(r=>r.build===fingerprint);
-  const samples=hash=>latest?matched.filter(r=>r.build===hash&&r.distance===latest.distance&&r.teamMode===latest.teamMode&&rowKey(r)===rowKey(latest)):[];
-  const current=samples(fingerprint),recent=current.slice(0,5);
-  const mean=(a,k)=>a.reduce((n,r)=>n+r[k],0)/a.length;
-  const worse=(a,b)=>a.length>=3&&b.length>=3&&(mean(a,"dps")<.98*mean(b,"dps")||
-    mode!=="boss"&&mean(a,"seconds")>1.05*mean(b,"seconds"));
-  const decision=(h,key,note)=>({slot:h.slot,i:h.i,key,note:SLOT_LABELS[h.slot]+" · "+note});
-  const native=ctx.skillJewels?.official,focus=spec.skill;
-  const legal=key=>{
-    const gem=ctx.parseJewel(key);
-    return gem&&(!/^[ry]\./.test(key)||gem.what===focus&&native?.canCraft(hero,gem)&&native.canUse(hero,gem));
-  };
-  const primary=spec.gemPrimaryStats||spec.primaryStats||[];
+  const group=(h,hash=context)=>hash?localGemEvidence(h,{mode,stage,focus,deity:spec.deity,context:hash},storage)[0]:null;
+  const recent=g=>g?.samples?.slice(-5)||[];
+  const stable=g=>!g?.invalid&&recent(g).length===5&&recent(g).every(gemClean);
+  const receipt=localGemTrial(hero,{focus,deity:spec.deity},storage);
+  if(changes.length){
+    const h=changes[0],hold=note=>decision(h,h.key,note);
+    const legacy=localRangeGemTrial(hero,focus,spec.deity,storage);
+    if(!receipt&&legacy&&legacy.slot===h.slot&&legacy.index===h.i&&h.base==="o.area.4"&&h.key==="o.critDmg.4"&&!gemLocked(h.it)&&!manual){
+      if(ctx.deferResolvedGemTrial)return hold("等待實際關卡與隊伍確認");
+      return stock[h.base]>0&&legal(h,h.base)?{...decision(h,h.base,"舊版試換紀錄已失效，恢復原寶石"),rangeAction:"rollback"}:hold("原寶石不足，保留目前寶石");
+    }
+    if(gemLocked(h.it)||!receipt||receipt.slot!==h.slot||receipt.index!==h.i||receipt.base!==h.base||receipt.key!==h.key||manual)
+      return hold("手動或鎖定寶石，保持原樣");
+    if(ctx.deferResolvedGemTrial)return hold("等待實際關卡與隊伍確認");
+    const act=(key,note,gemAction)=>({...decision(h,key,note),gemAction,base:h.base,focus,deity:spec.deity,mode:receipt.mode,stage:receipt.stage,context:receipt.context});
+    const revert=note=>stock[h.base]>0&&legal(h,h.base)?act(h.base,note,"rollback"):hold("原寶石不足或不合法，保留目前寶石");
+    if(ctx.rollbackOnly||!context||receipt.context!==context)return revert("實際關卡或隊伍改變，恢復原寶石");
+    const base=group(copy(h,h.base)),trial=group(hero);
+    if(!stable(base))return revert("原基準證據失效或已清除，恢復原寶石");
+    if(trial?.invalid)return revert("試換證據無效，恢復原寶石");
+    if(!trial)return hold("尚無足夠相同條件的試換結果");
+    const b=recent(base),t=recent(trial).filter(r=>r.trial===receipt.token);
+    if(gemDeclined(t,b,mode))return revert("試換後生存、破盾或輸出惡化，恢復原寶石");
+    if(!(h.base.startsWith("b.")&&h.key.startsWith("b.")&&Number.isFinite(receipt.defensiveBenefit)&&receipt.defensiveBenefit>.01)&&gemNoBenefit(t,b,mode))return revert("試換五場未達改善門檻，恢復原寶石");
+    if(t.length===5&&t.every(gemClean)&&receipt.status!=="accepted")return act(h.key,"相同條件五場改善，保留已驗證寶石","accept");
+    return hold(receipt.status==="accepted"?"相同條件已驗證寶石":"單孔試換中，等待實際戰績");
+  }
+  if(ctx.rollbackOnly||ctx.deferResolvedGemTrial||!context||manual||receipt||!trainingLearningEnabled()||!readPref("autoSockets",true)||hasLocalPending(hero.id,storage))return;
+  const proof=group(hero);if(!stable(proof))return;
+  const baseline=recent(proof),share=gemShare(baseline,focus),before=ctx.stats(hero),life=gemLife(before);
+  if(!life)return;
+  const beforeMods=ctx.gemSkillStats?.(hero),recipe=native?.lookup?.(focus),coverage=gemHasCoverage(ctx,spec);
+  const rates=baseline.map(r=>r.kills/r.time),sorted=rates.slice().sort((a,b)=>a-b),mid=sorted[2]||0;
+  const coverageStable=mode!=="boss"&&mid>0&&rates.every(x=>x>=.85*mid)&&share>=.35;
+  const lowCoverage=mode!=="boss"&&mid>0&&(rates[3]+rates[4])/2<.85*Math.max(mid,(rates[0]+rates[1])/2);
   const options=h=>{
     if(bodySlots.includes(h.slot)&&h.base.startsWith("b."))return ["b.hp.4","b.dr.4",...primary.map(id=>"g."+id+".4")];
     if(h.base.startsWith("o."))return ["o.crit.4","o.critDmg.4","o.cd.4",...(mode==="boss"?[]:["o.area.4"])];
-    if(h.base.startsWith("y."+focus+".")&&mode!=="boss")return ["y."+focus+".haste.4","y."+focus+".area.4"];
+    if(["weapon","shield"].includes(h.slot)&&/^[rg]\./.test(h.base)&&recipe?.dmg)return ["r."+focus+".4",...primary.map(id=>"g."+id+".4")];
+    if(h.slot.startsWith("acc")&&/^[yg]\./.test(h.base))return [...(recipe?.utils||[]).filter(u=>u==="haste"||u==="area"&&mode!=="boss"&&!spec.cooldownOnly).map(u=>"y."+focus+"."+u+".4"),...primary.map(id=>"g."+id+".4")];
     return [];
   };
-  const rangeScope=abbeyRangeGemProfile(mode,stage,focus);
-  // No actual upcoming World context is available in generic NPC preview.
-  // Do not infer it from saved party choices or the most recent group.
-  const exactContext=typeof ctx.rangeGemContext==="string"&&/^[0-9a-f]{16}$/.test(ctx.rangeGemContext)?ctx.rangeGemContext:null;
-  const rangeOptions={mode,stage,focus,deity:spec.deity,tier:ctx.raidTier??history?.tier,
-    distance:live?.distance??latest?.distance,config:localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset:ctx.learningRuleset?.()||""};
-  const rangeGroups=(c,context=exactContext)=>rangeScope&&context?localRangeGemEvidence(c,{...rangeOptions,context},ctx.learningStorage):[];
-  const metric=r=>Number.isFinite(r.time)&&r.time>=30&&Number.isFinite(r.dps)&&r.dps>0&&Number.isSafeInteger(r.kills)&&r.kills>0&&
-    [r.deaths,r.revives,r.shield,r.allyDown].every(n=>Number.isSafeInteger(n)&&n>=0);
-  const safeRange=r=>metric(r)&&r.win===1&&!r.deaths&&!r.revives&&!r.shield&&!r.allyDown;
-  const rangeStable=g=>{
-    const rs=g?.samples?.slice(-5)??[];
-    if(rs.length!==5||!rs.every(safeRange))return false;
-    const rates=rs.map(r=>r.kills/r.time),mid=rates.slice().sort((a,b)=>a-b)[2];
-    return rates.every(x=>x>=.85*mid)&&rs.every(r=>r.top?.some(([id,pct])=>id===focus&&pct>=35));
-  };
-  const rangeDeclined=(trial,baseline)=>{
-    if(trial.some(r=>!safeRange(r)))return true;
-    if(trial.length<3||baseline.length<3)return false;
-    const avg=(rs,key)=>mean(rs,key),rate=rs=>rs.reduce((n,r)=>n+r.kills/r.time,0)/rs.length;
-    return avg(trial,"dps")<.98*avg(baseline,"dps")||avg(trial,"time")>1.05*avg(baseline,"time")||rate(trial)<.95*rate(baseline);
-  };
-  const rangeTrial=changes.length===1&&rangeScope&&changes[0].base==="o.area.4"&&changes[0].key==="o.critDmg.4";
-  if(rangeTrial){
-    const h=changes[0];if(locked(h))return decision(h,h.key,"寶石已鎖定，保留原樣");if(!legal(h.key))return;
-    // Unknown/legacy deviations might be manual. Only a device-local receipt
-    // of our own staged one-gem swap authorizes automatic rollback.
-    const marker=localRangeGemTrial(hero,focus,spec.deity,ctx.learningStorage);
-    if(!marker||marker.slot!==h.slot||marker.index!==h.i||ctx.session?.manualSkills||live?.editedSkills)
-      return decision(h,h.key,"範圍寶石為手動或舊有配置，保留原樣");
-    const rollback=note=>stock[h.base]>0&&legal(h.base)?{...decision(h,h.base,note),rangeAction:"rollback"}:decision(h,h.key,"原範圍寶石庫存不足，保留現有配置");
-    if(!exactContext||marker.context!==exactContext)return rollback("實戰環境已變更，恢復原範圍寶石");
-    const trial=rangeGroups(hero)[0],base=rangeGroups(copy(h,h.base))[0];
-    if(!rangeStable(base)||!trial||trial.at<=base.at)return decision(h,h.key,"範圍試換：等待同環境實戰證據");
-    const baseline=base.samples.slice(-5),current=trial.samples.slice(-5);
-    const insufficientBenefit=current.length>=5&&current.every(safeRange)&&
-      mean(current,"dps")<1.02*mean(baseline,"dps")&&mean(current,"time")>.98*mean(baseline,"time");
-    if(trial.invalid||rangeDeclined(current,baseline)||insufficientBenefit)return rollback("範圍試換未達標，恢復原範圍寶石");
-    return decision(h,h.key,"範圍試換：同環境驗證中");
-  }
-  if(!latest)return;
-  if(changes.length){
-    const h=changes[0];
-    if(locked(h)||!options(h).includes(h.key)||!legal(h.key))return;
-    const past=samples(buildSignature(copy(h,h.base))).slice(0,5);
-    // Do not undo an unrelated manual edit without evidence of the parent kit.
-    if(!past.length||past[0].at>=current[0].at)return decision(h,h.key,"保留現有配石");
-    if((recent.some(r=>!r.win||r.deaths>0||r.revives>0||r.shieldMiss>0)||worse(recent,past))&&stock[h.base]>0&&legal(h.base))
-      return decision(h,h.base,"戰績惡化，回復原寶石");
-    return decision(h,h.key,"保留單孔調整");
-  }
-  if(recent.length<5||!recent.every(cleanRun))return;
-  const before=ctx.stats(hero),mastery=skills.includes("advanced_katar_mastery");
-  const life=s=>s.maxHp/(1-Math.min(.6,s.damageReduction));
-  const crit=s=>expectedCrit(s,s.critChance,s.critMult,mastery);
-  const power=skillPower(ctx,focus),recipe=native?.lookup?.(focus);
-  const total=recent.reduce((n,r)=>n+r.total,0);
-  const share=total>0&&recent.every(r=>r.total>0&&Array.isArray(r.sums))?
-    recent.reduce((n,r)=>n+r.sums.reduce((a,[id,v])=>a+(id===focus?v:0),0),0)/total:0;
-  const slow=mode!=="boss"&&wavePressure(current.slice(0,6),{crowd:1});
-  const coverage=slow&&recipe?.utils.includes("area")&&share>=.35;
-  let best=.01,pick,areaTrial;
-  const seen=new Set();
-  for(const h of slots){
-    if(locked(h)||seen.has(h.key))continue;
-    seen.add(h.key);
+  let best=.01,pick;const seen=new Set();
+  for(const h of slots){if(gemLocked(h.it))continue;
     for(const key of options(h)){
-      if(key===h.key||!(stock[key]>0)||!legal(key))continue;
-      const candidate=copy(h,key);
-      const past=samples(buildSignature(candidate)).slice(0,5);
-      if(past.some(r=>!cleanRun(r))||worse(past,recent))continue;
-      const after=ctx.stats(candidate);
+      if(key===h.key||!(stock[key]>0)||!legal(h,key))continue;
+      const signature=h.key+"/"+key+"/"+(ctx.jewelMultiplier?.(h.it.itemId)??1);
+      if(seen.has(signature))continue;seen.add(signature);
+      const candidate=copy(h,key),past=group(candidate);if(past&&(past.invalid||gemDeclined(past.samples,baseline,mode)||!(h.base.startsWith("b.")&&key.startsWith("b."))&&gemNoBenefit(past.samples,baseline,mode)))continue;
+      const after=ctx.stats(candidate),nextLife=gemLife(after);if(!nextLife)continue;
+      const wantsSkill=/^[ry]\./.test(key)||/^[ry]\./.test(h.key),afterMods=ctx.gemSkillStats?.(candidate);
+      if(wantsSkill&&(!beforeMods||!afterMods||share<.35))continue;
+      const output=gemFocusGain(ctx,spec,before,after,beforeMods,afterMods),area=Number.isFinite(after.areaMult)&&before.areaMult>0?after.areaMult/before.areaMult:1;
+      const damageGain=output===null?0:share*output;
       let gain,note;
       if(key.startsWith("b.")){
-        if(mode==="boss"&&focus!=="advanced_martyr")continue;
-        gain=life(after)/life(before)-1;
-        note="比較 HP 與減傷後提高有效生命";
+        const burst=nextLife.ehp/life.ehp-1,sustain=nextLife.life30/life.life30-1;
+        // HP scaling is additional output, not just a defensive improvement.
+        if(burst<0||sustain<-.01||focus==="advanced_martyr"&&output!==null&&output<0)continue;
+        gain=(mode==="boss"?.35:1)*Math.min(burst,Math.max(0,sustain))+(focus==="advanced_martyr"?damageGain:0);
+        note="有效生命、減傷上限與持續回血比較";
       }else{
-        if(!(share>0&&share<=1.001))continue;
+        if(share<.35||output===null||nextLife.ehp<life.ehp*(mode==="boss"?.96:.97)||nextLife.life30<life.life30*(mode==="boss"?.96:.97))continue;
         if(key.startsWith("g.")){
-          if(focus==="advanced_martyr"||!power||!(attackPower(before,power)>0)||life(after)<life(before)*(mode==="boss" ? .96 : .97))continue;
-          gain=share*(attackPower(after,power)/attackPower(before,power)-1);
-          note="生存穩定，改用主屬性";
+          if(focus==="advanced_martyr")continue;
+          gain=damageGain;note="依專注技能實際主屬與傷害占比比較";
         }else if(key.startsWith("o.")){
-          if(h.key==="o.area.4"){
-            if(!rangeScope||!exactContext||ctx.session?.manualSkills||live?.editedSkills||key!=="o.critDmg.4"||slow||share<.35||hasLocalPending(hero.id,ctx.learningStorage)||
-              !Number.isFinite(before.areaMult)||!(before.areaMult>0)||!Number.isFinite(after.areaMult)||
-              after.areaMult/before.areaMult<.94)continue;
-            const base=rangeGroups(hero)[0];
-            if(!rangeStable(base))continue;
-            const prior=rangeGroups(candidate).find(g=>g.context===base.context);
-            if(prior&&(prior.invalid||rangeDeclined(prior.samples,base.samples.slice(-5))||prior.samples.length>=5&&
-              mean(prior.samples,"dps")<1.02*mean(base.samples.slice(-5),"dps")&&mean(prior.samples,"time")>.98*mean(base.samples.slice(-5),"time")))continue;
-            gain=crit(after)/crit(before)*(1+after.haste)/(1+before.haste)-1;
-            note="同機體五場穩定，單顆範圍換爆傷試驗";
-            if(gain>best){best=gain;pick={...decision(h,key,note),rangeAction:"start",context:exactContext,focus,deity:spec.deity}}
-            continue;
+          if(h.key==="o.area.4"&&key!==h.key){
+            if(!abbeyRangeGemProfile(mode,stage,focus)||!coverageStable||lowCoverage||key!=="o.critDmg.4"||area<.94)continue;
           }
-          if(key==="o.area.4"&&!coverage)continue;
-          gain=crit(after)/crit(before)*(1+after.haste)/(1+before.haste)*
-            (coverage?after.areaMult/before.areaMult:1)-1;
-          note=key==="o.area.4"?"清怪變慢，擴大範圍":"比較爆擊期望與冷卻";
+          if(key==="o.area.4"&&(!coverage||!lowCoverage))continue;
+          gain=damageGain+(key==="o.area.4"?Math.max(0,area-1)*share:0);
+          note="爆擊期望、爆傷、冷卻與實際清怪覆蓋比較";
         }else{
-          // Yellow utility is skill-specific, outside the global stats block.
-          if(spec.cooldownOnly||!coverage||!key.endsWith(".area.4")||h.key!=="y."+focus+".haste.4"||
-            slots.some(x=>x.key===key)||!(before.haste>=1))continue;
-          areaTrial=decision(h,key,"主攻清怪速度下降，試換一顆範圍");continue;
+          const areaGem=key.includes(".area.");
+          if(areaGem&&(!coverage||!lowCoverage||spec.cooldownOnly))continue;
+          const beforeArea=beforeMods?.[focus]?.area||0,afterArea=afterMods?.[focus]?.area||0;
+          if(!areaGem&&h.key.includes(".area.")&&(!coverageStable||lowCoverage||(1+afterArea)/(1+beforeArea)<.94))continue;
+          gain=damageGain+(areaGem?Math.max(0,(1+afterArea)/(1+beforeArea)-1)*share:0);
+          note="原生專注技能傷害、冷卻及範圍配方比較";
         }
       }
-      if(gain>best){best=gain;pick=decision(h,key,note)}
+      if(Number.isFinite(gain)&&gain>best){best=gain;pick={...decision(h,key,note),gemAction:"start",base:h.base,focus,deity:spec.deity,mode,stage,context,defensiveBenefit:key.startsWith("b.")&&h.base.startsWith("b.")?gain:null};}
     }
   }
-  return areaTrial||pick;
+  return pick;
 }
-
-
 export function reviewCardPlan(ctx,hero,job,mode,spec,plan,history,rows=reviewRuns.get(history)||[]){
   const stage=(mode==="raid"?ctx.raidStage:null)||ctx.flowStage||history?.stage;
   const rule=reviewRule(job,mode,spec,stage);
@@ -3938,10 +3933,10 @@ function localFlow(hero,session,storage){
   return {job:job.id,mode,rec,spec,managed:!!session?.plan&&!session.manualSkills&&!session.plan.editedSkills&&
     !rec.manualPick&&managedSkills({session},rec,spec)};
 }
-export function startLocalFlowLearning(game,hero,storage,environment,stageTitle,ruleset=""){
+export function startLocalFlowLearning(game,hero,storage,environment,stageTitle,ruleset="",gemEnvironment){
   if(!game?._m7Q||!hero?.id||!trainingLearningEnabled()&&!hasLocalPending(hero.id))return;
   const flow=localFlow(hero,game._m7Q,storage);
-  if(flow)beginLocalLearning(game,hero,{job:flow.job,mode:flow.mode},{build:buildSignature(hero),environment,stageTitle,ruleset,config:localPartyConfigKey(readPref("squad."+hero.id,null))});
+  if(flow)beginLocalLearning(game,hero,{job:flow.job,mode:flow.mode},{build:buildSignature(hero),environment,stageTitle,ruleset,gemEnvironment,config:localPartyConfigKey(readPref("squad."+hero.id,null))});
 }
 const localProtectedCards=new Set([4144,4384,4386,4109,4115,4318,4625,4166,4168,4299,4136,4146,4190]);
 const localReviewSlots=new Set(["head_top","head_mid","head_low","weapon","shield","armor","garment","shoes","acc1","acc2"]);
@@ -4074,10 +4069,10 @@ export function finishLocalFlowLearning(game,hero,won,ctx){
   return settleLocalLearning(game,hero,won,{
     socketCard:ctx.socketCard,
     legal:(h,t,id)=>legalLocalCard({...ctx,session:game._m7Q},h,t,id),
-    managed:()=>flow.managed&&!activeRangeGemVariant(hero,flow,game._m7Q.plan,game.stageId)&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
+    managed:()=>flow.managed&&!localGemTrial(hero,{focus:game._m7Q.plan.focus,deity:game._m7Q.plan.deity},ctx.learningStorage??ctx.storage)&&!activeRangeGemVariant(hero,flow,game._m7Q.plan,game.stageId)&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
     manualChanged:()=>!flow.managed,
     choose:(h,_,samples,allowed)=>chooseLocalCardTrial({...ctx,session:game._m7Q},h,flow,samples,allowed),
-  },{storage:ctx.learningStorage,deferDone:!!ctx.learningStorage,enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});
+  },{storage:ctx.learningStorage,gemEnvironment:ctx.gemEnvironment,deferDone:!!ctx.learningStorage,enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});
 }
 function renderLocalLearning(host,id,node){
   const box=node(host,"details");
@@ -4252,10 +4247,74 @@ function withLoadoutDraft(ctx,target,run) {
   }catch(error){return restore(error)}
 }
 
+// Final resolved launch preflight: exactly one socket, no card/gear/talent/stat
+// changes and no skill-plan rewrite. A start receipt is durable before the
+// inventory commit, and restored if the inventory commit fails.
+export function adjustResolvedGem(ctx,hero,stage,diff,raid=false){
+  if(ctx.preview||!hero?.id||!ctx.session?.plan||!ctx.readAccount)return false;
+  const device=ctx.learningStorage??ctx.storage??globalThis.localStorage;
+  const plan=ctx.session.plan,manual=ctx.session.manualSkills||plan.editedSkills;
+  let stagedReceipt=null;
+  const restore=()=>{if(!stagedReceipt)return;try{
+    const [before,after]=stagedReceipt;if(device.getItem(LOCAL_LEARNING_KEY)!==after)return;
+    if(before==null)device.removeItem(LOCAL_LEARNING_KEY);else device.setItem(LOCAL_LEARNING_KEY,before);
+  }catch{}};
+  const execute=(safe,draft)=>{
+    const local={...safe,learningStorage:device,deferResolvedGemTrial:false,flowStage:stage,raidStage:raid?stage:undefined};
+    const receipt=localGemTrial(draft,{focus:plan.focus,deity:plan.deity},device),context=gemExactContext(local);
+    const account=safe.readAccount(),stock=account?.jewels;
+    if(!stock)return false;
+    let move;
+    const legacy=!receipt&&localRangeGemTrial(draft,plan.focus,plan.deity,device);
+    if(!manual&&legacy){
+      const item=draft.inventory.find(it=>it.uid===draft.equipped[legacy.slot]);
+      if(!item||gemLocked(item)||item.jewels?.[legacy.index]!==legacy.key||!(stock[legacy.base]>0)||!ctx.parseJewel?.(legacy.base))return false;
+      move={rangeAction:"rollback",slot:legacy.slot,i:legacy.index,key:legacy.base,note:"舊版試換紀錄已失效，恢復原寶石"};
+    }else if(!manual&&receipt&&(ctx.rollbackOnly||!context||receipt.context!==context)){
+      const item=draft.inventory.find(it=>it.uid===draft.equipped[receipt.slot]);
+      const gem=ctx.parseJewel?.(receipt.base),native=ctx.skillJewels?.official;
+      if(!item||gemLocked(item)||item.jewels?.[receipt.index]!==receipt.key||!(stock[receipt.base]>0)||!gem||
+        (/^[ry]\./.test(receipt.base)&&(!native?.canCraft(draft,gem)||!native.canUse(draft,gem))))return false;
+      move={gemAction:"rollback",slot:receipt.slot,i:receipt.index,key:receipt.base,base:receipt.base,focus:receipt.focus,deity:receipt.deity,mode:receipt.mode,stage:receipt.stage,context:receipt.context,note:"實際關卡或隊伍改變，恢復原寶石"};
+    }else{
+      if(ctx.rollbackOnly)return false;
+      const flow=localFlow(draft,safe.session,safe.storage),key=flow?.job+"/"+flow?.mode+(raid?"/"+stage:"");
+      if(!flow||raid!== (flow.mode==="raid"))return false;
+      const byId=new Map(draft.inventory.map(it=>[it.uid,it]));
+      const row=Object.entries({...VERIFIED_LOADOUTS,...VERIFIED_ALTERNATIVES}).find(([k,r])=>(k===key||k.startsWith(key+"/"))&&
+        r.focus===plan.focus&&r.deity===plan.deity&&r.skills.length===plan.skills?.length&&r.skills.every(id=>plan.skills.includes(id))&&
+        Object.keys(r.gear).length===Object.values(draft.equipped).filter(Boolean).length&&Object.entries(r.gear).every(([slot,g])=>byId.get(draft.equipped[slot])?.itemId===g.id))?.[1];
+      if(!row)return false;
+      const spec=alignFocusJewels(local,draft,{...flow.spec,skill:plan.focus,deity:plan.deity,skillIds:plan.skills.slice(),
+        verifiedGear:row.gear,verifiedFocus:row.focus,gear:Object.fromEntries(Object.entries(row.gear).map(([s,g])=>[s,[g.id]])),twoHand:!row.gear.shield,
+        primaryStats:row.primary,secondaryStats:row.secondary,cooldownOnly:flow.mode==="boss"},flow.mode);
+      move=reviewGemPlan(local,draft,flow.mode,spec,{stage},stock,[]);
+    }
+    if(!move?.gemAction&&!move?.rangeAction)return false;
+    const item=draft.inventory.find(it=>it.uid===draft.equipped[move.slot]);
+    if(!item||gemLocked(item))return false;
+    const old=item.jewels[move.i];
+    if(move.gemAction==="accept"&&old===move.key){recordGemDecision(draft,move,device);return false;}
+    if(old===move.key||!(stock[move.key]>0))return false;
+    item.jewels=item.jewels.slice();item.jewels[move.i]=move.key;if(--stock[move.key]===0)delete stock[move.key];stock[old]=(stock[old]||0)+1;
+    if(move.gemAction==="start"){
+      let before;try{before=device.getItem(LOCAL_LEARNING_KEY)}catch{return false;}
+      if(!recordGemDecision(draft,move,device))return false;
+      try{stagedReceipt=[before,device.getItem(LOCAL_LEARNING_KEY)]}catch{return false;}
+    }else safe.afterSave?.(()=>{if(move.gemAction)recordGemDecision(draft,move,device);else recordRangeGemDecision(draft,move,device)});
+    safe.saveCharacterWithStash(draft,account);
+    if(safe.trace)safe.trace.note=move.note;
+    return true;
+  };
+  try{const result=withLoadoutDraft(ctx,hero,execute);return result?.then?result.catch(e=>{restore();throw e}):result;}
+  catch(e){restore();throw e}
+}
 export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   return withLoadoutDraft(ctx,hero,(safe,draft)=>adjustTrainingInner(safe,draft,stage,diff,raid));
 }
 function adjustTrainingInner(ctx,hero,stage,diff,raid){
+  const pendingPlan=ctx.session?.plan;
+  if(ctx.deferResolvedGemTrial&&pendingPlan&&(localGemTrial(hero,{focus:pendingPlan.focus,deity:pendingPlan.deity},ctx.learningStorage??ctx.storage)||localRangeGemTrial(hero,pendingPlan.focus,pendingPlan.deity,ctx.learningStorage??ctx.storage)))return false;
   const meta=ctx.trace;
   if(meta)meta.note="未套用相符的內建流派";
   if(meta&&(!trainingLearningEnabled()||!readPref("autoSockets",true)))meta.note="連戰自動調整或實戰校準已關閉";
@@ -4749,7 +4808,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
         if(old!==move.key&&stock[move.key]>0){
           stock[move.key]--;stock[old]=(stock[old]||0)+1;
           item.jewels=item.jewels.slice();item.jewels[move.i]=move.key;
-          if(!recordRangeGemDecision(draft,move,ctx.learningStorage??ctx.storage))throw Error("範圍寶石試驗設定無法保存");
+          if(move.gemAction?!recordGemDecision(draft,move,ctx.learningStorage??ctx.storage):!recordRangeGemDecision(draft,move,ctx.learningStorage??ctx.storage))throw Error("範圍寶石試驗設定無法保存");
           changed=true;
           if(meta)meta.note+=" · "+move.note;
         }
@@ -5285,6 +5344,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   const reviewedGear=spec.verifiedGear&&!history?.n&&exactVerifiedEquipment(target,spec)?"":reviewManagedEquipment(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(reviewedGear)cardNote+=" · "+reviewedGear;
   restoreVerifiedGemPlacement(ctx,target,jobEntry,mode,spec,history,stashJewels);
+  if(!ctx.preview&&spec.gemTrial?.gemAction&&!recordGemDecision(target,spec.gemTrial,ctx.learningStorage??ctx.storage))throw Error("無法保存寶石試換紀錄");
   if(!ctx.preview&&spec.gemTrial?.rangeAction&&!recordRangeGemDecision(target,spec.gemTrial,ctx.learningStorage??ctx.storage))throw Error("範圍寶石試驗設定無法保存");
   if(mode==="raid"&&!ctx.preview&&!fixedRaidArmor(target))throw Error("特殊副本護甲第一孔需要迪塔勒泰晤勒斯卡片（#4386），已取消換裝。");
   if(mode==="raid"&&!ctx.preview&&VERIFIED_LOADOUTS[jobEntry.id+"/clear"]&&!hasCopiedRaidAccessories(target,jobEntry))
@@ -7170,7 +7230,7 @@ function fullVerifiedEntry(ctx,job,mode,hero){
     gearSkill:affixes.weapon[0],gearSkills:affixes.armor,weaponSkills:affixes.weapon,
     slotAffixes:affixes,inactiveAffixes:Object.entries(row.gear).filter(([,it])=>it.inactive).map(([slot])=>slot),
     twoHand:!row.gear.shield,primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
-    requiredAffixes:[],verifiedDefault:true,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
+    requiredAffixes:[],verifiedDefault:true,verifiedFocus:row.focus,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
     verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedSpear:!!row.metrics?.beforeSpear,verifiedSword:!!row.metrics?.beforeSword,verifiedHammerShield:!!row.metrics?.beforeHammerShield,verifiedGladius:!!row.metrics?.beforeGladius,verifiedAccessoryChange:!!row.metrics?.beforeAccessoryChange,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
   return {...job,trees:{...job.trees,[mode]:main,[mode+"_first"]:initial},
     modes:{...job.modes,[mode]:next}};

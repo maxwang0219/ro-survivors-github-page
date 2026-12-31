@@ -10,7 +10,13 @@ const num=(v,max=1e12)=>Number.isFinite(v)?Math.max(0,Math.min(max,v)):0;
 const int=(v,max=1e12)=>Math.round(num(v,max));
 const size=text=>new TextEncoder().encode(text).length;
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
-const blank=()=>({v:VERSION,settings:{},groups:[],trials:{},rangeTrials:{},results:[]});
+const gemSlots=new Set(["weapon","shield","head_top","head_mid","head_low","armor","garment","shoes","acc1","acc2"]);
+const safeId=id=>typeof id==="string"&&/^[\w-]{1,80}$/.test(id)&&!["__proto__","constructor","prototype"].includes(id);
+const hash16=x=>typeof x==="string"&&/^[0-9a-f]{16}$/.test(x);
+const gemKey=x=>typeof x==="string"&&x.length<=100&&/^(?:[ogb]\.[\w]+|r\.[\w]+|y\.[\w]+\.[\w]+)\.4$/.test(x);
+const gemLocked=item=>!!(item?.locked||item?.socketLocked||item?.jewelLocked||item?.gemLocked);
+const recentAt=at=>Number.isFinite(at)&&at>0&&at<=Date.now()&&Date.now()-at<7*864e5;
+const blank=()=>({v:VERSION,settings:{},groups:[],trials:{},rangeTrials:{},gemGroups:[],gemTrials:{},results:[]});
 function read(storage){
   try{
     const raw=storageOf(storage)?.getItem(LOCAL_LEARNING_KEY);
@@ -27,6 +33,9 @@ function read(storage){
         typeof t.focus==="string"&&typeof t.deity==="string"&&typeof t.context==="string"&&/^[0-9a-f]{16}$/.test(t.context)&&
         typeof t.build==="string"&&/^[0-9a-f]{16}$/.test(t.build)&&t.base==="o.area.4"&&t.key==="o.critDmg.4")
       .slice(0,32));
+    d.gemGroups=(Array.isArray(d.gemGroups)?d.gemGroups:[]).filter(g=>obj(g)&&safeId(g.id)&&hash16(g.key)&&hash16(g.build)&&hash16(g.context)&&["clear","raid","boss"].includes(g.mode)&&typeof g.stage==="string"&&Array.isArray(g.samples)&&g.samples.every(validGemSample)).slice(0,MAX_GROUPS);
+    d.gemTrials=Object.fromEntries(Object.entries(obj(d.gemTrials)?d.gemTrials:{})
+      .filter(([id,t])=>safeId(id)&&obj(t)&&gemSlots.has(t.slot)&&typeof t.uid==="string"&&t.uid.length<=80&&Number.isSafeInteger(t.itemId)&&Number.isSafeInteger(t.index)&&t.index>=0&&t.index<8&&gemKey(t.base)&&gemKey(t.key)&&t.base!==t.key&&hash16(t.context)&&hash16(t.build)&&hash16(t.anchor)&&hash16(t.token)&&["trial","accepted"].includes(t.status)&&["clear","raid","boss"].includes(t.mode)&&typeof t.stage==="string"&&typeof t.focus==="string"&&typeof t.deity==="string"&&Number.isFinite(t.startedAt)).slice(0,32));
     return d;
   }catch{return blank()}
 }
@@ -35,8 +44,13 @@ function write(d,storage){
     d.groups=d.groups.filter(g=>obj(g)&&Array.isArray(g.samples)).sort((a,b)=>b.at-a.at).slice(0,MAX_GROUPS);
     d.results=d.results.filter(obj).sort((a,b)=>b.at-a.at).slice(0,MAX_RESULTS);
     for(const g of d.groups)g.samples=g.samples.slice(-MAX_SAMPLES);
+    d.gemGroups=(d.gemGroups||[]).filter(g=>obj(g)&&Array.isArray(g.samples)).sort((a,b)=>b.at-a.at).slice(0,MAX_GROUPS);
+    for(const g of d.gemGroups)g.samples=g.samples.slice(-MAX_SAMPLES);
     let value=JSON.stringify(d);
-    while(size(value)>LOCAL_LEARNING_MAX&&d.groups.length){d.groups.pop();value=JSON.stringify(d)}
+    while(size(value)>LOCAL_LEARNING_MAX&&(d.groups.length||d.gemGroups.length)){
+      if(!d.groups.length||d.gemGroups.length&&d.gemGroups.at(-1).at<d.groups.at(-1).at)d.gemGroups.pop();else d.groups.pop();
+      value=JSON.stringify(d);
+    }
     while(size(value)>LOCAL_LEARNING_MAX&&d.results.length){d.results.pop();value=JSON.stringify(d)}
     if(size(value)>LOCAL_LEARNING_MAX)return false; // Never evict an active rollback.
     storageOf(storage).setItem(LOCAL_LEARNING_KEY,value);
@@ -64,7 +78,8 @@ function heroKey(hero,skip){
     if(!i)return [slot,null];
     return [slot,i.itemId,i.tier,i.quality,i.refine,
       (i.affixes||[]).map(a=>[a.stat,a.skill,a.value]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
-      (i.cards||[]).map((c,n)=>skip?.slot===slot&&skip.index===n?"trial":c),i.jewels||[]];
+      (i.cards||[]).map((c,n)=>skip?.kind!=="gem"&&skip?.slot===slot&&skip.index===n?"trial":c),
+      (i.jewels||[]).map((c,n)=>skip?.kind==="gem"&&skip.slot===slot&&skip.index===n?"trial":c)];
   });
   return hash([hero.job,hero.advancedJob,hero.level,hero.jobLevel,hero.spec,hero.secondarySpec,
     ordered(hero.stats),ordered(hero.talents),ordered(hero.skills),gear,
@@ -98,7 +113,7 @@ export function localPartyConfigKey(config){
   return hash([!!config?.enabled,config?.count??1,!!config?.stance,
     (config?.members||[]).slice(0,Math.max(0,(config?.enabled?config.count:1)-1)).map(m=>[m.job,m.role,!!m.stance,m.kit??"auto",!!m.manualKit])]);
 }
-export function hasLocalPending(id,storage){return !!read(storage).trials[id]}
+export function hasLocalPending(id,storage){const d=read(storage);return !!(d.trials[id]||d.rangeTrials[id]||d.gemTrials[id])}
 // Raid accessory slots are governed by the class clear-card policy.
 const fixedRaidAccessoryTrial=t=>t?.mode==="raid"&&(t.slot==="acc1"||t.slot==="acc2");
 export function holdLocalTrial(hero,session,stage,diff,storage,config="",ruleset=""){
@@ -121,7 +136,7 @@ export function localAcceptedCard(hero,mode,stage,plan,config,storage,ruleset=""
     r.control===planKey(plan,{},stage)&&r.config===config&&r.ruleset===ruleset&&Date.now()-r.at<7*864e5&&
     heroKey(hero,r)===r.anchor&&currentCard(hero,r)===r.b)??null;
 }
-export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,environment="",config="",stageTitle="",ruleset=""}={}){
+export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,environment="",gemEnvironment,config="",stageTitle="",ruleset=""}={}){
   if(!enabled||!game?._m7Q||!hero?.id||game.time>.1||!["clear","boss","raid"].includes(flow?.mode)||!flow?.job)return;
   const session=game._m7Q,stage=game.stageId,plan=planKey(session.plan,game.difficulty,stage),control=planKey(session.plan,{},stage),squad=squadKey(game);
   const d=read(storage),trial=d.trials[hero.id],gear=heroKey(hero);
@@ -129,7 +144,18 @@ export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,en
   const gemScope=abbeyRangeGemProfile(flow.mode,stage,session.plan?.focus);
   const gemMeta=gemScope?{gemBuild:gemBuildKey(hero,session.plan.focus,session.plan.deity),gemContext:rangeGemContext(game,{environment,config,ruleset}),
     gemTier:game.difficulty?.raid??null,gemDistance:session.plan?.distance??"auto",gemConfig:config,gemRuleset:ruleset}:{};
-  runs.set(game,{id:hero.id,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,config,ruleset,key,build,round:session.round,
+  const gemContext=gemEvidenceContext(game,{environment:gemEnvironment,config,ruleset});
+  const gemBuild=gemContext&&exactGemBuild(hero,session.plan?.focus,session.plan?.deity);
+  let gemTrial=d.gemTrials[hero.id];
+  // An actual entry with a complete changed/locked kit releases the obsolete
+  // local ownership receipt, never the player’s jewel. Preview reads are inert.
+  // Same mounted candidate in a changed encounter still retains its receipt.
+  if(gemTrial&&completeGemHero(hero)&&!matchesGemReceipt(hero,gemTrial,gemTrial.key)){
+    delete d.gemTrials[hero.id];write(d,storage);gemTrial=null;
+  }
+  const gemToken=gemTrial&&gemTrial.context===gemContext&&gemTrial.build===gemBuild&&matchesGemReceipt(hero,gemTrial,gemTrial.key)?gemTrial.token:null;
+  const gemV2=gemBuild?{key:hash([hero.id,flow.job,flow.mode,stage,gemBuild,gemContext]),build:gemBuild,context:gemContext,focus:session.plan.focus,deity:session.plan.deity}:null;
+  runs.set(game,{id:hero.id,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,gemEnvironment,gemV2,gemToken,config,ruleset,key,build,round:session.round,
     level:hero.level,jobLevel:hero.jobLevel,...gemMeta,
     ...(matches(hero,trial,session.plan,game.difficulty,stage)&&trial.squad===squad&&trial.environment===environment&&trial.config===config&&trial.ruleset===ruleset?
       {trial:trial.id,variant:currentCard(hero,trial)===trial.b?"B":"A"}:{})});
@@ -235,6 +261,142 @@ export function localRangeGemEvidence(hero,{mode,stage,focus,deity,tier,distance
        typeof g.gemContext==="string"&&(context===undefined||g.gemContext===context)&&Number.isInteger(g.gemCount)&&(g.gemCount>0||g.gemInvalid===true))
     .sort((a,b)=>b.at-a.at).map(g=>({context:g.gemContext,at:g.at,invalid:g.gemInvalid===true,samples:g.gemCount>0?g.samples.slice(-g.gemCount):[]}));
 }
+// General gem evidence uses the actual resolved native context, separately
+// from legacy approximate card/range history, within the same device-only key.
+function completeGemHero(h){
+  if(!h||typeof h.job!=="string"||!Number.isSafeInteger(h.level)||h.level<1||
+    !Number.isSafeInteger(h.jobLevel)||h.jobLevel<0||!obj(h.stats)||!obj(h.talents)||
+    !["str","agi","vit","int","dex","luk"].every(k=>Number.isSafeInteger(h.stats[k])&&h.stats[k]>=1)||
+    !Array.isArray(h.inventory)||!obj(h.equipped))return false;
+  const items=new Map(h.inventory.map(i=>[i.uid,i]));
+  return ordered(h.equipped).filter(([,uid])=>uid).every(([slot,uid])=>{
+    const i=items.get(uid);
+    return gemSlots.has(slot)&&i&&Number.isSafeInteger(i.itemId)&&Number.isSafeInteger(i.tier)&&
+      Number.isSafeInteger(i.quality)&&Number.isSafeInteger(i.refine??0)&&
+      (!i.affixes||Array.isArray(i.affixes)&&i.affixes.every(a=>obj(a)&&typeof a.stat==="string"&&Number.isFinite(a.value)))&&
+      (!i.cards||Array.isArray(i.cards)&&i.cards.every(c=>c==null||Number.isSafeInteger(c)))&&
+      (!i.jewels||Array.isArray(i.jewels)&&i.jewels.every(c=>c==null||typeof c==="string"));
+  });
+}
+function exactGemBuild(hero,focus,deity,skip){
+  if(!completeGemHero(hero)||typeof focus!=="string"||typeof deity!=="string")return null;
+  return hash(["gem-build-v2",heroKey(hero,skip),ordered(hero.equipped),hero.look?.gender??null,
+    hero.sealedSkills??[],focus,deity]);
+}
+function completeGemTeam(game){
+  const party=game.soloSquad;
+  if(party==null)return true; // actual native no virtual teammates
+  return typeof party.selfTank==="boolean"&&Array.isArray(party.members)&&party.members.length<=4&&party.members.every(m=>{
+    const b=m.build;
+    return typeof m.job==="string"&&typeof m.role==="string"&&typeof m.stance==="boolean"&&
+      b&&typeof b.kit==="string"&&typeof b.skill==="string"&&typeof b.deity==="string"&&Array.isArray(b.ids)&&
+      b.ids.includes(b.skill)&&b.ids.includes(b.deity)&&completeGemHero(b.c);
+  });
+}
+export function gemEvidenceContext(game,{environment,config,ruleset}={}){
+  const p=game?._m7Q?.plan,d=game?.difficulty,stage=game?.stageId;
+  if(!p||typeof stage!=="string"||!stage||p.stage&&p.stage!==stage||!obj(d)||
+    !Number.isFinite(d.pace)||d.pace<=0||d.raid!=null&&(!Number.isInteger(d.raid)||d.raid<1)||
+    ["abyss_03","abbey_03","dark_lord_raid"].includes(stage)&&!Number.isInteger(d.raid)||
+    !Array.isArray(p.skills)||!p.skills.length||p.skills.length>5||new Set(p.skills).size!==p.skills.length||
+    !p.skills.every(x=>typeof x==="string")||!p.skills.includes(p.focus)||!p.skills.includes(p.deity)||
+    typeof environment!=="string"||!environment||environment.length>8192||!hash16(config)||typeof ruleset!=="string"||!ruleset||
+    !completeGemTeam(game))return null;
+  return hash(["gem-context-v2",planKey(p,d,stage),squadKey(game),environment,config,ruleset]);
+}
+function validGemSample(r){
+  return obj(r)&&Number.isFinite(r.at)&&r.at>0&&[0,1].includes(r.win)&&Number.isFinite(r.time)&&r.time>=30&&
+    Number.isFinite(r.dps)&&r.dps>0&&Number.isSafeInteger(r.kills)&&r.kills>=0&&
+    [r.deaths,r.revives,r.shield,r.allyDown].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000)&&
+    (!r.trial||hash16(r.trial))&&Array.isArray(r.top)&&r.top.every(x=>Array.isArray(x)&&typeof x[0]==="string"&&Number.isSafeInteger(x[1])&&x[1]>=0&&x[1]<=100);
+}
+const cleanGemSample=r=>validGemSample(r)&&r.win===1&&!r.deaths&&!r.revives&&!r.shield&&!r.allyDown;
+function gemGroup(d,run,hero,r,game,observedEnvironment){
+  const v=run.gemV2;if(!v)return;
+  let g=d.gemGroups.find(x=>x.key===v.key);
+  if(!g){g={...v,id:run.id,mode:run.flow.mode,stage:run.stage,samples:[]};d.gemGroups.push(g)}
+  g.at=Date.now();
+  const allyDown=rangeAllyDown(game);
+  const knownDamage=game.dmgLog instanceof Map&&game.dmgLog.size>0&&[...game.dmgLog.values()].every(m=>m instanceof Map&&[...m.values()].every(n=>Number.isFinite(n)&&n>=0));
+  const valid=r&&knownDamage&&Number.isSafeInteger(game.kills)&&game.kills>=0&&typeof game.player?.dead==="boolean"&&
+    (run.flow.mode!=="raid"||game.raid&&Number.isSafeInteger(game.raid.teamShieldMiss))&&
+    allyDown!==null&&exactGemBuild(hero,v.focus,v.deity)===v.build&&
+    observedEnvironment===run.gemEnvironment&&gemEvidenceContext(game,{environment:observedEnvironment,config:run.config,ruleset:run.ruleset})===v.context;
+  const sample=valid?{...r,at:g.at,allyDown,...(run.gemToken?{trial:run.gemToken}:{})}:null;
+  if(!validGemSample(sample)){g.samples=[];g.invalid=true;return}
+  delete g.invalid;g.samples.push(sample);g.samples=g.samples.slice(-MAX_SAMPLES);
+}
+export function localGemEvidence(hero,{mode,stage,focus,deity,context}={},storage){
+  if(!safeId(hero?.id)||!["clear","raid","boss"].includes(mode)||typeof stage!=="string"||!hash16(context))return [];
+  const build=exactGemBuild(hero,focus,deity);if(!build)return [];
+  return read(storage).gemGroups.filter(g=>g.id===hero.id&&g.mode===mode&&g.stage===stage&&g.build===build&&
+    g.context===context&&recentAt(g.at)).sort((a,b)=>b.at-a.at).map(g=>({context:g.context,at:g.at,invalid:g.invalid===true,samples:g.samples.slice(-MAX_SAMPLES)}));
+}
+function gemItem(hero,t){
+  const uid=hero.equipped?.[t.slot],item=hero.inventory?.find(i=>i.uid===uid);
+  return item&&item.uid===t.uid&&item.itemId===t.itemId&&!gemLocked(item)?item:null;
+}
+function matchesGemReceipt(hero,t,key){
+  const item=gemItem(hero,t);
+  return !!item&&item.jewels?.[t.index]===key&&exactGemBuild(hero,t.focus,t.deity,{kind:"gem",slot:t.slot,index:t.index})===t.anchor;
+}
+export function localGemTrial(hero,{focus,deity}={},storage){
+  if(!safeId(hero?.id))return null;
+  const t=read(storage).gemTrials[hero.id];
+  return t&&t.focus===focus&&t.deity===deity&&matchesGemReceipt(hero,t,t.key)?t:null;
+}
+function replaceGemCopy(hero,t,key){
+  const i=hero.inventory.findIndex(x=>x.uid===t.uid);
+  if(i<0)return null;
+  const item={...hero.inventory[i],jewels:hero.inventory[i].jewels.slice()};
+  item.jewels[t.index]=key;
+  const inventory=hero.inventory.slice();inventory[i]=item;
+  return {...hero,inventory};
+}
+// Only a successful staged socket mutation may create/clear a receipt. A
+// manual or locked item, an absent baseline, or ambiguous context never can.
+export function recordGemDecision(hero,move,storage){
+  if(!move?.gemAction)return true;
+  if(!safeId(hero?.id)||!gemSlots.has(move.slot)||!Number.isSafeInteger(move.i)||move.i<0||move.i>=8)return false;
+  const d=read(storage),item=hero.inventory?.find(i=>i.uid===hero.equipped?.[move.slot]);
+  if(!item||gemLocked(item)||item.jewels?.[move.i]!==move.key)return false;
+  const t=d.gemTrials[hero.id];
+  if(move.gemAction==="rollback"){
+    if(!t||t.slot!==move.slot||t.index!==move.i||t.base!==move.key||!matchesGemReceipt(hero,t,t.base))return false;
+    delete d.gemTrials[hero.id];return write(d,storage);
+  }
+  if(move.gemAction==="accept"){
+    if(!t||t.status!=="trial"||t.slot!==move.slot||t.index!==move.i||t.key!==move.key||t.context!==move.context||
+      !matchesGemReceipt(hero,t,t.key)||exactGemBuild(hero,t.focus,t.deity)!==t.build)return false;
+    const option={mode:t.mode,stage:t.stage,focus:t.focus,deity:t.deity,context:t.context};
+    const trial=localGemEvidence(hero,option,storage)[0],base=localGemEvidence(replaceGemCopy(hero,t,t.base),option,storage)[0];
+    const live=trial?.samples.filter(r=>r.trial===t.token).slice(-5)??[],baseline=base?.samples.slice(-5)??[];
+    if(trial?.invalid||base?.invalid||baseline.length!==5||!baseline.every(cleanGemSample)||
+      live.length!==5||!live.every(cleanGemSample))return false;
+    // A receipt cannot be accepted merely because the candidate survived.
+    // Enforce the native measured harm bounds independently of static scoring.
+    const rate=rs=>rs.reduce((n,r)=>n+r.kills/r.time,0)/rs.length;
+    if(avg(live,"dps")<.98*avg(baseline,"dps")||t.mode!=="boss"&&(avg(live,"time")>1.05*avg(baseline,"time")||rate(live)<.95*rate(baseline)))return false;
+    const benefit=avg(live,"dps")>=1.02*avg(baseline,"dps")||t.mode!=="boss"&&(avg(live,"time")<=.98*avg(baseline,"time")||rate(live)>=1.02*rate(baseline));
+    const defense=t.base.startsWith("b.")&&t.key.startsWith("b.")&&Number.isFinite(t.defensiveBenefit)&&t.defensiveBenefit>.01;
+    if(!benefit&&!defense)return false;
+    t.status="accepted";t.acceptedAt=Date.now();return write(d,storage);
+  }
+  if(move.gemAction!=="start"||t||d.trials[hero.id]||d.rangeTrials[hero.id]||Object.keys(d.gemTrials).length>=32||
+    !gemKey(move.base)||!gemKey(move.key)||move.base===move.key||!hash16(move.context)||
+    !["clear","raid","boss"].includes(move.mode)||typeof move.stage!=="string"||typeof move.focus!=="string"||typeof move.deity!=="string")return false;
+  const receipt={slot:move.slot,index:move.i,uid:item.uid,itemId:item.itemId,base:move.base,key:move.key,
+    mode:move.mode,stage:move.stage,focus:move.focus,deity:move.deity,context:move.context,status:"trial",startedAt:Date.now(),
+    token:hash([hero.id,move.slot,move.i,move.base,move.key,move.context,Date.now(),Math.random()]),
+    ...(move.base.startsWith("b.")&&move.key.startsWith("b.")&&Number.isFinite(move.defensiveBenefit)&&move.defensiveBenefit>.01?{defensiveBenefit:move.defensiveBenefit}:{})};
+  receipt.build=exactGemBuild(hero,receipt.focus,receipt.deity);
+  receipt.anchor=exactGemBuild(hero,receipt.focus,receipt.deity,{kind:"gem",slot:receipt.slot,index:receipt.index});
+  if(!receipt.build||!receipt.anchor)return false;
+  const base=localGemEvidence(replaceGemCopy(hero,receipt,receipt.base),receipt,storage)[0];
+  if(base?.invalid||base?.samples.slice(-5).length!==5||!base.samples.slice(-5).every(cleanGemSample))return false;
+  d.gemTrials[hero.id]=receipt;return write(d,storage);
+}
+
 function remember(d,run,r,game){
   let g=d.groups.find(g=>g.key===run.key);
   if(!g){g={key:run.key,id:run.id,job:run.flow.job,mode:run.flow.mode,stage:run.stage,stageTitle:run.stageTitle,samples:[],at:0};d.groups.push(g)}
@@ -268,11 +430,12 @@ function result(d,t,status){
 }
 // Called once from the ordinary game settlement, immediately before its existing
 // character/stash save. No extra save, cloud checkpoint, gear issue, craft or API.
-export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,deferDone=false}={}){
+export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,deferDone=false,gemEnvironment}={}){
   const run=runs.get(game);
   if(!run||run.id!==hero?.id||run.done||!game._m7Q)return null;
   if(!deferDone)run.done=true;
   const d=read(storage),r=sample(game,won);
+  gemGroup(d,run,hero,r,game,gemEnvironment);
   const obsolete=d.trials[hero.id];
   if(fixedRaidAccessoryTrial(obsolete)){
     // Do not restore a legacy socket into a newly fixed raid configuration.
@@ -284,7 +447,7 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,defe
       let g=d.groups.find(g=>g.key===run.key);
       if(!g){g={key:run.key,id:run.id,job:run.flow.job,mode:run.flow.mode,stage:run.stage,stageTitle:run.stageTitle,samples:[],at:0};d.groups.push(g)}
       g.at=Date.now();attachGemProof(g,run,null,game);write(d,storage);
-    }
+    }else if(run.gemV2)write(d,storage);
     const t=d.trials[hero.id];
     if(t&&run.trial===t.id&&run.variant==="B"&&matches(hero,t,game._m7Q.plan,game.difficulty,game.stageId)){
       const draft=swapDraft(hero,t,t.a,api);
@@ -326,7 +489,7 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,defe
     }
     write(d,storage);return null;
   }
-  if(!enabled||!d.settings[hero.id]||!exact||!canNext(game,won)||g.samples.length<MIN_RUNS||!api.managed?.(hero,game)){
+  if(!enabled||!d.settings[hero.id]||d.gemTrials[hero.id]||d.rangeTrials[hero.id]||!exact||!canNext(game,won)||g.samples.length<MIN_RUNS||!api.managed?.(hero,game)){
     write(d,storage);return null;
   }
   const rejected=new Set(d.results.filter(x=>x.id===hero.id).map(x=>x.pair));
@@ -350,7 +513,7 @@ export function localLearningSummary(id,storage){
   return {enabled:d.settings[id]===true,bytes:size(JSON.stringify(d)),groups:groups.slice(0,5).map(g=>({stage:g.stage,stageTitle:g.stageTitle||g.stage,mode:g.mode,n:g.samples.length,
     wins:avg(g.samples,"win"),deaths:avg(g.samples,"deaths"),revives:avg(g.samples,"revives"),shield:avg(g.samples,"shield"),
     dps:median(g.samples,"dps"),time:median(g.samples,"time"),top:g.samples.at(-1)?.top||[],loss:g.samples.at(-1)?.loss||[]})),
-    trial:d.trials[id]??null,results:d.results.filter(r=>r.id===id).slice(0,5)};
+    trial:d.trials[id]??null,gemTrial:d.gemTrials[id]??null,results:d.results.filter(r=>r.id===id).slice(0,5)};
 }
 
 // A user-initiated, read-only export of the selected character's analysis.
