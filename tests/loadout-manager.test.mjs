@@ -2238,14 +2238,14 @@ test("wave talents protect paths, skill unlocks and emergency plans, leave MVP u
   assert.deepEqual(c.talents,{locked:1,path:1,"thief.2.ambush":1});
 });
 
-test("full-card audit uses all 208 ordinary upstream cards and legal socket types in 52 presets",()=>{
+test("full-card audit uses all 219 ordinary upstream cards and legal socket types in 52 presets",()=>{
   const game=new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url);
   const manager=fs.readFileSync(new URL("standalone-loadout-manager.js",game),"utf8");
   const match=manager.match(/const auditedCardEffects=Object\.freeze\((\{.*?\})\);/);
   assert.ok(match);
   const signatures=JSON.parse(match[1]);
   const upstream=JSON.parse(fs.readFileSync(new URL("standalone-guild-war-cards.json",game),"utf8")).cards;
-  assert.equal(Object.keys(signatures).length,208);
+  assert.equal(Object.keys(signatures).length,219);
   assert.deepEqual(Object.keys(signatures).sort(),Object.keys(upstream).sort());
   assert.ok(!signatures[94147]&&!signatures[94148]);
   const presets=LOADOUT_JOBS.flatMap(j=>Object.entries(j.modes).map(([mode,spec])=>({job:j.id,mode,spec})));
