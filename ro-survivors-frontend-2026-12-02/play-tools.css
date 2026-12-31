@@ -537,3 +537,5 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 .sr-body .rl-kept-item small{flex-basis:100%;margin:1px 0}
 .sr-body .rl-kept-legacy{padding:6px;color:#8a581b}
 #leiji-stopped[open]{max-height:min(85dvh,calc(100dvh - 20px));overflow-y:auto;overscroll-behavior:contain}
+
+.pt-modal .inv-chip.pt-leiji-export{display:block;width:100%;min-height:52px!important;box-sizing:border-box;margin:8px 0 10px;padding:10px 14px;font-size:16px;font-weight:700;line-height:1.4;text-align:center}

@@ -7,7 +7,10 @@ const artifact="ro-survivors.artifact-exchange.v1";
 const learning="ro.device.ai-learning.v1";
 const permitted=key=>key===learning||key===artifact||
   /^ro-survivors\.slot\.v1:(?:guest|[^:]+:[^:]+):ro-survivors\.artifact-exchange\.v1$/.test(key);
-const maxBytes=240*1024;
+// Before and after can each contain a full 96-KiB learning store; JSON
+// escaping can approximately double their serialized size. This temporary
+// local-only envelope is never exported or uploaded.
+const maxBytes=512*1024;
 export function settlementEffects(storage){
   const changes=new Map();
   return {

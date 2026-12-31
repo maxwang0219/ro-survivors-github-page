@@ -1003,7 +1003,7 @@ function analytics(hero,api){
   el("b",body,"素質檢查");note(body,warnings.length?warnings.join("、")+"。可優先換下超額詞綴，再比較輸出及生存。":"目前未偵測到爆擊、迴避、減傷等常駐屬性溢出。");
 
   el("b",body,"最近 10 場實戰 · 遊戲內時間");
-  const exportButton=el("button",body,"匯出雷基分析 JSON");exportButton.type="button";
+  const exportButton=el("button",body,"匯出雷基分析 JSON");exportButton.type="button";exportButton.className="inv-chip active pt-leiji-export";
   exportButton.onclick=()=>{
     const blob=new Blob([JSON.stringify(leijiEvidence(hero),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob);
     const a=document.createElement("a");a.href=url;a.download="ro-leiji-analysis-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.click();

@@ -16,12 +16,12 @@ try{
   browser=await chromium.launch({headless:true,...(lambda?{executablePath:await lambda.executablePath(),args:[...lambda.args,"--enable-unsafe-swiftshader"]}:chrome?{executablePath:chrome,args:["--enable-unsafe-swiftshader"]}:{args:["--enable-unsafe-swiftshader"]})});
   let main=await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");
   assert.equal(main.split("function jw(a,e){").length,2);
-  main=main.replace("function jw(a,e){","function jw(a,e){window.__nativeWrites?.push(a);");
   const hook=`
 window.__localLearningTest={
   id:"local-learning-test",
   async init(){
     cl();Gt.hide();Es.ticker.stop();
+    const commit=outfitStorage.commitLoadout.bind(outfitStorage);outfitStorage.commitLoadout=async(changes,check,keys)=>{const ok=await commit(changes,check,keys);if(ok)window.__nativeWrites?.push(...changes.keys());return ok};
     const id=this.id,j=LOADOUT_JOBS.find(j=>j.id==="assassin_cross"),spec=j.modes.clear;
     if(!st(id)){
       let c={...OI("assassin"),id,name:"本機學習測試",slot:0,job:"assassin",look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:99,jobLevel:100,stats:{str:99,agi:45,vit:50,int:20,dex:20,luk:30},inventory:[],cards:{4047:4,4419:3},equipped:{}};
@@ -58,11 +58,12 @@ window.__localLearningTest={
     // Drive the native settlement with controlled completed-run telemetry. Not
     // a simulated DPS victory claim: the test covers transaction/learning.
     W.time=time;W.kills=120;W.revivesUsed=deaths;W.player.dead=!win;W.dmgLog=new Map([["venom_knife",new Map([["physical",hits]])]]);
-    window.__localWrites.length=0;window.__nativeWrites=[];Pc(win);const saved=window.__nativeWrites.slice();
+    window.__localWrites.length=0;window.__nativeWrites=[];await Pc(win);await outfitStorage.flush();const saved=window.__nativeWrites.slice();
     const h=st(this.id),armor=h.inventory.find(i=>i.uid===h.equipped.armor);
     const info=m.localLearningSummary(this.id),history=readPref("combat."+this.id,[]);
     return {before,armor:armor.cards,stock:h.cards,info,historyBuild:history[0]?.build,saved:saved.filter(k=>/ro-survivors[.]((characters|account)[.]v1)/.test(k)),allWrites:saved,pending:!!info.trial};
   },
+  analytics(){cl();ve("gameover");ve("pause");Gt.hide();playerTools().analytics(st(this.id))},
   checkHold(){return holdLocalFlowTrial(st(this.id),{plan:this.plan},this.plan.stage,this.diff,flowWeaponRules.learningRuleset())},
   async panel(){
     cl();ve("gameover");ve("pause");Gt.hide();
@@ -110,6 +111,9 @@ window.__localLearningTest={
   await page.reload({waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__localLearningTest&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
   const reread=await page.evaluate(async()=>(await import("/standalone-local-learning.js")).localLearningSummary("local-learning-test"));
   assert.equal(reread.results[0].status,"reject");assert.equal(reread.enabled,true);
+  await page.evaluate(()=>window.__localLearningTest.analytics());
+  const exporter=page.locator("button.pt-leiji-export");const exportBox=await exporter.boundingBox();assert.ok(exportBox.height>=48&&exportBox.width>=280,JSON.stringify(exportBox));const [download]=await Promise.all([page.waitForEvent("download"),exporter.click()]);assert.match(download.suggestedFilename(),/^ro-leiji-analysis-.*[.]json$/);
+  await page.evaluate(()=>document.querySelector("dialog.pt-modal[open]")?.close());
   assert.deepEqual(errors,[]);
   if(process.env.RO_LOCAL_LEARN_SCREENSHOT){
     await page.evaluate(()=>window.__localLearningTest.panel());await page.locator("#local-learning-test-panel [data-local-learning] summary").click();

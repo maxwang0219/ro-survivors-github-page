@@ -23,3 +23,10 @@ test("external state changes never overwritten by an old effect",()=>{
   s.setItem(learning,"newer");assert.throws(()=>replaySettlementEffects(rows,s),/another tab/);assert.equal(s.getItem(artifact),null);assert.equal(s.getItem(learning),"newer");
   assert.throws(()=>draft.setItem("unrelated","bad"),/Unexpected/);
 });
+
+test("full-size device-only learning values fit the temporary escaped outbox",()=>{
+  const s=store(),before="\\".repeat(96*1024),after="\"".repeat(96*1024);
+  s.setItem(learning,before);const draft=settlementEffects(s);draft.setItem(learning,after);
+  const rows=draft.entries();assert.ok(JSON.stringify(rows).length>240*1024);
+  replaySettlementEffects(rows,s);assert.equal(s.getItem(learning),after);
+});
