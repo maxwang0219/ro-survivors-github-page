@@ -1,7 +1,7 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
-import {gemEvidenceContext,localPartyConfigKey} from "../standalone-local-learning.js";
+import { prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import {gemEvidenceContext,localPartyConfigKey,localMvpEvidenceStage,localMvpGemContext,beginLocalMvpLearning,settleLocalMvpLearning,recordLocalMvpDamage} from "../standalone-local-learning.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -4790,10 +4790,14 @@ function limitFuryDamage(game, enemy, amount, pending,member) {
   return nativeFuryLimit(game, enemy, amount, pending);
 }
 // Called before any death check or follow-up hit can bypass the transition.
-function subtractEnemyHp(game, enemy, amount, source,member) {
+function subtractEnemyHp(game, enemy, amount, source,member,localParts,localMember) {
   if (game.guildWar && enemy.warId!==undefined) return;
   if (game.isSkillTest) game.recordHit(enemy.hp, amount);
   if (game.raid) amount = game.raid.damage(amount, member?.mid??game.raid.me, source, enemy);
+  if(game.localMvpFixed&&game.wbRun?.localMvp&&enemy.wbInit&&enemy.def.id===game.wbRun.bossKey){
+    const damage=Math.min(amount,Math.max(0,enemy.hp-(enemy.hpFloor??0)));
+    if(Number.isFinite(damage)&&damage>0)recordLocalMvpDamage(game,{bossKey:enemy.def.id,damage,source,member:localMember??member,parts:localParts});
+  }
   enemy.hp -= amount;
   if (amount > 0) enemy.sleepUntil = 0;
   if (enemy.def.boss && !enemy.tierFury && enemy.hp <= enemy.maxHp / 2) triggerBossFury(game, enemy);
@@ -6047,6 +6051,12 @@ function worldBossHunt(game,boss){
   if(run.localMvp){
     const balance=run.balance=localMvpBalance(1+(game.soloSquad?.members?.length??0),run.bossKey);
     boss.maxHp=Math.round(boss.maxHp*balance.hp);boss.hp=Math.round(boss.hp*balance.hp);boss.damage=Math.round(boss.damage*balance.attack);
+    if(game.localMvpFixed){
+      const fixed=game.localMvpFixed,environment=resolvedGemEnvironment(Ht,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),config=localPartyConfigKey(readPref("squad."+Ht?.id,null)),ruleset=flowWeaponRules.learningRuleset();
+      const observed=localMvpGemContext({bossKey:run.bossKey,balance,plan:fixed.plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset});
+      if(fixed.run!==run||fixed.owner!==verifiedTrainingUser||observed!==fixed.context||!Ht)invalidateFixedMvp(game);
+      else beginLocalMvpLearning(game,Ht,{fixed:true,plan:fixed.plan,environment,config,ruleset});
+    }
   }
   // Attack and size as set in the dashboard; they may change during a hunt.
   let strength={attack:1,size:1},strengthFrom;
@@ -6986,9 +6996,10 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
     if(e.dead || limitFuryDamage(this,e,e.hp)<e.hp)return;
     e.hp=0;this.killEnemy(e,!0)
   }takeDealt(e){if(this.standaloneParty)return takePendingPartyDamage(e);const t=Math.max(0,e.netHp-Math.max(0,e.hp));return e.netHp-=t,t}netHit(e,t){if(e.dead)return;t=limitFuryDamage(this,e,t);t<=0||e.hiddenUntil>this.time||(e.wbNet!==void 0?(n=>(subtractEnemyHp(this,e,t),e.wbNet+=n-e.hp))(e.hp):subtractEnemyHp(this,e,t),this.addNumber(Math.round(t),e.x,e.y,40*(e.def.scale??1),13621503,1.1),e.hp<1&&this.killEnemy(e,!0))}payKill(e){var t;e.netPaid||(e.netPaid=!0,this.kills++,e.def.t3||this.killsBy.set(e.def.id,(this.killsBy.get(e.def.id)??0)+1),this.player.dead||this.charExp.kill(this.script?.mobLevels?.[e.def.id]??e.def.level,e.def.exp*(e.elite?5:1)*(e.def.boss?1:this.script?.mobExp??1)*this.monsterCardExp(e)),e.def.boss&&(this.bossDown(e),e.def.boss==="mvp"&&!this.mvpsKilled.includes(e.def.id)&&this.mvpsKilled.push(e.def.id),this.bosses=this.bosses.filter(s=>s!==e),this.events.onBosses(this.bosses),e.def.boss==="mvp"&&!this.bosses.some(s=>s.def.boss==="mvp")&&H.music(this.script.bgm),((t=this.script.gate)==null?void 0:t.boss)===e.def.id&&this.openGate()))}replicaDeath(e){e.nid&&this.netDead.add(e.nid),e.setState("dead"),e.sprite.tint=16777215;const t=e.def.flee?void 0:this.dieSounds.get(e.def.id);t&&H.play(t,.3,3)}damageMultiplier(){let e=this.stats.damageMult*(1-this.buffValue("weaponBreak"))*(1+this.buffValue("damage"))*(1+this.buffValue("morale"))*(1+this.buffValue("blessing"))*(1+this.buffValue("dodgeDmg"));return this.stats.lowHpDamage>0&&this.lowHp()&&(e*=1+this.stats.lowHpDamage),e}swordLine(){return this.swordLineCache??(this.swordLineCache=ao(this.classDef.id).some(e=>gu.jobs.includes(e)))}damageEnemy(e,t,s){var M,E,$;if(this.timeStopUntil>this.time||e.dead||e.removed||e.hiddenUntil>this.time||inFuryBurst(this,e))return;const squadAttacker=s.squadMid?this.soloSquad?.members[s.squadMid-1]:null;
-const n=squadAttacker?.build?.stats??this.stats,o=s.final===!0;let i=o?1:this.damageMultiplier()*(.9+ge()*.2);const r=e.guardUntil>this.time;r&&(i*=1-e.guard,(M=e.onGuardHit)==null||M.call(e)),e.totUntil>this.time&&(i*=1-Au.armor);let l=0,c=0;if(e.markUntil>this.time&&(c=e.markSum(this.time),i*=1+c,l=e.markOf("provoke",this.time)),e.poisonUntil>this.time&&(i*=1+n.poisonVuln),e.def.boss)e.zenyMarkUntil>this.time&&(i*=1+l7);else if((s.src==="mammonite"||s.zenyVuln)&&e.zenyMarkUntil>this.time){const C=this.runItems.deityLevel("zeny_rain");i*=1+r7+(s.zenyBonus??0)+(C?Ij(C):0)}(e.def.undead||e.def.boss)&&(i*=n.bossUndeadMult),e.elite||e.def.boss?i*=n.bossEliteMult:s.normalMult&&(i*=s.normalMult),e.def.undead&&s.undeadMult&&(i*=s.undeadMult);const u=this.hitElementMult(s.src,e.def.id);i*=u,i*=this.petrifiedMult(e),s.frozenBonus&&(e.freezeUntil>this.time||e.chillUntil>this.time)&&(i*=1+s.frozenBonus),s.deepFreezeChance&&ge()<s.deepFreezeChance&&(i*=1+Rj);const h=t<=0,f=!h&&!o&&ge()<attackCritChance(this,s.src,s);f&&(i*=n.critMult+this.buffValue("trueSight")+(s.critDmg??0)),f&&n.strafeOnCrit>0&&s.src===this.basicAttack&&this.strafeStorm(e,s.volley??0),n.stillDmg>0&&this.stillTime>.5&&!o&&(i*=1+n.stillDmg);if(!squadAttacker)for(const C of ns.damageMult)i*=C(this,e,s);if(e.def.boss&&s.src&&!s.bossTaken&&this.difficulty.easy!==1){const C=s.shadowBasic?gu.shadow:YE[s.src]??(s.src===this.basicAttack&&this.swordLine()?gu.sword:void 0);C!==void 0&&(i*=C)}const g=50*(e.def.scale??1);let y=h?0:limitFuryDamage(this,e,Math.max(1,Math.round(t*i)),undefined,squadAttacker);if(!h){const C=l?Math.round(y*l/(1+c)):0;const sample=y>C&&!s.preserved&&!s.squadMid&&this.raidCasts?.[s.src];
+const n=squadAttacker?.build?.stats??this.stats,o=s.final===!0;let i=o?1:this.damageMultiplier()*(.9+ge()*.2);const r=e.guardUntil>this.time;r&&(i*=1-e.guard,(M=e.onGuardHit)==null||M.call(e)),e.totUntil>this.time&&(i*=1-Au.armor);let l=0,c=0;if(e.markUntil>this.time&&(c=e.markSum(this.time),i*=1+c,l=e.markOf("provoke",this.time)),e.poisonUntil>this.time&&(i*=1+n.poisonVuln),e.def.boss)e.zenyMarkUntil>this.time&&(i*=1+l7);else if((s.src==="mammonite"||s.zenyVuln)&&e.zenyMarkUntil>this.time){const C=this.runItems.deityLevel("zeny_rain");i*=1+r7+(s.zenyBonus??0)+(C?Ij(C):0)}(e.def.undead||e.def.boss)&&(i*=n.bossUndeadMult),e.elite||e.def.boss?i*=n.bossEliteMult:s.normalMult&&(i*=s.normalMult),e.def.undead&&s.undeadMult&&(i*=s.undeadMult);const u=this.hitElementMult(s.src,e.def.id);i*=u,i*=this.petrifiedMult(e),s.frozenBonus&&(e.freezeUntil>this.time||e.chillUntil>this.time)&&(i*=1+s.frozenBonus),s.deepFreezeChance&&ge()<s.deepFreezeChance&&(i*=1+Rj);const h=t<=0,f=!h&&!o&&ge()<attackCritChance(this,s.src,s);f&&(i*=n.critMult+this.buffValue("trueSight")+(s.critDmg??0)),f&&n.strafeOnCrit>0&&s.src===this.basicAttack&&this.strafeStorm(e,s.volley??0),n.stillDmg>0&&this.stillTime>.5&&!o&&(i*=1+n.stillDmg);if(!squadAttacker)for(const C of ns.damageMult)i*=C(this,e,s);if(e.def.boss&&s.src&&!s.bossTaken&&this.difficulty.easy!==1){const C=s.shadowBasic?gu.shadow:YE[s.src]??(s.src===this.basicAttack&&this.swordLine()?gu.sword:void 0);C!==void 0&&(i*=C)}const g=50*(e.def.scale??1);let y=h?0:limitFuryDamage(this,e,Math.max(1,Math.round(t*i)),undefined,squadAttacker),localParts;if(!h){const C=l?Math.round(y*l/(1+c)):0;const sample=y>C&&!s.preserved&&!s.squadMid&&this.raidCasts?.[s.src];
 if(sample&&!sample.seen.has(e)){sample.seen.add(e);sample.hits++}
-if(!s.squadMid){this.logDamage(s.src,s.part??"Golpe",y-C,e.hp,y,s.preserved);C&&this.logDamage("provoke","Golpe",C,e.hp)}}e.def.boss==="mvp"&&!e.trap&&(this.mvpDealt+=y),subtractEnemyHp(this,e,y,s.src,squadAttacker);const p=s.combo;if(!(h||y===0))if(p!=null&&p.num&&!p.num.dead)p.total+=y,p.last=y,p.crit||(p.crit=f||s.teamCrit),p.num.setValue(p.total,p.crit?16769126:u>1?gM:u<1?yM:s.numColor??16777215,p.crit);else{const C=this.addNumber(y,e.x,e.y,g,r?13215050:f||s.teamCrit?16769126:u>1?gM:u<1?yM:s.numColor??16777215,f?1.8:1.6,f);p&&Object.assign(p,{num:C,total:y,last:y,crit:f||s.teamCrit})}if(squadAttacker){
+if(this.localMvpFixed&&this.wbRun?.localMvp&&e.wbInit&&e.def.id===this.wbRun.bossKey&&!s.squadMid)localParts=[[s.preserved?"advanced_preserve":s.src,y-C],...(C?[["provoke",C]]:[])];
+if(!s.squadMid){this.logDamage(s.src,s.part??"Golpe",y-C,e.hp,y,s.preserved);C&&this.logDamage("provoke","Golpe",C,e.hp)}}e.def.boss==="mvp"&&!e.trap&&(this.mvpDealt+=y),subtractEnemyHp(this,e,y,s.src,squadAttacker,localParts,s.squadMid??null);const p=s.combo;if(!(h||y===0))if(p!=null&&p.num&&!p.num.dead)p.total+=y,p.last=y,p.crit||(p.crit=f||s.teamCrit),p.num.setValue(p.total,p.crit?16769126:u>1?gM:u<1?yM:s.numColor??16777215,p.crit);else{const C=this.addNumber(y,e.x,e.y,g,r?13215050:f||s.teamCrit?16769126:u>1?gM:u<1?yM:s.numColor??16777215,f?1.8:1.6,f);p&&Object.assign(p,{num:C,total:y,last:y,crit:f||s.teamCrit})}if(squadAttacker){
   e.flash=110;
   if(e.hp<=0)this.killEnemy(e,false,squadAttacker);
   if(e.def.boss)this.events.onBosses(this.bosses);
@@ -14641,10 +14652,28 @@ function friendScene() {
 
 // Shared by expeditions and wars so both use the same offers and auto choices.
 // Ts() deliberately skips guild wars, including picks made during reconnect.
+function invalidateFixedMvp(game){
+  if(!game?.localMvpFixed||game.localMvpFixed.invalid)return;
+  game.localMvpFixed.invalid=true;
+  game.events.onAnnounce("固定測試條件無法維持，本場轉回手動，不作 AI 學習依據。");
+}
+function fixedMvpLevelCard(game,hand){
+  const fixed=game?.localMvpFixed;if(!fixed||fixed.invalid||!Array.isArray(hand))return null;
+  const plan=fixed.plan,slots=game.slots||[],inside=id=>plan.skills.includes(id),fresh=hand.filter(card=>card?.isNew&&inside(card.id)&&!slots.includes(card.id)),old=hand.filter(card=>!card?.isNew&&inside(card?.id)&&slots.includes(card.id));
+  if(slots.some(id=>!inside(id)))return null;
+  if(slots.length<plan.skills.length){for(const id of [plan.deity,plan.focus,...plan.skills]){const card=fresh.find(c=>c.id===id);if(card)return card}}
+  for(const id of [plan.focus,...plan.skills]){const card=old.find(c=>c.id===id);if(card)return card}
+  return null;
+}
 function expeditionProgressionEvents() {
   return { onLevelUp: (T) => {
-    const q = W;
-    if (q._m7Q || q.autoPick) {
+    const q = W;let fixedFallback=false;
+    if(q?.localMvpFixed&&!q.localMvpFixed.invalid){
+      const card=fixedMvpLevelCard(q,T);
+      if(card){queueMicrotask(()=>{if(W===q&&q.state==="levelup"&&q.pendingLevelUps>0){q.choose(card);if(q.state!=="levelup")Ts()}});return}
+      invalidateFixedMvp(q);fixedFallback=true;
+    }
+    if (!fixedFallback&&(q._m7Q || q.autoPick)) {
       queueMicrotask(() => {
         W !== q || q.state !== "levelup" || q.pendingLevelUps <= 0 || (q.choose(q._m7Q?$pX.z7(q,T):dE(q,T)), q.state !== "levelup" && Ts());
       });
@@ -14658,8 +14687,13 @@ function expeditionProgressionEvents() {
       q.choose(dE(q, j)), q.state !== "levelup" && Ts();
     }), Ts();
   }, onSkillDeity: (T) => {
-    const q = W;
-    if (q._m7Q || battleShortcuts.wantsAutoDeity(q)) {
+    const q = W;let fixedFallback=false;
+    if(q?.localMvpFixed&&!q.localMvpFixed.invalid){
+      const target=q.localMvpFixed.plan.deity;
+      if(T.includes(target)){queueMicrotask(()=>{if(W===q&&q.state==="levelup"&&q.needsSkillDeity()&&q.skillDeitySkills().includes(target)){q.chooseSkillDeity(target);if(q.state!=="levelup")Ts()}});return}
+      invalidateFixedMvp(q);fixedFallback=true;
+    }
+    if (!fixedFallback&&(q._m7Q || battleShortcuts.wantsAutoDeity(q))) {
       queueMicrotask(() => {
         if (W !== q || q.state !== "levelup" || !q.needsSkillDeity()) return;
         const skills=q.skillDeitySkills(),target=q._m7Q?.plan.deity;const N=skills.includes(target)?target:battleShortcuts.pickSkillDeity(q,skills);
@@ -16037,6 +16071,12 @@ function festivalTrip(a,stage){const e=st(a);if(e){if(ce!=null&&ce.inParty())ret
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
 // Local, personal MVP entrance: it never requests a South Gate service or
 // claims any server participation/rank record. The data comes from BOSSES.
+function fixedLocalMvpPlan(hero,bossKey){
+  const plan=localMvpBossPlan(hero,ds,flowSkills);if(!plan)return null;
+  const sealCapacity=Yu(aC()??{},skillSealPerk.id),sealed=savedSkillSeals(hero.sealedSkills,sealCapacity);
+  if(plan.skills.some(id=>sealed.includes(id)))return null;
+  return {...plan,stage:localMvpEvidenceStage(bossKey),focusCap:0,strategy:"manual-fixed-v1",distance:"manual",chest:"manual",autoRevive:false};
+}
 function openLocalMvp(characterId,lobby=ce){
   if(W||!lobby||ce!==lobby||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch)return;
   const hero=st(characterId);if(!hero)return;
@@ -16062,16 +16102,22 @@ function openLocalMvp(characterId,lobby=ce){
       qe("MVP：虛擬隊友",'<p>沿用現有虛擬隊友配置。選 1 人單獨挑戰，或 2–5 人與虛擬隊友討伐。調整會同步至原本的虛擬隊友設定。王的血量及獎勵不變。</p><div id="local-mvp-squad"></div>',[{label:"返回副本王",primary:true,run:()=>open(entry)}]);
       squadSetup(document.getElementById("local-mvp-squad"),c);
     };
-    qe("MVP："+name,html+'<p><b>出戰人數：</b>'+count+' 人（含自己）</p>',[{label:"返回",run:()=>openLocalMvp(characterId,lobby)},{label:"虛擬隊友",run:setup},{label:"開始挑戰",primary:true,run:async()=>{
+    const fixed=fixedLocalMvpPlan(st(characterId),key);
+    const fixedInfo=fixed?`<p><b>固定技能測試：</b> ${fixed.skills.map(id=>jo(Wm(id))).join(" / ")}<br>專注：${jo(Wm(fixed.focus))} · 神祇：${jo(Wm(fixed.deity))}</p><p>僅本場自動選擇已顯示的合法技能卡與神祇，不重抽、不代為移動、不自動連戰。沒有合法選項時轉回手動，不採計本場學習樣本。只有同王及完整機體有五場有效證據時，才可能使用已擁有的寶石試換一顆。</p>`:"<p>欲開啟固定技能測試，請先套用合法的打王流配裝。</p>";
+    const start=async(fixedMode=false)=>{
       if(ce!==lobby||W||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch||!available())return;
       const c=st(characterId);if(!c)return;
+      const plan=fixedMode?fixedLocalMvpPlan(c,key):null;
+      if(fixedMode&&(!plan||JSON.stringify(plan)!==JSON.stringify(fixed))){qe("MVP","配裝或技能設定已改變，請重新確認。",[{label:"確定",primary:true,run:()=>open(entry)}]);return;}
       // A saved expedition belongs to the player; never discard it silently.
       if(Ah(characterId)){qe("MVP","請先完成或正常結束目前保存的遠征。",[{label:"確定",primary:true}]);return;}
       const hunt=createLocalMvpRun(key);armWorldBossRun(hunt);
-      try{Ws();await Zi(c,undefined,{...An,bank:Nr().bank===1?1:0,pace:WORLD_BOSS_PACE},boss.stage);}
+      const fixedLaunch=plan?{kind:"localMvp",run:hunt,session:{id:c.id,plan,round:1},trace:{},owner:verifiedTrainingUser,keys:[saveKey(Ir),saveKey(Cw)]}:null;
+      try{Ws();await Zi(c,undefined,{...An,bank:Nr().bank===1?1:0,pace:WORLD_BOSS_PACE},boss.stage,null,1,null,null,null,false,fixedLaunch);}
       catch(error){console.error("Local MVP launch failed",error);disarmWorldBossRun();throw error;}
       finally{if(!W||W.stageId!==boss.stage)disarmWorldBossRun();}
-    }}]);
+    };
+    qe("MVP："+name,html+fixedInfo+'<p><b>出戰人數：</b>'+count+' 人（含自己）</p>',[{label:"返回",run:()=>openLocalMvp(characterId,lobby)},{label:"虛擬隊友",run:setup},{label:"開始挑戰",primary:true,run:()=>start(false)},...fixed?[{label:"固定技能測試／AI 學習",run:()=>start(true)}]:[]]);
   };
   const buttons=[{label:"離開"},...catalogue.filter(e=>e.available&&eligible).map(e=>({label:bossText("dungeon",S,e.key).name,primary:true,run:()=>open(e)}))];
   const missing=catalogue.filter(e=>!e.available).map(e=>jo(e.key));
@@ -16898,23 +16944,30 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   // Native assets and squad resolution have finished; no guessed party or cached
   // preference alone may authorize a trial. The actual World is checked below.
   let launchGem=null;
-  if(trainingLaunch&&standalone&&!e&&!n&&!i&&!c&&!b&&!localParty&&mayResolveTrainingGem(s)&&!onlineHunt&&!showGlastStory&&!showBiolabStory&&!stageScript.guildWar&&!a.dev&&a.id!=="dev"&&!en()&&$wQ0Z()&&!ce){
+  const fixedMvp=trainingLaunch?.kind==="localMvp"&&localMvpHunt&&trainingLaunch.run?.localMvp&&!!localMvpLayout(s,trainingLaunch.run).runLength;
+  if(trainingLaunch?.kind==="localMvp"&&(!fixedMvp||!standalone||e||n||i||c||b||localParty||a.dev||a.id==="dev"||en()||!$wQ0Z()||ce)){ve("loading");return}
+  if(trainingLaunch&&standalone&&!e&&!n&&!i&&!c&&!b&&!localParty&&(fixedMvp||mayResolveTrainingGem(s)&&!onlineHunt&&!showGlastStory&&!showBiolabStory&&!stageScript.guildWar)&&!a.dev&&a.id!=="dev"&&!en()&&$wQ0Z()&&!ce){
     if(trainingLaunch.owner!==verifiedTrainingUser||trainingLaunch.keys?.[0]!==saveKey(Ir)||trainingLaunch.keys?.[1]!==saveKey(Cw)){ve("loading");return}
     const session=trainingLaunch.session,plan=session?.plan;
     const perks=_I(),hero=st(a.id);
     if(!revisionHeroMatch(a,hero)){ve("loading");return os(a.id)}
+    const evidenceStage=fixedMvp?localMvpEvidenceStage(trainingLaunch.run.bossKey):s;
+    if(fixedMvp&&JSON.stringify(plan)!==JSON.stringify(fixedLocalMvpPlan(hero,trainingLaunch.run.bossKey))){ve("loading");await os(hero.id);return $uP7Q("固定技能測試設定已改變，請重新確認。")}
     const artifact=activeGuildArtifact(),validArtifact=localGuildArtifactRules.isGuildArtifact(artifact)?artifact:null;
     const sealCapacity=Yu(aC()??{},skillSealPerk.id),seals=savedSkillSeals(hero.sealedSkills,sealCapacity);
     const pet=Zn(hero),environment=resolvedGemEnvironment(hero,{artifact:validArtifact,perks,pet,seals}),config=localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset=flowWeaponRules.learningRuleset();
     const difficulty=Sn(t,true);difficulty.pace=SOLO_SPEEDS.includes(difficulty.pace)?difficulty.pace:1;
-    const context=joinSquad===false?null:gemEvidenceContext({stageId:s,difficulty,_m7Q:{plan},soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});
-    const planRaw=JSON.stringify(plan),keys=[saveKey(Ir),saveKey(Cw)],owner=verifiedTrainingUser,perkRaw=ds.getItem(xa(Mw)),sameAccount=()=>X0&&!W&&!ce&&!cloudPlayBlocked&&$uP0Q&&owner===verifiedTrainingUser&&matchesTrainingUser(hero.id)&&keys[0]===saveKey(Ir)&&keys[1]===saveKey(Cw),current=()=>sameAccount()&&perkRaw===ds.getItem(xa(Mw))&&JSON.stringify(session.plan)===planRaw&&config===localPartyConfigKey(readPref("squad."+hero.id,null))&&ruleset===flowWeaponRules.learningRuleset()&&environment===resolvedGemEnvironment(hero,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks,pet:Zn(hero),seals});
+    const bossKey=fixedMvp?trainingLaunch.run.bossKey:null;
+    const balance=fixedMvp?localMvpBalance(1+(joinSquad?.gemSquad?.members?.length??0),bossKey):null;
+    const context=joinSquad===false?null:fixedMvp?localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad:joinSquad?.gemSquad},{environment,config,ruleset}):gemEvidenceContext({stageId:s,difficulty,_m7Q:{plan},soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});
+    if(fixedMvp&&!context){ve("loading");await os(hero.id);return $uP7Q("固定技能測試無法確認完整隊伍，請重新選擇。")}
+    const planRaw=JSON.stringify(plan),keys=[saveKey(Ir),saveKey(Cw)],owner=verifiedTrainingUser,perkRaw=ds.getItem(xa(Mw)),sameAccount=()=>X0&&!W&&!ce&&!cloudPlayBlocked&&$uP0Q&&owner===verifiedTrainingUser&&matchesTrainingUser(hero.id)&&keys[0]===saveKey(Ir)&&keys[1]===saveKey(Cw),current=()=>sameAccount()&&(!fixedMvp||!!localMvpLayout(s,trainingLaunch.run).runLength)&&perkRaw===ds.getItem(xa(Mw))&&JSON.stringify(session.plan)===planRaw&&config===localPartyConfigKey(readPref("squad."+hero.id,null))&&ruleset===flowWeaponRules.learningRuleset()&&environment===resolvedGemEnvironment(hero,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks,pet:Zn(hero),seals});
     try{
-      const ctx=resolvedGemTools(hero,session,trainingLaunch.trace,current,context,joinSquad===false);
-      if(await adjustResolvedGem(ctx,hero,s,difficulty,raid))a=st(hero.id);else a=hero;
+      const ctx={...resolvedGemTools(hero,session,trainingLaunch.trace,current,context,joinSquad===false),localMvp:!!fixedMvp,isOwner:$wQ0Z()};
+      if(await adjustResolvedGem(ctx,hero,evidenceStage,difficulty,raid))a=st(hero.id);else a=hero;
       if(trainingLaunch.trace?.syncFailed||!current())throw Error("Resolved gem context changed during save");
-      launchGem={context,environment,config,ruleset,artifact:validArtifact,perks,seals,pet,session,difficulty,sameAccount};
-    }catch(error){console.warn("Resolved gem launch deferred",error);if(sameAccount()&&!current())try{const fresh=st(hero.id);await adjustResolvedGem(resolvedGemTools(fresh,session,{},sameAccount,null,true),fresh,s,difficulty,raid)}catch(err){console.warn("Gem rollback deferred",err)}ve("loading");if(sameAccount())await os(hero.id);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u672a\u80fd\u5b89\u5168\u5b8c\u6210\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002")}
+      launchGem={context,environment,config,ruleset,artifact:validArtifact,perks,seals,pet,session,difficulty,sameAccount,evidenceStage,localMvp:!!fixedMvp,bossKey,run:fixedMvp?trainingLaunch.run:null,balance};
+    }catch(error){console.warn("Resolved gem launch deferred",error);if(sameAccount()&&!current())try{const fresh=st(hero.id);await adjustResolvedGem({...resolvedGemTools(fresh,session,{},sameAccount,null,true),localMvp:!!fixedMvp,isOwner:$wQ0Z()},fresh,evidenceStage,difficulty,raid)}catch(err){console.warn("Gem rollback deferred",err)}ve("loading");if(sameAccount())await os(hero.id);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u672a\u80fd\u5b89\u5168\u5b8c\u6210\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002")}
   }
   ve("loading"),Gt.hide(),Ht=a,Js=!1;const E={...expeditionProgressionEvents(),onLoot:(T,q)=>yt==null?void 0:yt.toast(T,q),onDrop:T=>W?._m7Q?(W.state==="reveal"&&(W.state="playing")):yt==null?void 0:yt.reveal(T,()=>{(W==null?void 0:W.state)==="reveal"&&(W.state="playing")}),onGameOver:T=>{Ko||(closeSharedHuntPick(W),Ot==null||Ot.gameOver(T),Pc(T))},onBosses:T=>yt==null?void 0:yt.bosses(T),onAnnounce:T=>!er&&(yt==null?void 0:yt.announce(T)),onBanhammer:()=>!er&&(yt==null?void 0:yt.banhammer())};if(c){const T=a.id,q=(u==null?void 0:u.last)??Math.max(1,Wc(a));gE=(u==null?void 0:u.wave)??Math.min(o,q),yE=u?{char:a,wave:u.wave,seed:u.seed,preset:u.preset??null}:{char:a,wave:gE,seed:(i==null?void 0:i.seed)??Gk(),tune:(i==null?void 0:i.tune)??QA()};const j=()=>{const D=W,R=()=>window.setTimeout(()=>W===D&&(W==null?void 0:W.endless)&&Pc(!0),4e3),B=D==null?void 0:D.endless;B&&!B.failed?q3(B.wave.n,R):R()},N={onStart:()=>{},onCleared:()=>{},onComplete:()=>{}};if(W=t9(Es,M,E,yE,i?N:u?{...N,onComplete:j,onPick:D=>{!er&&Qt?.local&&Qt.checkpoint();Rm(D)},onStart:()=>{!er&&Qt?.local&&Qt.checkpoint()},onCleared:(D,R)=>{!er&&Qt?.local&&Qt.clearFloor(D,R)}}:{onPick:Rm,onStart:D=>qu(T,R=>R.reached=Math.max(R.reached,D)),onCleared:(D,R)=>qu(T,B=>{B.best=Math.max(B.best,D),B.earned+=R,B.reached=Math.max(B.reached,Math.min(D+1,q))}),onComplete:j}),Qt==null||Qt.attach(W,D=>Gg(D.endless)),Qt){const D=W;Qt.onGone=()=>W===D&&!Js&&Pc(!1,!0)}!i&&W.endless&&rW(W.endless,u?u.best??0:Xn(a).best),!i&&!h&&((C=W.endless)!=null&&C.offer)&&Rm(W.endless)}else{
     sw(Gk());
@@ -16958,13 +17011,15 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   if(joinSquad&&(localMvpHunt||!W.wbRun&&!W.script.worldRun))joinSquad(W);else if(joinSquad===false)W.events.onAnnounce("虛擬隊友載入失敗，本場單人出戰");
   if(launchGem?.context){
     const actual=resolvedGemEnvironment(a,{artifact:W.guildArtifact?.id??W.guildArtifact??null,perks:W.perksMax,pet:W.loadout?.pet??null,seals:W.sealedSkills});
-    const observed=gemEvidenceContext({stageId:W.stageId,difficulty:W.difficulty,_m7Q:{plan:launchGem.session.plan},soloSquad:W.soloSquad},{environment:actual,config:localPartyConfigKey(readPref("squad."+a.id,null)),ruleset:flowWeaponRules.learningRuleset()});
+    const observedConfig=localPartyConfigKey(readPref("squad."+a.id,null)),observedRules=flowWeaponRules.learningRuleset();
+    const observed=launchGem.localMvp?localMvpGemContext({bossKey:launchGem.bossKey,balance:localMvpBalance(1+(W.soloSquad?.members?.length??0),launchGem.bossKey),plan:launchGem.session.plan,difficulty:W.difficulty,soloSquad:W.soloSquad},{environment:actual,config:observedConfig,ruleset:observedRules}):gemEvidenceContext({stageId:W.stageId,difficulty:W.difficulty,_m7Q:{plan:launchGem.session.plan},soloSquad:W.soloSquad},{environment:actual,config:observedConfig,ruleset:observedRules});
     if(observed!==launchGem.context){
       console.warn("Resolved gem actual battle mismatch");
       const characterId=a.id;cl();gt("loading");
-      try{if(launchGem.sameAccount()){const hero=st(characterId),session=launchGem.session;await adjustResolvedGem(resolvedGemTools(hero,session,{},launchGem.sameAccount,null,true),hero,s,launchGem.difficulty,raid)}}catch(error){console.warn("Gem rollback deferred",error)}
+      try{if(launchGem.sameAccount()){const hero=st(characterId),session=launchGem.session;await adjustResolvedGem({...resolvedGemTools(hero,session,{},launchGem.sameAccount,null,true),localMvp:launchGem.localMvp,isOwner:$wQ0Z()},hero,launchGem.evidenceStage,launchGem.difficulty,raid)}}catch(error){console.warn("Gem rollback deferred",error)}
       ve("loading");if(launchGem.sameAccount())await os(characterId);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u689d\u4ef6\u5df2\u6539\u8b8a\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002");
     }
+    if(launchGem.localMvp)W.localMvpFixed={plan:structuredClone(launchGem.session.plan),context:launchGem.context,bossKey:launchGem.bossKey,run:launchGem.run,owner:trainingLaunch.owner,config:launchGem.config,ruleset:launchGem.ruleset,environment:launchGem.environment,invalid:false};
   }
   if (standalone && !i) {
     const game = W;
@@ -17123,7 +17178,10 @@ if (isStandaloneGame() && a && !e && W.stageId === Ou) {W.runCards.push(4147);W.
     const outcome={time:W.time,level:W.level,kills:W.kills,bossKills:W.bossKills,mvps:W.mvpsKilled,stage:W.stageId,win:a,loot:W.runLoot,cards:W.runCards,eggs:W.runEggs,jewels:W.runJewels,balls:W.runBalls,baseExp:W.charExp.base,jobExp:isStandaloneGame()&&a&&!p&&W.promotion&&settlingHero.job===W.promotion?0:W.charExp.job,killsBy:Object.fromEntries(W.killsBy)},saleExclusions=isStandaloneGame() && !e && !W.serverDrops && !y?.storyOnly ? new Set(W.storyLoot ?? []) : null;
     const complete=()=>{bT(W.stageId,W.time),!e&&isStandaloneGame()&&!W.serverDrops&&(s.tracked=playerTools().finish(W,Ht,a,s.autoSale.points,s.received),(!useAtomic&&!y?.story&&!y?.storyOnly&&Ht.id!=="dev")&&(s.meritAward=awardRunMerit({storage:ds,keyFor:xa,notifyCloudCheckpoint},{kind:W.raid?"raid":(y?.season||y?.arena||W.wbRun)?"event":"expedition",win:!!a,time:W.time,difficultyMult:Dr(W.difficulty??An)}))),a&&(y!=null&&y.arena)&&(isStandaloneGame()?Promise.resolve(useAtomic?s.arenaPrize:grantStandaloneArenaPrize(Ht)):eB(Object.fromEntries(W.killsBy))).then(v=>{v==="sent"&&qe(d("¡Premio!"),"<p>"+(isStandaloneGame()?S("Has vencido a todos los jefes. Tu Baphomet Card [Premio] ya está en tus cartas.","You defeated every boss. Your Baphomet Card [Prize] is now in your cards.","你擊敗了所有頭目！Baphomet Card [獎品] 已放入你的卡片。","Você derrotou todos os chefes. Sua Carta Bafomé [Prêmio] já está nas suas cartas.","全てのボスを倒した！Baphomet Card [賞品] をカードに追加しました。"):d("Has vencido a todos los jefes. Tu Baphomet Card [Premio] te espera en el Cartero de Prontera."))+"</p>",[{label:d("Aceptar"),primary:!0}])}),W.serverDrops&&(n=yB(W.stageId,Object.fromEntries(W.killsBy),W.time,W.lootDisc(),W.dropCap?W.dropsOut():void 0,W.mvpDealt,C3(W))),n!=null&&n.gk&&((g=pt[W.stageId])!=null&&g.season)&&(o=n.gk,delete n.gk,t&&(n.gs=1));const b=ID();n&&b&&(n.pt=b);return render()};
     if(useAtomic){
-      const learn=!e&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?
+      const fixed=game.localMvpFixed;
+      const learn=!e&&fixed&&game.wbRun?.localMvp&&fixed.run===game.wbRun&&fixed.owner===verifiedTrainingUser&&Jm.get(Ht)===Qr()?
+        (hero,learningStorage)=>settleLocalMvpLearning(game,hero,!!a,{fixed:true,plan:fixed.plan,environment:fixed.invalid?null:resolvedGemEnvironment(original,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),config:localPartyConfigKey(readPref("squad."+original.id,null)),ruleset:flowWeaponRules.learningRuleset(),storage:learningStorage,deferDone:true}):
+        !e&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?
         (hero,learningStorage)=>finishLocalFlowLearning(game,hero,!!a,{storage:ds,learningStorage,gemEnvironment:resolvedGemEnvironment(original,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:true}):null;
       const merit=!e&&!y?.story&&!y?.storyOnly?{kind:W.raid?"raid":(y?.season||y?.arena||W.wbRun)?"event":"expedition",win:!!a,time:W.time,difficultyMult:Dr(W.difficulty??An)}:null;
       const operation=completeAtomicBattle(game,original,settlingHero,outcome,saleExclusions,removeCheckpoint,{learn,merit,arenaPrize:a&&!!y?.arena}).then(result=>{

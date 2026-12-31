@@ -439,7 +439,7 @@ export function createLocalMvpRun(bossKey,{random=Math.random}={}){
   };
   return run;
 }
-export function localMvpLayout(stage){return armed?.localMvp&&BOSSES[armed.bossKey]?.stage===stage?{runLength:LOCAL_MVP_RUN_SECS}:{};}
+export function localMvpLayout(stage,expected){return armed?.localMvp&&(!expected||armed===expected)&&BOSSES[armed.bossKey]?.stage===stage?{runLength:LOCAL_MVP_RUN_SECS}:{};}
 export function armWorldBossRun(run) { armed = run; }
 export function disarmWorldBossRun() { armed?.release(); armed = null; }
 // The next battle there is a boss event run: it starts at the fixed standard

@@ -1887,6 +1887,9 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
   const focus=spec.skill,stage=(mode==="raid"?ctx.raidStage:null)||ctx.flowStage||history?.stage,live=ctx.session?.plan;
   if(!stage||live&&(live.focus!==focus||live.deity!==spec.deity||live.skills?.length!==spec.skillIds.length||!spec.skillIds.every(id=>live.skills.includes(id))))return;
   const storage=ctx.learningStorage??ctx.storage,context=gemExactContext(ctx),manual=ctx.session?.manualSkills||live?.editedSkills;
+  const localMvp=ctx.localMvp===true;
+  const localMvpStage=typeof stage==="string"&&/^local-mvp:[\w-]+$/.test(stage);
+  if(localMvp!==localMvpStage||localMvp&&(mode!=="boss"||ctx.isOwner!==true||live?.stage!==stage))return;
   const native=ctx.skillJewels?.official,primary=(spec.skill==="advanced_martyr"?["vit"]:wavePowerStats[skillPower(ctx,focus)]||spec.gemPrimaryStats||spec.primaryStats||[]).filter(x=>ATTRS.includes(x));
   const byId=new Map(hero.inventory.map(it=>[it.uid,it])),slots=[],changes=[];
   for(const [slot,g] of Object.entries(spec.verifiedGear)){
@@ -1969,11 +1972,11 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
       if(key.startsWith("b.")){
         const burst=nextLife.ehp/life.ehp-1,sustain=nextLife.life30/life.life30-1;
         // HP scaling is additional output, not just a defensive improvement.
-        if(burst<0||sustain<-.01||focus==="advanced_martyr"&&output!==null&&output<0)continue;
+        if(burst<0||sustain<(localMvp?0:-.01)||focus==="advanced_martyr"&&output!==null&&output<0)continue;
         gain=(mode==="boss"?.35:1)*Math.min(burst,Math.max(0,sustain))+(focus==="advanced_martyr"?damageGain:0);
         note="有效生命、減傷上限與持續回血比較";
       }else{
-        if(share<.35||output===null||nextLife.ehp<life.ehp*(mode==="boss"?.96:.97)||nextLife.life30<life.life30*(mode==="boss"?.96:.97))continue;
+        if(share<.35||output===null||nextLife.ehp<life.ehp*(localMvp?1:mode==="boss"?.96:.97)||nextLife.life30<life.life30*(localMvp?1:mode==="boss"?.96:.97))continue;
         if(key.startsWith("g.")){
           if(focus==="advanced_martyr")continue;
           gain=damageGain;note="依專注技能實際主屬與傷害占比比較";
@@ -4247,6 +4250,28 @@ function withLoadoutDraft(ctx,target,run) {
   }catch(error){return restore(error)}
 }
 
+// Optional local MVP AI uses only an already-applied verified boss plan. A
+// missing/stale record or incompatible native skills never invents a new plan.
+function localMvpBossRow(hero,plan){
+  const job=resolveLoadoutJobId(hero),key=job+"/boss";
+  if(!hero?.id||!Array.isArray(plan?.skills)||new Set(plan.skills).size!==plan.skills.length||!plan.skills.includes(plan.focus)||!plan.skills.includes(plan.deity))return null;
+  const byId=new Map((hero.inventory||[]).map(it=>[it.uid,it]));
+  const slots=Object.values(hero.equipped||{}).filter(Boolean);
+  if(new Set(slots).size!==slots.length)return null;
+  return Object.entries({...VERIFIED_LOADOUTS,...VERIFIED_ALTERNATIVES}).find(([k,r])=>(k===key||k.startsWith(key+"/"))&&
+    r.focus===plan.focus&&r.deity===plan.deity&&r.skills.length===plan.skills.length&&r.skills.every(id=>plan.skills.includes(id))&&
+    Object.keys(r.gear).length===slots.length&&Object.entries(r.gear).every(([slot,g])=>byId.get(hero.equipped[slot])?.itemId===g.id))?.[1]??null;
+}
+export function localMvpBossPlan(hero,storage,flowSkills){
+  if(!hero?.id||typeof flowSkills!=="function")return null;
+  try{
+    const rec=JSON.parse(storage?.getItem("leiji.loadout.v1."+hero.id)||"null"),job=resolveLoadoutJobId(hero),synced=readPref("flow."+hero.id,null);
+    if(rec?.jobId!==job||rec.mode!=="boss"||synced&&(synced.jobId!==job||synced.mode!=="boss"))return null;
+    const plan={skills:rec.skills,focus:rec.skill,deity:rec.deity},row=localMvpBossRow(hero,plan),native=flowSkills(hero);
+    if(!row||!native?.get?.(plan.deity)?.deity||!plan.skills.every(id=>native.has(id))||![...native].every(([id,info])=>!info.starting||plan.skills.includes(id)))return null;
+    return {...plan,skills:plan.skills.slice(),slots5:Array.isArray(rec.slots5)?rec.slots5.slice():[]};
+  }catch{return null;}
+}
 // Final resolved launch preflight: exactly one socket, no card/gear/talent/stat
 // changes and no skill-plan rewrite. A start receipt is durable before the
 // inventory commit, and restored if the inventory commit fails.
@@ -4254,6 +4279,8 @@ export function adjustResolvedGem(ctx,hero,stage,diff,raid=false){
   if(ctx.preview||!hero?.id||!ctx.session?.plan||!ctx.readAccount)return false;
   const device=ctx.learningStorage??ctx.storage??globalThis.localStorage;
   const plan=ctx.session.plan,manual=ctx.session.manualSkills||plan.editedSkills;
+  const localMvp=ctx.localMvp===true,localMvpStage=typeof stage==="string"&&/^local-mvp:[\w-]+$/.test(stage);
+  if(localMvp!==localMvpStage||localMvp&&(raid||ctx.isOwner!==true||plan.stage!==stage))return false;
   let stagedReceipt=null;
   const restore=()=>{if(!stagedReceipt)return;try{
     const [before,after]=stagedReceipt;if(device.getItem(LOCAL_LEARNING_KEY)!==after)return;
@@ -4278,10 +4305,16 @@ export function adjustResolvedGem(ctx,hero,stage,diff,raid=false){
       move={gemAction:"rollback",slot:receipt.slot,i:receipt.index,key:receipt.base,base:receipt.base,focus:receipt.focus,deity:receipt.deity,mode:receipt.mode,stage:receipt.stage,context:receipt.context,note:"實際關卡或隊伍改變，恢復原寶石"};
     }else{
       if(ctx.rollbackOnly)return false;
-      const flow=localFlow(draft,safe.session,safe.storage),key=flow?.job+"/"+flow?.mode+(raid?"/"+stage:"");
+      if(localMvp){
+        const selected=localMvpBossPlan(draft,safe.storage,safe.flowSkills);
+        if(!selected||selected.focus!==plan.focus||selected.deity!==plan.deity||selected.skills.length!==plan.skills?.length||!selected.skills.every(id=>plan.skills.includes(id)))return false;
+      }
+      const job=localMvp?LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(draft)):null;
+      const flow=localMvp?(job?{job:job.id,mode:"boss",spec:job.modes.boss}:null):localFlow(draft,safe.session,safe.storage);
+      const key=flow?.job+"/"+flow?.mode+(raid?"/"+stage:"");
       if(!flow||raid!== (flow.mode==="raid"))return false;
       const byId=new Map(draft.inventory.map(it=>[it.uid,it]));
-      const row=Object.entries({...VERIFIED_LOADOUTS,...VERIFIED_ALTERNATIVES}).find(([k,r])=>(k===key||k.startsWith(key+"/"))&&
+      const row=localMvp?localMvpBossRow(draft,plan):Object.entries({...VERIFIED_LOADOUTS,...VERIFIED_ALTERNATIVES}).find(([k,r])=>(k===key||k.startsWith(key+"/"))&&
         r.focus===plan.focus&&r.deity===plan.deity&&r.skills.length===plan.skills?.length&&r.skills.every(id=>plan.skills.includes(id))&&
         Object.keys(r.gear).length===Object.values(draft.equipped).filter(Boolean).length&&Object.entries(r.gear).every(([slot,g])=>byId.get(draft.equipped[slot])?.itemId===g.id))?.[1];
       if(!row)return false;

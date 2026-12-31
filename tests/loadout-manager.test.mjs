@@ -2487,13 +2487,21 @@ async function gemFixture(t,{job="wizard",focus="storm_gust",mode="raid",stage="
  const parse=k=>{const [color,what,util]=k.split(".");return {color,what,util,quality:4}};
  const native={lookup:id=>id===focus?recipe:null,canCraft:(_,g)=>g.what===focus&&(g.color==="r"&&recipe?.dmg||g.color==="y"&&recipe?.utils?.includes(g.util)),canUse:(_,g)=>native.canCraft(_,g)};
  const makeGame=({time=600,dps=100,kills=1200,shield=0,revives=0,win=true,share=100,difficulty=3}={})=>({stageId:stage,difficulty:{pace:2,...(mode==="raid"?{raid:difficulty}:{})},time:0,...(mode==="raid"?{raid:{teamShieldMiss:shield}}:{}),_m7Q:{round:1,plan:{stage,skills:[focus],focus,deity:focus,distance:"auto"}},player:{dead:!win},revivesUsed:revives,perksMax:{revive:0},perksLeft:{revive:0},kills,dmgLog:new Map([[focus,new Map([["physical",dps*time*share/100]])],["other",new Map([["physical",dps*time*(100-share)/100]])]])});
- const context=L.gemEvidenceContext(makeGame(),{environment,config,ruleset});
+ const localBoss=stage.startsWith("local-mvp:")?stage.slice(10):null,protocol=localBoss?await import("../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js"):null;
+ const plan={stage,skills:[focus],focus,deity:focus,distance:"auto"},balance={count:1,hp:15,attack:4.5,defense:2.5,baseExpCap:5000000};
+ const bossContext=localBoss?L.localMvpGemContext({bossKey:localBoss,balance,plan,difficulty:{pace:2}},{environment,config,ruleset}):null;
+ const context=localBoss?bossContext:L.gemEvidenceContext(makeGame(),{environment,config,ruleset});
  const ctx={raidStage:mode==="raid"?stage:undefined,flowStage:stage,learningStorage:storage,gemEvidenceContext:context,parseJewel:parse,skillJewels:{official:native,lookup:native.lookup},
    skillRegistry:{[focus]:{tags:["physical","melee",...(job==="wizard"?["magic"]:[]),"area"]}},
    stats:c=>({maxHp:1000,damageReduction:.5,regen:10,critChance:.5,critMult:2,haste:1,areaMult:1.4,powerMelee:100,powerMagic:100,powerRanged:100,damageMult:1,...stats?.(c)}),gemSkillStats:c=>mods?.(c)||{[focus]:{}},
    session:{plan:{stage,focus,deity:focus,skills:[focus]}}};
  let now=100000;t.mock.method(Date,"now",()=>++now);
- const record=(h=hero,p={})=>{const g=makeGame(p);L.beginLocalLearning(g,h,{job,mode},{storage,build:buildSignature(h),environment:"legacy",gemEnvironment:environment,config,ruleset});g.time=p.time??600;L.settleLocalLearning(g,h,p.win!==false,{managed:()=>false},{storage,enabled:false,gemEnvironment:p.gemEnvironment??environment});};
+ const record=(h=hero,p={})=>{const g=makeGame(p);if(localBoss){
+   const opts={fixed:true,plan,environment,config,ruleset,storage},run={localMvp:true,mode:"dungeon",bossKey:localBoss,balance,over:()=>run.ended};
+   Object.assign(g,{stageId:protocol.BOSSES[localBoss].stage,wbRun:run,slots:plan.skills.slice(),runItems:{skillDeity:()=>({item:focus,vals:[1]})}});delete g._m7Q;
+   assert.equal(L.beginLocalMvpLearning(g,h,opts),context);g.time=p.time??600;run.ended=p.win===false?"dead":"defeated";run.victoryGameSeconds=g.time;
+   L.recordLocalMvpDamage(g,{bossKey:localBoss,damage:(p.dps??100)*g.time,source:focus});L.settleLocalMvpLearning(g,h,p.win!==false,{...opts,environment:p.gemEnvironment??environment});return;
+ }L.beginLocalLearning(g,h,{job,mode},{storage,build:buildSignature(h),environment:"legacy",gemEnvironment:environment,config,ruleset});g.time=p.time??600;L.settleLocalLearning(g,h,p.win!==false,{managed:()=>false},{storage,enabled:false,gemEnvironment:p.gemEnvironment??environment});};
  const check=(stock,c=hero,services=ctx,legacy=[])=>M.reviewGemPlan(services,c,mode,spec,{stage},stock,legacy);
  const proof=h=>L.localGemEvidence(h,{mode,stage,focus,deity:focus,context},storage)[0];
  const trial=(move)=>{const c=structuredClone(hero);c.inventory[0].jewels[move.i]=move.key;assert.equal(L.recordGemDecision(c,move,storage),true);return c};
@@ -2588,4 +2596,54 @@ test("owned gem receipts rollback on evicted or invalid evidence while waiting f
  const locked=structuredClone(trial);locked.inventory[0].jewelLocked=true;assert.equal(f.check(baseStock,locked)?.gemAction,undefined);
  delete data.gemTrials[trial.id];f.storage.setItem(f.L.LOCAL_LEARNING_KEY,JSON.stringify(data));assert.equal(f.check(baseStock,trial)?.gemAction,undefined,"no receipt means never undo manually changed sockets");
  f.storage.setItem(f.L.LOCAL_LEARNING_KEY,saved);f.record(trial,{gemEnvironment:"changed during combat"});assert.equal(f.proof(trial).invalid,true);assert.equal(f.proof(trial).samples.length,0);assert.equal(f.check(baseStock,trial)?.gemAction,"rollback");
+});
+
+test("local MVP optional gem review rejects nonowner/wrong boss stage and all modeled life loss",async t=>{
+ const f=await gemFixture(t,{mode:"boss",stage:"local-mvp:maya",stats:c=>({powerMagic:c.inventory[0].jewels.includes("g.int.4")?120:100,damageReduction:c.inventory[0].jewels.includes("g.int.4")?.49:.5})});
+ for(let i=0;i<5;i++)f.record();const local={...f.ctx,localMvp:true,isOwner:true};
+ assert.equal(f.check({"g.int.4":1},f.hero,local),undefined,"local MVP must preserve both capped EHP and 30s recovery");
+ assert.equal(f.check({"g.int.4":1},f.hero,f.ctx),undefined,"local boss evidence cannot enter ordinary training policy");
+ const safe={...local,stats:c=>({...f.ctx.stats(c),damageReduction:.5})};
+ assert.equal(f.check({"g.int.4":1},f.hero,safe)?.key,"g.int.4");
+ assert.equal(f.check({"g.int.4":1},f.hero,{...safe,isOwner:false}),undefined);
+ assert.equal(f.check({"g.int.4":1},f.hero,{...safe,flowStage:"local-mvp:phreeoni",session:{plan:{...safe.session.plan,stage:"local-mvp:phreeoni"}}}),undefined);
+ assert.equal(f.check({"g.int.4":1},f.hero,{...safe,session:{plan:{...safe.session.plan,stage:"local-mvp:phreeoni"}}}),undefined);
+});
+test("local MVP boss plan requires actual applied matching verified row and native skill permissions",async()=>{
+ const M=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js"),row=globalThis.RO_VERIFIED_LOADOUTS["sniper/boss"];
+ const hero={id:"local-mvp-boss-plan",job:"hunter",advancedJob:"sniper",equipped:{},inventory:[]};
+ for(const [slot,g] of Object.entries(row.gear)){hero.equipped[slot]="mvp-"+slot;hero.inventory.push({uid:"mvp-"+slot,itemId:g.id,jewels:g.jewels.slice()})}
+ const rec={jobId:"sniper",mode:"boss",skills:row.skills,skill:row.focus,deity:row.deity},storage={getItem:()=>JSON.stringify(rec)};
+ const flowSkills=()=>new Map(row.skills.map(id=>[id,{deity:id===row.deity,starting:false}]));
+ const plan=M.localMvpBossPlan(hero,storage,flowSkills);assert.deepEqual(plan?.skills,row.skills);assert.equal(plan.focus,row.focus);assert.equal(plan.deity,row.deity);
+ plan.skills.pop();assert.deepEqual(rec.skills,row.skills);
+ assert.equal(M.localMvpBossPlan(hero,storage,()=>new Map()),null);
+ assert.equal(M.localMvpBossPlan(hero,storage,()=>new Map([...flowSkills(),["mandatory_other",{starting:true}]])),null);
+ const bad=structuredClone(hero);bad.inventory[0].itemId=-1;assert.equal(M.localMvpBossPlan(bad,storage,flowSkills),null);
+ rec.mode="clear";assert.equal(M.localMvpBossPlan(hero,storage,flowSkills),null);rec.mode="boss";
+ rec.skill="other";assert.equal(M.localMvpBossPlan(hero,storage,flowSkills),null);
+});
+
+test("optional local MVP preflight uses native boss proof and touches one owned gem only",async t=>{
+ const M=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js"),L=await import("../ro-survivors-frontend-2026-12-02/standalone-local-learning.js"),P=await import("../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js");
+ const row=globalThis.RO_VERIFIED_LOADOUTS["sniper/boss"],focus=row.focus,bossKey="maya",stage=L.localMvpEvidenceStage(bossKey);
+ const hero={id:"mvp-gem-native-draft",job:"hunter",advancedJob:"sniper",level:99,jobLevel:100,stats:structuredClone(row.attributes),talents:structuredClone(row.talents),look:{gender:"m"},cards:{},equipped:{},inventory:[]};
+ for(const [slot,g] of Object.entries(row.gear)){const it={uid:"mvp-owned-"+slot,itemId:g.id,tier:4,quality:5,refine:10,affixes:[...g.roll.map(a=>({...a})),{stat:"skill",skill:g.affix,value:.2}],cards:g.cards.slice(),jewels:g.jewels.slice()};hero.inventory.push(it);hero.equipped[slot]=it.uid;}
+ const values=new Map(),storage={get length(){return values.size},key:i=>[...values.keys()][i],getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};
+ storage.setItem("leiji.loadout.v1."+hero.id,JSON.stringify({jobId:"sniper",mode:"boss",skills:row.skills,skill:focus,deity:row.deity}));
+ const config=L.localPartyConfigKey(null),environment=JSON.stringify({artifact:null,perks:{},pet:null}),ruleset="mvp-evidence-test",plan={stage,skills:row.skills.slice(),focus,deity:row.deity,distance:"manual"},difficulty={pace:P.WORLD_BOSS_PACE},balance={count:1,hp:15,attack:4.5,defense:2.5,baseExpCap:5000000};let now=300000;t.mock.method(Date,"now",()=>++now);
+ const context=L.localMvpGemContext({bossKey,balance,plan,difficulty},{environment,config,ruleset}),opts={fixed:true,plan,environment,config,ruleset,storage};
+ function record(h,dps=100,dead=false){const run={localMvp:true,mode:"dungeon",bossKey,balance,over:()=>run.ended},g={wbRun:run,stageId:P.BOSSES[bossKey].stage,time:0,difficulty,slots:plan.skills.slice(),runItems:{skillDeity:()=>({item:plan.deity,vals:[1]})},player:{dead},revivesUsed:0};assert.equal(L.beginLocalMvpLearning(g,h,opts),context);g.time=600;run.ended=dead?"dead":"defeated";run.victoryGameSeconds=g.time;assert.equal(L.recordLocalMvpDamage(g,{bossKey,damage:dps*g.time,source:focus}),true);assert.ok(L.settleLocalMvpLearning(g,h,!dead,opts));}
+ for(let i=0;i<5;i++)record(hero);
+ const parse=k=>{const [color,what,util]=k.split(".");return {color,what,util,quality:4}},native={lookup:id=>id===focus?{dmg:true,utils:["haste"]}:null,canCraft:(_,g)=>g.what===focus,canUse:(_,g)=>g.what===focus};
+ let account={jewels:{"g.dex.4":1},kafra:123},commits=0;
+ const stats=c=>{const n=c.inventory.flatMap(it=>it.jewels).filter(k=>k==="g.dex.4").length;return {maxHp:1000,damageReduction:.5,regen:10,critChance:.7,critMult:3,haste:1,damageMult:1,powerRanged:n?110:100,areaMult:1.4};};
+ const ctx={localMvp:true,isOwner:true,session:{plan},storage,learningStorage:storage,gemEvidenceContext:context,stats,gemSkillStats:()=>({[focus]:{dmg:3,cd:.4}}),skillRegistry:{[focus]:{tags:["physical","projectile","single"]}},skillJewels:{official:native,lookup:native.lookup},parseJewel:parse,flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:id===plan.deity,starting:false}])),readAccount:()=>account,beginLoadout:()=>async(_,draft,stash)=>{commits++;account=structuredClone(stash);return true;}};
+ const before=structuredClone(hero),beforeAccount=structuredClone(account),beforePlan=structuredClone(plan);
+ for(const bad of [{...ctx,isOwner:false},{...ctx,localMvp:false},{...ctx,flowSkills:()=>new Map()},{...ctx,gemEvidenceContext:null}])assert.equal(await M.adjustResolvedGem(bad,hero,stage,difficulty),false);
+ assert.equal(commits,0);assert.deepEqual(hero,before);assert.deepEqual(account,beforeAccount);
+ assert.equal(await M.adjustResolvedGem(ctx,hero,stage,difficulty),true);assert.equal(commits,1);
+ const receipt=L.localGemTrial(hero,{focus,deity:plan.deity},storage);assert.ok(receipt);assert.equal(receipt.stage,stage);assert.equal(receipt.key,"g.dex.4");assert.deepEqual(plan,beforePlan);
+ const restored=structuredClone(hero),item=restored.inventory.find(it=>it.uid===restored.equipped[receipt.slot]);item.jewels[receipt.index]=receipt.base;assert.deepEqual(restored,before);assert.equal(account.jewels[receipt.base],1);assert.equal(account.jewels[receipt.key],undefined);
+ record(hero,90,true);assert.equal(await M.adjustResolvedGem(ctx,hero,stage,difficulty),true);assert.equal(commits,2);assert.deepEqual(hero,before);assert.deepEqual(account,beforeAccount);assert.deepEqual(plan,beforePlan);assert.equal(L.localGemTrial(hero,{focus,deity:plan.deity},storage),null);
 });

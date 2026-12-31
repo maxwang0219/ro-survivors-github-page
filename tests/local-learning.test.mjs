@@ -143,7 +143,7 @@ test("real integration uses existing settlement save and does not expand cloud p
   assert.match(main,/if\(learn\)try\{learn\(hero,local\)/);
   assert.match(main,/effectRows=local\.entries\(\);[\s\S]*?buildCharacterStash\(hero,account/);
   assert.match(main,/await outfitStorage\.drainSettlementEffects/);
-  assert.match(main,/const learn=!e&&W\._m7Q/);
+  assert.match(main,/const learn=!e&&fixed&&game\.wbRun\?\.localMvp[\s\S]*?settleLocalMvpLearning[\s\S]*?!e&&W\._m7Q/);
   assert.match(main,/!e&&isStandaloneGame\(\)&&!en\(\)&&!W\.serverDrops&&W\._m7Q/);
   assert.match(main,/between && !localTrialHold/);
   assert.doesNotMatch(profile,/ro\.device\.ai-learning/);

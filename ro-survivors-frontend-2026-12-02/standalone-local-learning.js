@@ -1,5 +1,6 @@
 // Device-only learning. This key is deliberately outside cloud-profile and
 // save-transfer namespaces. Never write game saves, send requests or call an AI API here.
+import {BOSSES,WORLD_BOSS_PACE} from "./standalone-world-boss-protocol.js";
 export const LOCAL_LEARNING_KEY="ro.device.ai-learning.v1";
 export const LOCAL_LEARNING_MAX=96*1024;
 const VERSION=1,MAX_GROUPS=120,MAX_SAMPLES=6,MAX_RESULTS=36,MIN_RUNS=3;
@@ -295,7 +296,7 @@ function completeGemTeam(game){
 }
 export function gemEvidenceContext(game,{environment,config,ruleset}={}){
   const p=game?._m7Q?.plan,d=game?.difficulty,stage=game?.stageId;
-  if(!p||typeof stage!=="string"||!stage||p.stage&&p.stage!==stage||!obj(d)||
+  if(!p||typeof stage!=="string"||!stage||stage.startsWith("local-mvp:")||p.stage&&p.stage!==stage||!obj(d)||
     !Number.isFinite(d.pace)||d.pace<=0||d.raid!=null&&(!Number.isInteger(d.raid)||d.raid<1)||
     ["abyss_03","abbey_03","dark_lord_raid"].includes(stage)&&!Number.isInteger(d.raid)||
     !Array.isArray(p.skills)||!p.skills.length||p.skills.length>5||new Set(p.skills).size!==p.skills.length||
@@ -329,8 +330,11 @@ function gemGroup(d,run,hero,r,game,observedEnvironment){
 export function localGemEvidence(hero,{mode,stage,focus,deity,context}={},storage){
   if(!safeId(hero?.id)||!["clear","raid","boss"].includes(mode)||typeof stage!=="string"||!hash16(context))return [];
   const build=exactGemBuild(hero,focus,deity);if(!build)return [];
+  const bossKey=stage.startsWith("local-mvp:")?stage.slice("local-mvp:".length):null;
+  if(bossKey&&(mode!=="boss"||localMvpEvidenceStage(bossKey)!==stage))return [];
   return read(storage).gemGroups.filter(g=>g.id===hero.id&&g.mode===mode&&g.stage===stage&&g.build===build&&
-    g.context===context&&recentAt(g.at)).sort((a,b)=>b.at-a.at).map(g=>({context:g.context,at:g.at,invalid:g.invalid===true,samples:g.samples.slice(-MAX_SAMPLES)}));
+    g.context===context&&recentAt(g.at)&&(!bossKey||g.localMvp===true&&g.bossKey===bossKey&&g.samples.every(r=>validLocalMvpSample(r,bossKey))))
+    .sort((a,b)=>b.at-a.at).map(g=>({context:g.context,at:g.at,invalid:g.invalid===true,samples:g.samples.slice(-MAX_SAMPLES)}));
 }
 function gemItem(hero,t){
   const uid=hero.equipped?.[t.slot],item=hero.inventory?.find(i=>i.uid===uid);
@@ -395,6 +399,131 @@ export function recordGemDecision(hero,move,storage){
   const base=localGemEvidence(replaceGemCopy(hero,receipt,receipt.base),receipt,storage)[0];
   if(base?.invalid||base?.samples.slice(-5).length!==5||!base.samples.slice(-5).every(cleanGemSample))return false;
   d.gemTrials[hero.id]=receipt;return write(d,storage);
+}
+
+// Local MVP fixed-plan proof is a distinct mode identity, not a map stage.
+// Only actual armed personal hunts can produce these groups.
+const localMvpRuns=new WeakMap();
+export function localMvpEvidenceStage(bossKey){
+  return typeof bossKey==="string"&&Object.hasOwn(BOSSES,bossKey)?"local-mvp:"+bossKey:null;
+}
+function localMvpBalanceKey(balance,party){
+  const count=1+(party?.members?.length??0);
+  if(!obj(balance)||!Number.isSafeInteger(balance.count)||balance.count!==count||count<1||count>5||
+    ![balance.hp,balance.attack,balance.defense].every(x=>Number.isFinite(x)&&x>0))return null;
+  return [balance.count,balance.hp,balance.attack,balance.defense,balance.baseExpCap??null];
+}
+export function localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad}={},{environment,config,ruleset}={}){
+  const stage=localMvpEvidenceStage(bossKey),b=localMvpBalanceKey(balance,soloSquad);
+  if(!stage||!b||!plan||plan.stage!==stage&&plan.stage!==BOSSES[bossKey].stage||!obj(difficulty)||difficulty.pace!==WORLD_BOSS_PACE||difficulty.raid!=null||difficulty.easy===1||
+    !ordered(difficulty).every(([,x])=>x==null||typeof x==="boolean"||typeof x==="string"||Number.isFinite(x))||
+    !Array.isArray(plan.skills)||!plan.skills.length||plan.skills.length>5||new Set(plan.skills).size!==plan.skills.length||
+    !plan.skills.every(x=>typeof x==="string")||!plan.skills.includes(plan.focus)||!plan.skills.includes(plan.deity)||
+    typeof environment!=="string"||!environment||environment.length>8192||!hash16(config)||typeof ruleset!=="string"||!ruleset||
+    !completeGemTeam({soloSquad}))return null;
+  return hash(["local-mvp-gem-v1",bossKey,b,ordered(difficulty),planKey(plan,difficulty,stage),
+    squadKey({soloSquad}),environment,config,ruleset]);
+}
+function actualLocalMvp(game){
+  const run=game?.wbRun,boss=run&&Object.hasOwn(BOSSES,run.bossKey)&&BOSSES[run.bossKey];
+  return run?.localMvp===true&&run.mode==="dungeon"&&boss&&game.stageId===boss.stage&&!game.coop&&!game.standaloneParty&&!game.serverDrops?run:null;
+}
+export function beginLocalMvpLearning(game,hero,{fixed=false,plan,environment,config,ruleset,storage}={}){
+  const run=actualLocalMvp(game),stage=localMvpEvidenceStage(run?.bossKey);
+  if(!fixed||!run||!safeId(hero?.id)||!Number.isFinite(game.time)||game.time<0||localMvpRuns.has(game))return null;
+  const context=localMvpGemContext({bossKey:run.bossKey,balance:run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset});
+  const build=context&&exactGemBuild(hero,plan.focus,plan.deity);
+  if(!build)return null;
+  const d=read(storage);let receipt=d.gemTrials[hero.id];
+  // Only actual native entry may discard stale ownership evidence; no socket is changed here.
+  if(receipt&&completeGemHero(hero)&&!matchesGemReceipt(hero,receipt,receipt.key)){
+    delete d.gemTrials[hero.id];write(d,storage);receipt=null;
+  }
+  const token=receipt&&receipt.build===build&&receipt.context===context&&matchesGemReceipt(hero,receipt,receipt.key)?receipt.token:null;
+  const key=hash([hero.id,"local-mvp",stage,build,context]);
+  localMvpRuns.set(game,{id:hero.id,run,stage,bossKey:run.bossKey,context,build,key,focus:plan.focus,deity:plan.deity,
+    environment,config,ruleset,token,start:game.time,player:0,team:0,parts:new Map(),bad:false,
+    runToken:hash([hero.id,stage,game.time,Date.now(),Math.random()])});
+  return context;
+}
+// Called at the native effective HP subtraction site after clamping overkill.
+// No mob damage, estimated points, or virtual teammate damage enters player DPS.
+// Where a native compound hit is ambiguous, assign only a conservative lower
+// bound to each known player skill; remaining actual damage is unattributed.
+export function recordLocalMvpDamage(game,{bossKey,damage,source,member,parts}={}){
+  const t=localMvpRuns.get(game);
+  if(!t||t.done||actualLocalMvp(game)!==t.run||bossKey!==t.bossKey)return false;
+  if(!Number.isFinite(damage)||damage<0||damage>Number.MAX_SAFE_INTEGER){t.bad=true;return false}
+  if(!damage)return true;
+  if(member!=null&&member!==false&&member!==0){t.team+=damage;if(!Number.isSafeInteger(Math.round(t.team)))t.bad=true;return !t.bad}
+  t.player+=damage;if(!Number.isSafeInteger(Math.round(t.player))){t.bad=true;return false}
+  const add=(id,n)=>{
+    if(!(n>0))return;
+    id=typeof id==="string"&&id?bounded(id):"unattributed";
+    t.parts.set(id,(t.parts.get(id)||0)+n);
+  };
+  if(!Array.isArray(parts)){
+    add(source,damage);return true;
+  }
+  if(parts.some(x=>!Array.isArray(x)||!Number.isFinite(x[1])||x[1]<0)){t.bad=true;return false}
+  const values=new Map();
+  for(const [id,n] of parts){const k=typeof id==="string"&&id?bounded(id):"unattributed";values.set(k,(values.get(k)||0)+n)}
+  const total=[...values.values()].reduce((a,b)=>a+b,0),excess=Math.max(0,total-damage);
+  let known=0;
+  for(const [id,n] of values){const portion=Math.max(0,Math.min(damage-known,n-excess));add(id,portion);known+=portion}
+  add("unattributed",damage-known);
+  return true;
+}
+function localMvpOutcome(game,t,won,plan){
+  const run=t.run,actualWon=run.over?.()==="defeated"&&run.ended==="defeated";
+  // Timeout events may surface a native won flag before the local result is
+  // normalized. Accept only a definite final local result and its agreed flag.
+  if(typeof won!=="boolean"||won!==actualWon||!actualWon&&!["dead","time"].includes(run.ended))return null;
+  if(typeof game.player?.dead!=="boolean"||!actualWon&&run.ended==="dead"&&!game.player.dead||
+    !actualWon&&run.ended==="time"&&game.player.dead)return null;
+  const end=actualWon?run.victoryGameSeconds:game.time,time=end-t.start;
+  if(!Number.isFinite(time)||time<30||time>86400||t.bad||!(t.player>0))return null;
+  const deity=game.runItems?.skillDeity?.();
+  if(!Array.isArray(game.slots)||game.slots.length!==plan.skills.length||
+    new Set(game.slots).size!==game.slots.length||!plan.skills.every(id=>game.slots.includes(id))||
+    deity?.item!==plan.deity||!Array.isArray(deity.vals)||!deity.vals.length)return null;
+  const max=game.perksMax?.revive,left=game.perksLeft?.revive;
+  if(!Number.isSafeInteger(game.revivesUsed)||game.revivesUsed<0||
+    max!=null&&(!Number.isSafeInteger(max)||max<0)||left!=null&&(!Number.isSafeInteger(left)||left<0)||
+    (max==null)!==(left==null)||max!=null&&left>max)return null;
+  const revives=game.revivesUsed+(max??0)-(left??0),deaths=Math.max(revives+Number(game.player.dead),game.deaths??game.deathCount??0);
+  const allyDown=rangeAllyDown(game),sum=[...t.parts.values()].reduce((a,b)=>a+b,0);
+  if(!Number.isSafeInteger(revives)||!Number.isSafeInteger(deaths)||revives<0||deaths<0||allyDown===null||
+    Math.abs(sum-t.player)>Math.max(.001,t.player*1e-9))return null;
+  const sorted=[...t.parts].sort((a,b)=>b[1]-a[1]);
+  const r={at:Date.now(),win:Number(actualWon),time:Math.round(time),dps:Math.round(t.player/time),kills:Number(actualWon),
+    deaths,revives,shield:0,allyDown,top:sorted.slice(0,4).map(([id,n])=>[id,Math.floor(n/t.player*100)]),
+    bossDamage:t.player,squadDamage:t.team,unattributed:t.parts.get("unattributed")||0,bossKey:t.bossKey,localMvp:true,evidenceRun:t.runToken,
+    ...(t.token?{trial:t.token}:{})};
+  return validLocalMvpSample(r,t.bossKey)?r:null;
+}
+function validLocalMvpSample(r,bossKey){
+  return validGemSample(r)&&r.localMvp===true&&r.bossKey===bossKey&&hash16(r.evidenceRun)&&Number.isFinite(r.bossDamage)&&r.bossDamage>0&&
+    Number.isFinite(r.squadDamage)&&r.squadDamage>=0&&Number.isFinite(r.unattributed)&&r.unattributed>=0&&r.unattributed<=r.bossDamage&&r.kills===r.win;
+}
+export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environment,config,ruleset,storage,deferDone=false}={}){
+  const t=localMvpRuns.get(game);
+  if(!t||t.done||hero?.id!==t.id)return null;
+  if(!deferDone)t.done=true;
+  const d=read(storage);
+  let g=d.gemGroups.find(x=>x.key===t.key);
+  if(!g){g={key:t.key,id:t.id,mode:"boss",stage:t.stage,bossKey:t.bossKey,localMvp:true,build:t.build,context:t.context,samples:[]};d.gemGroups.push(g)}
+  // A retried durable settlement may replay preparation, but a persisted
+  // native run token may never count twice toward the five-run proof.
+  if(g.lastRun===t.runToken||g.samples.some(r=>r.evidenceRun===t.runToken))return null;
+  g.lastRun=t.runToken;g.at=Date.now();
+  const current=fixed&&actualLocalMvp(game)===t.run&&environment===t.environment&&config===t.config&&ruleset===t.ruleset&&
+    localMvpGemContext({bossKey:t.bossKey,balance:t.run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset})===t.context&&
+    exactGemBuild(hero,t.focus,t.deity)===t.build;
+  const sample=current?localMvpOutcome(game,t,won,plan):null;
+  if(!sample){g.samples=[];g.invalid=true;write(d,storage);return null}
+  delete g.invalid;g.samples.push(sample);g.samples=g.samples.slice(-MAX_SAMPLES);
+  return write(d,storage)?sample:null;
 }
 
 function remember(d,run,r,game){
