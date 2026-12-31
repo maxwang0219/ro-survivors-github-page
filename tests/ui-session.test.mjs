@@ -445,6 +445,9 @@ test("training events follow the festival hosts' score limits and stay separate 
   }));
   assert.deepEqual(events(stages,299,"xmas").map(x=>x.id),["xmas","newyear"]);
   assert.deepEqual(events(stages,300,"xmas").map(x=>x.id),["louyang","xmas","newyear"]);
+  assert.deepEqual(events(stages,300,"xmas").map(x=>[x.host,x.name]),[
+    ["節慶主持人","燈籠節"],["節慶主持人","薑餅城雪夜祭"],["神社巫女","天津跨年祭"]
+  ]);
   assert.ok(events(stages,300,"xmas").every(x=>x.event));
   assert.equal(events([],500,"xmas").length,0);
   assert.equal(stages[1].event,undefined);
