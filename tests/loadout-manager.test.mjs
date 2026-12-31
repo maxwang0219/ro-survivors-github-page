@@ -2283,3 +2283,45 @@ test("Use all five skill timings and require a balanced instant cooldown gain",a
   for(const change of [{haste:1},{hit:90},{life:90},{output:199},{value:.99}])
     assert.ok(!balancedCooldown(base,{...good,...change}));
 });
+
+test("Amatsu: 52 single-card changes, full +10 references and fixed protections",()=>{
+  const rows={...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES};
+  assert.equal(Object.keys(rows).length,85);
+  const counts={};
+  for(const [path,r] of Object.entries(rows)){
+    const g=r.gear;
+    assert.equal(g.acc1.cards[0],4144,path);
+    if(path.includes("/raid/")){
+      assert.equal(g.armor.cards[0],4386,path);
+      for(const slot of ["acc1","acc2"])assert.deepEqual(g[slot].cards,rows[path.split("/")[0]+"/clear"].gear[slot].cards);
+    }
+    const year=Object.values(g).flatMap(it=>it.cards).filter(id=>[4175,4160].includes(id));
+    assert.ok(year.length<=1,path);
+    if(year.length){
+      assert.ok(r.summary.includes("換卡前"),path);
+      counts[year[0]]=(counts[year[0]]||0)+1;
+      assert.ok(year[0]===4160?g.shoes.cards.includes(4160):[...g.acc1.cards,...g.acc2.cards].includes(4175));
+    }
+  }
+  assert.deepEqual(counts,{4175:32,4160:20});
+});
+test("Amatsu: attribute damage by native tags, observed shares and survival constraints",async()=>{
+  const {amatsuPolicy}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const registry=Object.fromEntries(Object.entries({kick:["physical","melee"],shot:["physical"],mix:["physical","hybrid"],storm_gust:["magic"],tornado_kick:["physical"]}).map(([id,tags])=>[id,{tags,create:()=>({cdBase:1})}]));
+  const safe={n:5,wins:5,deaths:0,revives:0},stats={ext:{},lifesteal:.02,regen:1,maxHp:2000,matk:120,atk:300};
+  const policy=(f,h=safe,m="boss")=>amatsuPolicy(registry,f,[f],m,h,1);
+  assert.equal(policy("tornado_kick").melee,1);
+  assert.equal(policy("mix").melee,0);assert.equal(policy("mix").range,0);
+  const p=policy("shot");assert.ok(p.can(4160,stats));assert.ok(!p.can(4175,stats));
+  const ranged=n=>p.value({...stats,ext:{xmasRangedPhysicalDamage:n}});
+  assert.ok(Math.abs(Math.exp(ranged(.34)-ranged(.24))-1.34/1.24)<1e-9);
+  assert.ok(policy("storm_gust").can(4208,stats));
+  assert.ok(!policy("storm_gust").can(4431,stats));
+  assert.ok(p.can(4431,stats)&&p.can(4215,stats)&&p.can(4263,stats)&&p.can(4231,stats));
+  assert.ok(!p.can(4263,{...stats,lifesteal:0}));
+  const danger=policy("kick",{...safe,deaths:2,meat:12,seconds:600},"raid");
+  assert.ok(!danger.can(4263,stats)&&danger.can(4286,stats)&&danger.can(4230,stats)&&danger.can(4282,stats));
+  assert.ok(!p.can(4286,stats)&&!p.can(4282,stats));
+  const mix=amatsuPolicy(registry,"shot",["kick","shot"],"clear",{...safe,damage:new Map([["kick",75],["shot",25]])},0);
+  assert.equal(mix.melee,.75);assert.equal(mix.range,.25);
+});

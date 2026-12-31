@@ -412,7 +412,7 @@ export function raidBlue(pair,slot,mode,job,history){
   }
   return pair;
 }
-const waveCards=[4331,4225,4418,4297,4145];
+const waveCards=[4331,4225,4418,4297,4145,4175];
 const abbeyWeaponIds=[4147,4121,4305,4137,4140,4126,4440];
 // Match isRangedPhysicalSkill in the game, including the Taekwon exceptions.
 export function waveRanged(id,tags){
@@ -1423,7 +1423,69 @@ function abbeyOptions(original,slot,mode,info,history){
 }
 
 const measuredGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,100]);
+// Amatsu v2.17.1. Trust only exact native signatures, including the unique flag.
+// Candidate utility is a bounded selector, never reported as measured battle DPS.
+const amatsuIds=new Set([4263,4431,4175,4160,4231,4286,4215,4208,4230,4282,95103]);
+const amatsuCard=c=>amatsuIds.has(c?.id)&&effectSignature(c)===auditedCardEffects[c.id];
+const iceHits=new Set(["coldbolt","frost_diver","frost_nova","storm_gust"]);
+export function amatsuPolicy(registry,focus,skills,mode,history,bossWeight){
+  const stable=history?.n>=5&&history.wins===history.n&&!history.deaths&&!history.revives;
+  const risk=history?.n>=3&&(history.deaths>0||history.revives>0||history.style==="防禦");
+  const known=new Set([focus,...(skills||[])]);
+  const measured=history?.n>=3&&history.damage instanceof Map&&[...known].some(k=>history.damage.get(k)>0);
+  let melee=0,range=0,ice=0,total=0,rate=0;
+  for(const key of known){
+    const def=registry?.[key],tags=def?.tags||[];
+    if(!def||tags.includes("buff"))continue;
+    const physical=tags.includes("physical")&&!tags.includes("magic")&&!tags.includes("hybrid");
+    const ranged=physical&&waveRanged(key,tags);
+    const share=measured?history.damage.get(key)||0:key===focus?1:0;
+    total+=share;
+    if(physical){if(ranged)range+=share;else melee+=share}
+    if(iceHits.has(key))ice+=share;
+    if(physical||tags.includes("magic")||tags.includes("hybrid")){
+      // One hit opportunity per cast. Do not invent projectile counts or chain procs.
+      try{const cd=def.create?.()?.cdBase;if(cd>0)rate+=1/cd}catch{}
+    }
+  }
+  total=total||1;melee/=total;range/=total;ice/=total;
+  const boss=mode==="boss",physical=melee+range;
+  const can=(id,s)=>{
+    switch(id){
+      case 4175:return melee>0;
+      case 4160:return range>0;
+      case 4208:return ice>0;
+      case 4263:return boss&&stable&&s.lifesteal>0&&s.regen<=s.maxHp*.003&&!s.regenPct5&&!s.regen5;
+      case 4431:return physical>0&&rate>0&&s.matk>0;
+      case 4215:return rate>0;
+      case 4231:return boss||risk;
+      case 4286:return !boss&&risk;
+      case 4230:return risk;
+      case 4282:return !boss&&history?.meat>0;
+      case 95103:return true;
+      default:return false;
+    }
+  };
+  function value(s){
+    const e=s.ext||{},hits=Math.min(10,rate*(1+Math.max(0,s.haste||0)));
+    const direct=melee*(e.newYearMeleeDamage||0)+range*(e.xmasRangedPhysicalDamage||0)+ice*(e.newYearIceDamage||0);
+    const burns=hits*(e.newYearBurnChance||0), scale=Math.max(1,s.atk||0,s.matk||0);
+    const burn=burns/(1+3*burns)*1.5*Math.max(s.atk||0,s.matk||0)/scale;
+    const bolt=hits*physical*(e.newYearBoltChance||0)*(s.matk||0)/scale;
+    // Trigger estimates are tie breakers only. Burn cannot stack on the same enemy.
+    const proc=Math.min(.012,burn*.025)+Math.min(.012,bolt*.04);
+    const guard=Math.min(.5,(boss?1:bossWeight)*(e.newYearBossGuard||0));
+    const rescue=(risk?1:.1)*(guard+(!boss&&e.newYearUmbrella ? .012 : 0)+Math.min(.02,(e.newYearCloakChance||0)*.3));
+    const meat=!boss&&history?.seconds?Math.min(.03,(history.meat||0)*5/history.seconds*(e.newYearMeatSpeed||0)):0;
+    const curse=e.newYearCurse?(!can(4263,s)?1:e.newYearCurse+10*Math.max(0,s.regen||0)/s.maxHp):0;
+    return Math.log1p(direct)+proc+rescue+meat-curse;
+  }
+  return {can,value,melee,range,ice};
+}
+
+
 function measurable(card){
+  if(amatsuIds.has(card?.id))return amatsuCard(card);
   if(abbeyEffects.has(card?.id))return effectSignature(card)===abbeyEffects.get(card.id);
   return card && !card.uniquePerCharacter && card.bonuses?.length>0 &&
     card.bonuses.every(b=>measuredGroups.has(b.group?.id)&&Number.isFinite(b.group.value));
@@ -1586,7 +1648,20 @@ export function verifyCardStock(ctx,hero,plan,previous,spec){
 function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly=false){
   const planned=planCardsAdaptive(spec.verifiedGear?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
   if(mode==="raid"&&spec.cards.armor?.[0]===4386&&spec.cards.armor[1]===4386)planned.armor=[4386,4386];
-  return copyClearRaidAccessories(job,mode,planned);
+  const result=copyClearRaidAccessories(job,mode,planned);
+  // Legacy multi-socket optimizers can move a card to another hole of the same
+  // group. Freeze locked items before preview and before the stock check.
+  // A mandatory slot conflict must still be rejected, never silently bypassed.
+  const slots=new Map(Object.entries(target.equipped).map(([k,uid])=>[uid,k]));
+  for(const item of target.inventory){
+    if(!item.locked&&!item.socketLocked&&!item.cardLocked)continue;
+    const slot=slots.get(item.uid);
+    if(!slot||!item.cards)continue;
+    if(slot==="acc1"&&requireOsiris(ctx)&&item.cards[0]!==4144)continue;
+    if(mode==="raid"&&(slot.startsWith("acc")||slot==="armor"&&item.cards[0]!==4386))continue;
+    if(item.cards.every(Boolean)&&item.cards.length===result[slot]?.length)result[slot]=item.cards.slice();
+  }
+  return result;
 }
 function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   if(requireOsiris(ctx))spec={...spec,cards:fixedOsirisCards(spec.cards)};
@@ -1684,6 +1759,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
   const bossPressure=raid&&history?.n>=3&&mini+mvp>=2&&mini+mvp>mob&&!profile.slow;
   const bossWeight=bossPressure?Math.max(.48,profile.boss):profile.boss;
   const large=raid?raidLargeShare(ctx,ctx.flowStage??history?.stage??"abyss_03",bossWeight):mode==="boss"&&ctx.mobTraits?.[ctx.flowStage]?.size==="large"?1:mode==="boss"&&ctx.flowStage==="world_boss"?1:null;
+  const year=amatsuPolicy(ctx.skillRegistry,focus,spec.skillIds,mode,history,bossWeight);
   const base=target.stats;
   const body=waveBodyPolicy(mode,job.id,history,ctx.flowStage||ctx.raidStage,scoreParty(activeParty(target,mode,ctx)));
   const whisper=body?base.str>=80:[base.str,base.vit,base.luk].some(v=>v>=80);
@@ -1712,7 +1788,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
     const output=mode==="boss"?Math.pow(1+Math.max(0,s.haste),profile.cycle)*crit:
       Math.exp(headOutput(s,profile,usesMastery(ctx,spec))-profile.area*Math.log(s.areaMult??1));
     const atk=attackPower(s,power)*s.damageMult*output*
-      (ranged?1+(s.ext?.xmasRangedPhysicalDamage||0):1);
+      Math.exp(year.value(s));
     const bossShare=bossWeight;
     // Alice amplifies incoming mob hits and reduces boss hits. Boss-only fights have no waves.
     const mobShare=bossPressure?mob/(mob+mini+mvp):profile.crowd/(profile.crowd+bossShare);
@@ -1822,7 +1898,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
       const worn=current[slot][i];
       const protect=scan.changes.has(worn)&&measurable(ctx.cardsRegistry[worn]);
       if(measurable(ctx.cardsRegistry[original])&&!(raidWeapon&&[4126,4140,4137].includes(original))){
-        options.push(...(extra[slot]||[]).filter(id=>!abbeyEffects.has(id)&&!lockedSplit));
+        options.push(...(extra[slot]||[]).filter(id=>!amatsuIds.has(id)&&!abbeyEffects.has(id)&&!lockedSplit));
         if(protect)options.push(worn);
       }
       const special=abbeyOptions(original,slot,mode,abbey,history);
@@ -1879,10 +1955,11 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
     const holes=[];
     const available={...free};
     for(const slot of ["acc1","acc2"])for(const [i,id] of (cards[slot]||[]).entries()){
+      if(gear[slot]?.locked||gear[slot]?.socketLocked||gear[slot]?.cardLocked)continue;
       if(!waveCards.includes(id)||scan.changes.has(id)&&!measurable(ctx.cardsRegistry[id]))continue;
       holes.push({slot,i,id});available[id]=(available[id]||0)+1;
     }
-    const options=waveCards.filter(id=>(id!==4145||timingKit.cast)&&ctx.cardsRegistry[id]?.compound==="accessory"&&
+    const options=waveCards.filter(id=>(id!==4175||year.melee>0&&amatsuCard(ctx.cardsRegistry[id]))&&(id!==4145||timingKit.cast)&&ctx.cardsRegistry[id]?.compound==="accessory"&&
       (!scan.changes.has(id)||measurable(ctx.cardsRegistry[id]))&&(id!==4297||ranged));
     if(holes.length&&holes.length<=3&&options.length){
       const original=holes.map(h=>h.id);
@@ -1899,7 +1976,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
         }
         for(let k=from;k<options.length;k++){
           const id=options[k];
-          if(!ctx.isOwner&&!(available[id]>0))continue;
+          if((!ctx.isOwner||amatsuIds.has(id))&&!(available[id]>0))continue;
           available[id]=(available[id]||0)-1;row.push(id);
           compare(k);row.pop();available[id]++;
         }
@@ -1992,7 +2069,12 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
       const result=[];
       for(const key of Object.keys(auditedCardEffects)){
         const id=Number(key),c=ctx.cardsRegistry[id];
-        if(!verified(id)||c.compound!==compound||protectedIds.has(id)||c.uniquePerCharacter)continue;
+        if(!verified(id)||c.compound!==compound||protectedIds.has(id))continue;
+        if(amatsuIds.has(id)){
+          if(year.can(id,latestCardStats))result.push(id);
+          continue;
+        }
+        if(c.uniquePerCharacter)continue;
         if(id===4251){if(physicalShare<1&&bossWeight>0)result.push(id);continue;}
         if(id===4626){if(physicalShare>0&&bossWeight<1)result.push(id);continue;}
         if(id===4169){if(spellTiming(ctx.skillRegistry?.[focus]))result.push(id);continue;}
@@ -2019,6 +2101,9 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
     let baph=mode!=="boss"?cards.weapon?.indexOf(4147):-1;
     for(const slots of groups){
       const holes=slots.flatMap(slot=>(cards[slot]||[]).map((id,i)=>({slot,i,id}))).filter(h=>{
+        const item=gear[h.slot];
+        if(item?.locked||item?.cardLocked||item?.socketLocked)return false;
+        if(mode==="raid"&&h.slot.startsWith("acc"))return false;
         if(!verified(h.id)||protectedIds.has(h.id)||h.slot==="weapon"&&h.i===baph)return false;
         if(body?.risk&&(h.slot==="armor"&&h.id===body.guard||h.slot==="garment"&&h.id===4174))return false;
         return true;
@@ -2035,7 +2120,8 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
         const shortlist=n===0?pool:[...ranked].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id])=>id);
         for(const id of shortlist){
           if(id===original||(!ctx.isOwner&&!(reserve[id]>0)))continue;
-          if(id===4128&&Object.values(cards).some(a=>a.includes(4128)))continue;
+          if((id===4128||ctx.cardsRegistry[id]?.uniquePerCharacter)&&Object.values(cards).some(a=>a.includes(id)))continue;
+          if(amatsuIds.has(id)&&(!(reserve[id]>0)||!year.can(id,latestCardStats)))continue;
           row[h.i]=id;
           const value=score();
           row[h.i]=original;
@@ -2091,7 +2177,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
         if(!attack)continue;
         cards[slot][i]=attack;spare[attack]--;spare[id]++;
       }
-      if(waveCards.includes(cards[slot][i]))flexible.push([slot,i]);
+      if(!gear[slot]?.locked&&!gear[slot]?.socketLocked&&!gear[slot]?.cardLocked&&waveCards.includes(cards[slot][i]))flexible.push([slot,i]);
     }
     const sample=()=>{
       const value=score(),s=latestCardStats;
@@ -3436,6 +3522,10 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
   if(!power||!ctx.stats||!ctx.cardsRegistry||!ctx.itemsRegistry)return null;
   const ranged=power==="powerRanged",magic=power==="powerMagic";
   const danger=samples.some(r=>r.deaths>0||r.shield>0||!r.win);
+  const samplesSummary={n:samples.length,wins:samples.filter(x=>x.win).length,deaths:danger?1:0,
+    revives:samples.reduce((n,x)=>n+(x.revives||0),0),meat:samples.reduce((n,x)=>n+(x.meat||0),0),
+    seconds:samples.reduce((n,x)=>n+(x.seconds||0),0)};
+  const year=amatsuPolicy(ctx.skillRegistry,focus,ctx.session?.plan?.skills||flow.spec.skillIds,mode,samplesSummary,mode==="boss"?1:0);
   const base=ctx.stats(hero),math=s=>{
     const hp=s.maxHp,life=hp/Math.max(.05,(1-Math.min(.6,s.damageReduction||0))*(1-Math.min(.5,s.flee||0)*(mode==="raid"?.4:.68)))*
       (1+(s.armor||0)/100);
@@ -3443,7 +3533,7 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
       expectedCrit(s,s.critChance,s.critMult,false);
     if(!(hp>0&&life>0&&atk>0))return null;
     let output=Math.log(atk);
-    if(ranged)output+=Math.log1p(s.ext?.xmasRangedPhysicalDamage||0);
+    output+=year.value(s);
     if(magic)output+=Math.log1p(s.ext?.magicDamage||0);
     const timing=spellTiming(ctx.skillRegistry?.[focus]);
     if(timing){
@@ -3469,7 +3559,7 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
         const proposalKey={slot,index:i,uid,itemId:item.itemId,a:prior,b:id,an:ctx.cardName?.(prior)||"#"+prior,bn:ctx.cardName?.(id)||"#"+id};
         if(!legalLocalCard(ctx,hero,proposalKey,id)||!allowed(proposalKey))continue;
         if(id===4297&&!ranged)continue;
-        if(id===4145||id===4303||id===4297){}else if(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id)))continue;
+        if(amatsuIds.has(id)){if(!amatsuCard(c)||!year.can(id,base))continue;}else if(id!==4145&&id!==4303&&id!==4297&&(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id))))continue;
         if(++checked>300)break;
         const copy={...hero,inventory:hero.inventory.slice()};
         copy.inventory[index]={...item,cards:item.cards.slice()};copy.inventory[index].cards[i]=id;
@@ -5506,7 +5596,7 @@ export function openLoadoutManager(ctx) {
       </details>`:""}
       <section id="lm-analysis"></section>
       <div class="lm-meta" id="lm-source-state">攻略同步：${LOADOUT_SOURCE.page} · ${LOADOUT_SOURCE.jobs} 職業 × ${LOADOUT_SOURCE.modesPerJob} 流派 · 指紋 ${LOADOUT_SOURCE.sha256}</div>
-      <div class="lm-meta">AI 評分 · 推圖重清怪與生存，MVP 不計虛擬隊友，副本兼顧清怪、魔防與走位。</div><div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 無名島 8 卡依技能、種族、受控與續航評估 · 特殊效果待確認 ${scan.review.length} 張</div>
+      <div class="lm-meta">AI 評分 · 推圖重清怪與生存，MVP 不計虛擬隊友，副本兼顧清怪、魔防與走位。</div><div class="lm-meta">卡片評估 · ${scan.profiles.size} 組 · 新增或異動 ${scan.changes.size} 張 · 天津 11 卡依技能、精煉與生存條件評估 · 無名島 8 卡依技能、種族、受控與續航評估 · 特殊效果待確認 ${scan.review.length} 張</div>
       <input id="lm-filter" type="search" placeholder="搜尋職業、流派或收藏名稱" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10131b;color:#eef1f7;border:1px solid #3c4663">
       <div id="lm-recent" class="lm-meta"></div>
       <div class="lm-status" id="lm-status" role="status"></div>
@@ -6510,6 +6600,7 @@ function describeVerifiedResult(hero,spec,plan){
   if(!spec.verifiedGear)return "";
   const exact=exactVerifiedBuild(hero,spec,plan);
   spec.verifiedExact=exact;
+  if(exact&&Object.values(spec.verifiedGear).some(g=>g.cards.some(id=>id===4175||id===4160)))return "已套用天津跨年祭換卡配置，原戰績為換卡前資料";
   if(exact&&spec.verifiedSpear)return "已套用雙手妖怪的槍，原步兵長矛與鏡盾戰績僅供參考";
   if(exact&&spec.verifiedSword)return "已套用妖劍 弒光，原水靈之刀戰績僅供參考";
   if(exact&&spec.verifiedHammerShield)return "已套用聖錘 十字星與聖耀之盾，原雙手斧戰績僅供參考";

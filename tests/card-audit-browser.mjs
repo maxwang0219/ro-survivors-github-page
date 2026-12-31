@@ -35,8 +35,8 @@ try{
   const special=registry.filter(c=>c.bonuses?.some(b=>b.group.id>=62&&b.group.id<=71));
   if(special.length!==10)throw Error("Unexpected special effect count "+special.length);
   for(const card of special){
-    if(!scan.review.includes(card.id))throw Error('Unmeasured effect not held for review '+card.id);
-    if([...scan.profiles.values()].some(p=>Object.values(p).flat().includes(card.id)))throw Error('Unmeasured effect recommended '+card.id);
+    if(scan.review.includes(card.id))throw Error('Missing reviewed Amatsu effect '+card.id);
+    if(![...scan.profiles.values()].some(p=>Object.values(p).flat().includes(card.id)))throw Error('Missing Amatsu candidate '+card.id);
   }
   for(const id of upstreamSet)if(auditedCardEffects[id]!==effectSignature(t.Zt[id]))throw Error("Signature mismatch "+id);
   if(Object.keys(auditedCardEffects).length!==219||auditedCardEffects[94147]||auditedCardEffects[94148])throw Error("Bad ordinary pool");
@@ -101,7 +101,7 @@ try{
  const guide=await context.newPage();const errors=[];guide.on('pageerror',e=>errors.push(e.message));await guide.goto(url+'builds.html',{waitUntil:'domcontentloaded'});await guide.locator('[data-jump=assassin_cross]').click();await guide.locator('[data-mode=clear]').click();await guide.locator('[data-socket-review]').waitFor({state:'visible',timeout:15000});
  const sockets=await guide.locator('[data-socket-review]').innerText();
  assert.match(sockets,/巴風特卡片 \(#4147\) ＋ 巴風特卡片 \(#4147\)/);
- assert.match(sockets,/俄塞里斯卡片 \(#4144\) ＋ 火焰龜卡片 \(#4331\)/);
+ assert.match(sockets,/俄塞里斯卡片 \(#4144\) ＋ 牛蛙卡片 \(#4175\)/);
  assert.match(await guide.locator('#detail-body').innerText(),/毒刃直接增傷/);
  for(const id of [4160,4175,4208,4215,4230,4231,4263,4282,4286,4431,95103]){
    await guide.evaluate(id=>openCardEffectPopup(id),id);
