@@ -33,6 +33,14 @@ export function stockKey(item){
   // Star variants are native item IDs; source and socket configuration matter too.
   return JSON.stringify([item.itemId,item.src??"",item.cards.length,item.jewels?.length??0,rolls]);
 }
+export function exactStockKey(item){
+  const group=stockKey(item);if(!group)return null;
+  // Full rolls, sorted independently of original roll order. The higher item
+  // level wins; a different item ID/star, source, skill or socket profile does not merge.
+  if(item.affixes.some(a=>a.skill!=null&&typeof a.skill!=="string"||Object.keys(a).some(k=>!["stat","skill","value"].includes(k))))return null;
+  const affixes=item.affixes.map(a=>[a.stat,a.skill??"",a.value]).sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1])||a[2]-b[2]);
+  return JSON.stringify([group,affixes]);
+}
 export function stockProtected(item,worn,explicit=()=>false){
   return !!(worn.has(item.uid)||item.safe||item.owner||item.refine>0||item.locked||item.cardLocked||item.socketLocked||
     item.unid||item.cards?.some(Boolean)||item.jewels?.some(Boolean)||explicit(item)||!stockKey(item));
@@ -56,7 +64,13 @@ const optionsFor=(opts={})=>({worn:opts.worn??new Set(),explicit:opts.explicit??
 export function stockPreview(items,opts){
   const options=optionsFor(opts),keep=[],excess=[],tradeoffs=[],offstats=[];
   for(const list of groups(items,options).values()){
-    list.sort(higher);const cap=options.limit(list[0])===4?4:2,chosen=list.filter(x=>!attributeFit(x).bad),top=chosen.slice(0,cap);
+    list.sort(higher);const cap=options.limit(list[0])===4?4:2,chosen=[],exact=new Map();
+    for(const item of list.filter(x=>!attributeFit(x).bad)){
+      const key=exactStockKey(item),first=key&&exact.get(key);
+      if(first){excess.push({item,alternatives:[first.uid],attributes:attributeFit(item),safe:true,exact:true});continue}
+      if(key)exact.set(key,item);chosen.push(item);
+    }
+    const top=chosen.slice(0,cap);
     for(const item of list.filter(x=>attributeFit(x).bad))offstats.push({item,attributes:attributeFit(item),alternatives:top.map(x=>x.uid),safe:false,offstat:true});
     keep.push(...top);
     for(const item of chosen.slice(cap)){
@@ -74,6 +88,15 @@ export function planNewStock(items,newUids,opts){
     const cap=options.limit(list[0])===4?4:2,old=list.filter(x=>!newUids.has(x.uid)).sort(higher);
     for(const item of list.filter(x=>newUids.has(x.uid)).sort(higher)){
       if(attributeFit(item).bad){sellNew.add(item.uid);continue}
+      const key=exactStockKey(item),duplicate=key&&old.find(x=>exactStockKey(x)===key);
+      if(duplicate){
+        if((item.ilvl??0)>(duplicate.ilvl??0)){
+          if(newUids.has(duplicate.uid)){sellNew.add(duplicate.uid);if(replacementNew.delete(duplicate.uid))replacementNew.add(item.uid)}
+          else{replaceOld.add(duplicate.uid);replacementNew.add(item.uid)}
+          old.splice(old.indexOf(duplicate),1,item);old.sort(higher);
+        }else sellNew.add(item.uid);
+        continue;
+      }
       if(old.length<cap){old.push(item);old.sort(higher);continue}
       const alternatives=old.slice(0,cap);
       if(alternatives.some(x=>dominates(x,item))){sellNew.add(item.uid);continue}

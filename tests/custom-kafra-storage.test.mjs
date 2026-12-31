@@ -75,3 +75,14 @@ test("official export splits 1,000 bag and 5,000 warehouse, worn exempt, overflo
  const byUid=a=>a.sort((x,y)=>x.uid.localeCompare(y.uid));
  assert.deepEqual(byUid(back[ACCOUNT].inventory.slice()),byUid(inventory.slice()));assert.deepEqual(data,before);
 });
+test("identical full rolls never consume multiple spare slots, regardless of dual/accessory quota or affix order",()=>{
+ const a=drop("a",{},8),b=drop("b",{affixes:a.affixes.slice().reverse()},8),c=drop("c",{},7),d=drop("d",{safe:true},8);
+ const better={...a,uid:"best-level",ilvl:80},different={...a,uid:"different-source",src:"other"};
+ const p=stockPreview([a,b,c,d,better,different],{limit:()=>4});
+ assert.deepEqual(p.excess.map(x=>x.item.uid).sort(),["a","b"]);assert.ok(p.excess.every(x=>x.exact));
+ assert.deepEqual(p.keep.map(i=>i.uid).sort(),["best-level","c","different-source"]);assert.equal(p.protected,1);
+ const next=planNewStock([a,b,c,d],new Set(["b"]),{limit:()=>4});
+ assert.deepEqual([...next.sellNew],["b"]);assert.equal(next.replaceOld.size,0);
+ const upgrade=planNewStock([a,better,d],new Set(["best-level"]),{limit:()=>4});
+ assert.deepEqual([...upgrade.replaceOld],["a"]);assert.equal(upgrade.sellNew.size,0);
+});

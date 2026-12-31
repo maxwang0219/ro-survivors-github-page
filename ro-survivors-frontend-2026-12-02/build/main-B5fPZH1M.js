@@ -8547,10 +8547,10 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     const root=kafraDialog("智慧裝備庫存整理"),stash=Pt();
     const expected={stash:outfitStorage.getItem(saveKey(Ir)),heroes:outfitStorage.getItem(saveKey(Cw))};
     let p;try{p=stockPreview(stash.inventory,smartStockOptions(stash))}catch(error){root.textContent="庫存資料異常，已取消整理。原始存檔未變動。";return}const counts=sharedStorageCounts(stash,new Set(Zm().keys()));
-    const intro=document.createElement("p");intro.textContent="全帳號 "+counts.total+"／6000 件（已穿戴 "+counts.worn+" 件不計）。同款、同技能、同來源的 T4 聖物優先保留符合實際技能主次屬性的 2 件，雙持武器及飾品 4 件；保護鎖定、精煉、已穿戴、已鑲嵌、指定保留及已儲存配裝。";root.append(intro);
+    const intro=document.createElement("p");intro.textContent="全帳號 "+counts.total+"／6000 件（已穿戴 "+counts.worn+" 件不計）。完全相同的裝備及全部詞條只留 1 件備品；詞條有差異的同款 T4 聖物優先保留符合主次屬性的 2 件，雙持武器及飾品 4 件；保護鎖定、精煉、已穿戴、已鑲嵌、指定保留及已儲存配裝。";root.append(intro);
     const opts=document.createElement("div"),summary=document.createElement("p"),controls=document.createElement("div"),list=document.createElement("div");root.append(opts,summary,controls,list);
     const auto=document.createElement("label"),toggle=document.createElement("input");toggle.type="checkbox";toggle.checked=readPref("smartStock",true)===true;
-    toggle.onchange=()=>{if(toggle.checked&&!confirm("啟用後，新掉落主次屬性不符會出售，未知技能保留。優先保留同組 2／4 件；較好的新裝備可取代未鎖定、未精煉、無卡片寶石且所有詞條不較差的舊備品。確定啟用？")){toggle.checked=false;return}if(!writePref("smartStock",toggle.checked)){toggle.checked=!toggle.checked;alert("設定儲存失敗。")}};
+    toggle.onchange=()=>{if(toggle.checked&&!confirm("啟用後，新掉落主次屬性不符會出售，未知技能保留。完全相同的備品只留 1 件，詞條不同的同組優先留 2／4 件；較好的新裝備可取代未鎖定、未精煉、無卡片寶石且所有詞條不較差的舊備品。確定啟用？")){toggle.checked=false;return}if(!writePref("smartStock",toggle.checked)){toggle.checked=!toggle.checked;alert("設定儲存失敗。")}};
     auto.append(toggle," 智慧自動出售新掉落（可隨時關閉）");opts.append(auto);
     const offer=document.createElement("label"),extra=document.createElement("input");extra.type="checkbox";
     offer.append(extra," 顯示排序較低、但副詞條有差異的備品（自行審核）");opts.append(document.createElement("br"),offer);
@@ -8575,7 +8575,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
         const item=row.item,line=document.createElement("label");line.style.cssText="display:flex;gap:8px;border-bottom:1px solid #dde3f0;padding:8px;align-items:center";
         const check=document.createElement("input");check.type="checkbox";check.checked=chosen.has(item.uid);check.onchange=()=>{check.checked?chosen.add(item.uid):chosen.delete(item.uid);draw()};
         const icon=document.createElement("img");icon.src=Ee(item.itemId);icon.alt="";
-        const copy=document.createElement("span");copy.textContent=l(item)+" #"+item.itemId+" · "+item.affixes.map(x=>(x.stat==="skill"?Wm(x.skill):x.stat)+" "+x.value).join(" / ")+(row.offstat?" · 主次屬性不符"+(!row.alternatives.length?"（無同組替代）":""):row.safe?" · 同組不較差":" · 副詞條不同")+(row.attributes?.known&&row.attributes.bad?" · "+row.attributes.bad+" 項非主次屬性":"");
+        const copy=document.createElement("span");copy.textContent=l(item)+" #"+item.itemId+" · "+item.affixes.map(x=>(x.stat==="skill"?Wm(x.skill):x.stat)+" "+x.value).join(" / ")+(row.offstat?" · 主次屬性不符"+(!row.alternatives.length?"（無同組替代）":""):row.exact?" · 完全相同":row.safe?" · 同組不較差":" · 副詞條不同")+(row.attributes?.known&&row.attributes.bad?" · "+row.attributes.bad+" 項非主次屬性":"");
         line.append(check,icon,copy);list.append(line);
       }
       if(!entries.length)list.textContent="沒有符合此條件的備品。";

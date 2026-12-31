@@ -27,7 +27,7 @@ try{
   seedSmart(){
     const hero={...OI("champion"),id:"first",slot:0,name:"智慧測試",starterGiven:true,job:"champion",level:99,jobLevel:100,record:II(),createdAt:Date.now(),look:{gender:"m",hair:1,hairColor:0,cloth:0},equipped:{weapon:"worn"}};
     sd([hero]);const gear=(uid,stat,value,extra={})=>({...Lh(1813,ig(1813,5)),uid,tier:4,quality:5,ilvl:60,affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat,value},{stat:"cd",value:.04}],...extra});
-    const inventory=[gear("best","str",8),gear("second","str",7),gear("duplicate","str",3),gear("wrong","int",4),gear("locked","int",4,{safe:true}),gear("worn","str",1)];
+    const inventory=[gear("best","str",8),gear("second","str",7),gear("same-full-roll","str",7),gear("duplicate","str",3),gear("wrong","int",4),gear("locked","int",4,{safe:true}),gear("worn","str",1)];
     jw(xa(Ir),{inventory,cards:{4115:13},jewels:{"g.str.4":7},materials:{1:200},kafra:999});st("first");return Pt().inventory.length;
   },
   draft(){
@@ -86,19 +86,19 @@ try{
  assert.deepEqual(await page.evaluate(()=>customVaultTest.read()),before);
  assert.deepEqual(errors,[]);
  console.log("Custom warehouse: 10,025 gear, 64-piece UI batch, invalid equipped batch rollback, intact sockets, per-character indexes, tokens, reload verified.");
- assert.equal(await page.evaluate(()=>customVaultTest.seedSmart()),6);
+ assert.equal(await page.evaluate(()=>customVaultTest.seedSmart()),7);
  await page.evaluate(()=>customVaultTest.persisted());
  const beforeSmart=await page.evaluate(()=>customVaultTest.read());
- const draft=await page.evaluate(()=>customVaultTest.draft());assert.deepEqual(draft.sold,[0]);assert.ok(draft.points>0);assert.equal(draft.old,6);assert.equal(draft.after,6);
+ const draft=await page.evaluate(()=>customVaultTest.draft());assert.deepEqual(draft.sold,[0]);assert.ok(draft.points>0);assert.equal(draft.old,7);assert.equal(draft.after,7);
  await page.evaluate(()=>customVaultTest.open());page.on("dialog",d=>d.accept());
  await page.getByRole("button",{name:"智慧整理",exact:true}).click();
- assert.match(await page.locator("#kafra-dialog").innerText(),/主次屬性不符 1 件；確定重複 1 件/);
+ assert.match(await page.locator("#kafra-dialog").innerText(),/主次屬性不符 1 件；確定重複 2 件/);
  assert.deepEqual(await page.evaluate(()=>customVaultTest.read()),beforeSmart,"preview must be read-only");
  await page.getByRole("button",{name:"選全部此類",exact:true}).click();
  await page.getByRole("button",{name:"確認出售所選",exact:true}).click();
  await page.waitForFunction(()=>customVaultTest.read().inventory.length===4);
  const afterSmart=await page.evaluate(()=>customVaultTest.read());
- assert.deepEqual(afterSmart.inventory.map(i=>i.uid),["best","second","locked","worn"]);
+ assert.deepEqual(afterSmart.inventory.map(i=>i.uid),["best","same-full-roll","locked","worn"]);
  assert.deepEqual(afterSmart.cards,beforeSmart.cards);assert.deepEqual(afterSmart.jewels,beforeSmart.jewels);assert.ok(afterSmart.kafra>beforeSmart.kafra);
  await page.reload();await page.waitForFunction(()=>window.customVaultTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
  assert.deepEqual(await page.evaluate(()=>customVaultTest.read()),afterSmart);assert.deepEqual(errors,[]);
