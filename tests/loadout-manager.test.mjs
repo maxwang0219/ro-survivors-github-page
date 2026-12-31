@@ -88,7 +88,7 @@ test("all 51 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 4, "instant performer raid presets use two Stone Shooters each");
+  assert.equal(replacedCards, 5, "performer raids use four Stone Shooters and Assassin MVP retains one");
   for (const [id, key] of [["sniper","clear"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4297]],id+" "+key);
@@ -978,7 +978,7 @@ test("Gunslinger jewels use native aspects and are job restricted",()=>{
   const spec=LOADOUT_JOBS.find(j=>j.id==="gunslinger").modes.raid;
   for(const slot of ["weapon","acc1","acc2"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["g.dex.4","g.dex.4"]);
-  assert.deepEqual(spec.cards.weapon,[4147,4305,4626,4626]);
+  assert.deepEqual(spec.cards.weapon,[4147,4305,4626,4137]);
   for (const slot of ["armor","garment","shoes"])
     assert.deepEqual(recommendedJewelsForSlot(spec,"raid",slot,catalog),["b.dr.4","b.hp.4"]);
   assert.deepEqual(recommendedJewelsForSlot(spec,"raid","head_mid",catalog),["o.critDmg.4","o.critDmg.4"]);
@@ -1413,8 +1413,8 @@ test("Assassin Cross presets: clear uses Blood and Long-Handle Daggers + Venom K
   assert.ok(ac.trees.clear_first && ac.trees.clear_first.nodes.reduce((s, n) => s + n[3], 0) === 50);
   for(const mode of ["boss","raid"]){
     const spec=ac.modes[mode];
-    assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4064],mode);
-    assert.deepEqual(spec.cards.acc2,mode==="raid"?[4297,4297]:[4064,4064],mode);
+    assert.deepEqual(spec.cards.acc1,[4144,mode==="raid"?4384:4175],mode);
+    assert.deepEqual(spec.cards.acc2,mode==="raid"?[4297,4297]:[4225,4175],mode);
     for(const slot of ["head_top","head_mid","head_low"]){
       assert.deepEqual(recommendedJewelsForSlot(spec,mode,slot,{}),[mode==="raid"||slot!=="head_low"?"o.critDmg.4":"o.cd.4","o.critDmg.4"],mode+" "+slot);
     }
@@ -1493,7 +1493,7 @@ test("Stalker MVP reserves Osiris and defaults to three Heater cards",()=>{
 test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield offhand dagger", () => {
   const job = LOADOUT_JOBS.find(j => j.id === "assassin_cross");
   const spec = job.modes.clear;
-  assert.deepEqual(spec.cards.shield, [4305, 4626, 4626, 4626]);
+  assert.deepEqual(spec.cards.shield, [4305, 4626, 4137, 4137]);
   const fixture = matchingGear(job, "clear");
   fixture.itemsRegistry[1219] = { id: 1219, slot: "weapon", slots: 4, weaponType: "dagger", twoHanded: false };
   const daggers = fixture.inventory.filter(i=>i.itemId===1219);
@@ -1508,12 +1508,13 @@ test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield off
     stats: { str: 99, agi: 60, vit: 60, int: 1, dex: 1, luk: 60 },
     inventory: fixture.inventory,
     equipped: { weapon: mainDagger.uid, shield: offDagger.uid },
-    cards: { 4147: 5, 4305: 5, 4140: 5, 4318: 5, 4115: 5, 4626: 5 },
+    cards: { 4147: 5, 4305: 5, 4140: 5, 4318: 5, 4115: 5, 4626: 5, 4137: 5 },
     talents: {},
   };
   const cardsRegistry = {
     4147: { id: 4147, compound: "weapon", uniquePerCharacter: false },
     4305: { id: 4305, compound: "weapon", uniquePerCharacter: false },
+    4137: { id: 4137, compound: "weapon", uniquePerCharacter: false },
     4626: { id: 4626, compound: "weapon", uniquePerCharacter: false },
     4140: { id: 4140, compound: "weapon", uniquePerCharacter: false },
     4318: { id: 4318, compound: "weapon", uniquePerCharacter: true },
@@ -1549,7 +1550,7 @@ test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield off
     cardName: String,
   };
   applyBuiltInLoadout(ctx, job, "clear", hero);
-  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4305, 4305]);
+  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4137, 4137]);
   assert.ok(hero.inventory.find(x=>x.uid===mainDagger.uid).cards.includes(4147));
 });
 
@@ -1585,7 +1586,7 @@ test("Assassin raid alternate keep venom talents and independent samples",async(
  assert.deepEqual(j.raidDual.tree.specs,j.trees.clear.specs);assert.deepEqual(j.raidDual.tree,j.trees.clear);
  assert.deepEqual(alt.trees.raid_first,j.trees.clear_first);
  assert.deepEqual(alt.modes.raid.cards.acc1,[4144,4384]);
- assert.equal(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4626).length,2);
+ assert.equal(h.cards.weapon.concat(h.cards.shield).filter(id=>id===4626).length,1);assert.ok(h.cards.shield.includes(4137));
  assert.ok(h.cards.weapon.includes(4147));
  for(const slot of ["acc1","acc2"])assert.deepEqual(recommendedJewelsForSlot(h,"raid",slot,{}),Array(2).fill("y.venom_knife.haste.4"));
  const key=JSON.stringify(["abyss","普通",1]);
@@ -2284,7 +2285,7 @@ test("Use all five skill timings and require a balanced instant cooldown gain",a
     assert.ok(!balancedCooldown(base,{...good,...change}));
 });
 
-test("Amatsu: 61 single-card changes, full +10 references and fixed protections",()=>{
+test("Amatsu: 61 updated profiles including seven double-card kits, full +10 references and fixed protections",()=>{
   const rows={...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES};
   assert.equal(Object.keys(rows).length,85);
   const counts={};
@@ -2296,7 +2297,8 @@ test("Amatsu: 61 single-card changes, full +10 references and fixed protections"
       for(const slot of ["acc1","acc2"])assert.deepEqual(g[slot].cards,rows[path.split("/")[0]+"/clear"].gear[slot].cards);
     }
     const year=Object.values(g).flatMap(it=>it.cards).filter(id=>[4175,4160].includes(id));
-    assert.ok(year.length<=1,path);
+    const twice=/^(clown|gypsy)\/(clear|raid\/(abyss_03|abbey_03))$/.test(path)||path==="assassin_cross/boss";
+    if(twice)assert.deepEqual(year,path==="assassin_cross/boss"?[4175,4175]:[4160,4160],path);else assert.ok(year.length<=1,path);
     if(year.length){
       assert.ok(r.summary.includes("換卡前"),path);
       counts[year[0]]=(counts[year[0]]||0)+1;
@@ -2367,7 +2369,7 @@ test("Card balance: dynamic recommendations use existing stock per hand, leave l
  const plan=Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,h.inventory.find(i=>i.uid===uid).cards.slice()]));
  const spec={cards:{weapon:[4626,4305,4147,4305],shield:[4626,4137,4147,4305],armor:[4386,4299]}};
  assert.ok(limitRecommendedCards(ctx,h,plan,spec,"raid"));
- assert.deepEqual(plan.weapon,[4626,4305,4147,4305]);assert.deepEqual(plan.shield,[4626,4137,4147,4305]);assert.deepEqual(plan.armor,[4386,4299]);
+ assert.deepEqual(plan.weapon,[4626,4137,4147,4305]);assert.deepEqual(plan.shield,[4626,4137,4147,4305]);assert.deepEqual(plan.armor,[4386,4299]);
  assert.deepEqual(h.inventory[0].cards,[4626,4626,4147,4305]);assert.deepEqual(raidArmor([4386,4386]),[4386,4299]);
  const locked={weapon:[4626,4626,4147,4305]};h.inventory[0].locked=true;
  assert.ok(limitRecommendedCards(ctx,h,locked,spec,"raid"));assert.deepEqual(locked.weapon,[4626,4626,4147,4305]);
@@ -2410,4 +2412,66 @@ test("Leiji bulk card optimizer cannot remove survival cards before local one-ca
  const p={head_top:[4148,4148],armor:[4386,4299],acc1:[4144,4331]};
  assert.deepEqual(protectSurvivalCardPlan(ctx,h,p,"raid"),{head_top:[4372,4372],armor:[4386,4299],acc1:[4144,4331]});
  const c={acc1:[4144,4331]};assert.deepEqual(protectSurvivalCardPlan(ctx,h,c,"clear"),{acc1:[4144,4054]});
+});
+
+test("Clock cap includes nested weapon presets and boss plans never target mobs",async()=>{
+ const {limitRecommendedCards}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ function check(o,mode){
+   if(!o||typeof o!=="object")return;
+   if(Array.isArray(o))assert.ok(o.filter(i=>i===4626).length<=(mode==="boss"?0:1));
+   for(const child of Object.values(o))check(child,mode);
+ }
+ for(const j of LOADOUT_JOBS)for(const [mode,spec] of Object.entries(j.modes))check(spec,mode);
+ const ctx={itemsRegistry:{1219:{id:1219,slot:"weapon"}},cardsRegistry:Object.fromEntries([4626,4305,4140,4137].map(id=>[id,{compound:"weapon"}]))};
+ const h={equipped:{weapon:"w"},inventory:[{uid:"w",itemId:1219,cards:[4626,4626,4305,4305]}],cards:{4137:2,4140:2}};
+ for(const mode of ["clear","raid","boss"]){
+   const plan={weapon:h.inventory[0].cards.slice()};
+   assert.ok(limitRecommendedCards(ctx,h,plan,{},mode));
+   assert.deepEqual(plan.weapon,mode==="boss"?[4140,4140,4305,4305]:[4626,4137,4305,4305]);
+ }
+ assert.deepEqual(h.cards,{4137:2,4140:2});
+});
+
+test("Card review covers exactly seven fixed and 24 conditional references and preserves locks",async()=>{
+ const {reviewCardPlan}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const registry={};
+ for(const [id,compound,group,value] of [[4160,"shoes",66,.08],[4175,"accessory",64,.08],[4319,"shoes",4,100],[4137,"weapon",19,.15]]){
+   registry[id]={id,compound,bonuses:[{group:{id:group,value}}]};
+ }
+ registry[4137].bonuses.push({group:{id:1,value:.05}});
+ const rows={...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES};
+ let fixed=0,conditional=0;
+ for(const [key,row] of Object.entries(rows)){
+   const [job,mode,stage]=key.split("/");
+   const h={inventory:[],equipped:{},cards:{4175:10,4160:10}};
+   for(const [slot,it] of Object.entries(row.gear)){
+     h.inventory.push({uid:slot,itemId:it.id,refine:10,cards:it.cards.slice()});h.equipped[slot]=slot;
+   }
+   const plan={},ctx={cardsRegistry:registry,raidStage:stage};
+   const spec={skill:row.focus,skillIds:row.skills,deity:row.deity};
+   reviewCardPlan(ctx,h,job,mode,spec,plan);
+   if(!Object.keys(plan).length)continue;
+   if((job==="clown"||job==="gypsy")&&mode!=="boss"||job==="assassin_cross"&&mode==="boss")fixed++;
+   else conditional++;
+   for(const [slot,ids] of Object.entries(plan))assert.deepEqual(ids,row.gear[slot].cards,key);
+ }
+ assert.deepEqual([fixed,conditional],[7,24]);
+});
+test("Firelock trial needs a matched safe cohort, enough ranged share and stock; unsafe trial rolls back",async()=>{
+ const {reviewCardPlan}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const {buildSignature}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+ const row=globalThis.RO_VERIFIED_LOADOUTS["sniper/clear"],slot=row.gear.shoes;
+ const spec={skill:row.focus,skillIds:row.skills,deity:row.deity};
+ const h={job:"hunter",inventory:[{uid:"s",refine:10,itemId:slot.id,cards:slot.cards.slice()}],equipped:{shoes:"s"},cards:{4160:1,300297:1}};
+ const ctx={flowStage:"ice_dun03",skillRegistry:{[spec.skill]:{tags:["physical"]}},
+   cardsRegistry:{4160:{id:4160,compound:"shoes",bonuses:[{group:{id:66,value:.08}}]},300297:{id:300297,compound:"shoes",bonuses:[{group:{id:1,value:.1}}]}},
+   stats:c=>{const original=c.inventory[0].cards[1]===300297;return {damageMult:original?2.1:2,critChance:.5,critMult:2,ext:{xmasRangedPhysicalDamage:original?.1:.2}}}};
+ const sample={stage:"ice_dun03",squad:1,mode:"clear",win:true,revives:0,deaths:0,build:buildSignature(h),activeSkills:row.skills,total:100,sums:[[row.focus,100]]};
+ const run=(patch={},n=5)=>{const plan={};reviewCardPlan(ctx,h,"sniper","clear",spec,plan,{},Array(n).fill({...sample,...patch}));return plan.shoes};
+ assert.deepEqual(run(),[4160,4160]);
+ for(const p of [{deaths:1},{revives:1},{shieldMiss:1},{build:"other"},{stage:"other"},{activeSkills:[]},{sums:[[row.focus,20]]}])assert.deepEqual(run(p),slot.cards);
+ assert.deepEqual(run({},4),slot.cards);
+ h.cards[4160]=0;assert.deepEqual(run(),slot.cards);h.cards[4160]=1;
+ h.inventory[0].locked=true;assert.deepEqual(run(),slot.cards);h.inventory[0].locked=false;
+ h.inventory[0].cards=[4160,4160];assert.deepEqual(run({build:buildSignature(h),deaths:1}),slot.cards);
 });

@@ -1278,6 +1278,7 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
     if(!groups.has(key))groups.set(key,{key,stage:r.stage,n:0,deaths:0,wins:0,title:(r.stageTitle||r.stage)+" · "+r.cardDifficulty+" · "+(r.squad||1)+"人"});
     const group=groups.get(key);
     if(group.n>=10)continue;
+    (group.reviewRows??=[]).push(r);
     if(mode==="raid"&&r.rx){
       const a=raidRecord([r]),sum=group.rx??=[0,0,0,0,0,0];
       for(let i=0;i<6;i++)sum[i]+=a[i];
@@ -1313,7 +1314,9 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
       delete g.recent;
     }
     const style=g.n<3?"均衡":g.deaths/g.n>=.5||g.shieldMiss>0?"防禦":g.n>=5&&g.deaths/g.n<=.1&&g.wins===g.n?"攻擊":"均衡";
-    return {...g,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style+" · 歷史樣本未核實同配置、不可據此減防"+(g.rx?" · "+raidReason(g.rx):"")};
+    const {reviewRows,...summary}=g;
+    const aggregate={...summary,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style+" · 歷史樣本未核實同配置、不可據此減防"+(g.rx?" · "+raidReason(g.rx):"")};
+    reviewRuns.set(aggregate,reviewRows);return aggregate;
   });
 }
 function selectedHistory(ctx,hero,job,mode){
@@ -1715,8 +1718,9 @@ export function limitRecommendedCards(ctx,target,plan,spec,mode,previous={}){
     if(!limited||!ctx.cardsRegistry?.[limited])continue;
     let seen=false;plan[slot]=row.slice();
     for(const [i,id] of row.entries()){
-      if(id!==limited)continue;if(!seen){seen=true;continue;}
-      const picks=limited===4386?[4299,4419,4054,4216]:[spec.cards?.[slot]?.[i],...(mode==="raid"?[4137,4305,4140,4126,4147]:[4305,4137,4147,4126])];
+      if(id!==limited)continue;
+      if(!seen&&!(limited===4626&&mode==="boss")){seen=true;continue;}
+      const picks=limited===4386?[4299,4419,4054,4216]:mode==="boss"?[4140,4137,4305,4126,4147]:[4137,spec.cards?.[slot]?.[i],4305,4147,4126,4140];
       const replacement=picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound&&stock[x]>0);
       if(!replacement){ // Preserve current gear when there is no legal stock; never empty a socket to enforce a preference.
         return false;
@@ -1726,10 +1730,156 @@ export function limitRecommendedCards(ctx,target,plan,spec,mode,previous={}){
   }
   return plan;
 }
+// Per-encounter rows are only used while planning. Never persist this index.
+const reviewRuns=new WeakMap();
+function reviewSlots(job,mode,focus,stage){
+  if(mode!=="boss"){
+    if(job==="assassin_cross"&&mode==="raid"&&stage==="abyss_03"&&focus==="venom_knife")return ["shield"];
+    if(job==="sniper"||job==="stalker"||job==="gunslinger"&&stage==="abbey_03"&&focus==="ground_drift")return ["shoes"];
+  }else{
+    if(["sniper","clown","gypsy","ninja","gunslinger"].includes(job))return ["shoes"];
+    if(job==="paladin")return ["acc2","shoes"];
+    if(["champion","creator","lord_knight","stalker","whitesmith","star_gladiator"].includes(job))return ["acc2"];
+  }
+  return [];
+}
+function reviewRule(job,mode,spec,stage){
+  const fixed=mode!=="boss"&&["clown","gypsy"].includes(job)&&spec.skill==="arrow_vulcan"?"shoes":
+    mode==="boss"&&job==="assassin_cross"&&spec.skill==="sonic_blow"?"acc2":null;
+  const slots=fixed?[fixed]:reviewSlots(job,mode,spec.skill,stage);
+  if(!slots.length)return;
+  const path=job+"/"+mode+(mode==="raid"?"/"+stage:"");
+  const row=[VERIFIED_LOADOUTS[path],VERIFIED_LOADOUTS[path+"/dual"],...Object.entries(VERIFIED_ALTERNATIVES).filter(([k])=>k.startsWith(path+"/")).map(([,v])=>v)]
+    .find(r=>r?.focus===spec.skill&&r.deity===spec.deity&&r.skills.length===spec.skillIds?.length&&r.skills.every(id=>spec.skillIds.includes(id)));
+  if(row)return {slots,row,fixed};
+}
+const reviewLocked=it=>it.locked||it.socketLocked||it.cardLocked;
+function reviewEvidence(rows,hero,rule,stage,mode){
+  const build=buildSignature(hero);
+  return rows.filter(r=>r.build===build&&r.stage===stage&&r.mode===mode&&
+    r.activeSkills?.length===rule.row.skills.length&&rule.row.skills.every(id=>r.activeSkills.includes(id)))
+    .sort((a,b)=>b.at-a.at).slice(0,5);
+}
+const cleanRun=r=>r.win&&r.deaths===0&&r.revives===0&&(r.shieldMiss===0||r.shieldMiss==null&&r.squad===1&&r.mode!=="raid");
+function reviewGain(ctx,spec,rows,a,b,slot){
+  const registry=ctx.skillRegistry;
+  let sum=0,total=0;
+  const mastery=spec.skillIds.includes("advanced_katar_mastery");
+  const ratio=(x,y)=>(1+(x||0))/(1+(y||0));
+  const crit=s=>expectedCrit(s,s.critChance,s.critMult,mastery);
+  const common=b.damageMult/a.damageMult*crit(b)/crit(a);
+  const regular=slot==="shield"?raidLargeShare(ctx,rows[0].stage,0):0;
+  const bosses=slot==="shield"?raidLargeShare(ctx,rows[0].stage,1):0;
+  if(regular==null||bosses==null)return 0;
+  for(const r of rows){
+    if(!(r.total>0)||!Array.isArray(r.sums))return 0;
+    total+=r.total;
+    let counted=0;
+    for(const [id,n] of r.sums){
+      if(!(n>0))continue;
+      counted+=n;
+      let gain=common;
+      const family=amatsuShares(registry,id),power=skillPower(ctx,id);
+      if(slot==="shield"&&!family)return 0;
+      if(power&&attackPower(a,power)>0)gain*=attackPower(b,power)/attackPower(a,power);
+      if(family==="range")gain*=ratio(b.ext?.xmasRangedPhysicalDamage,a.ext?.xmasRangedPhysicalDamage);
+      if(family==="melee")gain*=ratio(b.ext?.newYearMeleeDamage,a.ext?.newYearMeleeDamage);
+      if(registry?.[id]?.tags?.includes("magic"))gain*=ratio(b.ext?.magicDamage,a.ext?.magicDamage);
+      if(id==="advanced_martyr")gain*=martyrBase(id,b.maxHp)/martyrBase(id,a.maxHp);
+      if(a.haste!==b.haste||a.castHaste!==b.castHaste){
+        const timing=spellTiming(registry?.[id]);
+        const period=s=>(timing?.cd||1)/(1+Math.max(0,s.haste||0))+(timing?
+          timing.cast*Math.max(0,1-s.dex/timing.dex)*Math.max(0,1-(s.ext?.darkIllusion||0))/(1+Math.max(0,s.castHaste||0)):0);
+        gain*=period(a)/period(b);
+      }
+      if(slot==="shield"){
+        // Boss time is only a proxy. Do not assume that regular targets are elites.
+        if(!(r.seconds>0&&r.mvpSeconds>0))return 0;
+        const pressure=Math.min(1,r.mvpSeconds/r.seconds);
+        const size=family?ratio(b.ext?.physicalLargeDamage,a.ext?.physicalLargeDamage)-1:0;
+        gain*=(1-pressure)*(1+regular*size)+pressure*(1+bosses*size)*b.bossEliteMult/a.bossEliteMult;
+      }
+      sum+=n*gain;
+    }
+    if(counted>r.total*1.001||slot==="shield"&&counted<r.total*.99)return 0;
+    sum+=(r.total-counted)*Math.min(1,common);
+  }
+  return total?sum/total-1:0;
+}
+// Both entry points use the same one-socket decision. Keep the incumbent until
+// five matching outcomes; a new trial needs a fresh fingerprint thereafter.
+export function reviewCardPlan(ctx,hero,job,mode,spec,plan,history,rows=reviewRuns.get(history)||[]){
+  const stage=(mode==="raid"?ctx.raidStage:null)||ctx.flowStage||history?.stage;
+  const rule=reviewRule(job,mode,spec,stage);
+  if(!rule||!ctx.cardsRegistry||!hero.inventory)return;
+  const live=ctx.session?.plan;
+  if(live&&(live.focus&&live.focus!==spec.skill||live.deity&&live.deity!==spec.deity||
+    live.skills&&(live.skills.length!==spec.skillIds.length||!spec.skillIds.every(id=>live.skills.includes(id)))))return;
+  const wanted=new Set(rule.slots.map(s=>hero.equipped?.[s]));
+  const equipment=new Map();for(const it of hero.inventory)if(wanted.has(it.uid))equipment.set(it.uid,it);
+  const current=slot=>equipment.get(hero.equipped?.[slot]);
+  const trials=[];
+  let active=false;
+  for(const slot of rule.slots){
+    const item=current(slot),ref=rule.row.gear[slot];
+    if(!item||!ref||item.itemId!==ref.id||item.cards?.length!==ref.cards.length)continue;
+    const base=ref.cards.slice(),worn=item.cards;
+    if(reviewLocked(item)){plan[slot]=worn.slice();continue}
+    const next=slot==="shield"?4137:slot==="acc2"?4175:job==="paladin"?4319:4160;
+    if(!ctx.cardsRegistry[next]||!localCardVerified(ctx,next))continue;
+    if(rule.fixed){
+      if(slot==="shoes"&&!(item.refine>=9)){if(worn.every(Boolean))plan[slot]=worn.slice();continue;}
+      if(live&&worn.some((id,i)=>id&&id!==base[i]&&id!==(slot==="shoes"?300297:4225))){plan[slot]=worn.slice();continue}
+      const available=(hero.cards?.[next]||0)+worn.filter(id=>id===next).length;
+      if(available>=base.filter(id=>id===next).length)plan[slot]=base;
+      else if(worn.every(Boolean))plan[slot]=worn.slice();
+      continue;
+    }
+    const indices=base.map((id,i)=>[slot==="shield"?4126:slot==="shoes"?300297:4331,...(slot==="acc2"?[4145]:[])].includes(id)?i:-1).filter(i=>i>=0);
+    const changed=base.map((id,i)=>worn[i]!==id?i:-1).filter(i=>i>=0);
+    const trial=changed.length===1&&indices.includes(changed[0])&&worn[changed[0]]===next;
+    if(changed.length&&!trial){
+      if(live&&worn.every(Boolean))plan[slot]=worn.slice();
+      else if(!worn.some(Boolean))plan[slot]=base;
+      continue;
+    }
+    plan[slot]=worn.slice();
+    if(trial)active=true;
+    for(const i of trial?changed:indices)trials.push({slot,item,i,id:trial?base[i]:next,trial});
+  }
+  if(!trials.length||!rows.length||!ctx.stats)return;
+  const recent=reviewEvidence(rows,hero,rule,stage,mode);
+  if(!recent.length)return;
+  const sameContext=r=>r.distance===recent[0].distance&&r.teamMode===recent[0].teamMode;
+  if(!recent.every(sameContext))return;
+  const stable=recent.length===5&&recent.every(cleanRun);
+  const before=ctx.stats(hero);
+  let best=.01,pick;
+  for(const t of trials){
+    const {item,slot,i,id,trial}=t;
+    if(active!==trial||!(hero.cards?.[id]>0)||!localCardVerified(ctx,id))continue;
+    if(!trial&&(!stable||slot==="shoes"&&id===4160&&!(item.refine>=9)))continue;
+    const cards=item.cards.slice();cards[i]=id;
+    const copy={...hero,inventory:hero.inventory.map(it=>it===item?{...it,cards}:it)};
+    const past=reviewEvidence(rows,copy,rule,stage,mode).filter(sameContext);
+    const bad=rs=>rs.some(r=>!r.win||r.deaths>0||r.revives>0||r.shieldMiss>0);
+    const mean=(rs,key)=>rs.reduce((v,r)=>v+r[key],0)/rs.length;
+    const worse=(x,y)=>x.length>=3&&y.length>=3&&(mean(x,"dps")<.98*mean(y,"dps")||
+      mode!=="boss"&&mean(x,"seconds")>1.05*mean(y,"seconds"));
+    if(trial&&(bad(recent)||worse(recent,past))){plan[slot]=cards;return}
+    if(trial||!stable||bad(past)||worse(past,recent))continue;
+    const after=ctx.stats(copy);
+    if(after.maxHp<before.maxHp||after.damageReduction<before.damageReduction||after.flee<before.flee)continue;
+    const gain=reviewGain(ctx,spec,recent,before,after,slot);
+    if(gain>best){best=gain;pick={slot,cards}}
+  }
+  if(pick)plan[pick.slot]=pick.cards;
+}
 function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly=false){
   const planned=planCardsAdaptive(spec.verifiedGear?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
   // The verified preset and adaptive armor pass already reserve the first ward socket.
   const result={...copyClearRaidAccessories(job,mode,planned)};
+  if(!accessoriesOnly&&!ctx.deferCardReview)reviewCardPlan(ctx,target,job.id,mode,spec,result,history);
   if(ctx.session&&!accessoriesOnly)protectSurvivalCardPlan(ctx,target,result,mode);
   if(!accessoriesOnly&&!limitRecommendedCards(ctx,target,result,spec,mode,previous))throw Error("卡片庫存不足，無法在不重複堆疊的情況下完成配裝，已保留原配裝。");
   // Only the two double Water Turtle presets trade HP for one ranged card.
@@ -3623,7 +3773,7 @@ function legalLocalCard(ctx,hero,t,id){
     item.locked||item.cardLocked||item.socketLocked||!localCardVerified(ctx,id)||
     localProtectedCards.has(id)||ctx.cardsRegistry[id].uniquePerCharacter)return false;
   const compound=expectedCardCompound(ctx,t.slot,item);
-  if(id===t.b&&id===4626&&item.cards.some((c,i)=>i!==t.index&&c===4626))return false;
+  if(id===t.b&&id===4626&&(t.mode==="boss"||item.cards.some((c,i)=>i!==t.index&&c===4626)))return false;
   if(t.mode!=="boss"&&id===t.b&&t.a===4147&&compound==="weapon"){
     const hands=hero.inventory.filter(i=>["weapon","shield"].some(slot=>hero.equipped?.[slot]===i.uid));
     if(hands.flatMap(i=>i.cards||[]).filter(c=>c===4147).length<=1)return false;
@@ -3666,7 +3816,9 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
   },initial=math(base);
   if(!initial)return null;
   let best=initial.value+.01,proposal=null;
+  const guarded=reviewRule(flow.job,mode,flow.spec,ctx.session?.plan?.stage||ctx.raidStage||ctx.flowStage)?.slots;
   for(const slot of localReviewSlots){
+    if(guarded?.includes(slot))continue;
     if(mode==="raid"&&(slot==="acc1"||slot==="acc2"))continue; // raid follows the clear accessory kit
     const extraSlot=slot.startsWith("head_")||slot==="weapon"||slot==="shield";
     if(extraSlot&&!stable)continue;
@@ -3690,7 +3842,7 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
         if(!legalLocalCard(ctx,hero,proposalKey,id)||!allowed(proposalKey))continue;
         if(id===4297&&!ranged)continue;
         if(id===4169&&!spellTiming(ctx.skillRegistry?.[focus]))continue;
-        if(amatsuIds.has(id)){if(!amatsuCard(c)||!year.can(id,base))continue;}else if(![4145,4303,4297,4169,4140,4126,4305,4626].includes(id)&&(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id))))continue;
+        if(amatsuIds.has(id)){if(!amatsuCard(c)||!year.can(id,base))continue;}else if(![4145,4303,4297,4169,4140,4137,4126,4305,4626].includes(id)&&(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id))))continue;
         if(++checked>48)break;
         const copy={...hero,inventory:hero.inventory.slice()};
         copy.inventory[index]={...item,cards:item.cards.slice()};copy.inventory[index].cards[i]=id;
@@ -4112,7 +4264,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     }
   }
   const allowCards=spec.verifiedGear?adapt:!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=rescoreGems||compareCrit?{...planCards({...ctx,flowStage:stage,isOwner:allowCards&&!spec.verifiedGear},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const plan=rescoreGems||compareCrit?{...planCards({...ctx,deferCardReview:true,flowStage:stage,isOwner:allowCards&&!spec.verifiedGear},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
   if(manualRaid&&gunnerPair(job.id,mode,spec)&&items.shoes)plan.shoes=items.shoes.cards.slice();
   // Before three samples, leave all unrelated hand-picked cards alone.
   if(!adapt&&(compareCrit||compareFlow))for(const slot of Object.keys(plan)){
@@ -4165,6 +4317,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       plan.armor=allowCards?raidArmor(next).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
+  if(allowCards&&!manualRaid)reviewCardPlan({...ctx,flowStage:stage},draft,job.id,mode,spec,plan,history);
   if(allowCards)protectSurvivalCardPlan(ctx,draft,plan,mode);
   if(allowCards&&!limitRecommendedCards(ctx,draft,plan,spec,mode)){if(meta)meta.note="卡片庫存不足，保留原配裝";return false;}
   const requiredAccessorySlots=new Set();
