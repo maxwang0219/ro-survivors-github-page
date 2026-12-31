@@ -167,3 +167,15 @@ test("card trial rejects any new revival even if damage increases",()=>{
  const old=Array.from({length:3},()=>({win:1,deaths:0,revives:0,shield:0,time:100,dps:100}));
  assert.equal(compareLocalTrials(old,old.map(x=>({...x,revives:1,time:80,dps:140})),"clear"),"reject");
 });
+
+test("Leiji evidence export reads selected character only and does not write cloud or inventory",async()=>{
+ const {leijiEvidence}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+ const h=hero(),s=storage(),data={stage:"abbey_03",rounds:301};
+ s.setItem("ro.custom.tools.v1.combat."+h.id,JSON.stringify([{stage:"abbey_03",win:true,dps:100}]));
+ s.setItem("ro.results.v2."+h.id,JSON.stringify({stages:[data]}));
+ s.setItem("ro.custom.tools.v1.combat.other",JSON.stringify([{stage:"private-other"}]));
+ const before=s.keys().map(k=>[k,s.getItem(k)]),e=leijiEvidence(h,s);
+ assert.equal(e.recentRuns.length,1);assert.equal(e.stageTotals[0].rounds,301);
+ assert.ok(!JSON.stringify(e).includes("private-other"));assert.ok(!JSON.stringify(e).includes("armor1"));
+ assert.deepEqual(s.keys().map(k=>[k,s.getItem(k)]),before);
+});

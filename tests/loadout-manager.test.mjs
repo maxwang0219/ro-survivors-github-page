@@ -2402,3 +2402,12 @@ test("Leiji local head card trial removes one White Snake only after five safe r
  const p=chooseLocalCardTrial(ctx,h,flow,rows);assert.ok(p);assert.equal(p.a,4372);assert.equal(p.b,4148);assert.equal(p.slot,"head_top");assert.deepEqual(h.inventory[0].cards,[4372,4372]);
  h.inventory[0].locked=true;assert.equal(chooseLocalCardTrial(ctx,h,flow,rows),null);
 });
+
+test("Leiji bulk card optimizer cannot remove survival cards before local one-card validation",async()=>{
+ const {protectSurvivalCardPlan}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const h={equipped:{head_top:"h",armor:"a",acc1:"1"},inventory:[{uid:"h",cards:[4372,4372]},{uid:"a",cards:[4386,4386]},{uid:"1",cards:[4144,4054]}]};
+ const ctx={cardsRegistry:{4372:{bonuses:[{group:{id:27,value:.08}}]},4386:{bonuses:[{group:{id:93,value:.1}}]},4054:{bonuses:[{group:{id:4,value:60}}]}}};
+ const p={head_top:[4148,4148],armor:[4386,4299],acc1:[4144,4331]};
+ assert.deepEqual(protectSurvivalCardPlan(ctx,h,p,"raid"),{head_top:[4372,4372],armor:[4386,4299],acc1:[4144,4331]});
+ const c={acc1:[4144,4331]};assert.deepEqual(protectSurvivalCardPlan(ctx,h,c,"clear"),{acc1:[4144,4054]});
+});

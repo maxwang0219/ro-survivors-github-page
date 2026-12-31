@@ -1671,6 +1671,24 @@ export function verifyCardStock(ctx,hero,plan,previous,spec){
   if(missing.length)throw Error("缺少卡片，保留原配裝。"+missing.join("、"));
 }
 // Recommendation policy only; never override user-locked equipment or manufacture stock.
+const defensiveCardGroups=new Set([4,5,6,10,16,27,46,93,94,97,100,102,104,107,108,113]);
+// Automatic bulk optimization cannot remove survival sockets. The exact local
+// history one-card evaluator can subsequently test any ordinary owned socket.
+// Explicit user/NPC application is still allowed to install a full reference.
+export function protectSurvivalCardPlan(ctx,hero,plan,mode){
+  for(const [slot,row] of Object.entries(plan)){
+    const item=hero.inventory?.find(it=>it.uid===hero.equipped?.[slot]);
+    if(!item||!Array.isArray(row))continue;
+    if(mode==="raid"&&slot.startsWith("acc"))continue;
+    const protectedRow=plan[slot]=row.slice();
+    for(const [i,id] of (item.cards||[]).entries()){
+      if(i>=row.length||id===row[i]||!id||mode==="raid"&&slot==="armor"&&(i===0||id===4386))continue;
+      const def=ctx.cardsRegistry?.[id];
+      if(def?.bonuses?.some(b=>defensiveCardGroups.has(b.group?.id)&&b.group.value>0))protectedRow[i]=id;
+    }
+  }
+  return plan;
+}
 export function limitRecommendedCards(ctx,target,plan,spec,mode,previous={}){
   const active=new Map(Object.entries(target.equipped||{}).map(([slot,uid])=>[uid,slot]));
   const old=new Set(Object.values(previous||{})),items={},stock={...target.cards};
@@ -1703,6 +1721,7 @@ function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,acce
   const planned=planCardsAdaptive(spec.verifiedGear?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
   // The verified preset and adaptive armor pass already reserve the first ward socket.
   const result={...copyClearRaidAccessories(job,mode,planned)};
+  if(ctx.session&&!accessoriesOnly)protectSurvivalCardPlan(ctx,target,result,mode);
   if(!accessoriesOnly&&!limitRecommendedCards(ctx,target,result,spec,mode,previous))throw Error("卡片庫存不足，無法在不重複堆疊的情況下完成配裝，已保留原配裝。");
   // Only the two double Water Turtle presets trade HP for one ranged card.
   // Do not let generic one-hole proposals stack a second copy or waive the HP floor elsewhere.
@@ -4137,6 +4156,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       plan.armor=allowCards?raidArmor(next).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
+  if(allowCards)protectSurvivalCardPlan(ctx,draft,plan,mode);
   if(allowCards&&!limitRecommendedCards(ctx,draft,plan,spec,mode)){if(meta)meta.note="卡片庫存不足，保留原配裝";return false;}
   const requiredAccessorySlots=new Set();
   if(requireOsiris(ctx)&&!hasFixedOsiris(draft)){

@@ -275,3 +275,11 @@ export function localLearningSummary(id,storage){
     dps:median(g.samples,"dps"),time:median(g.samples,"time"),top:g.samples.at(-1)?.top||[],loss:g.samples.at(-1)?.loss||[]})),
     trial:d.trials[id]??null,results:d.results.filter(r=>r.id===id).slice(0,5)};
 }
+
+// A user-initiated, read-only export of the selected character's analysis.
+// No inventory, personal identifier, save payload or cloud operation.
+export function localLearningEvidence(id,storage){
+  const d=read(storage);
+  return {groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),
+    results:d.results.filter(r=>r.id===id).map(({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at})=>({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at}))};
+}
