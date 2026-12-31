@@ -78,7 +78,7 @@ test("all 51 built-in loadouts bind +4% cooldown reduction and replace Swordfish
     replacedCards += mode.cards.acc1.filter(id => id === 4225).length + mode.cards.acc2.filter(id => id === 4225).length;
     fireTurtleCards += mode.cards.acc1.filter(id => id === 4331).length + mode.cards.acc2.filter(id => id === 4331).length;
   }
-  assert.equal(replacedCards, 0, "audited alternatives replaced the old Stone Shooter defaults");
+  assert.equal(replacedCards, 4, "instant performer raid presets use two Stone Shooters each");
   for (const [id, key] of [["sniper","clear"],["gypsy","clear"],["gunslinger","clear"]]) {
     const {acc1,acc2}=LOADOUT_JOBS.find(job=>job.id===id).modes[key].cards;
     assert.deepEqual([acc1,acc2],[[4144,4297],[4297,4297]],id+" "+key);
@@ -1917,7 +1917,7 @@ test("Audited accessory defaults cover relevant profiles and keep revival and ra
   let profiles=0,sockets=0;
   for(const j of LOADOUT_JOBS)for(const [mode,s] of Object.entries(j.modes)){
     const magic=["high_wizard","professor","high_priest","soul_linker"].includes(j.id)||
-      j.id==="paladin"&&mode!=="boss"||["clown","gypsy","ninja"].includes(j.id)&&mode==="raid";
+      j.id==="paladin"&&mode!=="boss"||j.id==="ninja"&&mode==="raid";
     const napalm=j.id==="high_wizard"&&mode==="boss";
     const ids=[...s.cards.acc1,...s.cards.acc2];
     const count=ids.filter(id=>id===4145).length;
@@ -1928,8 +1928,8 @@ test("Audited accessory defaults cover relevant profiles and keep revival and ra
     if(count)profiles++;
     sockets+=count;
   }
-  assert.equal(profiles,17);
-  assert.equal(sockets,42);
+  assert.equal(profiles,15);
+  assert.equal(sockets,38);
   assert.deepEqual(LOADOUT_JOBS.find(j=>j.id==="assassin_cross").modes.boss.cards.weapon,[4137,4121,4121,4121]);
 });
 test("New Beelzebub and Necromancer signatures are measurable; old/future revisions require review",async()=>{
@@ -2260,4 +2260,16 @@ test("full-card audit uses all 208 ordinary upstream cards and legal socket type
   assert.equal(assassin.modes.clear.skill,"venom_knife");
   assert.ok(assassin.modes.clear.cards.shield.includes(4626));
   assert.ok(!assassin.modes.clear.cards.acc1.concat(assassin.modes.clear.cards.acc2).includes(4190));
+});
+
+test("Use all five skill timings and require a balanced instant cooldown gain",async()=>{
+  const {accessoryTiming,balancedCooldown}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const ctx={skillRegistry:{instant:{create:()=>({cdBase:5})},spell:{create:()=>({castTime:.35})}}};
+  assert.deepEqual(accessoryTiming(ctx,{skillIds:["instant"]}),{cast:false,cooldown:true});
+  assert.deepEqual(accessoryTiming(ctx,{skillIds:["instant","spell"]}),{cast:true,cooldown:true});
+  const base={haste:1,hit:100,output:200,life:100,value:1};
+  const good={haste:1.05,hit:99,output:202.95,life:100,value:1.01};
+  assert.ok(balancedCooldown(base,good));
+  for(const change of [{haste:1},{hit:90},{life:90},{output:199},{value:.99}])
+    assert.ok(!balancedCooldown(base,{...good,...change}));
 });

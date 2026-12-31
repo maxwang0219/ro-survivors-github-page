@@ -1484,8 +1484,39 @@ function headOutput(s,p,mastery){
     p.cycle*Math.log1p(Math.max(0,s.haste))+p.area*Math.log(area)+
     (p.nightmare||p.slow?.65:.28)*Math.log(Math.min(area,1.65));
 }
+// Use the active kit, including secondary spells and advanced attacks with no cdBase.
+const cardSkillTiming=new WeakMap();
+export function accessoryTiming(ctx,spec){
+  let cast=false,cooldown=false;
+  for(const id of new Set([...(spec.skillIds||[]),spec.skill])){
+    const def=ctx.skillRegistry?.[id];
+    if(!def?.create)continue;
+    if(!cardSkillTiming.has(def)){
+      try{
+        const skill=def.create();
+        cardSkillTiming.set(def,{cast:skill.castTime>0,cooldown:skill.cdBase>0});
+      }catch{continue}
+    }
+    const t=cardSkillTiming.get(def);
+    cast ||= t.cast;
+    cooldown ||= t.cooldown;
+  }
+  return {cast,cooldown};
+}
+function attackAccessories(cards){
+  const out={...cards};
+  for(const slot of ["acc1","acc2"])if(cards?.[slot]?.includes(4145))
+    out[slot]=cards[slot].map(id=>id===4145?4225:id);
+  return out;
+}
+export function balancedCooldown(before,after){
+  return after.haste>before.haste && after.output>before.output*1.001 &&
+    after.hit>=before.hit*.95 && after.life>=before.life*.95 && after.value>before.value;
+}
 function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   if(requireOsiris(ctx))spec={...spec,cards:fixedOsirisCards(spec.cards)};
+  const timingKit=accessoryTiming(ctx,spec);
+  if(!timingKit.cast)spec={...spec,cards:attackAccessories(spec.cards)};
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   if(mode==="raid"&&(!spec.verifiedGear||spec.cards.armor?.[0]!==4386))spec={...spec,cards:{...spec.cards,armor:raidArmor(spec.cards.armor)}};
   if (!ctx.stats || !ctx.cardsRegistry || !target.stats) return spec.cards;
@@ -1513,7 +1544,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
   // stock, protected current cards or actual combat history still use the
   // existing adaptive optimizer.
   const proof=spec.verifiedDefault&&!accessoriesOnly&&!history?.n&&verifiedRow(ctx,job,mode,spec);
-  if(proof&&ATTRS.every(k=>target.stats[k]===proof.attributes[k])&&
+  if(proof&&(timingKit.cast||!Object.values(proof.gear).some(it=>it.cards.includes(4145)))&&ATTRS.every(k=>target.stats[k]===proof.attributes[k])&&
      Object.keys(gear).length===Object.keys(proof.gear).length&&
      Object.entries(gear).every(([slot,it])=>it.itemId===proof.gear[slot]?.id&&it.cards.length===proof.gear[slot].cards.length&&
         !current[slot].some((cid,i)=>cid&&(!spec.verifiedGear||cid!==proof.gear[slot].cards[i])&&scan.changes.has(cid)&&!measurable(ctx.cardsRegistry[cid])))){
@@ -1776,7 +1807,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
       if(!waveCards.includes(id)||scan.changes.has(id)&&!measurable(ctx.cardsRegistry[id]))continue;
       holes.push({slot,i,id});available[id]=(available[id]||0)+1;
     }
-    const options=waveCards.filter(id=>ctx.cardsRegistry[id]?.compound==="accessory"&&
+    const options=waveCards.filter(id=>(id!==4145||timingKit.cast)&&ctx.cardsRegistry[id]?.compound==="accessory"&&
       (!scan.changes.has(id)||measurable(ctx.cardsRegistry[id]))&&(id!==4297||ranged));
     if(holes.length&&holes.length<=3&&options.length){
       const original=holes.map(h=>h.id);
@@ -1894,7 +1925,7 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
         if(id===4438){if(soulSpells.has(focus))result.push(id);continue;}
         if(id===4297){if(ranged)result.push(id);continue;}
         if(id===4305){if(physicalShare>0)result.push(id);continue;}
-        if(id===4145||id===4440){if(id===4145||physicalShare<1)result.push(id);continue;}
+        if(id===4145||id===4440){if(id===4145?timingKit.cast:physicalShare<1)result.push(id);continue;}
         if(id===4303||id===4126||id===4140){if(id===4303||physicalShare>0&&bossWeight>0)result.push(id);continue;}
         if(c.bonuses?.length&&c.bonuses.every(b=>simpleGroups.has(b.group.id)))result.push(id);
       }
@@ -1968,6 +1999,59 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     if(!body?.risk&&(latestCardLife<initialLife*.95||(latestCardStats?.maxHp||0)<initialHp*.95)){
       for(const [slot,row] of Object.entries(initialPlan))cards[slot].splice(0,cards[slot].length,...row);
       score();
+    }
+  }
+  // Trial cooldown across slots after attack, gems and mitigation have been scored.
+  // Never add a variable-cast card for instant attacks solely on its printed stats.
+  if(fullAuditRegistry&&(!timingKit.cast||mode!=="boss"&&history?.style==="防禦")){
+    const spare={...target.cards};
+    for(const it of target.inventory)if(active.has(it.uid)||old.has(it.uid)&&!ctx.unequipHolder?.(target,it.uid))
+      for(const id of it.cards||[])if(id)spare[id]=(spare[id]||0)+1;
+    for(const row of Object.values(cards))for(const id of row)if(id)spare[id]=(spare[id]||0)-1;
+    const available=id=>spare[id]>0&&ctx.cardsRegistry[id]&&effectSignature(ctx.cardsRegistry[id])===auditedCardEffects[id];
+    const flexible=[];
+    for(const slot of ["acc1","acc2"])for(const [i,id] of (cards[slot]||[]).entries()){
+      if(!timingKit.cast&&id===4145){
+        const attack=[4225,4331].find(available);
+        if(!attack)continue;
+        cards[slot][i]=attack;spare[attack]--;spare[id]++;
+      }
+      if(waveCards.includes(cards[slot][i]))flexible.push([slot,i]);
+    }
+    const sample=()=>{
+      const value=score(),s=latestCardStats;
+      const hit=attackPower(s,power)*s.damageMult*expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
+      return {value,hit,life:latestCardLife,haste:s.haste,output:hit*(1+Math.max(0,s.haste))};
+    };
+    if(!timingKit.cast&&timingKit.cooldown&&flexible.length){
+      const baseline=sample();
+      let best=baseline,choice;
+      const seen=new Set();
+      const trial=(slot,i,id)=>{
+        const row=cards[slot],old=row[i],key=id+":"+old;
+        if(!available(id)||seen.has(key)||gear[slot]?.locked||gear[slot]?.cardLocked||gear[slot]?.socketLocked)return;
+        seen.add(key);row[i]=id;
+        const next=sample();row[i]=old;
+        if(balancedCooldown(baseline,next)&&next.value>best.value){choice={row,i,id};best=next}
+      };
+      if(!accessoriesOnly)for(const slot of ["head_top","head_mid","head_low","armor"])
+        for(const [i,id] of (cards[slot]||[]).entries()){
+          if(slot==="armor"){if([4001,4008,4047,4054,4216,4417].includes(id))trial(slot,i,4419)}
+          else if([4148,4112,4372].includes(id))trial(slot,i,4330);
+        }
+      for(const [slot,i] of flexible)trial(slot,i,4145);
+      if(choice)choice.row[choice.i]=choice.id;
+    }
+    if(mode!=="boss"&&history?.style==="防禦"&&history.n>=3&&!bossPressure&&available(4324)&&
+       !Object.values(cards).some(row=>row.includes(4324))){
+      let best=-Infinity,pick;
+      for(const [slot,i] of flexible){
+        const row=cards[slot],prior=row[i];
+        if(gear[slot]?.locked||gear[slot]?.cardLocked||gear[slot]?.socketLocked)continue;
+        row[i]=4324;const value=score();row[i]=prior;
+        if(value>best){best=value;pick=[row,i]}
+      }
+      if(pick)pick[0][pick[1]]=4324;
     }
   }
   if(mode==="raid"&&cards.armor)cards.armor=raidArmor(cards.armor);
@@ -3262,6 +3346,8 @@ function localCardVerified(ctx,id){
   return !!c&&!!auditedCardEffects[id]&&effectSignature(c)===auditedCardEffects[id];
 }
 function legalLocalCard(ctx,hero,t,id){
+  // Instant kits can only introduce #4145 via the joint comparison, never a one-hole trial.
+  if(id===4145&&!accessoryTiming(ctx,{skillIds:ctx.session?.plan?.skills,skill:ctx.session?.plan?.focus}).cast)return false;
   const item=hero.inventory?.find(x=>x.uid===hero.equipped?.[t.slot]);
   if(!item||!localReviewSlots.has(t.slot)||item.uid!==t.uid||item.itemId!==t.itemId||
     item.locked||item.cardLocked||item.socketLocked||!localCardVerified(ctx,id)||
@@ -3324,7 +3410,7 @@ export function finishLocalFlowLearning(game,hero,won,ctx){
   if(!game?._m7Q||!flow)return null;
   return settleLocalLearning(game,hero,won,{
     socketCard:ctx.socketCard,
-    legal:(h,t,id)=>legalLocalCard(ctx,h,t,id),
+    legal:(h,t,id)=>legalLocalCard({...ctx,session:game._m7Q},h,t,id),
     managed:()=>flow.managed&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
     manualChanged:()=>!flow.managed,
     choose:(h,_,samples,allowed)=>chooseLocalCardTrial({...ctx,session:game._m7Q},h,flow,samples,allowed),
@@ -3779,7 +3865,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       plan.armor=allowCards?(spec.verifiedGear&&next[0]===4386?next:raidArmor(next)).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
-  const osirisMoveSlots=new Set();
+  const requiredAccessorySlots=new Set();
   if(requireOsiris(ctx)&&!hasFixedOsiris(draft)){
     if(!items.acc1?.cards?.length||items.acc1.locked||
       (!draft.cards[4144]&&!["acc1","acc2"].some(s=>items[s]?.cards?.includes(4144)))||
@@ -3791,20 +3877,37 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     for(const s of Object.keys(required))if(JSON.stringify(required[s])!==JSON.stringify(currentAcc[s])){
       // Both release and socket operations must be staged atomically; don't
       // touch unrelated holes when only restoring the fixed card.
-      plan[s]=required[s];osirisMoveSlots.add(s);
+      plan[s]=required[s];requiredAccessorySlots.add(s);
+    }
+  }
+  // A pre-update managed preset may still wear Beelzebub before the third run.
+  // Only repair that socket from existing attack-card stock. Respect manual locks.
+  if(!allowCards&&!manualRaid&&!accessoryTiming(ctx,spec).cast){
+    const available={...draft.cards};
+    for(const slot of ["acc1","acc2"]){
+      const item=items[slot];
+      if(!item||item.locked||item.cardLocked||item.socketLocked)continue;
+      const next=(requiredAccessorySlots.has(slot)?plan[slot]:item.cards).slice();
+      for(const [i,id] of next.entries()){
+        if(id!==4145||plan[slot]?.[i]===4145)continue;
+        const pick=[plan[slot]?.[i],4225,4331].find(x=>[4225,4331].includes(x)&&available[x]>0&&ctx.cardsRegistry[x]?.compound==="accessory");
+        if(!pick)continue;
+        next[i]=pick;available[pick]--;plan[slot]=next;requiredAccessorySlots.add(slot);
+      }
     }
   }
   if(requireOsiris(ctx)&&plan.acc1?.length){
     Object.assign(plan,fixedOsirisCards(plan));
   }
   for(const [slot,item] of Object.entries(items)){
-    if(!allowCards&&!osirisMoveSlots.has(slot)&&!(mode==="raid"&&slot==="armor"&&item.cards[0]!==4386))continue;
+    if(!allowCards&&!requiredAccessorySlots.has(slot)&&!(mode==="raid"&&slot==="armor"&&item.cards[0]!==4386))continue;
     for(const [i,id] of (plan[slot]||[]).entries()){
       const prior=item.cards[i];
-      if(!id&&prior===4144&&osirisMoveSlots.has(slot)){
+      if(!id&&prior===4144&&requiredAccessorySlots.has(slot)){
         draft.cards[4144]=(draft.cards[4144]||0)+1;item.cards[i]=null;changed=true;continue;
       }
       if(!id||i>=item.cards.length||prior===id||ctx.cardsRegistry[id]?.compound!==expectedCardCompound(ctx,slot,item))continue;
+      if(item.locked||item.socketLocked||item.cardLocked)return false;
       if(prior){draft.cards[prior]=(draft.cards[prior]||0)+1;item.cards[i]=null;}
     }
   }
@@ -6285,6 +6388,7 @@ function describeVerifiedResult(hero,spec,plan){
   if(!spec.verifiedGear)return "";
   const exact=exactVerifiedBuild(hero,spec,plan);
   spec.verifiedExact=exact;
+  if(exact&&spec.verifiedAccessoryChange)return "目前套裝與新版參考一致，戰績為飾品換卡前測試";
   if(exact&&spec.verifiedPreOsiris)return "目前完整套裝與新版參考一致；戰績為俄塞里斯綁定前測試";
   return exact?"目前完整套裝與實測參考一致":"目前為合法庫存替代或手動限制配置；參考實測數據不代表目前套裝";
 }
@@ -6311,7 +6415,7 @@ function fullVerifiedEntry(ctx,job,mode,hero){
     slotAffixes:affixes,inactiveAffixes:Object.entries(row.gear).filter(([,it])=>it.inactive).map(([slot])=>slot),
     twoHand:!row.gear.shield,primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
     requiredAffixes:[],verifiedDefault:true,verifiedGear:row.gear,verifiedTalents:row.talents,
-    verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
+    verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedAccessoryChange:!!row.metrics?.beforeAccessoryChange,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
   return {...job,trees:{...job.trees,[mode]:main,[mode+"_first"]:initial},
     modes:{...job.modes,[mode]:next}};
 }
@@ -6375,6 +6479,7 @@ export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   if(!verified&&measuredSelection(ctx,key))throw Error("完整實測備選需要相容武器，請恢復自動武器或確認配裝。");
   const result=verified||rawRankedFlow(ctx,c,job,mode,spec,actual);
   let selected=c&&result?compatibleWaveKit(ctx,c,job.id,mode,result,actual):result;
+  if(selected?.cards&&!accessoryTiming(ctx,selected).cast)selected={...selected,cards:attackAccessories(selected.cards)};
   if(selected&&requireOsiris(ctx))selected={...selected,cards:fixedOsirisCards(selected.cards)};
   return selected&&ctx.skillJewels?.lookup?alignFocusJewels(ctx,actual?c:null,selected,mode):selected;
 }

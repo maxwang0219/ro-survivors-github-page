@@ -98,3 +98,12 @@ test("every built-in reference fixes Osiris in accessory1 socket1",()=>{
     if(key.includes("/raid/"))assert.equal(row.gear.armor.cards[0],4386,key);
   }
 });
+
+test("Instant kits never pre-bind Beelzebub in any default or alternative",()=>{
+  // Native v2.16.0 skill factories with positive castTime, including advanced variants.
+  const spells=new Set(["firebolt","coldbolt","lightning","soul_strike","napalm","fire_wall","frost_diver","thunderstorm","arrow_repel","holy_light","decrease_agi","signum_crucis","aqua_benedicta","huuma","flaming_petals","lightning_strike","ground_drift","tracking","grand_cross","meteor_storm","fire_pillar","frost_nova","storm_gust","jupitel_thunder","lord_of_vermilion","volcano","deluge","earth_spike","heavens_drive","benedictio","magnus_exorcismus","asura_strike","esma","estin","estun","advanced_spiral","advanced_gravity","advanced_soul_rend","advanced_acid_bomb","advanced_magic_crasher","advanced_ganbantein","advanced_pressure"]);
+  for(const [key,row] of Object.entries({...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES})){
+    if(!row.skills.some(k=>spells.has(k)))
+      assert.ok(![...row.gear.acc1.cards,...row.gear.acc2.cards].includes(4145),key);
+  }
+});
