@@ -373,6 +373,13 @@ export function mountLeijiSetupTools(section,plan,items,redraw,context){if(!sect
   return box}
 const itemLimit=15;
 // Rank offered items only. Explicit player targets retain the original reroll rules.
+function tintLootName(label,quality){
+  if(quality===4)label.style.color="#ffb454";
+  if(quality===5)label.style.color="#ff747e";
+}
+function lootQualityName(text){
+  return text.quality ? text.name+"（"+text.quality+"）" : text.name;
+}
 function trackingLoot(game,item){
   const hurt=game.hp<game.stats.maxHp*.65;
   switch(item){
@@ -1376,8 +1383,8 @@ export function renderSettledEquipment(body,report,api,openSlots=new Set()){
         }).sort((a,b)=>b.pct-a.pct||a.text.name.localeCompare(b.text.name,"zh-Hant")||b.qty-a.qty);
         for(const entry of rows){
           const line=h(detail,"div",null,"rl-row rl-kept-item");
-          h(line,"span",entry.text.name);h(line,"b","× "+T(entry.qty));
-          h(line,"small",[partName[entry.part],"T"+entry.item.tier,entry.text.quality].filter(Boolean).join(" · "));
+          tintLootName(h(line,"span",lootQualityName(entry.text)),entry.item.quality);h(line,"b","× "+T(entry.qty));
+          h(line,"small",[partName[entry.part],"T"+entry.item.tier].filter(Boolean).join(" · "));
           h(line,"small",entry.item.unid?"未鑑定":entry.text.skills||"無技能詞綴");
           if(!entry.item.unid){
             const labels={str:"STR",agi:"AGI",vit:"VIT",int:"INT",dex:"DEX",luk:"LUK",cd:"冷卻縮減",spd:"移速",basic:"普攻"};
@@ -1449,7 +1456,8 @@ function runDropPanel(host,bar,game,session,api,blocked){
       function gear(parent,items){
         for(let j=items.length-1;j>=0;j--){
           const item=items[j],text=api.gear(item);
-          const line=row(parent,text.name,"T"+item.tier+" · "+text.quality);
+          const line=row(parent,lootQualityName(text),"T"+item.tier);
+          tintLootName(line.firstElementChild,item.quality);
           h(line,"small",text.skills||"無技能詞綴");
         }
       }
