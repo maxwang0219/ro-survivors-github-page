@@ -2475,3 +2475,29 @@ test("Firelock trial needs a matched safe cohort, enough ranged share and stock;
  h.inventory[0].locked=true;assert.deepEqual(run(),slot.cards);h.inventory[0].locked=false;
  h.inventory[0].cards=[4160,4160];assert.deepEqual(run({build:buildSignature(h),deaths:1}),slot.cards);
 });
+test("verified gems use five clean matching runs, exact stock and reversible one-socket changes",async()=>{
+ const {reviewGemPlan,recommendedJewelsForSlot}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const {buildSignature}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+ const hero={job:"lord_knight",inventory:[{itemId:1,uid:"a",jewels:["b.dr.4","b.dr.4"]}],equipped:{armor:"a"}};
+ const spec={skill:"pierce",skillIds:["pierce"],deity:"pierce",primaryStats:["str"],verifiedGear:{armor:{id:1,jewels:hero.inventory[0].jewels.slice()}}};
+ const ctx={parseJewel:()=>({}),skillRegistry:{pierce:{tags:["physical","melee"]}},stats:c=>{
+   const a=c.inventory[0].jewels;
+   return {maxHp:a.includes("b.hp.4")?1250:1000,damageReduction:a.every(x=>x==="b.dr.4") ? .60 : .59,powerMelee:a.includes("g.str.4")?108:100};
+ }};
+ const rs=Array.from({length:5},(_,at)=>({at,mode:"raid",stage:"abbey_03",cardDifficulty:"副本等級 3",build:buildSignature(hero),activeSkills:["pierce"],win:true,deaths:0,revives:0,shieldMiss:0,total:100,sums:[["pierce",99]]}));
+ const check=(rows=rs,stock={"b.hp.4":1},c=hero,mode="raid")=>reviewGemPlan(ctx,c,mode,spec,{stage:"abbey_03"},stock,rows);
+ const move=check();assert.equal(move.key,"b.hp.4");
+ assert.deepEqual(recommendedJewelsForSlot({...spec,gemTrial:move},"raid","armor"),["b.hp.4","b.dr.4"]);
+ assert.deepEqual(spec.verifiedGear.armor.jewels,["b.dr.4","b.dr.4"]);
+ assert.equal(check(rs.slice(1)),undefined);assert.equal(check(rs,{}),undefined);
+ for(const p of [{build:"stale"},{stage:"abyss_03"},{teamMode:"other"},{shieldMiss:1},{deaths:1},{revives:1},{win:false},{activeSkills:["other"]}]){
+   assert.equal(check([{...rs[0],...p},...rs.slice(1)]),undefined);
+ }
+ const boss=rs.map(r=>({...r,mode:"boss"}));
+ assert.equal(check(boss,{"g.str.4":1},hero,"boss").key,"g.str.4");
+ const trial=structuredClone(hero);trial.inventory[0].jewels[0]=move.key;
+ const bad=[{...rs[0],at:6,build:buildSignature(trial),deaths:1},...rs];
+ assert.equal(check(bad,{"b.dr.4":1},trial).key,"b.dr.4");
+ assert.equal(check(bad,{},trial).key,"b.hp.4");
+ hero.inventory[0].locked=true;assert.equal(check(),undefined);
+});
