@@ -70,7 +70,8 @@ export function cardGachaService(tr, getOptions) {
   }
   // The south gate mounts services itself. Only the fountain plaza needs this label.
   function mount(lobby) {
-    lobby.addNpc(id, sheet, name, action, -322, 550, 0, open);
+    // Keep the machine by the stylist's house window with a walkable gap.
+    lobby.addNpc(id, sheet, name, action, -610, 710, 0, open);
     const npc = lobby.npcs.find(n => n.id === id);
     if (!npc) return;
     npc.label.classList.add("card-gacha-label");
