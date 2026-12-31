@@ -5339,19 +5339,40 @@ export function openLoadoutManager(ctx) {
   const orderedJobs = [...LOADOUT_JOBS].sort((a, b) => (a.id === activeJobId ? -1 : b.id === activeJobId ? 1 : 0));
 
   let searchTerm="";
+  // Render only the expanded profession. Planning all 17 x 3 previews
+  // while their <details> are closed needlessly blocks the main thread.
+  // Preserve by job ID across searching/sorting, not DOM position.
+  const listEl = dialog.querySelector("#lm-list"), expandedJobs=new Set([activeJobId]);
   const render = () => {
     analysisPanel(dialog.querySelector("#lm-analysis"),ctx.hero?.id);
     dialog.querySelector("#lm-undo").hidden=!(previousGear.has(ctx.hero?.id)||previousPets.has(ctx.hero?.id));
     const recent=readRecentLoadouts(ctx);
     dialog.querySelector("#lm-recent").innerHTML=recent.length?`最近使用：${recent.slice(0,5).map(x=>`<button type="button" class="lm-btn" data-act="apply-recent" data-kind="${x.kind}" data-raid-stage="${esc(x.raidStage||"")}" data-job="${esc(x.job)}" data-mode="${esc(x.mode||"")}" data-slot="${Number(x.slot)||0}">${esc(displayFlowLabel(x)||x.job)}</button>`).join("")}`:"最近使用：尚無紀錄";
     const customStore = readCustomStore(ctx);
-    const listEl = dialog.querySelector("#lm-list");
-    const expanded = listEl.children.length ? [...listEl.children].map(row => row.open) : null;
+    for(const row of listEl.children){
+      if(!row.dataset.lmJob)continue;
+      if(row.open)expandedJobs.add(row.dataset.lmJob);
+      else expandedJobs.delete(row.dataset.lmJob);
+    }
     const query=searchTerm.trim().toLocaleLowerCase();
     const visibleJobs=orderedJobs.filter(job=>!query||[job.name,job.id,...raids.map(r=>r.name),...Object.values(job.modes).flatMap(m=>[m.label,m.spec]),...(Array.isArray(customStore[job.id])?customStore[job.id]:[]).map(p=>p?.name||"")].join(" ").toLocaleLowerCase().includes(query));
-    listEl.innerHTML = visibleJobs.map((job,index) => {
+    listEl.innerHTML = visibleJobs.map(job => {
       const target = resolveTarget(job);
-      const isCurrent = job.id === activeJobId;
+      const isCurrent = job.id === activeJobId, open=expandedJobs.has(job.id);
+      return `
+        <details class="lm-job" data-lm-job="${esc(job.id)}" ${open?"open":""}>
+          <summary>
+            <span>${esc(job.name)}</span>
+            <span class="lm-badge ${isCurrent?"cur":""}">${isCurrent?"目前職業":target?`角色：${esc(target.name || job.name)}`:"尚無此職業角色"}</span>
+          </summary>
+          <div class="lm-grid" ${open?'data-ready="1"':""}>${open?renderJobGrid(job,customStore):""}</div>
+        </details>
+      `;
+    }).join("");
+  };
+
+  function renderJobGrid(job,customStore){
+      const target = resolveTarget(job);
       const activeKey = getActiveLoadoutKey(target, job.id);
       const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null];
 
@@ -5456,17 +5477,19 @@ export function openLoadoutManager(ctx) {
         `;
       }).join("");
 
-      return `
-        <details class="lm-job" ${(expanded?.[index] ?? isCurrent) ? "open" : ""}>
-          <summary>
-            <span>${esc(job.name)}</span>
-            <span class="lm-badge ${isCurrent ? "cur" : ""}">${isCurrent ? "目前職業" : target ? `角色：${esc(target.name || job.name)}` : "尚無此職業角色"}</span>
-          </summary>
-          <div class="lm-grid">${modeCards}${customCards}</div>
-        </details>
-      `;
-    }).join("");
-  };
+      return modeCards+customCards;
+  }
+  listEl.addEventListener("toggle",event=>{
+    const row=event.target;
+    if(!row.matches?.(".lm-job[data-lm-job]")||!listEl.contains(row))return;
+    const id=row.dataset.lmJob;
+    if(!row.open){expandedJobs.delete(id);return}
+    expandedJobs.add(id);
+    const grid=row.querySelector(".lm-grid"),job=LOADOUT_JOBS.find(x=>x.id===id);
+    if(!job||!grid||grid.dataset.ready==="1")return;
+    grid.innerHTML=renderJobGrid(job,readCustomStore(ctx));
+    grid.dataset.ready="1";
+  },true);
 
   function resolveTarget(job) {
     if (ctx.hero && resolveLoadoutJobId(ctx.hero) === job.id) return ctx.hero;
