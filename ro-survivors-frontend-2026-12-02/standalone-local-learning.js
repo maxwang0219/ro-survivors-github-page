@@ -10,7 +10,7 @@ const num=(v,max=1e12)=>Number.isFinite(v)?Math.max(0,Math.min(max,v)):0;
 const int=(v,max=1e12)=>Math.round(num(v,max));
 const size=text=>new TextEncoder().encode(text).length;
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
-const blank=()=>({v:VERSION,settings:{},groups:[],trials:{},results:[]});
+const blank=()=>({v:VERSION,settings:{},groups:[],trials:{},rangeTrials:{},results:[]});
 function read(storage){
   try{
     const raw=storageOf(storage)?.getItem(LOCAL_LEARNING_KEY);
@@ -20,6 +20,13 @@ function read(storage){
     d.groups=d.groups.filter(g=>obj(g)&&Array.isArray(g.samples)&&typeof g.key==="string"&&g.samples.every(obj));
     d.results=d.results.filter(r=>obj(r)&&typeof r.pair==="string");
     d.trials=Object.fromEntries(Object.entries(d.trials).filter(([id,t])=>/^[\w-]{1,80}$/.test(id)&&obj(t)&&Array.isArray(t.as)&&Array.isArray(t.bs)&&t.as.every(obj)&&t.bs.every(obj)&&Number.isSafeInteger(t.index)&&Number.isSafeInteger(t.a)&&Number.isSafeInteger(t.b)));
+    d.rangeTrials=Object.fromEntries(Object.entries(obj(d.rangeTrials)?d.rangeTrials:{})
+      .filter(([id,t])=>/^[\w-]{1,80}$/.test(id)&&!["__proto__","constructor","prototype"].includes(id)&&obj(t)&&
+        typeof t.uid==="string"&&t.uid.length<=80&&typeof t.slot==="string"&&["head_top","head_mid","head_low"].includes(t.slot)&&
+        Number.isSafeInteger(t.index)&&t.index>=0&&t.index<8&&Number.isSafeInteger(t.itemId)&&
+        typeof t.focus==="string"&&typeof t.deity==="string"&&typeof t.context==="string"&&/^[0-9a-f]{16}$/.test(t.context)&&
+        typeof t.build==="string"&&/^[0-9a-f]{16}$/.test(t.build)&&t.base==="o.area.4"&&t.key==="o.critDmg.4")
+      .slice(0,32));
     return d;
   }catch{return blank()}
 }
@@ -120,7 +127,7 @@ export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,en
   const d=read(storage),trial=d.trials[hero.id],gear=heroKey(hero);
   const key=hash([hero.id,flow.job,flow.mode,stage,plan,squad,gear,environment,config,ruleset]);
   const gemScope=abbeyRangeGemProfile(flow.mode,stage,session.plan?.focus);
-  const gemMeta=gemScope?{gemBuild:gemBuildKey(hero,session.plan.focus,session.plan.deity),gemContext:hash([plan,squad,environment,config,ruleset]),
+  const gemMeta=gemScope?{gemBuild:gemBuildKey(hero,session.plan.focus,session.plan.deity),gemContext:rangeGemContext(game,{environment,config,ruleset}),
     gemTier:game.difficulty?.raid??null,gemDistance:session.plan?.distance??"auto",gemConfig:config,gemRuleset:ruleset}:{};
   runs.set(game,{id:hero.id,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,config,ruleset,key,build,round:session.round,
     level:hero.level,jobLevel:hero.jobLevel,...gemMeta,
@@ -188,12 +195,44 @@ function attachGemProof(group,run,r,game){
 }
 // No cloud or portable fields: these are existing device-only groups, still
 // below the same hard 96 KiB budget. Legacy samples cannot authorize a trial.
-export function localRangeGemEvidence(hero,{mode,stage,focus,deity,tier,distance,config,ruleset},storage){
+// Identical to the context emitted by a resolved native battle. Callers that
+// cannot know the actual upcoming plan, party and environment must not invent it.
+export function rangeGemContext(game,{environment="",config="",ruleset=""}={}){
+  if(!game?._m7Q?.plan||!game.stageId)return null;
+  return hash([planKey(game._m7Q.plan,game.difficulty,game.stageId),squadKey(game),environment,config,ruleset]);
+}
+export function localRangeGemTrial(hero,focus,deity,storage){
+  const t=read(storage).rangeTrials?.[hero?.id];
+  if(!t||t.focus!==focus||t.deity!==deity||t.build!==gemBuildKey(hero,focus,deity))return null;
+  const item=hero.inventory?.find(i=>i.uid===hero.equipped?.[t.slot]);
+  if(item?.uid!==t.uid||item?.itemId!==t.itemId||item.jewels?.[t.index]!==t.key)return null;
+  return t;
+}
+// Called only in the staged loadout draft after a real one-gem change. The
+// preference adapter publishes the marker only after durable equipment save.
+export function recordRangeGemDecision(hero,move,storage){
+  if(!move?.rangeAction)return true;
+  if(!["head_top","head_mid","head_low"].includes(move.slot)||!Number.isSafeInteger(move.i)||move.i<0||move.i>=8)return false;
+  const d=read(storage),item=hero.inventory?.find(i=>i.uid===hero.equipped?.[move.slot]);
+  if(!item||item.jewels?.[move.i]!==move.key)return false;
+  if(move.rangeAction==="rollback"){
+    const t=d.rangeTrials?.[hero.id];
+    if(!t||t.uid!==item.uid||t.index!==move.i||t.base!==move.key)return false;
+    delete d.rangeTrials[hero.id];
+  }else{
+    if(move.rangeAction!=="start"||move.key!=="o.critDmg.4"||!/^[0-9a-f]{16}$/.test(move.context||"")||!move.focus||!move.deity)return false;
+    if(!d.rangeTrials[hero.id]&&Object.keys(d.rangeTrials).length>=32)return false;
+    d.rangeTrials[hero.id]={slot:move.slot,index:move.i,uid:item.uid,itemId:item.itemId,focus:move.focus,deity:move.deity,
+      context:move.context,build:gemBuildKey(hero,move.focus,move.deity),base:"o.area.4",key:move.key};
+  }
+  return write(d,storage);
+}
+export function localRangeGemEvidence(hero,{mode,stage,focus,deity,tier,distance,config,ruleset,context},storage){
   if(!hero?.id||!abbeyRangeGemProfile(mode,stage,focus)||!Number.isInteger(tier))return [];
   const build=gemBuildKey(hero,focus,deity);
   return read(storage).groups.filter(g=>g.id===hero.id&&g.mode===mode&&g.stage===stage&&g.gemBuild===build&&
        g.gemTier===tier&&g.gemConfig===config&&g.gemRuleset===ruleset&&(distance===undefined||g.gemDistance===distance)&&
-       typeof g.gemContext==="string"&&Number.isInteger(g.gemCount)&&(g.gemCount>0||g.gemInvalid===true))
+       typeof g.gemContext==="string"&&(context===undefined||g.gemContext===context)&&Number.isInteger(g.gemCount)&&(g.gemCount>0||g.gemInvalid===true))
     .sort((a,b)=>b.at-a.at).map(g=>({context:g.gemContext,at:g.at,invalid:g.gemInvalid===true,samples:g.gemCount>0?g.samples.slice(-g.gemCount):[]}));
 }
 function remember(d,run,r,game){

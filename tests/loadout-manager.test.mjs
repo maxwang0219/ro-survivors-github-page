@@ -2505,7 +2505,7 @@ test("verified gems use five clean matching runs, exact stock and reversible one
 test("five Abbey range profiles need device-only same-build and party proof, then one socket and measured rollback",async t=>{
  const {reviewGemPlan,recommendedJewelsForSlot}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
  const {buildSignature}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
- const {beginLocalLearning,settleLocalLearning,localRangeGemEvidence,localPartyConfigKey,LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX}=await import("../ro-survivors-frontend-2026-12-02/standalone-local-learning.js");
+ const {beginLocalLearning,settleLocalLearning,localRangeGemEvidence,localPartyConfigKey,rangeGemContext,recordRangeGemDecision,LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX}=await import("../ro-survivors-frontend-2026-12-02/standalone-local-learning.js");
  const {isProfileKey,withProfile}=await import("../ro-survivors-frontend-2026-12-02/cloud-profile.js");
  let now=100000;t.mock.method(Date,"now",()=>++now);
  const makeStorage=()=>{const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),keys:()=>[...m.keys()]}};
@@ -2535,7 +2535,13 @@ test("five Abbey range profiles need device-only same-build and party proof, the
    for(let i=0;i<4;i++)record(hero);
    assert.equal(check(),undefined,job+" needs five runs");
    record(hero);
-   assert.equal(localRangeGemEvidence(hero,options,s)[0].samples.length,5);
+   const proof=localRangeGemEvidence(hero,options,s)[0];assert.equal(proof.samples.length,5);
+   assert.equal(check(),undefined,job+" no pre-resolved context must fail closed");
+   ctx.rangeGemContext=live.rangeGemContext=proof.context;
+   const other=rangeGemContext({stageId:"abbey_03",difficulty:{raid:3,pace:2},_m7Q:{plan:{focus,deity:focus,skills:[focus],distance:"auto",strategy:"safe"}},soloSquad:{members:[{job:"high_priest",role:"heal",stance:false,build:{kit:"boss",skill:"holy_light"}}]}},{config,ruleset});
+   assert.notEqual(other,proof.context);
+   assert.equal(check(hero,{"o.critDmg.4":1},rows,{...ctx,rangeGemContext:other}),undefined,"same saved choices but different resolved context cannot authorize swap");
+   assert.equal(check(hero,{"o.critDmg.4":1},rows,{...live,session:{manualSkills:true,plan:live.session.plan}}),undefined,"manual skills prohibit automatic gem trial");
    const move=check();assert.equal(move?.key,"o.critDmg.4",focus);
    assert.deepEqual(check(hero,{"o.critDmg.4":1},rows,live),move,"NPC and Leiji agree");
    assert.deepEqual(recommendedJewelsForSlot({...spec,gemTrial:move},"raid","head_low"),["o.critDmg.4","o.area.4"]);
@@ -2546,6 +2552,17 @@ test("five Abbey range profiles need device-only same-build and party proof, the
    assert.equal(check(hero,{"o.critDmg.4":1},rows,{...ctx,learningRuleset:()=>"different"}),undefined,"wrong runtime rules");
    hero.inventory[0].jewelLocked=true;assert.equal(check(),undefined);delete hero.inventory[0].jewelLocked;
    const trial=structuredClone(hero);trial.inventory[0].jewels[move.i]=move.key;
+   assert.equal(check(trial,{"o.area.4":1},rows,{...ctx,rangeGemContext:other})?.key,move.key,"legacy/manual deviation without device provenance is retained");
+   assert.equal(recordRangeGemDecision(trial,move,{...s,setItem(){throw Error("synthetic quota")}}),false,"failed marker staging returns refusal");
+   assert.equal(recordRangeGemDecision(trial,move,s),true,"record only a genuinely applied automatic trial");
+   const pendingSave={data:{"ro-survivors.characters.v1":[{id:hero.id,job:hero.job}]}};
+   assert.ok(!JSON.stringify(withProfile(pendingSave,s)).includes("rangeTrials"),"pending proof is device-only");
+   assert.ok(new TextEncoder().encode(s.getItem(LOCAL_LEARNING_KEY)).length<=LOCAL_LEARNING_MAX);
+   const switched=check(trial,{"o.area.4":1},rows,{...ctx,rangeGemContext:other});
+   assert.equal(switched?.key,"o.area.4");assert.equal(switched.rangeAction,"rollback");
+   assert.equal(check(trial,{"o.area.4":1},[],{...ctx,rangeGemContext:undefined})?.key,"o.area.4","unknown upcoming context rolls back own trial even without legacy rows");
+   trial.inventory[0].gemLocked=true;assert.equal(check(trial,{"o.area.4":1},rows,{...ctx,rangeGemContext:other})?.key,move.key);delete trial.inventory[0].gemLocked;
+   assert.equal(check(trial,{},rows,{...ctx,rangeGemContext:other})?.key,move.key,"without original stock no fabricated rollback");
    assert.equal(check(trial,{"o.area.4":1})?.key,move.key,"hold while first trial is pending");
    for(let i=0;i<3;i++)record(trial,{time:650,dps:95,kills:1100});
    const trialRows=[row(trial,100),...rows];
@@ -2553,6 +2570,8 @@ test("five Abbey range profiles need device-only same-build and party proof, the
    assert.equal(check(trial,{},trialRows).key,move.key,"never craft or overwrite when original unavailable");
    trial.inventory[0].gemLocked=true;assert.equal(check(trial,{"o.area.4":1},trialRows).key,move.key,"locked trial is never auto-restored");delete trial.inventory[0].gemLocked;
    record(trial,{shield:null});assert.equal(check(trial,{"o.area.4":1},trialRows).key,"o.area.4","unknown telemetry cannot authorize keeping the trial");
+   const restored=structuredClone(trial);restored.inventory[0].jewels[move.i]="o.area.4";
+   assert.equal(recordRangeGemDecision(restored,{...switched,slot:move.slot,i:move.i},s),true);
    assert.equal(check(),undefined,"known failed variant not retried");
    const save={data:{"ro-survivors.characters.v1":[{id:hero.id,job:hero.job}]}};
    assert.equal(isProfileKey(LOCAL_LEARNING_KEY),false);assert.ok(!JSON.stringify(withProfile(save,s)).includes("gemContext"));

@@ -1214,7 +1214,7 @@ function measuredAlternativeEntries(job,mode){
   if(!main)return [];
   return Object.entries(globalThis.RO_VERIFIED_ALTERNATIVES||{}).filter(([key,k])=>
     k?.gear?.weapon&&k.deity===k.focus&&(mode==="boss"?key.startsWith(path+"/")&&key.split("/").length===3:
-    k.gear.armor?.cards?.includes(4386)&&main.focus!==k.focus&&(key===path+"/clear-kit"&&k.focus===globalThis.RO_VERIFIED_LOADOUTS[job+"/clear"]?.focus||job==="champion"&&key===path+"/tiger"&&k.focus==="advanced_palm_strike")));
+    k.gear.armor?.cards?.includes(4386)&&main.focus!==k.focus&&(key===path+"/clear-kit"&&k.focus===globalThis.RO_VERIFIED_LOADOUTS[job+"/clear"]?.focus||job==="champion"&&key===path+"/tiger"&&k.focus==="advanced_palm_strike"||job==="professor"&&currentRaid==="abyss_03"&&key===path+"/advanced-original"&&k.focus==="advanced_soul_burn")));
 }
 function activeAltEntry(job,mode){
   if(!currentAltKey||job!==currentId||mode!==currentMode)return null;

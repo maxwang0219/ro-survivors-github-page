@@ -144,6 +144,7 @@ for(const [path,row] of Object.entries(VERIFIED_ALTERNATIVES)){
   if(!bossOptions.has(key))bossOptions.set(key,[]);
   bossOptions.get(key).push({value,row});
 }
+function professorAbyss(key,stage){return key==="professor/raid"&&(stage||"abyss_03")==="abyss_03"}
 function measuredChoices(key,stage){
   if(key.endsWith("/boss"))return bossOptions.get(key)||[];
   if(!key.endsWith("/raid")||key==="assassin_cross/raid")return [];
@@ -153,22 +154,35 @@ function measuredChoices(key,stage){
     if(!p.startsWith(path+"/")||p.split("/").length!==4||!row?.gear?.armor?.cards?.includes(4386)||row.focus!==row.deity||row.focus===main.focus)return [];
     const value=p.split("/")[3];
     if(value==="clear-kit"&&row.focus!==clear?.focus)return [];
-    if(value!=="clear-kit"&&!(key==="champion/raid"&&value==="tiger"&&row.focus==="advanced_palm_strike"))return [];
+    if(value!=="clear-kit"&&!(key==="champion/raid"&&value==="tiger"&&row.focus==="advanced_palm_strike")&&!(professorAbyss(key,stage)&&value==="advanced-original"&&row.focus==="advanced_soul_burn"))return [];
     return [{value,row}];
   });
 }
 function measuredSelection(ctx,key){
-  const value=ctx.skillChoices?.[key];
-  return value&&measuredChoices(key,ctx.raidStage||ctx.flowStage).find(x=>x.value===value);
+  const value=ctx.skillChoices?.[key],stage=ctx.raidStage||ctx.flowStage;
+  // An old explicitly selected Abyss clear-kit is now the identical default.
+  if(value==="clear-kit"&&professorAbyss(key,stage)&&VERIFIED_LOADOUTS["professor/raid/abyss_03"]?.focus==="heavens_drive")return {value:"",row:VERIFIED_LOADOUTS["professor/raid/abyss_03"]};
+  return value&&measuredChoices(key,stage).find(x=>x.value===value);
 }
 function sameSkills(plan,row){
   return plan?.focus===row.focus&&plan.deity===row.deity&&plan.skills?.length===row.skills.length&&
     row.skills.every(id=>plan.skills.includes(id));
 }
+
+// Preserve the old exact Abyss plan across the narrow preference promotion.
+function professorAbyssPriorChoice(key,stage,rec,plan){
+  if(stage!=="abyss_03"||!professorAbyss(key,stage)||!rec||!plan||rec.skill!==plan.focus||rec.deity!==plan.deity)return null;
+  const recorded={...rec,focus:rec.skill};
+  const prior=measuredChoices(key,stage).find(x=>x.value==="advanced-original");
+  if(prior&&sameSkills(recorded,prior.row)&&sameSkills(plan,prior.row))return prior;
+  const main=VERIFIED_LOADOUTS["professor/raid/abyss_03"];
+  if(rec.manualPick&&main?.focus==="heavens_drive"&&sameSkills(recorded,main)&&sameSkills(plan,main))return {value:"",row:main};
+  return null;
+}
 const sniperBowIds=new Set([1701,1702,1704,1707,1708,1710,1711,1718,1722,1724,1734]);
 const sniperBow=(ctx,id)=>sniperBowIds.has(id)&&(!ctx.itemsRegistry?.[id]?.wtype||ctx.itemsRegistry[id].wtype==="활");
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
-import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence} from "./standalone-local-learning.js";
+import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision} from "./standalone-local-learning.js";
 export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
   if(!trainingLearningEnabled()&&!hasLocalPending(hero.id))return false;
   return holdLocalTrial(hero,session,stage,diff,undefined,localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset);
@@ -1826,7 +1840,7 @@ function reviewGain(ctx,spec,rows,a,b,slot){
 // One reversible gem experiment per verified kit. No new save fields: reconstruct
 // the baseline and trial fingerprints from the actual equipment and run history.
 export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.get(history)||[]){
-  if(!spec.verifiedGear||!rows.length||!ctx.stats||!stock||!ctx.parseJewel||!spec.skillIds?.includes(spec.skill))return;
+  if(!spec.verifiedGear||!ctx.stats||!stock||!ctx.parseJewel||!spec.skillIds?.includes(spec.skill))return;
   if(!readPref("autoSockets",true)||!trainingLearningEnabled())return;
   const stage=(mode==="raid"?ctx.raidStage:null)||ctx.flowStage||history?.stage;
   const live=ctx.session?.plan;
@@ -1874,9 +1888,12 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
     return [];
   };
   const rangeScope=abbeyRangeGemProfile(mode,stage,focus);
+  // No actual upcoming World context is available in generic NPC preview.
+  // Do not infer it from saved party choices or the most recent group.
+  const exactContext=typeof ctx.rangeGemContext==="string"&&/^[0-9a-f]{16}$/.test(ctx.rangeGemContext)?ctx.rangeGemContext:null;
   const rangeOptions={mode,stage,focus,deity:spec.deity,tier:ctx.raidTier??history?.tier,
     distance:live?.distance??latest?.distance,config:localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset:ctx.learningRuleset?.()||""};
-  const rangeGroups=c=>rangeScope?localRangeGemEvidence(c,rangeOptions,ctx.learningStorage):[];
+  const rangeGroups=(c,context=exactContext)=>rangeScope&&context?localRangeGemEvidence(c,{...rangeOptions,context},ctx.learningStorage):[];
   const metric=r=>Number.isFinite(r.time)&&r.time>=30&&Number.isFinite(r.dps)&&r.dps>0&&Number.isSafeInteger(r.kills)&&r.kills>0&&
     [r.deaths,r.revives,r.shield,r.allyDown].every(n=>Number.isSafeInteger(n)&&n>=0);
   const safeRange=r=>metric(r)&&r.win===1&&!r.deaths&&!r.revives&&!r.shield&&!r.allyDown;
@@ -1894,17 +1911,21 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
   };
   const rangeTrial=changes.length===1&&rangeScope&&changes[0].base==="o.area.4"&&changes[0].key==="o.critDmg.4";
   if(rangeTrial){
-    const h=changes[0];if(locked(h))return decision(h,h.key,"範圍寶石已鎖定，維持現況");if(!legal(h.key))return;
-    const trial=rangeGroups(hero)[0],base=rangeGroups(copy(h,h.base)).find(g=>!trial||g.context===trial.context);
-    // An old/manual deviation is retained, not overwritten, until matching
-    // device-only baseline proof exists. Never infer a different party/build.
-    if(!rangeStable(base)||!trial||trial.at<=base.at)return decision(h,h.key,"範圍試換：等待同機體實戰證據");
+    const h=changes[0];if(locked(h))return decision(h,h.key,"寶石已鎖定，保留原樣");if(!legal(h.key))return;
+    // Unknown/legacy deviations might be manual. Only a device-local receipt
+    // of our own staged one-gem swap authorizes automatic rollback.
+    const marker=localRangeGemTrial(hero,focus,spec.deity,ctx.learningStorage);
+    if(!marker||marker.slot!==h.slot||marker.index!==h.i||ctx.session?.manualSkills||live?.editedSkills)
+      return decision(h,h.key,"範圍寶石為手動或舊有配置，保留原樣");
+    const rollback=note=>stock[h.base]>0&&legal(h.base)?{...decision(h,h.base,note),rangeAction:"rollback"}:decision(h,h.key,"原範圍寶石庫存不足，保留現有配置");
+    if(!exactContext||marker.context!==exactContext)return rollback("實戰環境已變更，恢復原範圍寶石");
+    const trial=rangeGroups(hero)[0],base=rangeGroups(copy(h,h.base))[0];
+    if(!rangeStable(base)||!trial||trial.at<=base.at)return decision(h,h.key,"範圍試換：等待同環境實戰證據");
     const baseline=base.samples.slice(-5),current=trial.samples.slice(-5);
     const insufficientBenefit=current.length>=5&&current.every(safeRange)&&
       mean(current,"dps")<1.02*mean(baseline,"dps")&&mean(current,"time")>.98*mean(baseline,"time");
-    if((trial.invalid||rangeDeclined(current,baseline)||insufficientBenefit)&&stock[h.base]>0&&legal(h.base))
-      return decision(h,h.base,"範圍減少後實戰不佳，恢復原寶石");
-    return decision(h,h.key,"範圍試換：維持單顆，持續驗證");
+    if(trial.invalid||rangeDeclined(current,baseline)||insufficientBenefit)return rollback("範圍試換未達標，恢復原範圍寶石");
+    return decision(h,h.key,"範圍試換：同環境驗證中");
   }
   if(!latest)return;
   if(changes.length){
@@ -1951,7 +1972,7 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
           note="生存穩定，改用主屬性";
         }else if(key.startsWith("o.")){
           if(h.key==="o.area.4"){
-            if(!rangeScope||key!=="o.critDmg.4"||slow||share<.35||hasLocalPending(hero.id,ctx.learningStorage)||
+            if(!rangeScope||!exactContext||ctx.session?.manualSkills||live?.editedSkills||key!=="o.critDmg.4"||slow||share<.35||hasLocalPending(hero.id,ctx.learningStorage)||
               !Number.isFinite(before.areaMult)||!(before.areaMult>0)||!Number.isFinite(after.areaMult)||
               after.areaMult/before.areaMult<.94)continue;
             const base=rangeGroups(hero)[0];
@@ -1961,7 +1982,7 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
               mean(prior.samples,"dps")<1.02*mean(base.samples.slice(-5),"dps")&&mean(prior.samples,"time")>.98*mean(base.samples.slice(-5),"time")))continue;
             gain=crit(after)/crit(before)*(1+after.haste)/(1+before.haste)-1;
             note="同機體五場穩定，單顆範圍換爆傷試驗";
-            if(gain>best){best=gain;pick=decision(h,key,note)}
+            if(gain>best){best=gain;pick={...decision(h,key,note),rangeAction:"start",context:exactContext,focus,deity:spec.deity}}
             continue;
           }
           if(key==="o.area.4"&&!coverage)continue;
@@ -4254,8 +4275,14 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   let job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
   const mode=rec?.mode;
   const optionalKey=job?.id+"/"+mode,optionalPlan=ctx.session?.plan;
-  const chosenVerifiedOption=rec?.manualPick&&measuredChoices(optionalKey,rec.raidStage).find(({row})=>
-    rec.skill===row.focus&&rec.deity===row.deity&&sameSkills({ ...rec,focus:rec.skill },row));
+  const priorProfessorChoice=professorAbyssPriorChoice(optionalKey,rec?.raidStage||optionalPlan?.stage,rec,optionalPlan);
+  const chosenVerifiedOption=(rec?.manualPick&&measuredChoices(optionalKey,rec.raidStage).find(({row})=>
+    rec.skill===row.focus&&rec.deity===row.deity&&sameSkills({ ...rec,focus:rec.skill },row)))||priorProfessorChoice;
+  // Existing automatic advanced plans must never switch gear because the public preference changed.
+  // Exact matching legacy builds can continue with the retained measured option; others stay untouched.
+  if(priorProfessorChoice?.value==="advanced-original"&&!rec.manualPick&&(!exactVerifiedEquipment(hero,{verifiedGear:priorProfessorChoice.row.gear})||talentSignature(hero.talents||{})!==talentSignature(priorProfessorChoice.row.talents))){
+    if(meta)meta.note="保留舊有深淵湖技能與裝備；需重新選擇配裝方案才套用新版偏好。";return false;
+  }
   if(chosenVerifiedOption){
     if((mode==="raid"&&((rec.raidStage||"abyss_03")!==stage||optionalPlan?.stage&&optionalPlan.stage!==stage))||
       !sameSkills(optionalPlan,chosenVerifiedOption.row)||ctx.session?.manualSkills||optionalPlan.editedSkills){
@@ -4722,6 +4749,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
         if(old!==move.key&&stock[move.key]>0){
           stock[move.key]--;stock[old]=(stock[old]||0)+1;
           item.jewels=item.jewels.slice();item.jewels[move.i]=move.key;
+          if(!recordRangeGemDecision(draft,move,ctx.learningStorage??ctx.storage))throw Error("範圍寶石試驗設定無法保存");
           changed=true;
           if(meta)meta.note+=" · "+move.note;
         }
@@ -5257,6 +5285,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   const reviewedGear=spec.verifiedGear&&!history?.n&&exactVerifiedEquipment(target,spec)?"":reviewManagedEquipment(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(reviewedGear)cardNote+=" · "+reviewedGear;
   restoreVerifiedGemPlacement(ctx,target,jobEntry,mode,spec,history,stashJewels);
+  if(!ctx.preview&&spec.gemTrial?.rangeAction&&!recordRangeGemDecision(target,spec.gemTrial,ctx.learningStorage??ctx.storage))throw Error("範圍寶石試驗設定無法保存");
   if(mode==="raid"&&!ctx.preview&&!fixedRaidArmor(target))throw Error("特殊副本護甲第一孔需要迪塔勒泰晤勒斯卡片（#4386），已取消換裝。");
   if(mode==="raid"&&!ctx.preview&&VERIFIED_LOADOUTS[jobEntry.id+"/clear"]&&!hasCopiedRaidAccessories(target,jobEntry))
     throw Error("通關推圖飾品卡片未完整套用，已保留原配裝。");
@@ -6164,7 +6193,7 @@ export function openLoadoutManager(ctx) {
     }
     if(event.target.matches("[data-raid-stage]")){
       ctx.raidStage=raids.find(r=>r.id===event.target.value)?.id;
-      for(const key of Object.keys(ctx.skillChoices))if(key.endsWith("/raid")&&["clear-kit","tiger"].includes(ctx.skillChoices[key]))delete ctx.skillChoices[key];
+      for(const key of Object.keys(ctx.skillChoices))if(key.endsWith("/raid")&&["clear-kit","tiger","advanced-original"].includes(ctx.skillChoices[key]))delete ctx.skillChoices[key];
       delete ctx.cardSelections[activeJobId+"/raid"];
       render();return;
     }
@@ -6756,7 +6785,8 @@ export function prepareSkillPlan(ctx,c,p,rec,manual){
   if(!manual&&rec?.jobId===job&&ctx.flowSkills&&ctx.talentsRegistry&&ctx.validateTalents&&ctx.talentSelection){
     const key=job+"/"+mode,stage=rec.raidStage||p.stage||"abyss_03";
     const suffix=mode==="raid"?"/"+stage+(job==="assassin_cross"&&raidHands(c)===1?"/dual":""):"";
-    const row=rec.manualPick?measuredChoices(key,stage).find(x=>sameSkills(p,x.row))?.row:VERIFIED_LOADOUTS[key+suffix];
+    const preserved=professorAbyssPriorChoice(key,rec.raidStage||p.stage,rec,p);
+    const row=preserved?.row||(rec.manualPick?measuredChoices(key,stage).find(x=>sameSkills(p,x.row))?.row:VERIFIED_LOADOUTS[key+suffix]);
     if(row&&sameSkills(p,row)&&rec.skill===row.focus&&rec.deity===row.deity&&
        talentSignature(c.talents)===talentSignature(row.talents)){
       const active=ctx.flowSkills(c),sel=ctx.talentSelection(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
@@ -7150,6 +7180,9 @@ function fullVerifiedEntry(ctx,job,mode,hero){
 // layout when the exact gems are already installed or in owned stock: no craft,
 // no material consumption, and never disturb a player-locked item.
 function restoreVerifiedGemPlacement(ctx,hero,job,mode,spec,history,stock){
+  // An explicit review decision (including retaining an unknown/manual gem)
+  // must not be undone by the no-history reference placement fallback.
+  if(spec.gemTrial)return 0;
   const proof=spec.verifiedDefault&&!history?.n&&verifiedRow(ctx,job,mode,spec);
   if(!proof||proof.focus!==spec.skill||!ATTRS.every(k=>hero.stats?.[k]===proof.attributes[k]))return 0;
   const slots=Object.entries(proof.gear).map(([slot,it])=>[hero.inventory.find(x=>x.uid===hero.equipped[slot]),it]);
