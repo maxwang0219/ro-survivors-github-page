@@ -11,8 +11,14 @@
 
 - Local MVP hunts are intentionally non-resumable. Before and after the boss claims its in-memory hunt state, ordinary expedition checkpoints are disabled. Normal retreat still uses the existing settlement for already-collected ordinary drops; no victory prize is granted on retreat. Reloading discards un-settled hunt progress and creates no ordinary save. Existing snapshots are not auto-deleted (older snapshots do not identify the local MVP mode reliably); complete or normally settle them before starting a new hunt.
 
-## Native combat playthrough (2026-12-31)
+## Initial native combat playthrough (2026-12-31, before difficulty tuning)
 - Candidate boss balance: 1–5 participants; HP multiplied by participant count, attack/effective defense = 1 + 0.5 × (count − 1), 1,000,000 Base EXP per participant up to 5,000,000.
 - Test used a synthetic Lv99 / Job100 Cross Assassin with all nine legal published boss-flow +10 T4 gear items, legendary gems and cards, and four existing virtual teammate roles (Paladin tank, High Priest healer, Sniper strike, Gypsy aid) when selected. Normal native fixed-step gameplay, native auto-choice and movement decisions, neither invulnerability nor direct HP manipulation. Seed 271828; single trial per context, not proof of every class.
-- Maya alone 40.93 s, five participants 56.92 s; Phreeoni alone 41.52 s, five participants 81.22 s. All four were defeats of the boss, no player death, no revival, and no teammate down. All game seconds, well below 1800 s. Keep the selected scaling; no downgrade required for this tested build.
+- Maya alone 40.93 s, five participants 56.92 s; Phreeoni alone 41.52 s, five participants 81.22 s. All four were defeats of the boss, no player death, no revival, and no teammate down. All game seconds, well below 1800 s. This initial balance was too fast for the player's desired equipment and skill testing.
 - Reproduction: from the repo root, node tests/local-mvp-playthrough-browser.mjs (optional comma-separated boss:count cases; RO_MVP_PYTHON and RO_MVP_RESULT overrides).
+
+## Final boss-specific challenge tuning (2026-12-31)
+- Maya: base HP ×15, ATK ×4.5, effective DEF ×2.5. Phreeoni: base HP ×10, ATK ×3.75, effective DEF ×2.5. Party multiplier remains total count for HP and 1 + 0.5 × (count − 1) for ATK and DEF. Future registry bosses use a conservative default of HP ×10, ATK and DEF ×2.5 without inventing boss data; calibrate individually when available.
+- Full native fixed-step playthrough, same published +10 T4 synthetic Cross Assassin, normal skill and deity draws: Maya solo 510.48 s (minimum hero HP 36.5%), five 528.68 s (55.6%); Phreeoni solo 351.05 s (9.6%), five 652.95 s (36.0%). All four killed without revival or teammate down. Actual kill times, rather than the post-kill collection window. Solo target <780 s; five-player target <900 s. The 1800 s timeout is intentionally retained as generous slack.
+- Rejected a global ATK ×5 because both Phreeoni runs needed a revive, and an ATK ×4.5 solo Phreeoni trial failed at 4% boss HP. This is a build-comparison challenge, not a guarantee that every character or RNG seed wins.
+- The optional playthrough harness permits RO_MVP_HP_MULT, RO_MVP_ATTACK_MULT, RO_MVP_DEFENSE_MULT and RO_MVP_SEED for isolated experiments; no override uses the actual configured boss-specific values.

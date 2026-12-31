@@ -383,7 +383,17 @@ export function createWorldBossRun({ endpoint, access = null, pid, name, job, vi
 let armed = null, current = null;
 export const LOCAL_MVP_RUN_SECS=30*60;
 export const LOCAL_MVP_BASE_EXP=5_000_000; // maximum for five participants
-export function localMvpBalance(participants=1){const count=Math.max(1,Math.min(5,Math.trunc(Number(participants)||1)));return {count,hp:count,attack:1+(count-1)*.5,defense:1+(count-1)*.5,baseExp:LOCAL_MVP_BASE_EXP*count/5};}
+const LOCAL_MVP_DEFAULT=Object.freeze({hp:10,attack:2.5,defense:2.5});
+const LOCAL_MVP_TUNING=Object.freeze({
+  maya:Object.freeze({hp:15,attack:4.5,defense:2.5}),
+  phreeoni:Object.freeze({hp:10,attack:3.75,defense:2.5})
+});
+export function localMvpBalance(participants=1,bossKey){
+  const count=Math.max(1,Math.min(5,Math.trunc(Number(participants)||1)));
+  const base=LOCAL_MVP_TUNING[bossKey]??LOCAL_MVP_DEFAULT;
+  const teamCombat=1+(count-1)*.5;
+  return {count,hp:count*base.hp,attack:teamCombat*base.attack,defense:teamCombat*base.defense,baseExp:LOCAL_MVP_BASE_EXP*count/5};
+}
 // The existing upstream dungeon registry is the only catalogue. A new boss
 // appears automatically when its native map, script and sprite are present.
 export function localMvpCatalog(canLaunch=()=>true){

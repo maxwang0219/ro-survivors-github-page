@@ -5939,7 +5939,7 @@ function worldBossHunt(game,boss){
   boss.wbInit=!0;
   game.wbRun=run;
   if(run.localMvp){
-    const balance=run.balance=localMvpBalance(1+(game.soloSquad?.members?.length??0));
+    const balance=run.balance=localMvpBalance(1+(game.soloSquad?.members?.length??0),run.bossKey);
     boss.maxHp=Math.round(boss.maxHp*balance.hp);boss.hp=Math.round(boss.hp*balance.hp);boss.damage=Math.round(boss.damage*balance.attack);
   }
   // Attack and size as set in the dashboard; they may change during a hunt.
@@ -15892,11 +15892,11 @@ function openLocalMvp(characterId,lobby=ce){
     const card=jo(worldBossRewardName(boss.card,S)),egg=jo(worldBossRewardName(boss.egg,S));
     const photo=Tt(key,2);
     const count=1+soloRoster(readPref("squad."+characterId,null),squadJobs()).length;
-    const balance=localMvpBalance(count);
+    const balance=localMvpBalance(count,key);
     const html=(photo?'<p><img alt="" src="'+jo(photo)+'" style="max-height:96px;max-width:96px;object-fit:contain"></p>':'')+
-      '<p>原生招式；王的血量隨總人數成長，攻防每多一人增加 0.5 倍，個人血量 66%／33% 進入第二／三階段。固定標準難度、2 倍速、30 分鐘遊戲時間，不限次。</p><p><b>本挑戰不支援重新整理或關閉後續玩。</b> 請正常結束以結算已取得的戰利品；直接關閉或重新整理不保留未結算進度。未擊敗王沒有個人討伐獎勵。</p>'+
+      '<p>原生招式；各副本王有獨立基礎難度；血量隨總人數成長，攻防每多一人增加基礎倍率的 0.5 倍，個人血量 66%／33% 進入第二／三階段。固定標準難度、2 倍速、30 分鐘遊戲時間，不限次。</p><p><b>本挑戰不支援重新整理或關閉後續玩。</b> 請正常結束以結算已取得的戰利品；直接關閉或重新整理不保留未結算進度。未擊敗王沒有個人討伐獎勵。</p>'+
       (moves?'<p><b>招式：</b>'+moves+'</p>':'')+
-      '<p><b>隊伍倍率：</b>HP ×'+balance.hp+' · ATK/DEF ×'+balance.attack+'</p><p><b>擊敗經驗值：</b>'+balance.baseExp.toLocaleString('en-US')+' Base EXP（職業經驗及小怪維持上游設定）。</p>'+
+      '<p><b>隊伍倍率：</b>HP ×'+balance.hp+' · ATK ×'+balance.attack+' · DEF ×'+balance.defense+'</p><p><b>擊敗經驗值：</b>'+balance.baseExp.toLocaleString('en-US')+' Base EXP（職業經驗及小怪維持上游設定）。</p>'+
       '<p><b>個人擊敗獎勵：</b>'+card+' '+loot.card+'%，其餘依上游原權重抽取一件 T4 聖物。</p><p><b>裝備：</b>'+gear+'</p><p><b>參與獎：</b>'+egg+'（首次未持有時），已持有則依上游權重抽裝備。無尾刀競賽、無全服排行。</p>';
     const setup=()=>{
       const c=st(characterId);if(!c||ce!==lobby||W||cloudPlayBlocked)return;
