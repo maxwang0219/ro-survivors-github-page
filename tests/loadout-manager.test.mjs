@@ -2284,7 +2284,7 @@ test("Use all five skill timings and require a balanced instant cooldown gain",a
     assert.ok(!balancedCooldown(base,{...good,...change}));
 });
 
-test("Amatsu: 52 single-card changes, full +10 references and fixed protections",()=>{
+test("Amatsu: 61 single-card changes, full +10 references and fixed protections",()=>{
   const rows={...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES};
   assert.equal(Object.keys(rows).length,85);
   const counts={};
@@ -2303,7 +2303,7 @@ test("Amatsu: 52 single-card changes, full +10 references and fixed protections"
       assert.ok(year[0]===4160?g.shoes.cards.includes(4160):[...g.acc1.cards,...g.acc2.cards].includes(4175));
     }
   }
-  assert.deepEqual(counts,{4175:32,4160:20});
+  assert.deepEqual(counts,{4175:41,4160:20});
 });
 test("Amatsu: attribute damage by native tags, observed shares and survival constraints",async()=>{
   const {amatsuPolicy}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
@@ -2324,4 +2324,25 @@ test("Amatsu: attribute damage by native tags, observed shares and survival cons
   assert.ok(!p.can(4286,stats)&&!p.can(4282,stats));
   const mix=amatsuPolicy(registry,"shot",["kick","shot"],"clear",{...safe,damage:new Map([["kick",75],["shot",25]])},0);
   assert.equal(mix.melee,.75);assert.equal(mix.range,.25);
+});
+test("Phase two: melee hit sources, HP-scaled Martyr and single Firelock recovery",async()=>{
+  const {amatsuShares,gunnerShoes,martyrBase,amatsuPolicy}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const reg={acid_terror:{tags:["melee","physical","projectile"]},call_homunculus:{tags:["orbit","melee","physical"]}};
+  const history={n:5,wins:5,deaths:0,revives:0,damage:new Map([["acid_terror",100],["call_homunculus",300]])};
+  for(const skill of Object.keys(reg))assert.equal(amatsuShares(reg,skill),"melee");
+  assert.equal(amatsuShares({acid_terror:{tags:["magic"]}},"acid_terror"),null);
+  assert.equal(amatsuPolicy(reg,"acid_terror",Object.keys(reg),"boss",history,1).melee,1);
+  assert.equal(martyrBase("advanced_martyr",8000),878);
+  assert.equal(martyrBase("grand_cross",8000),1);
+  const hp=[4319,4319],attack=[4160,4319],stock={4319:1,4160:2};
+  assert.deepEqual(gunnerShoes("clear",history,hp,stock,10,true),attack);
+  for(const bad of [{wins:4},{n:4,wins:4},{deaths:1},{revives:1},{stableFive:false}]){
+    assert.deepEqual(gunnerShoes("clear",{...history,...bad},attack,stock,10,true),hp);
+  }
+  assert.deepEqual(gunnerShoes("raid",history,hp,stock,10,true),hp);
+  assert.deepEqual(gunnerShoes("clear",history,hp,{},10,true),hp);
+  assert.deepEqual(gunnerShoes("clear",history,hp,stock,10,false),hp);
+  assert.deepEqual(gunnerShoes("clear",history,hp,stock,8,true),hp);
+  assert.deepEqual(gunnerShoes("clear",{...history,deaths:1},attack,{},10,true),attack);
+  assert.deepEqual(gunnerShoes("clear",history,[300297,4319],stock,10,true),[300297,4319]);
 });

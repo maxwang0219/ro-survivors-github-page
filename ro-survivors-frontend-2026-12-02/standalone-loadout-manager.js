@@ -1287,6 +1287,7 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
       group.revives=(group.revives||0)+(Number.isFinite(r.revives)?Math.max(0,r.revives):0);
       if(r.seconds>=30&&Number.isFinite(r.kills)&&r.kills>=0)(group.recent??=[]).push(r);
     }
+    if(group.n<5)group.stableFive=(group.stableFive??true)&&!!r.win&&r.deaths===0&&r.revives===0;
     group.n++;group.deaths+=r.deaths;group.wins+=Number(!!r.win);
     if(Number.isFinite(r.seconds)&&r.seconds>0){
       for(const k of ["seconds","kills","control","meat"])if(Number.isFinite(r[k])&&r[k]>0)group[k]=(group[k]||0)+r[k];
@@ -1298,6 +1299,7 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
     }
   }
   return [...groups.values()].map(g=>{
+    g.stableFive=g.n>=5&&!!g.stableFive;
     if(g.recent){
       const a=g.recent.slice(0,6);
       const median=rows=>rows.map(r=>r.seconds).sort((x,y)=>x-y)[1];
@@ -1428,6 +1430,30 @@ const measuredGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,4
 const amatsuIds=new Set([4263,4431,4175,4160,4231,4286,4215,4208,4230,4282,95103]);
 const amatsuCard=c=>amatsuIds.has(c?.id)&&effectSignature(c)===auditedCardEffects[c.id];
 const iceHits=new Set(["coldbolt","frost_diver","frost_nova","storm_gust"]);
+// Native hit sources use skill IDs even on thrown acid and homunculus attacks.
+// Prefer live tags. Only use these defaults when a lightweight context omits tags.
+export function amatsuShares(registry,key){
+  const tags=registry?.[key]?.tags;
+  if(!tags?.length)return ["acid_terror","call_homunculus"].includes(key)?"melee":null;
+  if(!tags.includes("physical")||tags.includes("magic")||tags.includes("hybrid"))return null;
+  return waveRanged(key,tags)?"range":"melee";
+}
+export function martyrBase(focus,hp){
+  return focus==="advanced_martyr"?78+2*.05*Math.max(0,hp):1;
+}
+export function gunnerShoes(mode,history,worn,stock,refine,ranged){
+  if(!Array.isArray(worn)||worn.length!==2||worn.some(id=>id!==4319&&id!==4160))return worn;
+  const safe=history?.n>=5&&(history.stableFive??(history.wins===history.n&&history.deaths===0&&history.revives===0));
+  const attack=mode==="clear"&&safe&&ranged&&refine>=9;
+  const desired=attack?[4160,4319]:[4319,4319];
+  if(attack&&worn.includes(4160)&&worn.includes(4319))return worn;
+  for(const id of desired)if(desired.filter(x=>x===id).length>worn.filter(x=>x===id).length+(stock?.[id]||0))return worn;
+  return desired;
+}
+function gunnerPair(job,mode,spec){
+  const shoes=spec.verifiedGear?.shoes?.cards??spec.cards?.shoes;
+  return job==="gunslinger"&&mode!=="boss"&&shoes?.length===2&&shoes.every(id=>id===4319);
+}
 export function amatsuPolicy(registry,focus,skills,mode,history,bossWeight){
   const stable=history?.n>=5&&history.wins===history.n&&!history.deaths&&!history.revives;
   const risk=history?.n>=3&&(history.deaths>0||history.revives>0||history.style==="防禦");
@@ -1436,16 +1462,15 @@ export function amatsuPolicy(registry,focus,skills,mode,history,bossWeight){
   let melee=0,range=0,ice=0,total=0,rate=0;
   for(const key of known){
     const def=registry?.[key],tags=def?.tags||[];
-    if(!def||tags.includes("buff"))continue;
-    const physical=tags.includes("physical")&&!tags.includes("magic")&&!tags.includes("hybrid");
-    const ranged=physical&&waveRanged(key,tags);
+    if(tags.includes("buff"))continue;
+    const family=amatsuShares(registry,key),physical=!!family,ranged=family==="range";
     const share=measured?history.damage.get(key)||0:key===focus?1:0;
     total+=share;
     if(physical){if(ranged)range+=share;else melee+=share}
     if(iceHits.has(key))ice+=share;
     if(physical||tags.includes("magic")||tags.includes("hybrid")){
       // One hit opportunity per cast. Do not invent projectile counts or chain procs.
-      try{const cd=def.create?.()?.cdBase;if(cd>0)rate+=1/cd}catch{}
+      try{const cd=def?.create?.()?.cdBase;if(cd>0)rate+=1/cd}catch{}
     }
   }
   total=total||1;melee/=total;range/=total;ice/=total;
@@ -1648,7 +1673,18 @@ export function verifyCardStock(ctx,hero,plan,previous,spec){
 function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly=false){
   const planned=planCardsAdaptive(spec.verifiedGear?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
   if(mode==="raid"&&spec.cards.armor?.[0]===4386&&spec.cards.armor[1]===4386)planned.armor=[4386,4386];
-  const result=copyClearRaidAccessories(job,mode,planned);
+  const result={...copyClearRaidAccessories(job,mode,planned)};
+  // Only the two double Water Turtle presets trade HP for one ranged card.
+  // Do not let generic one-hole proposals stack a second copy or waive the HP floor elsewhere.
+  if(!accessoriesOnly&&gunnerPair(job.id,mode,spec)){
+    const item=target.inventory.find(it=>it.uid===target.equipped.shoes);
+    if(item&&!item.locked&&!item.socketLocked&&!item.cardLocked&&item.cards?.length===2&&item.cards.every(Boolean)){
+      const valid=amatsuCard(ctx.cardsRegistry?.[4160])&&amatsuShares(ctx.skillRegistry,spec.skill)==="range";
+      const managed=item.cards.every(id=>id===4319||id===4160);
+      if(managed)result.shoes=gunnerShoes(mode,history,item.cards,target.cards,item.refine,valid);
+      else if(ctx.session)result.shoes=item.cards.slice();
+    }
+  }
   // Legacy multi-socket optimizers can move a card to another hole of the same
   // group. Freeze locked items before preview and before the stock check.
   // A mandatory slot conflict must still be rejected, never silently bypassed.
@@ -1821,7 +1857,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
       cast=Math.log((base+cd)/(base*Math.max(0,1-(ext.darkIllusion||0))+cd));
     }
     return footwear+abbey.score(s)+Math.log(atk)+sizeBonus+physicalBonus+bossShare*boss+coverage+defense*profile.life*(Math.log(life)+sustain)+
-      conditional+cast+(focus==="advanced_martyr"?Math.log(78+.1*s.maxHp):0);
+      conditional+cast+Math.log(martyrBase(focus,s.maxHp));
   }
   let best=score();
   if(!Number.isFinite(best))return spec.cards;
@@ -1963,6 +1999,8 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
       (!scan.changes.has(id)||measurable(ctx.cardsRegistry[id]))&&(id!==4297||ranged));
     if(holes.length&&holes.length<=3&&options.length){
       const original=holes.map(h=>h.id);
+      // Compare the full three-socket mix with native capped critical chance,
+      // physical hit share, and actual haste. Keep the fourth socket for Osiris.
       let winner=original,high=score(),noBeelz=original.includes(4145)?null:{row:original.slice(),score:high};
       const set=row=>holes.forEach(({slot,i},k)=>cards[slot][i]=row[k]);
       const row=[];
@@ -1986,7 +2024,9 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
       // genuine cooldown/other stat benefit is negligible. Real cooldown
       // gains (including magic instant skills) still compete normally.
       const timing=spellTiming(ctx.skillRegistry?.[focus]);
-      if(!timing&&noBeelz&&high-noBeelz.score<=.012)winner=noBeelz.row;
+      set(winner);score();
+      const instant=!timing||(latestCardStats.ext?.darkIllusion||0)>=1||latestCardStats.dex>=timing.dex;
+      if(instant&&noBeelz&&high-noBeelz.score<=.012)winner=noBeelz.row;
       set(winner);
       for(const id of original)free[id]=(free[id]||0)+1;
       for(const id of winner)free[id]=(free[id]||0)-1;
@@ -2126,7 +2166,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
           const value=score();
           row[h.i]=original;
           if(n===0)ranked.set(id,value);
-          if(id===4145&&!spellTiming(ctx.skillRegistry?.[focus])&&value-beforeTrial<=.012)continue;
+          if(id===4145&&(!spellTiming(ctx.skillRegistry?.[focus])||(latestCardStats.ext?.darkIllusion||0)>=1)&&value-beforeTrial<=.012)continue;
           if(Number.isFinite(value)&&safe()&&value>high){winner=id;high=value;}
         }
         row[h.i]=winner;
@@ -2181,7 +2221,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
     }
     const sample=()=>{
       const value=score(),s=latestCardStats;
-      const hit=attackPower(s,power)*s.damageMult*expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec));
+      const hit=attackPower(s,power)*s.damageMult*expectedCrit(s,s.critChance,s.critMult,usesMastery(ctx,spec))*Math.exp(year.value(s))*martyrBase(focus,s.maxHp);
       return {value,hit,life:latestCardLife,haste:s.haste,output:hit*(1+Math.max(0,s.haste))};
     };
     if(!timingKit.cast&&timingKit.cooldown&&flexible.length){
@@ -3075,7 +3115,7 @@ export function equipmentFocusValue(ctx,stats,spec,mode,profile,job){
     (power==="powerRanged"?Math.log1p(ext.xmasRangedPhysicalDamage||0):0)+
     (["arrow_vulcan","dissonance"].includes(spec.skill)?Math.log1p(ext.performerDamage||0):0)+
     (["fire_pillar","meteor_storm"].includes(spec.skill)?Math.log1p(ext.wizardFireDamage||0):0)+
-    (spec.skill==="advanced_martyr"?Math.log(78+.1*stats.maxHp):0);
+    Math.log(martyrBase(spec.skill,stats.maxHp));
   const large=mode==="raid"?raidLargeShare(ctx,ctx.flowStage??ctx.raidStage,boss):mode==="boss"?1:0;
   const timing=spellTiming(ctx.skillRegistry?.[spec.skill]);
   let cast=0;
@@ -3533,7 +3573,7 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
       expectedCrit(s,s.critChance,s.critMult,false);
     if(!(hp>0&&life>0&&atk>0))return null;
     let output=Math.log(atk);
-    output+=year.value(s);
+    output+=year.value(s)+Math.log(martyrBase(focus,hp));
     if(magic)output+=Math.log1p(s.ext?.magicDamage||0);
     const timing=spellTiming(ctx.skillRegistry?.[focus]);
     if(timing){
@@ -3549,6 +3589,7 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
     if(mode==="raid"&&(slot==="acc1"||slot==="acc2"))continue;
     const uid=hero.equipped?.[slot],index=hero.inventory?.findIndex(x=>x.uid===uid),item=hero.inventory?.[index];
     if(!item||item.locked||item.cardLocked||item.socketLocked)continue;
+    if(slot==="shoes"&&mode!=="boss"&&flow.job==="gunslinger"&&item.cards?.includes(4319))continue;
     for(let i=0;i<(item.cards?.length||0);i++){
       const prior=item.cards[i];
       // Start from a known managed preset socket, not a hand-entered card.
@@ -3981,6 +4022,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   }
   const allowCards=spec.verifiedGear?adapt:!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
   const plan=rescoreGems||compareCrit?{...planCards({...ctx,flowStage:stage,isOwner:allowCards&&!spec.verifiedGear},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  if(manualRaid&&gunnerPair(job.id,mode,spec)&&items.shoes)plan.shoes=items.shoes.cards.slice();
   // Before three samples, leave all unrelated hand-picked cards alone.
   if(!adapt&&(compareCrit||compareFlow))for(const slot of Object.keys(plan)){
     if(compareCrit&&(slot==="acc1"||slot==="acc2"))continue;
