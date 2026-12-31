@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX,beginLocalLearning,settleLocalLearning,localGemEvidence,
-  gemEvidenceContext,localGemTrial,recordGemDecision,hasLocalPending,localPartyConfigKey,setLocalTrialEnabled,localLearningSummary}
+  gemEvidenceContext,localGemTrial,recordGemDecision,hasLocalPending,localPartyConfigKey,setLocalTrialEnabled,localLearningSummary,localLearningEvidence}
   from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
 import {withProfile,isProfileKey} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
 const storage=()=>{const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}};
@@ -158,4 +158,16 @@ test("unknown or changed settlement environment resets exact gem proof without e
  learn5(h,s);run(h,s,{observed:null});
  assert.equal(localGemEvidence(h,scope(),s)[0].invalid,true);
  assert.ok(localLearningSummary(h.id,s).groups[0].n>0);
+});
+
+test("manual selected-character export includes exact gem proof without raw receipt, IDs or mutations",()=>{
+  const h=hero("o.crit.4","head_top","private-hero"),s=storage();
+  learn5(h,s);put(h,"o.critDmg.4");assert.equal(recordGemDecision(h,move(h,"o.crit.4","o.critDmg.4"),s),true);
+  run(h,s);learn5(hero("o.crit.4","head_top","other-private-hero"),s);
+  const before=s.getItem(LOCAL_LEARNING_KEY),raw=JSON.parse(before),out=localLearningEvidence(h.id,s),serialized=JSON.stringify(out);
+  assert.equal(out.gemEvidenceVersion,2);assert.equal(out.gemGroups.length,2);assert.equal(out.gemTrial.trialGroup,out.gemGroups.flatMap(g=>g.samples).find(r=>r.trialGroup).trialGroup);
+  assert.equal(out.gemGroups.find(g=>g.samples.length===5).samples.every(x=>x.allyDown===0),true);
+  for(const secret of [h.id,"other-private-hero",raw.gemTrials[h.id].token])assert.ok(!serialized.includes(secret));
+  assert.ok(!Object.hasOwn(out.gemTrial,"uid"));assert.ok(!Object.hasOwn(out.gemTrial,"token"));assert.ok(out.gemGroups.every(g=>!Object.hasOwn(g,"id")));assert.equal(s.getItem(LOCAL_LEARNING_KEY),before);
+  assert.deepEqual(localLearningEvidence("absent",s).gemGroups,[]);
 });

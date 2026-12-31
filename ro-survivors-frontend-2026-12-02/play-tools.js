@@ -998,6 +998,23 @@ export function leijiEvidence(hero,storage=globalThis.localStorage){
     recentRuns:Array.isArray(rows)?rows.slice(0,30):[],stageTotals:Array.isArray(results.stages)?results.stages:[],
     deviceLearning:localLearningEvidence(hero.id,storage)};
 }
+// One manual download per device, not one download per character. No account or hero IDs.
+export function leijiEvidenceAll(heroes,storage=globalThis.localStorage){
+  const seen=new Set(),characters=[];
+  for(const hero of Array.isArray(heroes)?heroes:[]){
+    if(!hero?.id||seen.has(hero.id))continue;
+    seen.add(hero.id);
+    const record=leijiEvidence(hero,storage),d=record.deviceLearning;
+    if(!record.recentRuns.length&&!record.stageTotals.length&&!d.groups.length&&!d.results.length&&!d.gemGroups.length&&!d.gemTrial)continue;
+    characters.push({character:characters.length+1,...record});
+  }
+  return {format:"ro-leiji-evidence-all-v1",exportedAt:new Date().toISOString(),characters};
+}
+function downloadLeijiEvidence(data,prefix){
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download=prefix+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function analytics(hero,api){
   const {body}=popup("實戰分析與刷寶效率");
   const limits={readCaps:true},stats=api.stats(hero,limits),warnings=overflow({...stats,...limits});
@@ -1005,11 +1022,11 @@ function analytics(hero,api){
 
   el("b",body,"最近 10 場實戰 · 遊戲內時間");
   const exportButton=el("button",body,"匯出雷基分析 JSON");exportButton.type="button";exportButton.className="inv-chip active pt-leiji-export";
-  exportButton.onclick=()=>{
-    const blob=new Blob([JSON.stringify(leijiEvidence(hero),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob);
-    const a=document.createElement("a");a.href=url;a.download="ro-leiji-analysis-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-  };
+  exportButton.onclick=()=>downloadLeijiEvidence(leijiEvidence(hero),"ro-leiji-analysis-");
+  if(typeof api.characters==="function"){
+    const all=el("button",body,"匯出全角色雷基分析 JSON");all.type="button";all.className="inv-chip pt-leiji-export";
+    all.onclick=()=>downloadLeijiEvidence(leijiEvidenceAll(api.characters()),"ro-leiji-all-analysis-");
+  }
   note(body,"僅匯出本角色最近 30 場詳細紀錄、關卡累計與本機 AI 證據；不匯出背包或存檔，也不寫入雲端。");
   const savedRows=readPref("combat."+hero.id,[]),rows=(Array.isArray(savedRows)?savedRows:[]).slice(0,10);
   if(!rows.length)note(body,"更新後完成關卡即可查看。");

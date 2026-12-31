@@ -39,3 +39,22 @@ test("explicitly locked or mismatched deity loadout remains untouched",()=>{
  const f=fixture();const s={...specFor("bash"),deity:"storm_gust"};
  assert.equal(reviewManagedEquipment(f.ctx,f.h,"lord_knight","clear",s,p,null),"");
 });
+
+test("automatic gear socket transfer respects every donor and recipient lock",()=>{
+ for(const lock of ["locked","cardLocked","jewelLocked","socketLocked"])for(const uid of ["old","good"]){
+  const {h,ctx}=fixture();h.inventory.find(x=>x.uid===uid)[lock]=true;const before=structuredClone(h);
+  assert.equal(reviewManagedEquipment(ctx,h,"lord_knight","clear",specFor("bash"),p,null),"",uid+" "+lock);
+  assert.deepEqual(h,before,uid+" "+lock+" preserves all gear, cards and jewels");
+ }
+});
+test("automatic gear socket transfer excludes owner, native reservation and foreign-holder UIDs",()=>{
+ for(const uid of ["old","good"])for(const kind of ["owner","reservation"]){
+  const {h,ctx}=fixture();if(kind==="owner")h.inventory.find(x=>x.uid===uid).owner="other-character";else ctx.bagBlocked=()=>new Set([uid]);
+  const before=structuredClone(h);assert.equal(reviewManagedEquipment(ctx,h,"lord_knight","clear",specFor("bash"),p,null),"");assert.deepEqual(h,before,kind+" "+uid);
+ }
+ for(const fail of [()=>null,()=>{throw new Error("reservation unavailable")}]){
+  const {h,ctx}=fixture();ctx.bagBlocked=fail;const before=structuredClone(h);assert.equal(reviewManagedEquipment(ctx,h,"lord_knight","clear",specFor("bash"),p,null),"");assert.deepEqual(h,before);
+ }
+ const foreign=fixture();foreign.ctx.unequipHolder=(_,uid)=>uid==="good";const before=structuredClone(foreign.h);assert.equal(reviewManagedEquipment(foreign.ctx,foreign.h,"lord_knight","clear",specFor("bash"),p,null),"");assert.deepEqual(foreign.h,before);
+ const own=fixture();own.h.inventory.find(x=>x.uid==="good").owner=own.h.id;own.ctx.bagBlocked=()=>new Set();assert.notEqual(reviewManagedEquipment(own.ctx,own.h,"lord_knight","clear",specFor("bash"),p,null),"");assert.equal(own.h.equipped.head_low,"good");
+});

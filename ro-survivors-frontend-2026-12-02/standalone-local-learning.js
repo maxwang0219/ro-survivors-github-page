@@ -648,7 +648,13 @@ export function localLearningSummary(id,storage){
 // A user-initiated, read-only export of the selected character's analysis.
 // No inventory, personal identifier, save payload or cloud operation.
 export function localLearningEvidence(id,storage){
-  const d=read(storage);
-  return {groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),
+  const d=read(storage),tokens=new Map();
+  const trialLabel=token=>{if(!token)return undefined;if(!tokens.has(token))tokens.set(token,"trial-"+(tokens.size+1));return tokens.get(token)};
+  const gemGroups=d.gemGroups.filter(g=>g.id===id).map(g=>({
+    mode:g.mode,stage:g.stage,bossKey:g.bossKey,localMvp:g.localMvp,contextHash:g.context,buildHash:g.build,focus:g.focus,deity:g.deity,invalid:!!g.invalid,at:g.at,
+    samples:g.samples.map(({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trial})=>({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trialGroup:trialLabel(trial)}))
+  }));
+  const t=d.gemTrials[id],gemTrial=t?{mode:t.mode,stage:t.stage,slot:t.slot,index:t.index,base:t.base,key:t.key,status:t.status,startedAt:t.startedAt,acceptedAt:t.acceptedAt,contextHash:t.context,candidateBuildHash:t.build,focus:t.focus,deity:t.deity,defensiveBenefit:t.defensiveBenefit,trialGroup:trialLabel(t.token)}:null;
+  return {gemEvidenceVersion:2,gemGroups,gemTrial,groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),
     results:d.results.filter(r=>r.id===id).map(({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at})=>({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at}))};
 }

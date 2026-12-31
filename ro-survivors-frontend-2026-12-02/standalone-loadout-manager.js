@@ -3468,12 +3468,22 @@ export function abbeyHeadProfile(ctx,spec,profile,history){
   return {...profile,area:profile.area*(total?aoe/total:0)*pressure};
 }
 
+// Socket transfer is stricter than equip selection: neither the donor nor
+// the receiver may be locked or reserved for another character.
+const gearTransferBlocked=(ctx,hero)=>{
+  if(typeof ctx.bagBlocked!=="function")return new Set();
+  try{const blocked=ctx.bagBlocked(hero);return blocked&&typeof blocked.has==="function"?blocked:null;}catch{return null;}
+};
+const gearTransferProtected=(hero,item,blocked)=>!item||!item.uid||!blocked||blocked.has(item.uid)||
+  !!(item.locked||item.cardLocked||item.jewelLocked||item.socketLocked||item.owner&&item.owner!==hero.id);
 function gearTrial(ctx,hero,spec,slot,old,id,strict){
+  const blocked=gearTransferBlocked(ctx,hero);
+  if(gearTransferProtected(hero,old,blocked))return null;
   const skills=slotSkills(spec,slot).map(canonicalSkill);
   const rank=x=>skills.findIndex(k=>x.affixes?.some(a=>affixId(a)===k&&a.value>=.2));
   const stat=x=>(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats?.includes(a.stat)?2:spec.secondaryStats?.includes(a.stat)?1:0)*a.value,0);
   const pool=ctx.gearRules.pool(id,hero.job,4)??[];
-  const win=hero.inventory.filter(x=>x.itemId===id&&x.tier===4&&x.quality===5&&!x.locked&&!x.unid&&
+  const win=hero.inventory.filter(x=>x.itemId===id&&x.tier===4&&x.quality===5&&!gearTransferProtected(hero,x,blocked)&&!x.unid&&
     !Object.values(hero.equipped).includes(x.uid)&&!ctx.unequipHolder(hero,x.uid)&&
     x.cards?.length===old.cards.length&&!x.cards.some(Boolean)&&!x.jewels?.some(Boolean)&&
     (spec.verifiedGear||x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04))&&rank(x)>=0&&
@@ -3536,7 +3546,8 @@ export function reviewManagedEquipment(ctx,hero,job,mode,spec,profile,history,us
   if(!choices.get(spec.skill)?.deity||!spec.skillIds.every(id=>choices.has(id)))return "";
   const jobEntry=LOADOUT_JOBS.find(j=>j.id===job);
   if(!jobEntry)return "";
-  const catalog=new Set(ctx.equipmentCatalog()),notes=[];
+  const catalog=new Set(ctx.equipmentCatalog()),notes=[],blocked=gearTransferBlocked(ctx,hero);
+  if(!blocked)return "";
   // Retain existing fixed boss-mask handling on previously applied outfits.
   if(!spec.verifiedGear&&mode==="boss"&&spec.gear.head_mid?.[0]===5090){
     const fixedNote=compareGear(ctx,hero,spec,profile,used,[{slot:"head_mid",primary:5090}],job,mode);
@@ -3550,8 +3561,8 @@ export function reviewManagedEquipment(ctx,hero,job,mode,spec,profile,history,us
   const dual=job==="assassin_cross"&&venomSpec(spec);
   if(dual&&spec.verifiedGear&&!spec.verifiedGladius&&!manualWeapon&&(history?.n>=3||!exactVerifiedEquipment(hero,spec))){
     const slots=["weapon","shield"],old=slots.map(slot=>hero.inventory.find(i=>i.uid===hero.equipped[slot]));
-    if(old.every(x=>x&&!x.locked&&!x.unid&&verifiedDualIds.has(x.itemId))){
-      const ids=[...new Set(old.map(i=>i.itemId).concat(hero.inventory.filter(i=>i.tier===4&&i.quality===5&&!i.locked&&!i.unid&&verifiedDualIds.has(i.itemId)).map(i=>i.itemId)))];
+    if(old.every(x=>!gearTransferProtected(hero,x,blocked)&&!x.unid&&verifiedDualIds.has(x.itemId))){
+      const ids=[...new Set(old.map(i=>i.itemId).concat(hero.inventory.filter(i=>i.tier===4&&i.quality===5&&!gearTransferProtected(hero,i,blocked)&&!i.unid&&verifiedDualIds.has(i.itemId)).map(i=>i.itemId)))];
       let best=null;
       for(const main of ids)for(const off of ids){
         let trial=hero;const pair=[main,off];
@@ -3581,13 +3592,13 @@ export function reviewManagedEquipment(ctx,hero,job,mode,spec,profile,history,us
   // survival floor, not an accumulating 5% loss at each slot.
   for(const slot of SLOTS){
     const uid=hero.equipped[slot],old=hero.inventory.find(x=>x.uid===uid),def=ctx.itemsRegistry[old?.itemId];
-    if(!old||!def||old.locked||old.unid||old.tier!==4||old.quality!==5||!Array.isArray(old.cards))continue;
+    if(!def||gearTransferProtected(hero,old,blocked)||old.unid||old.tier!==4||old.quality!==5||!Array.isArray(old.cards))continue;
     if(requestedGear(job,mode,spec,slot))continue;
     if(slot==="weapon"&&(manualWeapon||dual||!spec.verifiedGear&&(fixedLoadoutWeapon(jobEntry,mode)||job==="assassin_cross"&&mode==="raid")))continue;
     if(slot==="shield"&&def.slot==="weapon")continue;
     if(!spec.verifiedGear&&slot==="head_mid"&&mode==="boss"&&spec.gear.head_mid?.[0]===5090)continue;
     if(!spec.verifiedGear&&slot==="head_low"&&job==="assassin_cross"&&mode==="clear")continue;
-    const ids=[...new Set(hero.inventory.filter(x=>x.itemId!==old.itemId&&catalog.has(x.itemId)&&!x.locked&&!x.unid&&x.tier===4&&x.quality===5).map(x=>x.itemId))];
+    const ids=[...new Set(hero.inventory.filter(x=>x.itemId!==old.itemId&&catalog.has(x.itemId)&&!gearTransferProtected(hero,x,blocked)&&!x.unid&&x.tier===4&&x.quality===5).map(x=>x.itemId))];
     let best=null;
     for(const id of ids){
       const candidate=ctx.itemsRegistry[id];
@@ -3690,14 +3701,15 @@ function compareGear(ctx,hero,spec,profile,used,rules,job,mode){
 
 function swapTrainingAffixes(ctx,draft,base,spec){
   if(!ctx.equipItem||!ctx.gearRules||!spec.calibration)return false;
+  const blocked=gearTransferBlocked(ctx,draft);if(!blocked)return false;
   let changed=false;
   for(const [slot,uid] of Object.entries(draft.equipped)){
     const order=slotSkills(spec,slot);
     if(order.length<2)continue;
     const old=draft.inventory.find(x=>x.uid===uid);
-    if(!old||old.locked||!old.affixes?.some(a=>order.includes(affixId(a)))||old.affixes?.some(a=>affixId(a)===order[0]))continue;
+    if(gearTransferProtected(draft,old,blocked)||!old.affixes?.some(a=>order.includes(affixId(a)))||old.affixes?.some(a=>affixId(a)===order[0]))continue;
     const stat=item=>(item.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?2:spec.secondaryStats.includes(a.stat)?1:0)*a.value,0);
-    const win=draft.inventory.find(x=>x.itemId===old.itemId&&x.uid!==uid&&!x.locked&&!x.unid&&
+    const win=draft.inventory.find(x=>x.itemId===old.itemId&&x.uid!==uid&&!gearTransferProtected(draft,x,blocked)&&!x.unid&&
       !Object.values(draft.equipped).includes(x.uid)&&x.tier===4&&x.quality===5&&(x.refine||0)>=(old.refine||0)&&
       x.cards?.length===old.cards?.length&&!x.cards?.some(Boolean)&&!x.jewels?.some(Boolean)&&
       x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04)&&x.affixes.some(a=>affixId(a)===order[0]&&a.value>=.2)&&

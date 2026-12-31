@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {realRun,buildSignature} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {realRun,buildSignature,leijiEvidenceAll} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
 import {cardHistory,gunnerShoes,waveBodyPolicy,scoringProfile,stableCardHistory,safeCardTrial} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 import {DarkLordRaid} from "../ro-survivors-frontend-2026-12-02/standalone-dark-lord-raid.js";
 import {AbyssRaid} from "../ro-survivors-frontend-2026-12-02/standalone-abyss-raid.js";
@@ -83,4 +83,15 @@ test("local learning rejects a raid sample with unknown shield telemetry instead
   fresh.time=0;beginLocalLearning(fresh,hero,flow,{storage:s,ruleset:"synthetic-v2"});fresh.time=120;
   settleLocalLearning(fresh,hero,true,{managed:()=>false},{storage:s});
   assert.equal(localLearningSummary(hero.id,s).groups[0].shield,1);
+});
+
+test("single manual data export collects all characters with evidence, no character IDs or mutations",t=>{
+  const s=setup(t),other={...hero,id:"private-second",job:"monk"},empty={...hero,id:"private-empty"};
+  realRun(game(),hero,true,{},550);realRun(game(),other,false,{},0);
+  const before=Array.from({length:s.length},(_,i)=>[s.key(i),s.getItem(s.key(i))]);
+  const out=leijiEvidenceAll([hero,other,other,empty],s),str=JSON.stringify(out);
+  assert.equal(out.format,"ro-leiji-evidence-all-v1");assert.equal(out.characters.length,2);
+  assert.deepEqual(out.characters.map(x=>[x.character,x.job,x.recentRuns.length]),[[1,"gunslinger",1],[2,"monk",1]]);
+  assert.ok(!str.includes("private-second")&&!str.includes("private-empty"));
+  assert.deepEqual(Array.from({length:s.length},(_,i)=>[s.key(i),s.getItem(s.key(i))]),before);
 });

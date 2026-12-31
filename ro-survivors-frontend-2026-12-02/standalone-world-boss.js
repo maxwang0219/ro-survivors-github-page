@@ -1,11 +1,11 @@
 // Hunt reports for the shared world map and solo or party dungeon (default).
 import { leaveBattle } from "./standalone-battle-entry.js";
-import { BOSS_MODES, WORLD_BOSS_PACE, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints, defaultLoot, worldBossLastHitItem } from "./standalone-world-boss-protocol.js";
+import { BOSS_MODES, WORLD_BOSS_PACE, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, validLoot, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints, defaultLoot, worldBossLastHitItem } from "./standalone-world-boss-protocol.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
 
-// Every line that names a boss or describes it, by its key in BOSSES. A new boss
-// needs all of them. text(es, en, zh, pt, ja).
+// Authored localization for the original bosses. New native registry entries
+// use neutral text until their own translations are available.
 const BOSS_TEXT = {
   maya: text => ({
     name: text("Maya", "Maya", "蟻后", "Maya", "マヤー"),
@@ -140,7 +140,22 @@ const BOSS_TEXT = {
   }),
 };
 // The lines of the boss that an event has now.
-export const bossText = (mode, text, bossKey=BOSS_MODES[mode].boss) => BOSS_TEXT[bossKey](text);
+let nativeBossNames = () => ({});
+export function nameNativeBoss(find){nativeBossNames=find;}
+export function localMvpLearningVerified(bossKey){return bossKey==="maya"||bossKey==="phreeoni";}
+function genericBossText(text,key){
+  const boss=Object.hasOwn(BOSSES,key)?BOSSES[key]:null,native=boss?nativeBossNames(key,boss):{};
+  const name=native?.name||key,card=native?.card||"#"+(boss?.card??"?"),egg=native?.egg||"#"+(boss?.egg??"?");
+  const done=text(name+" derrotado",name+" defeated",name+"已擊敗",name+" derrotado",name+"撃破");
+  const ended=text("Caza terminada","Hunt ended","挑戰結束","Caçada encerrada","挑戦終了");
+  return {name,card,egg,burrowed: text("Puntos +{n}","Points +{n}","點數 +{n}","Pontos +{n}","ポイント +{n}"),
+    dropped:text("Botín","Loot dropped","戰利品掉落","Espólio","ドロップ"),
+    drivenOff:"{name}",phase2:name,phase3:name,low:name,defeated:done,escaped:ended,retreated:ended,gone:ended,
+    pool:name,here:name,sharedMap:name,startParty:name,startSolo:name,runOver:ended,
+    endings:{time:ended,escaped:ended,defeated:done},tripSummary:minutes=>name+" / "+minutes+" min",rules:()=>[],
+    prizes:({gear,odds})=>({burrow:gear,participation:egg,contribution:gear,lastHit:odds})};
+}
+export const bossText = (mode, text, bossKey=BOSS_MODES[mode].boss) => Object.hasOwn(BOSS_TEXT,bossKey)?BOSS_TEXT[bossKey](text):genericBossText(text,bossKey);
 
 export function bossModeName(mode, text) {
   return mode === "world" ? text("Jefe mundial", "World boss", "世界王", "Chefe mundial", "ワールドボス")
@@ -405,15 +420,18 @@ export function localMvpBalance(participants=1,bossKey){
 // The existing upstream dungeon registry is the only catalogue. A new boss
 // appears automatically when its native map, script and sprite are present.
 export function localMvpCatalog(canLaunch=()=>true){
-  return Object.entries(BOSSES).map(([key,boss])=>({key,boss,loot:defaultLoot("dungeon",boss),available:!!BOSS_TEXT[key]&&!!canLaunch(key,boss)}));
+  return Object.entries(BOSSES).map(([key,boss])=>{
+    let loot=null;try{if(Number.isFinite(boss.bar)&&boss.bar>0&&Number.isSafeInteger(boss.card)&&boss.card>0&&Number.isSafeInteger(boss.egg)&&boss.egg>0){const candidate=defaultLoot("dungeon",boss);if(validLoot(candidate))loot=candidate}}catch{}
+    return {key,boss,loot,available:!!loot&&!!canLaunch(key,boss)};
+  });
 }
 export function localMvpEligible(hero,byalanBosses=[]){
   return !!hero&&(hero.level>=30||byalanBosses.some(id=>hero.mvpsDefeated?.includes(id)));
 }
 // In-memory, no service, no leaderboard, no shared HP or persisted event.
 export function createLocalMvpRun(bossKey,{random=Math.random}={}){
-  const boss=BOSSES[bossKey];if(!boss||!BOSS_TEXT[bossKey])throw Error("Unknown local MVP");
-  const loot=defaultLoot("dungeon",boss),target=1000*boss.bar;
+  const entry=localMvpCatalog().find(e=>e.key===bossKey&&e.available);if(!entry)throw Error("Unknown local MVP");
+  const {boss,loot}=entry,target=1000*boss.bar;
   const listeners=new Set(),event={id:"local-mvp-"+bossKey,share:1,phase:1,max:target,left:target,result:null,prizes:true};
   const run={mode:"dungeon",localMvp:true,bossKey,id:event.id,eventId:event.id,receivedAt:Date.now(),state:{active:true,event,me:{points:0}},joined:true,replaced:false,prizes:true,loot,earned:0,sent:0,failures:0,finished:false,closed:false,error:null,ended:null,landedLastHit:false,lastHitReward:null,
     participation:null,rankReward:null,entry:null,arena:null,arenaSeat:null,left:null,game:null,
@@ -479,8 +497,8 @@ let gameItemName = () => "";
 export function nameBossGear(find) { gameItemName = find; }
 export function worldBossRewardName(id, text) {
   for (const [key, boss] of Object.entries(BOSSES)) {
-    if (id === boss.card) return BOSS_TEXT[key](text).card;
-    if (id === boss.egg) return BOSS_TEXT[key](text).egg;
+    if (id === boss.card) return bossText("dungeon",text,key).card;
+    if (id === boss.egg) return bossText("dungeon",text,key).egg;
   }
   return GEAR_NAMES[id]?.(text) ?? gameItemName(id);
 }

@@ -1,0 +1,7 @@
+# Native registry onboarding and local learning evidence export
+
+A new upstream dungeon boss must have a registered native ID, stage/map and single-boss world-run layout, sprite, skills, card, pet/egg and gear data. No second custom text-table entry is required. The game supplies native names and otherwise displays a neutral fallback. Incomplete source entries cannot launch. The native brain hooks an armed hunt automatically; existing Maya and Phreeoni custom mechanics/balance are unchanged. A new boss is manual-only until separately verified for fixed skill/AI learning. A synthetic third entry is injected only in a headless isolated browser fixture, never in the published game. Test exercises real native menu, start, spawn, card, gear, egg, result, checkpoint boundary and once-only settlement; ordinary loot filtering remains unchanged.
+
+The existing LeiJi analysis JSON export now additionally includes selected-character exact gem sample cohorts and sanitized trial receipt. It does not write any storage or upload anything. Context/build hashes allow grouping; tokens are export-local aliases, and character IDs, UID, raw inventory and receipt tokens are excluded. Earlier incomplete histories remain historical, not current exact proof.
+
+A second explicit download button outputs all characters with evidence on the current device as one file. The original selected-character format remains supported. No automatic sharing or network operation.

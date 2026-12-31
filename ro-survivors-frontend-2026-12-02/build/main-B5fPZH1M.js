@@ -62,7 +62,7 @@ import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, 
 import { BOSS_MODES, bossOf, bossStrength, isBossCard, worldBossGear, worldBossBurrowItem, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_LOOT_LEVEL, WORLD_BOSS_RELIC_QUALITY, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
 import { partyErrorText, waitingStandalonePartyBattle } from "../standalone-party-client.js";
 import { enterBattle, leaveBattle, battleMessage } from "../standalone-battle-entry.js";
-import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, worldBossLastHitHint, nameBossGear, noPrizes, saveWorldBossRewards, LOCAL_MVP_RUN_SECS, LOCAL_MVP_EXP_PER_ACTIVE_MIN, localMvpVictoryExp, localMvpBalance, localMvpCatalog, localMvpEligible, createLocalMvpRun, localMvpLayout, worldBossRewardName } from "../standalone-world-boss.js";
+import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, worldBossLastHitHint, nameBossGear, noPrizes, saveWorldBossRewards, LOCAL_MVP_RUN_SECS, LOCAL_MVP_EXP_PER_ACTIVE_MIN, localMvpVictoryExp, localMvpBalance, localMvpCatalog, localMvpEligible, createLocalMvpRun, localMvpLayout, worldBossRewardName, nameNativeBoss, localMvpLearningVerified } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaPhase, mayaEggSpots } from "../standalone-ant-hell.js";
 import { SOGRAT_STAGE, SOGRAT_WORLD_LAYOUT, SOGRAT_TRAITS, PHREEONI_PET, createPhreeoniSkills, phreeoniMouth } from "../standalone-phreeoni.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
@@ -5940,6 +5940,7 @@ function worldBossStandard(game){const o=game.difficulty??{};return Fi.every(f=>
 // immediately before the regular battle save, never through the party channel.
 // Gear the dashboard adds to a hunt is named like any other item of the game.
 nameBossGear(id=>Ae[id]?kt(id):"");
+nameNativeBoss((id,boss)=>({name:Xe[id]?d(Xe[id].name):id,card:Zt[boss.card]?jt(boss.card):"",egg:B5[boss.egg]===id?to(boss.egg,""):""}));
 // What a hunt with its prizes turned off never drops: anything kept after the run.
 const HUNT_ITEMS=new Set(["loot","card","egg","drop","mystery","ball"]);
 function collectWorldBossRewards(game,run,rankReward){
@@ -6317,7 +6318,7 @@ const raidBlinkCast=wp(RAID_BLINK.radius,RAID_BLINK.warning,RAID_BLINK.damage,"d
 // The boss stays in its circle until it strikes, in fury too.
 const raidBlink=K("Salto abisal",RAID_BLINK.cooldown,RAID_BLINK.range,(game,boss,aim)=>raidBlinkCast(game,boss,aim)*bossAttackRate(boss));
 const raidSkills=game=>game.raid?.scale?.blink?[raidBlink]:[];
-class $p{constructor(e,t=[],s=1,n=!1,o=!1,i=1){w(this,"skills");w(this,"ready");w(this,"phases",null);w(this,"phase",0);w(this,"gcd",2.5);w(this,"haste",1);w(this,"enraged",!1);w(this,"decorated",!1);this.e=e,this.gcdMult=s,this.cadence=i,this.skills=[...Ec[e.def.id]??[],...t].filter(r=>!(n&&ph.has(r.run))&&!(o&&UT.has(r.run))),this.ready=this.skills.map(()=>ge()*3)}update(e,t){var u;const s=this.e;if(s.dead||!this.skills.length)return;const n=e.bossTarget(s);this.decorated||(this.decorated=!0,(u=Uy[s.def.id])==null||u.call(Uy,e,s)),this.phases??(this.phases=aA(e,s.def.id));const o=this.phases[this.phase];if(o&&(s.huntPhase ? s.huntPhase>this.phase+1 : (s.worldShare??s.hp/s.maxHp)<=o.at)&&s.hiddenUntil<=e.time&&n){this.cast(e,-1-this.phase,n),o.haste&&(this.haste=o.haste),this.phase++,this.gcd=3;return}this.gcd-=t;for(let h=0;h<this.ready.length;h++)this.ready[h]-=t;if(this.gcd>0||s.busyUntil>e.time||s.castLockUntil>e.time||s.stopped(e.time)||!n)return;const i=n.pos(),r=ye(i.x-s.x,i.y-s.y),l=this.skills.map((h,m)=>m).filter(h=>(h<s.skillCap||s.skillCap>0&&tz.has(this.skills[h]))&&this.ready[h]<=0&&r<=this.skills[h].range&&!(e.noSummons&&ph.has(this.skills[h].run))&&(!this.skills[h].can||this.skills[h].can(e,s)));if(!l.length)return;const c=l[Math.floor(ge()*l.length)];this.cast(e,c,n);
+class $p{constructor(e,t=[],s=1,n=!1,o=!1,i=1){w(this,"skills");w(this,"ready");w(this,"phases",null);w(this,"phase",0);w(this,"gcd",2.5);w(this,"haste",1);w(this,"enraged",!1);w(this,"decorated",!1);this.e=e,this.gcdMult=s,this.cadence=i,this.skills=[...Ec[e.def.id]??[],...t].filter(r=>!(n&&ph.has(r.run))&&!(o&&UT.has(r.run))),this.ready=this.skills.map(()=>ge()*3)}update(e,t){var u;const s=this.e;if(s.dead||!this.skills.length)return;const n=e.bossTarget(s);this.decorated||(this.decorated=!0,(u=Uy[s.def.id])==null||u.call(Uy,e,s),Object.hasOwn(BOSSES,s.def.id)&&worldBossRunArmed()&&worldBossHunt(e,s)),this.phases??(this.phases=aA(e,s.def.id));const o=this.phases[this.phase];if(o&&(s.huntPhase ? s.huntPhase>this.phase+1 : (s.worldShare??s.hp/s.maxHp)<=o.at)&&s.hiddenUntil<=e.time&&n){this.cast(e,-1-this.phase,n),o.haste&&(this.haste=o.haste),this.phase++,this.gcd=3;return}this.gcd-=t;for(let h=0;h<this.ready.length;h++)this.ready[h]-=t;if(this.gcd>0||s.busyUntil>e.time||s.castLockUntil>e.time||s.stopped(e.time)||!n)return;const i=n.pos(),r=ye(i.x-s.x,i.y-s.y),l=this.skills.map((h,m)=>m).filter(h=>(h<s.skillCap||s.skillCap>0&&tz.has(this.skills[h]))&&this.ready[h]<=0&&r<=this.skills[h].range&&!(e.noSummons&&ph.has(this.skills[h].run))&&(!this.skills[h].can||this.skills[h].can(e,s)));if(!l.length)return;const c=l[Math.floor(ge()*l.length)];this.cast(e,c,n);
     // Time Stop uses the same 10s recharge on both difficulties. The Fury
     // tick already doubles recovery, so do not also apply challenge cadence.
     const skill = this.skills[c], cadence = this.cadence * (s.huntSkills?.casting ?? 1);
@@ -8428,7 +8429,7 @@ function inventoryCardRank(id){
   return cardRanks.get(id)??(sources.some(x=>x.mob&&We[x.stage]?.mvp?.id===x.mob)?2:sources.some(x=>x.boss)?1:0);
 }
 function playerTools(){
-  return ptInstance??=makeTools({trial:{
+  return ptInstance??=makeTools({characters:()=>js(),trial:{
     limit:specializationLimit,selection:Mv,missingWeapon:bb,budget:(hero,job)=>UP(hero.job,hero.jobLevel,hero.talents,job),
     nodes:c=>Object.values(It).filter(t=>ao(c.job).includes(t.job)),
     node:k=>It[k],branch:(job,i)=>yc[job]?.[i]?.name||"專精 "+(i+1),job:k=>_e(k).name,
@@ -16072,6 +16073,7 @@ function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALON
 // Local, personal MVP entrance: it never requests a South Gate service or
 // claims any server participation/rank record. The data comes from BOSSES.
 function fixedLocalMvpPlan(hero,bossKey){
+  if(!localMvpLearningVerified(bossKey))return null;
   const plan=localMvpBossPlan(hero,ds,flowSkills);if(!plan)return null;
   const sealCapacity=Yu(aC()??{},skillSealPerk.id),sealed=savedSkillSeals(hero.sealedSkills,sealCapacity);
   if(plan.skills.some(id=>sealed.includes(id)))return null;
@@ -16080,7 +16082,8 @@ function fixedLocalMvpPlan(hero,bossKey){
 function openLocalMvp(characterId,lobby=ce){
   if(W||!lobby||ce!==lobby||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch)return;
   const hero=st(characterId);if(!hero)return;
-  const catalogue=localMvpCatalog((id,boss)=>!!pt[boss.stage]&&!!Xe[id]&&!!Ec[id]&&!!Uy[id]&&!!huntLayouts[boss.stage]?.bosses?.some(b=>b.id===id));
+  const canLaunch=(id,boss)=>!!pt[boss.stage]&&!!Xe[id]&&!!Ec[id]?.length&&!!re.sheetInfo(Xe[id].sprite??id)&&!!pt[boss.stage].map&&!!huntLayouts[boss.stage]?.worldRun&&huntLayouts[boss.stage].bosses?.length===1&&huntLayouts[boss.stage].bosses[0].id===id&&!!Zt[boss.card]&&B5[boss.egg]===id&&boss.gear.every(g=>!!Ae[g.id]);
+  const catalogue=localMvpCatalog(canLaunch);
   const available=()=>localMvpEligible(st(characterId),(pt.byalan?.bosses||[]).map(b=>b.id));
   const eligible=available();
   const open=entry=>{
@@ -16103,9 +16106,9 @@ function openLocalMvp(characterId,lobby=ce){
       squadSetup(document.getElementById("local-mvp-squad"),c);
     };
     const fixed=fixedLocalMvpPlan(st(characterId),key);
-    const fixedInfo=fixed?`<p><b>固定技能測試：</b> ${fixed.skills.map(id=>jo(Wm(id))).join(" / ")}<br>專注：${jo(Wm(fixed.focus))} · 神祇：${jo(Wm(fixed.deity))}</p><p>僅本場自動選擇已顯示的合法技能卡與神祇，不重抽、不代為移動、不自動連戰。沒有合法選項時轉回手動，不採計本場學習樣本。只有同王及完整機體有五場有效證據時，才可能使用已擁有的寶石試換一顆。</p>`:"<p>欲開啟固定技能測試，請先套用合法的打王流配裝。</p>";
+    const fixedInfo=fixed?`<p><b>固定技能測試：</b> ${fixed.skills.map(id=>jo(Wm(id))).join(" / ")}<br>專注：${jo(Wm(fixed.focus))} · 神祇：${jo(Wm(fixed.deity))}</p><p>僅本場自動選擇已顯示的合法技能卡與神祇，不重抽、不代為移動、不自動連戰。沒有合法選項時轉回手動，不採計本場學習樣本。只有同王及完整機體有五場有效證據時，才可能使用已擁有的寶石試換一顆。</p>`:localMvpLearningVerified(key)?"<p>欲開啟固定技能測試，請先套用合法的打王流配裝。</p>":"<p>此王尚未驗證 AI 學習，目前只開放手動挑戰。</p>";
     const start=async(fixedMode=false)=>{
-      if(ce!==lobby||W||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch||!available())return;
+      if(ce!==lobby||W||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch||!available()||!canLaunch(key,boss))return;
       const c=st(characterId);if(!c)return;
       const plan=fixedMode?fixedLocalMvpPlan(c,key):null;
       if(fixedMode&&(!plan||JSON.stringify(plan)!==JSON.stringify(fixed))){qe("MVP","配裝或技能設定已改變，請重新確認。",[{label:"確定",primary:true,run:()=>open(entry)}]);return;}
@@ -16120,7 +16123,7 @@ function openLocalMvp(characterId,lobby=ce){
     qe("MVP："+name,html+fixedInfo+'<p><b>出戰人數：</b>'+count+' 人（含自己）</p>',[{label:"返回",run:()=>openLocalMvp(characterId,lobby)},{label:"虛擬隊友",run:setup},{label:"開始挑戰",primary:true,run:()=>start(false)},...fixed?[{label:"固定技能測試／AI 學習",run:()=>start(true)}]:[]]);
   };
   const buttons=[{label:"離開"},...catalogue.filter(e=>e.available&&eligible).map(e=>({label:bossText("dungeon",S,e.key).name,primary:true,run:()=>open(e)}))];
-  const missing=catalogue.filter(e=>!e.available).map(e=>jo(e.key));
+  const missing=catalogue.filter(e=>!e.available).map(e=>jo(bossText("dungeon",S,e.key).name));
   qe("MVP","<p>挑戰上游原生副本王，無尾刀及全服血量競賽。每場 30 分鐘遊戲時間，隨時不限次。</p>"+(!eligible?"<p>進入條件：角色 Lv30 或已擊敗柏伊亞嵐島 MVP。</p>":"")+(missing.length?"<p>等待原生地圖／招式相容的王："+missing.join("、")+"</p>":""),buttons);
 }
 function specialDungeonGo(a,stage=Ou){if(stage===Ou)return HV(a);if(stage===TOWER_DEFENSE_STAGE)return void openTowerDefense(a,()=>os(a));const e=st(a);e&&K1(e,stage)}
