@@ -28,7 +28,7 @@ window.__auditMvp={
  let draft,old,pure;
  try{setRandom();draft=prepareSettlementDraft(hero,e,exclusions);pure=original===JSON.stringify(hero)&&JSON.stringify(stored)===JSON.stringify(snapshot());setRandom();old=oldSettlement(hero,e,exclusions)}
  finally{Math.random=random;Date.now=now}
- const normalize=r=>({...r,autoSale:{...r.autoSale,sold:[...r.autoSale.sold],perSlot:[...r.autoSale.perSlot]},received:[...r.received]});
+ const normalize=r=>{const {replaced,...autoSale}=r.autoSale;return {...r,autoSale:{...autoSale,sold:[...r.autoSale.sold],perSlot:[...r.autoSale.perSlot]},received:[...r.received]}};
  const project=h=>({record:h.record,level:h.level,exp:h.exp,jobLevel:h.jobLevel,jobExp:h.jobExp,inventory:h.inventory,cards:h.cards,mvpsDefeated:h.mvpsDefeated,stagesCleared:h.stagesCleared});
  return {pure,expected:project(hero),actual:project(draft.hero),result:normalize(draft.result),legacy:normalize(old)};
 },checkpoint:()=>Ts(true),saved:()=>Ah("mvp-checkpoint-fixture"),stash:()=>Pt(),

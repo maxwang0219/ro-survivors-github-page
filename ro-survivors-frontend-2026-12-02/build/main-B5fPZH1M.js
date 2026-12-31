@@ -79,6 +79,8 @@ import { progressStorage as outfitStorage, settlementEffectsKey } from "../save-
 import { settlementEffects, effectsStillCurrent } from "../settlement-effects.js";
 import { addGear, editGear, filterGear } from "../bag-changes.js";
 import { planKafraGearMove } from "../custom-kafra-storage.js";
+import { stockPreview, planNewStock, sharedStorageCounts, canCarryForJob, referencedStockUids } from "../smart-warehouse.js";
+import { favorite as warehouseFavorite, matchesKeep as warehouseKeep, explicitLoadoutProtected } from "../play-tools.js";
 import { saveKey, sessionSave } from "../save-slots.js";
 import { isProgressKey, progressSaved } from "../save-storage.js";
 import { canContinueCloudPlay, deferGearMigration, playerSession } from "../cloud-save.js";
@@ -804,10 +806,36 @@ function trimKafraBag(stash,equipped={}){
   }
   if(!Object.keys(bag).length)delete stash.kafraBag;
 }
+function smartStockOptions(stash,worn=new Set(Zm().keys())){
+  return {worn:referencedStockUids(stash,worn),explicit:item=>warehouseFavorite(item.uid)||warehouseKeep(item)||explicitLoadoutProtected(item)||!Ae[item.itemId]||Ae[item.itemId].starter||Du(item.itemId),
+    limit:item=>{const def=Ae[item.itemId];return def?.slot==="acc"||def?.slot==="accessory"||def?.slot==="weapon"&&(V5("assassin",def)||V5("assassin_cross",def))?4:2}};
+}
+function carryForHero(hero,item,skills=inventorySkillsFor(hero)){
+  return canCarryForJob(item,{eligible:it=>!!Ae[it.itemId]&&Lo(hero,it)&&Ao(hero,Ae[it.itemId]),skills});
+}
+// Explicit manual confirmation only; a stale or changed save must not sell anything.
+async function commitStockCleanup(hero,uids,includeTradeoffs,expected){
+  const key=saveKey(Ir),heroKey=saveKey(Cw),rev=Qr();
+  const valid=()=>!en()&&!cloudPlayBlocked&&canContinueCloudPlay()&&Jm.get(hero)===rev&&Qr()===rev&&saveKey(Ir)===key&&saveKey(Cw)===heroKey&&
+    outfitStorage.getItem(key)===expected.stash&&outfitStorage.getItem(heroKey)===expected.heroes&&!outfitStorage.hasSettlementEffects;
+  if(!valid()||!outfitStorage.commitLoadout||!uids.size)throw Error("存檔已變動，請重新預覽。");
+  const stash=structuredClone(Pt()),preview=stockPreview(stash.inventory,smartStockOptions(stash));
+  const allowed=new Set([...preview.offstats,...preview.excess,...(includeTradeoffs?preview.tradeoffs:[])].map(x=>x.item.uid));
+  if([...uids].some(uid=>!allowed.has(uid)))throw Error("保留條件已變動，未出售任何裝備。");
+  let total=0;
+  for(const item of stash.inventory){if(!uids.has(item.uid))continue;const price=Kd(item);if(!Number.isSafeInteger(price)||price<=0)throw Error("裝備價格異常，未出售。");total+=price}
+  if(!Number.isSafeInteger(stash.kafra+total))throw Error("點數異常，未出售。");
+  stash.inventory=stash.inventory.filter(i=>!uids.has(i.uid));stash.kafra+=total;trimKafraBag(stash);
+  if(await outfitStorage.commitLoadout(new Map([[key,encodeLocal(Ir,JSON.stringify(stash))]]),valid,[key,heroKey])!==true)throw Error("儲存失敗，未出售。");
+  afterStashSave(stash);try{notifyCloudCheckpoint()}catch(error){console.warn("Warehouse saved locally",error)}
+  return total;
+}
 function kafraMoveGearBatch(hero,uids,withdraw){
   if(en()||cloudPlayBlocked||!canContinueCloudPlay()||Jm.get(hero)!==Qr())return false;
-  const stash=Pt(),next=planKafraGearMove(stash,hero.id,uids,withdraw,{worn:Zm(),eligible:item=>Lo(hero,item)});
+  const stash=Pt(),skills=inventorySkillsFor(hero),next=planKafraGearMove(stash,hero.id,uids,withdraw,{worn:Zm(),eligible:item=>withdraw?carryForHero(hero,item,skills):Lo(hero,item)});
   if(!next)return false;
+  const worn=new Set(Zm().keys()),before=sharedStorageCounts(stash,worn),after=sharedStorageCounts(next,worn);
+  if(after.bag>1000&&after.bag>before.bag)return false;
   trimKafraBag(next);
   return jw(xa(Ir),next);
 }
@@ -815,12 +843,7 @@ function kafraMove(hero,type,id,delta){
   if(en()||Jm.get(hero)!==Qr()||!Number.isSafeInteger(delta)||!delta)return false;
   const stash=Pt(),bag=stash.kafraBag??={};
   if(type==="gear"){
-    const item=stash.inventory.find(x=>x.uid===id);
-    if(!item||!Lo(hero,item)||Zm().has(id)||Math.abs(delta)!==1)return false;
-    const ids=new Set(bagGear(stash,hero.id));
-    if(ids.has(id)===(delta>0))return false;
-    if(delta>0)ids.add(id);else ids.delete(id);
-    delete bag.gear;bag.byHero={...bag.byHero,[hero.id]:[...ids]};
+    return Math.abs(delta)===1&&kafraMoveGearBatch(hero,[id],delta>0);
   }else{
     if(!["materials","cards","jewels"].includes(type)||!Object.hasOwn(stash[type]??{},id))return false;
     const counts=bag[type]??={},n=(counts[id]??0)+delta;
@@ -1023,6 +1046,7 @@ function applySettlementDraft(a,e,saleExclusions=null){var l;const t=a.record;e.
   const review=saleExclusions&&!strict?playerTools().review(a):null,highlights={wish:[],upgrade:[]};
   const sold = new Set(),received=new Map(),threshold=strict?STRICT_SKILL_ROLL:saleThreshold(),perSlot=new Map(),mySkills=!strict&&policies().perfect?inventorySkillsFor(a):null;
   let points = 0;
+  const smartDrops=new Set(),replaced=[],smartEnabled=strict&&readPref("smartStock",true)===true;
   for (const [index,c] of e.loot.entries()) {
     const item = {...Lh(c.id,ig(c.id,c.quality)),quality:c.quality,affixes:c.affixes,ilvl:c.ilvl,tier:c.tier,...c.src?{src:c.src}:{},...c.unid?{unid:!0}:{},isNew:!0};
     const rule=!strict&&saleExclusions&&Ae[c.id]?saleRule(item,groupSlot(Ae[c.id].slot),!!Ae[c.id].jobs&&Array.isArray(TL(Ae[c.id]))&&!TL(Ae[c.id]).includes(a.job),mySkills,threshold):threshold;
@@ -1040,9 +1064,23 @@ function applySettlementDraft(a,e,saleExclusions=null){var l;const t=a.record;e.
     if (price) {
       sold.add(index);
       points += price;
-    } else {a.inventory.push(item);received.set(index,item.uid)}
+    } else {a.inventory.push(item);received.set(index,item.uid);if(smartEnabled&&eligible&&keepStrictGear(item))smartDrops.add(item.uid)}
   }
-  for(const c of e.cards)a.cards[c]=(a.cards[c]??0)+1;return {autoSale:{sold,points,threshold,perSlot,highlights,strict},received,exp:n,levelsGained:a.level-o,newLevel:a.level,statPoints:$o(a.level)-$o(o),jobExp:i,jobLevelsGained:a.jobLevel-r,newJobLevel:a.jobLevel,talentPoints:hk(a.jobLevel)-hk(r)}}
+  if(smartEnabled&&smartDrops.size){
+    const stash=Pt(),options=smartStockOptions({...stash,inventory:a.inventory},new Set([...Zm().keys(),...Object.values(a.equipped??{})]));
+    for(const uid of received.values())if(!smartDrops.has(uid))options.worn.add(uid);options.capacity=true;options.allNewUids=new Set(received.values());options.actualWorn=new Set([...Zm().keys(),...Object.values(a.equipped??{})]);
+    let plan;try{plan=planNewStock(a.inventory,smartDrops,options)}catch(error){console.warn("智慧整理略過異常庫存",error);plan={sellNew:new Set(),replaceOld:new Set()}}const byUid=new Map([...received].map(([index,uid])=>[uid,index]));
+    const remove=new Set();
+    for(const item of a.inventory){
+      if(!plan.sellNew.has(item.uid)&&!plan.replaceOld.has(item.uid))continue;
+      const price=Kd(item);if(!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(points+price))continue;
+      remove.add(item.uid);points+=price;
+      if(plan.sellNew.has(item.uid)){const index=byUid.get(item.uid);sold.add(index);received.delete(index)}
+      else replaced.push(item.itemId);
+    }
+    if(remove.size)a.inventory=a.inventory.filter(item=>!remove.has(item.uid));
+  }
+  for(const c of e.cards)a.cards[c]=(a.cards[c]??0)+1;return {autoSale:{sold,points,threshold,perSlot,highlights,strict,replaced},received,exp:n,levelsGained:a.level-o,newLevel:a.level,statPoints:$o(a.level)-$o(o),jobExp:i,jobLevelsGained:a.jobLevel-r,newJobLevel:a.jobLevel,talentPoints:hk(a.jobLevel)-hk(r)}}
 function prepareSettlementDraft(a,e,saleExclusions=null){
   const hero=structuredClone(a);
   return {hero,result:applySettlementDraft(hero,e,saleExclusions)};
@@ -1467,7 +1505,7 @@ function standaloneGearNotice(message){if(!message)return;const note=document.cr
 function noTierFourLoot(){return S("Sin reliquias T4","No T4 relic gear","本局未獲得 T4 聖物裝備","Sem relíquias T4","T4のレリック装備なし")}
 function f4(a){var n;const e=document.getElementById("go-server-loot");if(!e)return;if(!a||a.mail){e.innerHTML=`<p class="go-loot-note">${a?d("Lo que te ha tocado está en el Cartero de Prontera."):d("El servidor no responde: lo que te ha tocado entrará en tu cuenta cuando vuelvas a entrar.")}</p>`;return}const{items:t,cards:s}=BC({...a,gear:a.gear.filter(isT4Relic),eggs:[],balls:[]},true);e.innerHTML=t||s?`${t?`<div class="go-items go-skill-groups">${t}</div>`:""}${s?`<div class="go-cards go-card-groups">${s}</div>`:""}`:`<p class="go-loot-note">${noTierFourLoot()}</p>`,(a.gear.some(o=>o.quality>=Gn)||a.cards.length||a.eggs.length||(n=a.balls)!=null&&n.length)&&H.play("ef_angelus",.35)}function Bx(a){const e=Te("btn-restart");e.disabled=a==="wait",e.textContent=a==="title"?d("Salir"):d("Volver al personaje")}function goLootView(a,e){if(e.dataset.goLoot!==void 0){const t=a.runLoot[Number(e.dataset.goLoot)];if(!t)return null;const s={uid:"",itemId:t.id,cards:[],quality:t.quality,affixes:t.affixes,ilvl:t.ilvl,tier:t.tier,...t.unid?{unid:!0}:{}};return{name:ea(s),html:gl(s)||`<b>${Yt(e.alt||"")}</b>`}}if(e.dataset.goCard!==void 0){const t=a.runCards[Number(e.dataset.goCard)];return t==null?null:{name:jt(t),html:rd(t)||`<b>${Yt(jt(t))}</b>`}}const t=e.alt||e.title;return t?{name:t,html:`<b>${Yt(t)}</b>`}:null}
 function goLootWire(a){const e=document.querySelector("#go-stats .go-loot");if(!e)return;tn(e,"img[data-go-loot],img[data-go-card]",t=>{var s;return((s=goLootView(a,t))==null?void 0:s.html)??""}),e.onclick=t=>{const s=t.target.closest("img");if(!s||!e.contains(s))return;const n=goLootView(a,s);n&&(ll(),qe(n.name,n.html,[{label:d("Vale"),primary:!0}]))}}
-function DC(a,e,t,s,n,o=null){Te("go-title").textContent=d(e?"¡Has sobrevivido!":"Has muerto");const i=Math.floor(a.time),r=renderLootGroups(rewardGear(a.runLoot, Wm).filter(({item,index})=>isT4Relic(item) && (t?.autoSale?.perSlot?.get(index)===0||hasHighSkillRoll(item,t?.autoSale?.perSlot?.get(index)??t?.autoSale?.threshold??saleThreshold())) && !t?.autoSale?.sold.has(index)),({item:f,index:g})=>`<img class="q${f.quality}" src="${Ee(f.id)}" data-go-loot="${g}" alt="${Yt(`${to(f.id,vh(f.affixes))} (${Ue[f.quality].name})`)}">`) || `<span class="go-loot-note">${"本局沒有符合保留條件的 T4 聖物裝備"}</span>`,l=renderCardGroups(a.runCards,({id:f,index:g})=>`<img class="cardimg" src="${menuCard(f)}" data-go-card="${g}" alt="${Yt(jt(f))}">`),c=(f,g,y,p=!1)=>`<div class="bar exp${p?" job":""}"><div style="width:${y?100:f/g*100}%"></div></div>`,u=t?`<div class="go-exp go-exp-grid"><div class="go-exp-col"><div class="go-exp-head"><span>${d("EXP base")} <b>+${t.exp.toLocaleString("zh-TW")}</b></span><b>Base Lv ${s.level}</b></div>${c(s.exp,Zr(s.level),s.level>=kh)}${t.levelsGained>0?`<span class="levelup-msg">${d("¡Subes a Base Lv {lv}!",{lv:t.newLevel})} ${d("+{n} puntos de estado",{n:t.statPoints})}</span>`:""}</div><div class="go-exp-col"><div class="go-exp-head"><span>${d("EXP de job")} <b>+${t.jobExp.toLocaleString("zh-TW")}</b></span><b>Job Lv ${vg(s)}</b></div>${s.promotion&&!(isStandaloneGame()&&(_e(s.job).rank??1)===2)?c(0,1,!1,!0):c(s.jobExp,xh(s.jobLevel,s),s.jobLevel>=Wi(s.job,s),!0)}${t.jobLevelsGained>0?`<span class="levelup-msg">${d("¡Subes a Job Lv {lv}!",{lv:t.newJobLevel})} ${d(t.talentPoints>1?"+{n} puntos de talento":"+{n} punto de talento",{n:t.talentPoints})}</span>`:""}</div></div>`:"",h=(f,g,y="")=>`<section class="go-box"><div class="go-box-title"><span>${f}</span>${y}</div>${g}</section>`,hInline=(f,g)=>`<section class="go-box go-box-inline"><span class="go-inline-label">${f}</span><span class="go-inline-val">${g}</span></section>`,m=(f,g)=>`<div class="go-chip"><span>${f}</span><b>${g}</b></div>`;Te("go-stats").innerHTML=`<section class="go-box go-box-run"><div class="go-chips">${m("Job",a.jobLabel||a.classDef.name)}${m(d("Tiempo"),`${Math.floor(i/60)}:${String(i%60).padStart(2,"0")}`)}${m(d("Nv en partida"),a.level)}${m(d("Monstruos"),a.kills)}${m(d("Jefes"),a.bossKills)}</div></section>`+(u?`<section class="go-box go-box-exp">${u}</section>`:"")+(t?.autoSale?.highlights?["wish","upgrade"].map(k=>{const ids=t.autoSale.highlights[k];return ids.length?hInline((k==="wish"?"願望達成":"智慧保留")+" · "+ids.length+" 件",ids.slice(0,10).map(id=>to(id,"")).join("、")+(ids.length>10?"…":"")):""}).join(""):"")+(t?.autoSale?.points?hInline(t.autoSale.strict?"嚴格保留 · 僅留 T4 聖物技能 19% 以上":a.runLoot.some(item=>item.autoSold)?"自動出售":"自動出售 · 技能低於 "+t.autoSale.threshold+"%",`已售出 <b>${t.autoSale.sold.size}</b> 件，獲得 <b>+${t.autoSale.points.toLocaleString("zh-TW")}</b> 卡普拉點數`):"")+(o?h(d(o==="group"?"Botín del grupo":"Botín obtenido"),`<div id="go-server-loot" class="go-loot-wait${o==="group"?" group":""}"><p class="go-loot-note">${d("Repartiendo el botín…")}</p></div>`):r||l?`<div class="go-loot">${r?h(d("Botín obtenido"),`${a.groundLoot?.gear ? `<div class="go-loot-note">本局裝備共 ${a.runLoot.length} 件（含自售），其中 ${a.groundLoot.gear} 件為結算自動拾取</div>` : ""}<div class="go-items go-skill-groups">${r}</div>`):""}${l?h(d("Cartas obtenidas"),`${a.groundLoot?.cards ? `<div class="go-loot-note">本局卡片共 ${a.runCards.length} 張，其中 ${a.groundLoot.cards} 張為結算自動拾取</div>` : ""}<div class="go-cards go-card-groups">${l}</div>`):""}</div>`:"")+h(d("Daño de la partida"),`<div class="dps-list go-dps">${fC(a,!0)}</div>`,`<b>${xR(a)}</b>`),goLootWire(a),Te("btn-restart").textContent=a.standaloneParty?.fromPlaza?uiText("返回噴泉廣場"):a.standaloneParty||a.southGateReturn?uiText("返回南門"):d("Volver al personaje"),Te("btn-restart").onclick=()=>{ve("gameover"),n()},gt("gameover");
+function DC(a,e,t,s,n,o=null){Te("go-title").textContent=d(e?"¡Has sobrevivido!":"Has muerto");const i=Math.floor(a.time),r=renderLootGroups(rewardGear(a.runLoot, Wm).filter(({item,index})=>isT4Relic(item) && (t?.autoSale?.perSlot?.get(index)===0||hasHighSkillRoll(item,t?.autoSale?.perSlot?.get(index)??t?.autoSale?.threshold??saleThreshold())) && !t?.autoSale?.sold.has(index)),({item:f,index:g})=>`<img class="q${f.quality}" src="${Ee(f.id)}" data-go-loot="${g}" alt="${Yt(`${to(f.id,vh(f.affixes))} (${Ue[f.quality].name})`)}">`) || `<span class="go-loot-note">${"本局沒有符合保留條件的 T4 聖物裝備"}</span>`,l=renderCardGroups(a.runCards,({id:f,index:g})=>`<img class="cardimg" src="${menuCard(f)}" data-go-card="${g}" alt="${Yt(jt(f))}">`),c=(f,g,y,p=!1)=>`<div class="bar exp${p?" job":""}"><div style="width:${y?100:f/g*100}%"></div></div>`,u=t?`<div class="go-exp go-exp-grid"><div class="go-exp-col"><div class="go-exp-head"><span>${d("EXP base")} <b>+${t.exp.toLocaleString("zh-TW")}</b></span><b>Base Lv ${s.level}</b></div>${c(s.exp,Zr(s.level),s.level>=kh)}${t.levelsGained>0?`<span class="levelup-msg">${d("¡Subes a Base Lv {lv}!",{lv:t.newLevel})} ${d("+{n} puntos de estado",{n:t.statPoints})}</span>`:""}</div><div class="go-exp-col"><div class="go-exp-head"><span>${d("EXP de job")} <b>+${t.jobExp.toLocaleString("zh-TW")}</b></span><b>Job Lv ${vg(s)}</b></div>${s.promotion&&!(isStandaloneGame()&&(_e(s.job).rank??1)===2)?c(0,1,!1,!0):c(s.jobExp,xh(s.jobLevel,s),s.jobLevel>=Wi(s.job,s),!0)}${t.jobLevelsGained>0?`<span class="levelup-msg">${d("¡Subes a Job Lv {lv}!",{lv:t.newJobLevel})} ${d(t.talentPoints>1?"+{n} puntos de talento":"+{n} punto de talento",{n:t.talentPoints})}</span>`:""}</div></div>`:"",h=(f,g,y="")=>`<section class="go-box"><div class="go-box-title"><span>${f}</span>${y}</div>${g}</section>`,hInline=(f,g)=>`<section class="go-box go-box-inline"><span class="go-inline-label">${f}</span><span class="go-inline-val">${g}</span></section>`,m=(f,g)=>`<div class="go-chip"><span>${f}</span><b>${g}</b></div>`;Te("go-stats").innerHTML=`<section class="go-box go-box-run"><div class="go-chips">${m("Job",a.jobLabel||a.classDef.name)}${m(d("Tiempo"),`${Math.floor(i/60)}:${String(i%60).padStart(2,"0")}`)}${m(d("Nv en partida"),a.level)}${m(d("Monstruos"),a.kills)}${m(d("Jefes"),a.bossKills)}</div></section>`+(u?`<section class="go-box go-box-exp">${u}</section>`:"")+(t?.autoSale?.highlights?["wish","upgrade"].map(k=>{const ids=t.autoSale.highlights[k];return ids.length?hInline((k==="wish"?"願望達成":"智慧保留")+" · "+ids.length+" 件",ids.slice(0,10).map(id=>to(id,"")).join("、")+(ids.length>10?"…":"")):""}).join(""):"")+(t?.autoSale?.points?hInline(t.autoSale.strict?"嚴格保留 · 僅留 T4 聖物技能 +20%":a.runLoot.some(item=>item.autoSold)?"自動出售":"自動出售 · 技能低於 "+t.autoSale.threshold+"%",`已售出 <b>${t.autoSale.sold.size}</b> 件新掉落${t.autoSale.replaced?.length?"、汰換 "+t.autoSale.replaced.length+" 件舊備品":""}，獲得 <b>+${t.autoSale.points.toLocaleString("zh-TW")}</b> 卡普拉點數`):"")+(o?h(d(o==="group"?"Botín del grupo":"Botín obtenido"),`<div id="go-server-loot" class="go-loot-wait${o==="group"?" group":""}"><p class="go-loot-note">${d("Repartiendo el botín…")}</p></div>`):r||l?`<div class="go-loot">${r?h(d("Botín obtenido"),`${a.groundLoot?.gear ? `<div class="go-loot-note">本局裝備共 ${a.runLoot.length} 件（含自售），其中 ${a.groundLoot.gear} 件為結算自動拾取</div>` : ""}<div class="go-items go-skill-groups">${r}</div>`):""}${l?h(d("Cartas obtenidas"),`${a.groundLoot?.cards ? `<div class="go-loot-note">本局卡片共 ${a.runCards.length} 張，其中 ${a.groundLoot.cards} 張為結算自動拾取</div>` : ""}<div class="go-cards go-card-groups">${l}</div>`):""}</div>`:"")+h(d("Daño de la partida"),`<div class="dps-list go-dps">${fC(a,!0)}</div>`,`<b>${xR(a)}</b>`),goLootWire(a),Te("btn-restart").textContent=a.standaloneParty?.fromPlaza?uiText("返回噴泉廣場"):a.standaloneParty||a.southGateReturn?uiText("返回南門"):d("Volver al personaje"),Te("btn-restart").onclick=()=>{ve("gameover"),n()},gt("gameover");
   const replay=t&&s?.id&&s.id!=="dev"&&isStandaloneGame()&&!a.standaloneParty&&!a.serverDrops&&!a.isStory&&!a.glastStory&&!a.southGateReturn&&We.some(p=>p.id===a.stageId&&p.map&&!p.storyOnly&&!p.season);
   if(a._m7Q)$pX.z12(a,session=>{if(W===a)void continueTraining(session)},t?.received,id=>Du(id)?null:Ae[id]?.slot,{won:e,sale:t?.autoSale,label:Th(a.stageId),legend:k=>na(k)?.color==="g"&&na(k).quality===4,card:id=>({name:jt(id),rank:inventoryCardRank(id)}),basePct:s.level>=kh?null:(Zr(s.level)>0?Math.round((t?.exp||0)/Zr(s.level)*1000)/10:0),jobPct:s.jobLevel>=Wi(s.job,s)?null:(xh(s.jobLevel,s)>0?Math.round((t?.jobExp||0)/xh(s.jobLevel,s)*1000)/10:0),baseProg:s.level>=kh?null:s.level+(Zr(s.level)>0?Math.min(1,Math.max(0,s.exp/Zr(s.level))):0),jobProg:s.jobLevel>=Wi(s.job,s)?null:vg(s)+(xh(s.jobLevel,s)>0?Math.min(1,Math.max(0,s.jobExp/xh(s.jobLevel,s))):0)});playerTools().summary(a,s,t,replay&&!a._m7Q?async()=>{
     if(W!==a)return;
@@ -8452,7 +8490,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     if(event.key==="Enter"&&!event.isComposing){searchGear();gearSearch.blur()}
   };
   const prefs=readPref("bag."+a),tools=playerTools();
-  let vaultView=e.warehouse?"vault":"bag",pin=null;
+  let vaultView=e.warehouse?"vault":"bag",pin=null,vaultJobOnly=false;
   document.getElementById("kafra-bar")?.remove();
   const inventoryTab=document.querySelector('#charpanel [data-tab="inv"]');
   if(inventoryTab)inventoryTab.textContent=e.warehouse?"倉庫":"背包";
@@ -8475,10 +8513,10 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     return amounts;
   }
   function renderVault(stash){
-    const worn=Zm(),bag=new Set(bagGear(stash,t.id)),groups={vault:[],bag:[],worn:[]};
+    const worn=Zm(),bag=new Set(bagGear(stash,t.id)),skills=inventorySkillsFor(t),groups={vault:[],bag:[],worn:[]};
     for(const item of t.inventory){
       if(!Lo(t,item))continue;
-      groups[worn.has(item.uid)?"worn":bag.has(item.uid)?"bag":"vault"].push(item);
+      groups[worn.has(item.uid)?"worn":bag.has(item.uid)&&carryForHero(t,item,skills)?"bag":"vault"].push(item);
     }
     vaultBar.replaceChildren();
     const heading=Se("pt-open").parentElement.firstChild;
@@ -8492,13 +8530,57 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
         J();
       },key===vaultView);
     }
+    const counts=sharedStorageCounts(stash,new Set(worn.keys()));
+    const capacity=document.createElement("small");capacity.style.cssText="display:block;width:100%;color:#435679;padding:4px";
+    capacity.textContent="全帳號：背包 "+counts.bag+"/1000 · 卡普拉倉庫 "+counts.warehouse+" · 官方總容量 "+counts.total+"/6000"+(counts.overflow?" · 超額 "+counts.overflow+" 件":"");vaultBar.append(capacity);
+    if(vaultView==="vault")vaultButton(vaultBar,vaultJobOnly?"本職業裝備":"全部職業裝備",()=>{vaultJobOnly=!vaultJobOnly;bagSale.reset();_=viewedNewUid=F=null;J()},vaultJobOnly);
+    if(!en())vaultButton(vaultBar,"智慧整理",()=>showSmartStock());
     vaultButton(vaultBar,"卡片・寶石・材料",()=>showStock("cards"));
-    if(vaultView!=="worn"&&!en())vaultButton(vaultBar,vaultView==="vault"?"批次提出裝備":"批次存入裝備",()=>showGearBatch(groups[vaultView],vaultView==="vault")).disabled=!groups[vaultView].length;
+    const moveItems=vaultView==="vault"?groups.vault.filter(item=>carryForHero(t,item,skills)):groups[vaultView];if(vaultView!=="worn"&&!en())vaultButton(vaultBar,vaultView==="vault"?"批次提出裝備":"批次存入裝備",()=>showGearBatch(moveItems,vaultView==="vault")).disabled=!moveItems.length;
 
     if(e.warehouse)vaultButton(vaultBar,"預設組合",()=>{K3();talkToPresetKafra(a)});
     if(pin&&!h(pin))pin=null;
     if(pin)vaultButton(vaultBar,"A · "+l(h(pin))+" ×",()=>{pin=null;J()});
-    return groups[vaultView];
+    return vaultView==="vault"&&vaultJobOnly?groups.vault.filter(item=>carryForHero(t,item,skills)):groups[vaultView];
+  }
+  function showSmartStock(){
+    const root=kafraDialog("智慧裝備庫存整理"),stash=Pt();
+    const expected={stash:outfitStorage.getItem(saveKey(Ir)),heroes:outfitStorage.getItem(saveKey(Cw))};
+    let p;try{p=stockPreview(stash.inventory,smartStockOptions(stash))}catch(error){root.textContent="庫存資料異常，已取消整理。原始存檔未變動。";return}const counts=sharedStorageCounts(stash,new Set(Zm().keys()));
+    const intro=document.createElement("p");intro.textContent="全帳號 "+counts.total+"／6000 件（已穿戴 "+counts.worn+" 件不計）。同款、同技能、同來源的 T4 聖物優先保留符合實際技能主次屬性的 2 件，雙持武器及飾品 4 件；保護鎖定、精煉、已穿戴、已鑲嵌、指定保留及已儲存配裝。";root.append(intro);
+    const opts=document.createElement("div"),summary=document.createElement("p"),controls=document.createElement("div"),list=document.createElement("div");root.append(opts,summary,controls,list);
+    const auto=document.createElement("label"),toggle=document.createElement("input");toggle.type="checkbox";toggle.checked=readPref("smartStock",true)===true;
+    toggle.onchange=()=>{if(toggle.checked&&!confirm("啟用後，新掉落主次屬性不符會出售，未知技能保留。優先保留同組 2／4 件；較好的新裝備可取代未鎖定、未精煉、無卡片寶石且所有詞條不較差的舊備品。確定啟用？")){toggle.checked=false;return}if(!writePref("smartStock",toggle.checked)){toggle.checked=!toggle.checked;alert("設定儲存失敗。")}};
+    auto.append(toggle," 智慧自動出售新掉落（可隨時關閉）");opts.append(auto);
+    const offer=document.createElement("label"),extra=document.createElement("input");extra.type="checkbox";
+    offer.append(extra," 顯示排序較低、但副詞條有差異的備品（自行審核）");opts.append(document.createElement("br"),offer);
+    const chosen=new Set();let page=0;
+    function draw(){
+      const entries=[...p.offstats,...p.excess,...(extra.checked?p.tradeoffs:[])];
+      const ids=new Set(entries.map(x=>x.item.uid));for(const uid of [...chosen])if(!ids.has(uid))chosen.delete(uid);
+      const pages=Math.max(1,Math.ceil(entries.length/40));page=Math.max(0,Math.min(page,pages-1));
+      summary.textContent="主次屬性不符 "+p.offstats.length+" 件；確定重複 "+p.excess.length+" 件；其他排序較低 "+p.tradeoffs.length+" 件；選取 "+chosen.size+" 件。";
+      controls.replaceChildren();list.replaceChildren();
+      vaultButton(controls,"選全部此類",()=>{for(const row of entries)chosen.add(row.item.uid);draw()});
+      vaultButton(controls,"清除選取",()=>{chosen.clear();draw()});
+      vaultButton(controls,"上一頁",()=>{page--;draw()}).disabled=page===0;
+      vaultButton(controls,(page+1)+"／"+pages,()=>{}).disabled=true;
+      vaultButton(controls,"下一頁",()=>{page++;draw()}).disabled=page>=pages-1;
+      const sell=vaultButton(controls,"確認出售所選",async()=>{
+        if(!chosen.size||!confirm("確定出售 "+chosen.size+" 件未保護備品？主次屬性不符亦可能包含無替代的裝備。此操作不可逆，請先匯出自訂版完整備份。"))return;
+        sell.disabled=true;
+        try{const gain=await commitStockCleanup(t,new Set(chosen),extra.checked,expected);alert("已出售 "+chosen.size+" 件 · +"+gain.toLocaleString("zh-TW")+" 卡普拉點數");root.closest("dialog")?.close();t=st(a);_=viewedNewUid=null;Ja()}catch(error){alert(error.message||"儲存失敗");sell.disabled=false}
+      },true);sell.disabled=!chosen.size;
+      for(const row of entries.slice(page*40,(page+1)*40)){
+        const item=row.item,line=document.createElement("label");line.style.cssText="display:flex;gap:8px;border-bottom:1px solid #dde3f0;padding:8px;align-items:center";
+        const check=document.createElement("input");check.type="checkbox";check.checked=chosen.has(item.uid);check.onchange=()=>{check.checked?chosen.add(item.uid):chosen.delete(item.uid);draw()};
+        const icon=document.createElement("img");icon.src=Ee(item.itemId);icon.alt="";
+        const copy=document.createElement("span");copy.textContent=l(item)+" #"+item.itemId+" · "+item.affixes.map(x=>(x.stat==="skill"?Wm(x.skill):x.stat)+" "+x.value).join(" / ")+(row.offstat?" · 主次屬性不符"+(!row.alternatives.length?"（無同組替代）":""):row.safe?" · 同組不較差":" · 副詞條不同")+(row.attributes?.known&&row.attributes.bad?" · "+row.attributes.bad+" 項非主次屬性":"");
+        line.append(check,icon,copy);list.append(line);
+      }
+      if(!entries.length)list.textContent="沒有符合此條件的備品。";
+    }
+    extra.onchange=()=>{page=0;chosen.clear();draw()};draw();
   }
   function moveStock(type,id,delta){
     if(!kafraMove(t,type,id,delta))alert("物品已變動或無法儲存，請重新確認。");
@@ -8584,7 +8666,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     const actions=document.createElement("div");
     actions.style.cssText="display:flex;flex-wrap:wrap;gap:5px;margin:5px 0";
     panel.querySelector(".inv-detail-heading").after(actions);
-    if(!worn&&!en())vaultButton(actions,vaultView==="bag"?"存入倉庫":"提出至背包",()=>moveStock("gear",item.uid,vaultView==="bag"?-1:1),true);
+    if(!worn&&!en()&&(vaultView==="bag"||carryForHero(t,item)))vaultButton(actions,vaultView==="bag"?"存入倉庫":"提出至背包",()=>moveStock("gear",item.uid,vaultView==="bag"?-1:1),true);
     vaultButton(actions,pin===item.uid?"取消 A":"設為 A",()=>{pin=pin===item.uid?null:item.uid;J()});
     function compare(left,heading){
       const body=kafraDialog("裝備比較");

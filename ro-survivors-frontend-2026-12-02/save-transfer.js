@@ -666,9 +666,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   function officialFile(save) {
-    const text = JSON.stringify(officialExport(save));
+    const converted=officialExport(save),text=JSON.stringify(converted);
     const copy = checkedSave(text);
-    return {size:fileSize(text), download:() => exportSave(copy, "official")};
+    return {size:fileSize(text), overflow:converted.data["ro-survivors.reserve.v1"]?.length??0, download:() => exportSave(copy, "official")};
   }
 
   function preview(save, exporting, restoring = false) {
@@ -718,7 +718,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       };
       const note = document.createElement("p");
       note.className = "save-note";
-      note.textContent = "匯入官方版請選「官方版相容匯出」（" + official.size + "），檔名含 official。保留角色、共用物品、裝備、卡片及寶石。排除自訂設定、掛機與虛擬隊友，略過已結束爬塔的舊背包副本。暫停中的 ×4、×5 改為 ×3，原存檔不變。";
+      note.textContent = "匯入官方版請選「官方版相容匯出」（" + official.size + "），檔名含 official。保留角色、共用物品、裝備、卡片及寶石。排除自訂設定、掛機與虛擬隊友，略過已結束爬塔的舊背包副本。暫停中的 ×4、×5 改為 ×3，原存檔不變。" + (official.overflow?" 超過官方容量的 "+official.overflow+" 件裝備將完整保留在待領區，不會刪除。":"");
       body.append(note, button);
     }
     const count = document.createElement("p");

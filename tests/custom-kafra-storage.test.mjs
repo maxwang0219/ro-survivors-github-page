@@ -30,3 +30,48 @@ test("native v2.17 deposit and reserve import is lossless, no capacity sale or m
  assert.throws(()=>mergeNativeWarehouseData({...data,[NATIVE_RESERVE]:[inventory[0]]}),/UID/);
  assert.deepEqual(data,before);
 });
+
+import {stockPreview,planNewStock,stockKey,attributeFit,sharedStorageCounts,canCarryForJob,referencedStockUids} from "../ro-survivors-frontend-2026-12-02/smart-warehouse.js";
+import {splitOfficialInventory} from "../ro-survivors-frontend-2026-12-02/official-export.js";
+const drop=(uid,extra={},stat=4)=>({uid,itemId:1813,tier:4,quality:5,ilvl:60,cards:[null,null,null,null],affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat:"str",value:stat},{stat:"cd",value:.04}],...extra});
+test("smart stock keeps exact item/skill/star ID, primary and secondary stats, explicit protections, and independent UIDs",()=>{
+ const high=[drop("a",{},8),drop("b",{},7),drop("c",{},6),drop("d",{},5)];
+ const off=drop("off",{affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat:"int",value:4}]});
+ const unknown=drop("unknown",{affixes:[{stat:"skill",skill:"future_skill",value:.2},{stat:"int",value:4}]});
+ const p=[...high,off,unknown,drop("locked",{safe:true}),drop("refined",{refine:10}),drop("socketed",{jewels:["g.str.4"]}),drop("worn"),drop("saved"),drop("star",{itemId:1814})];
+ const before=structuredClone(p),result=stockPreview(p,{worn:new Set(["worn"]),explicit:i=>i.uid==="saved"});
+ assert.equal(attributeFit(off).bad,1);assert.equal(attributeFit(unknown).known,false);
+ assert.deepEqual(result.excess.map(x=>x.item.uid),["c","d"]);
+ assert.deepEqual(result.offstats.map(x=>x.item.uid),["off"]);
+ assert.ok(result.keep.some(i=>i.uid==="star"));assert.ok(result.keep.some(i=>i.uid==="unknown"));
+ assert.equal(result.protected,5);assert.deepEqual(p,before);
+ assert.notEqual(stockKey(high[0]),stockKey(p.at(-1)));
+ assert.equal(stockPreview(high,{limit:()=>4}).excess.length,0);
+});
+test("smart new loot sells mismatched or weaker new items; replaces at most one old equivalent and never protected items",()=>{
+ const items=[drop("a",{},4),drop("b",{},5),drop("locked",{safe:true},1),drop("better",{},7),drop("worse",{},2),drop("off",{affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat:"int",value:4}]})];
+ const p=planNewStock(items,new Set(["better","worse","off"]));
+ assert.deepEqual([...p.replaceOld],["a"]);assert.deepEqual([...p.sellNew].sort(),["off","worse"]);assert.equal(items.length,6);
+ const legacy=Array.from({length:6001},(_,i)=>drop("protected-"+i,{refine:10}));
+ const full=planNewStock([...legacy,drop("new")],new Set(["new"]),{capacity:true,actualWorn:new Set(),allNewUids:new Set(["new"])});
+ assert.deepEqual([...full.sellNew],["new"]);assert.equal(full.replaceOld.size,0);
+});
+test("shared account counts duplicate bag references once; class bag accepts only permitted skills; explicit preset UID stays protected",()=>{
+ const stash={inventory:[drop("one"),drop("two"),drop("three")],kafraBag:{byHero:{h1:["one"],h2:["one","two"]}},customLoadouts:{champion:[{equipped:{weapon:"two"}}]}};
+ assert.deepEqual(sharedStorageCounts(stash,new Set(["three"])),{worn:1,bag:2,warehouse:0,total:2,overflow:0});
+ assert.equal(canCarryForJob(stash.inventory[0],{eligible:()=>true,skills:new Set(["finger_offensive"])}),true);
+ assert.equal(canCarryForJob(stash.inventory[0],{eligible:()=>true,skills:new Set(["venom_knife"])}),false);
+ assert.equal(canCarryForJob(stash.inventory[0],{eligible:()=>false,skills:new Set(["finger_offensive"])}),false);
+ assert.deepEqual([...referencedStockUids(stash,new Set(["three"]))],["three","two"]);
+});
+test("official export splits 1,000 bag and 5,000 warehouse, worn exempt, overflow in native reserve; reimport preserves all gear",()=>{
+ const inventory=Array.from({length:7029},(_,i)=>drop("gear"+i,{safe:i%9===0}));
+ const worn=["gear0","gear1"],data={[ACCOUNT]:{inventory,cards:{4144:9},jewels:{"g.str.4":3},kafra:400,kafraBag:{byHero:{a:["gear2"]}}},"ro-survivors.characters.v1":[{id:"a",equipped:{weapon:worn[0]}},{id:"b",equipped:{weapon:worn[1]}}]};
+ const before=structuredClone(data),native=splitOfficialInventory(data);
+ assert.equal(native[ACCOUNT].inventory.length,1002);assert.equal(native[NATIVE_WAREHOUSE].length,5000);assert.equal(native[NATIVE_RESERVE].length,1027);
+ assert.deepEqual(native[ACCOUNT].cards,data[ACCOUNT].cards);assert.deepEqual(native[ACCOUNT].jewels,data[ACCOUNT].jewels);assert.equal(native[ACCOUNT].kafra,400);
+ assert.deepEqual(splitOfficialInventory(native),native);
+ const back=mergeNativeWarehouseData(native);
+ const byUid=a=>a.sort((x,y)=>x.uid.localeCompare(y.uid));
+ assert.deepEqual(byUid(back[ACCOUNT].inventory.slice()),byUid(inventory.slice()));assert.deepEqual(data,before);
+});

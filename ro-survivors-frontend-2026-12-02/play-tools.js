@@ -778,9 +778,10 @@ function savedLoadoutUids(){
   }catch{}
   return loadoutUids=set;
 }
+export function explicitLoadoutProtected(item){return !!(item?.uid&&savedLoadoutUids().has(item.uid))}
 export function loadoutProtected(item){
   if(!item)return false;
-  if(item.uid&&savedLoadoutUids().has(item.uid))return true;
+  if(explicitLoadoutProtected(item))return true;
   if(item.tier===4&&loadoutGearSkills.has(item.itemId)){
     const skills=loadoutGearSkills.get(item.itemId);
     if(item.affixes?.some(a=>a.stat==="skill"&&skills.has(a.skill)&&a.value>=.19-1e-6))return true;

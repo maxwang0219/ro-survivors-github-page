@@ -7,7 +7,7 @@ const source=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/mai
 const loop=source.slice(source.indexOf("  const strict=!!saleExclusions"),source.indexOf("  for(const c of e.cards)a.cards"));
 const relic=source.match(/function isT4Relic\(item\)\{[^}]+\}/)[0];
 const settle=new Function("a","e","saleExclusions","hasHighSkillRoll","STRICT_SKILL_ROLL","keepStrictGear",`
-  const policies=()=>({items:[1],perfect:true,slots:{armor:15}}),saleThreshold=()=>15;
+  const policies=()=>({items:[1],perfect:true,slots:{armor:15}}),saleThreshold=()=>15,readPref=()=>false;
   const SELL_BELOW_RELIC=-2,Ae={1:{slot:"armor"}},Du=()=>false,Kd=()=>100,ig=()=>0,Lh=id=>({itemId:id,uid:Math.random(),cards:[]}),en=()=>false;
   ${relic}
   ${loop}

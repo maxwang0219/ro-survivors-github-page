@@ -4,7 +4,7 @@ import {spawn} from "node:child_process";
 import {chromium} from "playwright";
 const root=new URL("../",import.meta.url);
 const main=readFileSync(new URL("ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",root),"utf8");
-const server=spawn("python3",["serve_local.py","--no-browser","--port","0"],{cwd:root});
+const server=spawn(process.env.RO_MVP_PYTHON||"python3",["serve_local.py","--no-browser","--port","0"],{cwd:root});
 const url=await new Promise((ok,err)=>{let s="";const timer=setTimeout(()=>err(Error("Server timeout")),15000);server.stdout.on("data",d=>{s+=d;const m=s.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(timer);ok(m[0])}});server.once("error",err)});
 let browser;
 try{
@@ -23,6 +23,17 @@ try{
    inventory[2].cards[0]=4115;
    jw(xa(Ir),{inventory,cards:{4115:13},jewels:{"g.str.4":7},materials:{1:200},kafra:999,kafraBag:{byHero:{first:["gear-3"],second:["gear-4"]},cards:{4115:2}}});
    st("first");return Pt().inventory.length;
+  },
+  seedSmart(){
+    const hero={...OI("champion"),id:"first",slot:0,name:"智慧測試",starterGiven:true,job:"champion",level:99,jobLevel:100,record:II(),createdAt:Date.now(),look:{gender:"m",hair:1,hairColor:0,cloth:0},equipped:{weapon:"worn"}};
+    sd([hero]);const gear=(uid,stat,value,extra={})=>({...Lh(1813,ig(1813,5)),uid,tier:4,quality:5,ilvl:60,affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat,value},{stat:"cd",value:.04}],...extra});
+    const inventory=[gear("best","str",8),gear("second","str",7),gear("duplicate","str",3),gear("wrong","int",4),gear("locked","int",4,{safe:true}),gear("worn","str",1)];
+    jw(xa(Ir),{inventory,cards:{4115:13},jewels:{"g.str.4":7},materials:{1:200},kafra:999});st("first");return Pt().inventory.length;
+  },
+  draft(){
+    const hero=st("first"),loot=[{id:1813,tier:4,quality:5,ilvl:60,affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat:"int",value:3},{stat:"cd",value:.04}]}];
+    const result=prepareSettlementDraft(hero,{time:1,level:1,kills:0,bossKills:0,mvps:[],stage:"prontera",win:true,loot,cards:[],eggs:[],jewels:[],balls:[],baseExp:0,jobExp:0,killsBy:{},skipped:false},new Set());
+    return {sold:[...result.result.autoSale.sold],points:result.result.autoSale.points,old:Pt().inventory.length,after:result.hero.inventory.length};
   },
   open(){Es.ticker.stop();Gt.hide();Be.lang="zh-TW";LG("first",{warehouse:true,onBack(){}})},
   read(){return Pt()},
@@ -75,4 +86,21 @@ try{
  assert.deepEqual(await page.evaluate(()=>customVaultTest.read()),before);
  assert.deepEqual(errors,[]);
  console.log("Custom warehouse: 10,025 gear, 64-piece UI batch, invalid equipped batch rollback, intact sockets, per-character indexes, tokens, reload verified.");
+ assert.equal(await page.evaluate(()=>customVaultTest.seedSmart()),6);
+ await page.evaluate(()=>customVaultTest.persisted());
+ const beforeSmart=await page.evaluate(()=>customVaultTest.read());
+ const draft=await page.evaluate(()=>customVaultTest.draft());assert.deepEqual(draft.sold,[0]);assert.ok(draft.points>0);assert.equal(draft.old,6);assert.equal(draft.after,6);
+ await page.evaluate(()=>customVaultTest.open());page.on("dialog",d=>d.accept());
+ await page.getByRole("button",{name:"智慧整理",exact:true}).click();
+ assert.match(await page.locator("#kafra-dialog").innerText(),/主次屬性不符 1 件；確定重複 1 件/);
+ assert.deepEqual(await page.evaluate(()=>customVaultTest.read()),beforeSmart,"preview must be read-only");
+ await page.getByRole("button",{name:"選全部此類",exact:true}).click();
+ await page.getByRole("button",{name:"確認出售所選",exact:true}).click();
+ await page.waitForFunction(()=>customVaultTest.read().inventory.length===4);
+ const afterSmart=await page.evaluate(()=>customVaultTest.read());
+ assert.deepEqual(afterSmart.inventory.map(i=>i.uid),["best","second","locked","worn"]);
+ assert.deepEqual(afterSmart.cards,beforeSmart.cards);assert.deepEqual(afterSmart.jewels,beforeSmart.jewels);assert.ok(afterSmart.kafra>beforeSmart.kafra);
+ await page.reload();await page.waitForFunction(()=>window.customVaultTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
+ assert.deepEqual(await page.evaluate(()=>customVaultTest.read()),afterSmart);assert.deepEqual(errors,[]);
+ console.log("Smart warehouse: read-only preview, one-click confirmed sale, protected gear retained, native new-drop rule, exact reload verified.");
 }finally{await browser?.close();server.kill()}

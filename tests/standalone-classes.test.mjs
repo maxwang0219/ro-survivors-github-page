@@ -48,7 +48,7 @@ function fixture({ standalone = true } = {}) {
   // Dependencies are deliberately small catalogs/curves/storage adapters.
   // BI/Aw/Rw/Pc themselves are always extracted verbatim from the real bundle.
   const context = {
-    isStandaloneGame: () => standalone, en:()=>false, awakenRescued, collectGroundLoot, STRICT_SKILL_ROLL, keepStrictGear, playerTools:()=>({finish(){}}), policies:()=>({perfect:false}), saleThreshold:()=>0,
+    isStandaloneGame: () => standalone, en:()=>false, awakenRescued, collectGroundLoot, STRICT_SKILL_ROLL, keepStrictGear, playerTools:()=>({finish(){}}), policies:()=>({perfect:false}), saleThreshold:()=>0, readPref:()=>false,
     _e: (id) => jobs[id] ?? jobs.swordsman,
     sr: (id) => pairs.filter(([base]) => base === id).map(([, job]) => jobs[job]),
     ao: chain, It: talentDefinitions,
