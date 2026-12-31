@@ -73,6 +73,7 @@ import { createItemPages } from "../standalone-item-pages.js";
 import { createBagSale, createStatSkillMatcher } from "../bag-sale.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { encodeLocal, decodeLocal } from "../tower-storage.js";
+import { progressStorage as outfitStorage } from "../save-storage.js";
 import { saveKey, sessionSave } from "../save-slots.js";
 import { progressSaved } from "../save-storage.js";
 import { canContinueCloudPlay, playerSession } from "../cloud-save.js";
@@ -827,6 +828,9 @@ function Yo(stash) {
   trimKafraBag(stash);
   KI(stash.inventory);
   if (!jw(xa(Ir), stash)) return;
+  return afterStashSave(stash);
+}
+function afterStashSave(stash) {
   const previous = Pw === Qr() ? Qm : null;
   const collected = [];
   Qm = new Map();
@@ -876,6 +880,54 @@ function migrateShieldVisibility(characters) {
   }
   if (changed) sd(characters);
 }
+// Snapshot the two exact slot records at native load, including changes that
+// do not bump the server revision. Never assign a revision to a draft.
+const outfitSnapshots=new WeakMap();
+function loadoutSnapshot(){
+  const stashKey=saveKey(Ir), heroKey=saveKey(Cw);
+  return {stashKey,heroKey,stash:outfitStorage.getItem(stashKey),heroes:outfitStorage.getItem(heroKey)};
+}
+function trackOutfits(heroes){
+  if(heroes.length && xa(Ir)===Ir && xa(Cw)===Cw){
+    const snapshot=loadoutSnapshot();
+    for(const hero of heroes)outfitSnapshots.set(hero,snapshot);
+  }
+  return heroes;
+}
+function beginLoadout(original,active=()=>true){
+  const revision=Jm.get(original), snapshot=outfitSnapshots.get(original);
+  const valid=()=>revision!==undefined && revision===Qr() && Jm.get(original)===revision &&
+    snapshot && snapshot===outfitSnapshots.get(original) && active() && !cloudPlayBlocked &&
+    xa(Ir)===Ir && xa(Cw)===Cw && snapshot.stashKey===saveKey(Ir) && snapshot.heroKey===saveKey(Cw) &&
+    snapshot.stash===outfitStorage.getItem(snapshot.stashKey) &&
+    snapshot.heroes===outfitStorage.getItem(snapshot.heroKey);
+  const stale="角色或倉庫已變更，請重新開啟後再試。";
+  if(!valid())throw Error(stale);
+  if(!outfitStorage.commitLoadout)throw Error("此裝置無法安全地同時儲存角色和倉庫，已取消配裝。");
+  return async (target,draft,account)=>{
+    if(!valid()||target!==original||draft.id!==original.id)throw Error(stale);
+    const rows=Lw(Cw), index=Array.isArray(rows)?rows.findIndex(row=>row?.id===original.id):-1;
+    if(index<0 || !snapshot.stash)throw Error(stale);
+    if(replaceIncompatibleWeapon(draft))throw Error("武器與職業不符，已取消配裝。");
+    const {inventory,cards,...character}=draft;
+    rows[index]=character;
+    const stash={...account,inventory,cards};
+    trimKafraBag(stash,draft.equipped);
+    const next={...snapshot,stash:encodeLocal(Ir,JSON.stringify(stash)),heroes:encodeLocal(Cw,JSON.stringify(rows))};
+    const changes=new Map();
+    if(next.stash!==snapshot.stash)changes.set(snapshot.stashKey,next.stash);
+    if(next.heroes!==snapshot.heroes)changes.set(snapshot.heroKey,next.heroes);
+    if(await outfitStorage.commitLoadout(changes,valid,[snapshot.stashKey,snapshot.heroKey])!==true)
+      throw Error("角色與倉庫儲存失敗");
+    outfitSnapshots.set(original,next);
+    if(changes.size){
+      try{notifyCloudCheckpoint()}catch(error){console.warn("配裝已存於本機，雲端通知失敗",error)}
+      if(changes.has(snapshot.stashKey))try{KI(stash.inventory);afterStashSave(stash)}
+      catch(error){console.warn("配裝已儲存，收藏更新失敗",error)}
+    }
+    return true;
+  };
+}
 function js(){
   const a = Pt(), characters = Tn();
   migrateShieldVisibility(characters);
@@ -884,7 +936,7 @@ function js(){
   let s = VI(e)||characters.some(n=>n.level>kh);
   // Older versions left a copy of the whole bag in each character's tower run.
   for (const hero of e) if (compactTowerSession(hero.standaloneTower?.session)) s = true;
-  for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])n.inventory.push({...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(replaceIncompatibleWeapon(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&(Vo(i&&Ae[i.itemId])||!fitsOffhand(n,n.equipped.shield))&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a),sd(e)),e}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];s.tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;t.cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){return jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls,salePoints=0){
+  for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])n.inventory.push({...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(replaceIncompatibleWeapon(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&(Vo(i&&Ae[i.itemId])||!fitsOffhand(n,n.equipped.shield))&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a),sd(e)),trackOutfits(e)}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];s.tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;t.cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){return jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls,salePoints=0){
   saveCharacterWithStash(a, undefined, earnedJewels, earnedBalls, salePoints);
 }
 function saveCharacterWithStash(a, source, earnedJewels, earnedBalls, salePoints=0){
@@ -16135,8 +16187,7 @@ lobby.$uP10Q=$uP10Q;
           talentSelection:Mv,
           activeAdvancedTalents,
           specializationLimit,
-          saveCharacterWithStash,
-          refreshInventory:YI,
+          beginLoadout:hero=>beginLoadout(hero,()=>ce===lobby && $wQ0Z()),
           legendaryOnly:true,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),
           stats:K5,itemName:ea,gearName:id=>to(id,""),
           previewJeweler:(read,write,hero)=>createStandaloneJeweler({
@@ -16152,7 +16203,7 @@ lobby.$uP10Q=$uP10Q;
           parseJewel:na,
           jewelName:k=>na(k)?Yn(na(k)):k,
           refreshAvatar:tc,
-          syncSkillSeals:(target,{skills,focus,deity,history}={})=>syncCharacterSkillSeals(target,skills,[focus,deity],history),
+          stageSeals:(target,spec,history,mode,squad)=>syncCharacterSkillSeals(target,spec.skillIds,[spec.skill,spec.deity],history,{mode,squad}),
           storage:ds,
           keyFor:xa,
           lineage:ao,
@@ -16417,16 +16468,17 @@ function sealBuildSkills(hero,details=null){
   }
   return [];
 }
-function sealContext(hero,history){
+function sealContext(hero,history,staged){
   const info={};
   sealBuildSkills(hero,info);
+  if(staged?.mode)Object.assign(info,{mode:staged.mode,job:resolveLoadoutJobId(hero)});
   let pins=[];
   try{const ids=JSON.parse(localStorage.getItem("ro.seal.pins."+hero.id));if(Array.isArray(ids))pins=ids}catch{}
   if(history===undefined&&info.mode){
     const stage=sealPlanFor(hero).stage;
     history=sealHistory({},hero,info.job,info.mode).find(h=>JSON.parse(h.key)[0]===stage);
   }
-  const squad=info.mode==="raid"?readPref("squad."+hero.id,null):null;
+  const squad=info.mode==="raid"?staged?.squad??readPref("squad."+hero.id,null):null;
   const members=squad?.enabled&&Array.isArray(squad.members)?squad.members.slice(0,Math.max(0,(squad.count||1)-1)):[];
   return {job:hero.job,mode:info.mode,style:history?.style||"均衡",pins,rx:history?.n>=5?history.rx||[]:[],
     hasTank:!!squad?.stance||members.some(m=>m?.stance||m?.role==="tank"),
@@ -16439,7 +16491,7 @@ function saveCharacterSkillSeals(characterId,ids){
   if(!sd(characters))return false;
   return true;
 }
-function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[],history){
+function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[],history,staged){
   if(!hero)return {capacity:0,sealed:[],names:[],changed:false};
   const capacity=Yu(aC()??{},skillSealPerk.id);
   if(capacity<=0)return {capacity:0,sealed:[],names:[],changed:false};
@@ -16447,11 +16499,14 @@ function syncCharacterSkillSeals(hero,chosenSkills,protectedIds=[],history){
   const talentStarts=[...new Set(loadout.starts.map(r=>r.skill).filter(id=>we[id]?.create&&!bn(id)))];
   const available=[...new Set([...eligibleSkillCards(Oc(hero).id,loadout),...talentStarts])];
   const existing=savedSkillSeals(hero.sealedSkills,capacity);
-  const context=sealContext(hero,history),keep=$pX.raidSealKeep(context,available,chosenSkills,sealBuildSkills(hero));
+  const context=sealContext(hero,history,staged);
+  const job=staged?.mode&&LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(hero));
+  const build=job&&(staged.mode==="raid"?raidVariant(job,raidHands(hero)):job).modes[staged.mode];
+  const keep=$pX.raidSealKeep(context,available,chosenSkills,build?.skillIds??sealBuildSkills(hero));
   const protectedSet=context.mode==="raid"&&keep===chosenSkills?protectedIds.slice(0,2):protectedIds;
   const next=$pX.autoPickSkillSeals(available,chosenSkills,$pX.sealTarget(hero.job,available,capacity),{protectedIds:[...protectedSet,...keep],preferred:$pX.rankSealOptions(available,{...context,starts:talentStarts,existing}),existing});
   const changed=next.length!==existing.length||next.some((id,idx)=>id!==existing[idx]);
-  if(changed&&!saveCharacterSkillSeals(hero.id,next))return {capacity,sealed:existing,names:existing.map(id=>Wm(id)),changed:false,failed:true};
+  if(changed&&!staged&&!saveCharacterSkillSeals(hero.id,next))return {capacity,sealed:existing,names:existing.map(id=>Wm(id)),changed:false,failed:true};
   hero.sealedSkills=next;
   return {capacity,sealed:next,names:next.map(id=>Wm(id)),changed};
 }
@@ -16492,7 +16547,7 @@ function flowSkills(hero){
   for(const id of ids){
     const s=we[id];
     if(!s||s.needsShield&&!i.shield||s.weapons&&!s.weapons.includes(i.weapon?.wtype??""))continue;
-    result.set(id,{deity:s.kind==="weapon"&&fu(id)});
+    result.set(id,{deity:s.kind==="weapon"&&fu(id),starting:i.starts.some(x=>x.skill===id)});
   }
   return result;
 }
@@ -16509,56 +16564,63 @@ if(!localTrialHold&&isStandaloneGame()&&!en()&&!ce){
 }
 const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:jt,jewelName:k=>na(k)?Yn(na(k)):k},t,e,Th(n),between);
 flowTrace.meta.teamReport=teamReport;
+const running=()=>$uP0Q && !W && !ce && !X0 && matchesTrainingUser(e.id);
+const trainingSave=hero=>beginLoadout(hero,running);
 let traceError=false,bagChecked=localTrialHold;
 if(between && !localTrialHold && isStandaloneGame() && !ce && $wQ0Z()){
   try{
-    if(adjustTrainingSockets({...flowWeaponRules,statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},bagBlocked,bagReady:()=>{bagChecked=true},stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
-       isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,saveCharacterWithStash,stats:K5,
+    if(await adjustTrainingSockets({...flowWeaponRules,statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},bagBlocked,bagReady:()=>{bagChecked=true},stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
+       isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,beginLoadout:trainingSave,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n))){bagChecked=true;t=st(e.id)}
-  }catch(error){traceError=true;console.warn("略過本場自動配卡與寶石",error);t=st(e.id)}
+    if(flowTrace.meta.syncFailed){os(e.id);return $uP7Q("配裝已儲存，但雷基偏好未同步。請檢查裝置空間。")}
+  }catch(error){os(e.id);return $uP7Q("配裝儲存中止 · "+error.message)}
 }
 if((!bagChecked||traceError)&&isStandaloneGame()&&!ce&&!en()&&$wQ0Z()&&matchesTrainingUser(t.id)&&Jm.get(t)===Qr()){
   try{
-    const account=Pt(),draft={...t,inventory:account.inventory};
+    const account=Pt(),draft={...structuredClone(t),inventory:account.inventory,cards:account.cards};
     const tools={...flowWeaponRules,isOwner:true,bagBlocked,itemsRegistry:Ae,gearRules,makeOwnerItem,skillRegistry:we,gearName:id=>to(id,""),storage:ds};
     const reserve=syncFlowBag(tools,draft,account);
     if(reserve?.changed){
-      if(!Yo(account))throw Error("背包儲存失敗");
+      await trainingSave(t)(t,draft,account);
       t=st(e.id);
       flowTrace.meta.added=reserve.added;
       notifySupply(tools,t,reserve.added,new Map());
     }
-  }catch(error){console.warn("三流派背包整理失敗",error)}
+  }catch(error){os(e.id);return $uP7Q("背包整理中止 · "+error.message)}
 }
 if(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
   try{
-    const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+t.id)||"null")||readPref("flow."+t.id,null),p=e.plan;
+    const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+t.id)||"null")||readPref("flow."+t.id,null),p=structuredClone(e.plan);
+    let edited=e.manualSkills,check,manual;
+    const draft={...t,talents:{...t.talents}};
     if(resolveLoadoutJobId(t)==="assassin_cross"&&raidHands(t)===1&&!rec?.manualPick&&rec?.mode==="clear"&&rec?.jobId==="assassin_cross"){
       Object.assign(p,{skills:venomFive.slice(),focus:"venom_knife",deity:"venom_knife",editedSkills:false});
     }
     const key=JSON.stringify([t.id,t.job,p.skills,p.focus,p.deity]);
     if(key!==e.checkedSkillTree&&(p.editedSkills||rec?.jobId===resolveLoadoutJobId(t)||between&&e.flowLast)){
-      const manual=!between&&p.editedSkills===true;
+      manual=!between&&p.editedSkills===true;
       const saved=rec?.synced||rec;
-      if(!manual&&!between&&(!saved?.skills||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity))e.manualSkills=true;
+      if(!manual&&!between&&(!saved?.skills||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity))edited=true;
       const tools={storage:ds,mode:isRaidStage(n)?"raid":"clear",talentsRegistry:It,activeAdvancedTalents,lineage:ao,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,flowSkills,skillRegistry:we};
-      const draft={...t,talents:{...t.talents}};
-      const check=prepareSkillPlan(tools,draft,p,rec,manual);
-      if(check.n){
-        const all=Tn(),at=all.findIndex(x=>x.id===t.id);
-        if(at<0||Jm.get(t)!==Qr())throw Error("角色已變更，請重新開啟雷基。");
-        all[at]={...all[at],talents:draft.talents};
-        sd(all);
-        t=st(e.id);
-        if(!t||JSON.stringify(Object.entries(t.talents).sort())!==JSON.stringify(Object.entries(draft.talents).sort()))throw Error("天賦未能儲存，請檢查裝置空間。");
-      }
-      if(manual){e.manualSkills=true;check.record()}
+      check=prepareSkillPlan(tools,draft,p,rec,manual);
+    }
+    const seals=syncCharacterSkillSeals(draft,p.skills,[p.focus,p.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history,{});
+    if(check?.n||seals.changed){
+      await trainingSave(t)(t,structuredClone(draft),Pt());
+      t=st(e.id);
+      if(!t)throw Error("角色無法重新載入");
+    }
+    if(check){
+      if(manual){edited=true;check.record()}
       e.checkedSkillTree=key;
       flowTrace.meta.note=(flowTrace.meta.note||"")+" · 出發前確認天賦，調整 "+check.n+" 點";
     }
+    Object.assign(e.plan,p);
+    e.manualSkills=edited;
   }catch(error){os(e.id);return $uP7Q("出發前檢查失敗 · "+error.message)}
 }
-if(syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
+if(!running())return;
+if(!(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills))&&syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
 await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(t,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}

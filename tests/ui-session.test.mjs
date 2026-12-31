@@ -843,7 +843,8 @@ test("autoPickSkillSeals selects up to 3 non-chosen skills, prioritizes unwanted
   assert.match(uiJs, /data-seal-bar/);
   assert.match(css, /\.pt-modal \.inv-chip\.lj-sealed/);
   assert.match(mainJs, /function syncCharacterSkillSeals/);
-  assert.match(mainJs, /syncSkillSeals:/);
+  assert.match(mainJs, /stageSeals:/);
+  assert.match(mainJs, /beginLoadout/);
 });
 test("dynamic seal ranking respects pinned skills, protects chosen cards and adapts to deaths",async()=>{
  const {autoPickSkillSeals,rankSealOptions}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");

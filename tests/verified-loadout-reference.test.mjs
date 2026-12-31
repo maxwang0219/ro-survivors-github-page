@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {LOADOUT_JOBS} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
+import {rankedFlow,raidVariant,stageBuild,bossFocusIds,raidFocusIds} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+const data=globalThis.RO_VERIFIED_LOADOUTS;
+const spend=stats=>Object.values(stats).reduce((n,v)=>n+Array.from({length:v-1},(_,a)=>2+Math.floor(a/10)).reduce((a,b)=>a+b,0),0);
+test("70 measured references cover all three flows, both raids and both Assassin layouts",()=>{
+  const keys=[];
+  for(const job of LOADOUT_JOBS){
+    keys.push(job.id+"/clear",job.id+"/boss");
+    for(const stage of ["abyss_03","abbey_03"]){
+      keys.push(job.id+"/raid/"+stage);
+      if(job.id==="assassin_cross")keys.push(job.id+"/raid/"+stage+"/dual");
+    }
+  }
+  assert.deepEqual(Object.keys(data).sort(),keys.sort());
+  assert.equal(keys.length,70);
+  for(const [key,r] of Object.entries(data)){
+    assert.equal(r.focus,r.deity,key);
+    assert.ok(r.skills.length>=1&&r.skills.length<=5&&r.skills.includes(r.focus),key);
+    assert.equal(new Set(r.skills).size,r.skills.length,key);
+    assert.equal(r.direct,Object.values(r.gear).filter(x=>x.affix===r.focus).length,key);
+    if(r.focus.startsWith("advanced_"))assert.equal(r.direct,0,key);
+    else assert.ok(r.direct>0&&r.direct<=Object.keys(r.gear).length,key);
+    assert.ok(spend(r.attributes)<=1273&&spend(r.attributes70)<=710,key);
+    for(const it of Object.values(r.gear)){
+      assert.equal(it.cards.length,it.cardNames.length,key);
+      assert.equal(it.jewels.length,2,key);
+      assert.ok(it.jewels.every(g=>g.endsWith(".4")),key);
+      if(r.gear.weapon.roll){
+        assert.equal(it.roll?.length,4,key+" #"+it.id);
+        assert.equal(new Set(it.roll.map(a=>a.stat)).size,4,key+" duplicate affix");
+        assert.ok(it.roll.slice(0,2).every(a=>["str","agi","vit","int","dex","luk"].includes(a.stat)&&a.value===4),key);
+        assert.ok(["crit","cd","area","pierce"].includes(it.roll[2].stat)&&it.roll[2].value>0,key);
+        assert.ok(["armor","hp","spd","flee","discovery"].includes(it.roll[3].stat)&&it.roll[3].value>0,key);
+        assert.ok(Array.isArray(it.star),key);
+        assert.ok(it.affix==="basic"||r.skills.includes(it.affix)||it.inactive,key);
+      }
+    }
+    assert.ok(r.talentPositions.every(t=>r.talents[t.id]===t.rank),key);
+    if(r.gear.weapon.roll){
+      assert.ok(r.metrics.distinctFinalists>=2,key);
+      assert.equal(r.metrics.runs,key.endsWith("/boss")?20:5,key);
+      if(key.endsWith("/boss")) assert.equal(r.metrics.medians.length,4,key);
+    }
+  }
+});
+test("automatic preview uses the shared reference rather than legacy single-skill rankings",()=>{
+  for(const [key,r] of Object.entries(data)){
+    const [id,mode,stage,dual]=key.split("/"),job=LOADOUT_JOBS.find(j=>j.id===id);
+    const selected=stageBuild(dual?raidVariant(job,1):job,mode,stage);
+    const opts=new Map(r.skills.map(id=>[id,{deity:true}]));
+    const ctx={flowSkills:()=>opts,skillRegistry:{},skillChoices:{},raidStage:stage,flowStage:stage};
+    // Full-roll auto selections replace the legacy weapon layout before
+    // ranking. The native browser test separately verifies those transitions,
+    // including the actual socket/write path, for every profile.
+    const base=r.gear.weapon.roll?{...selected.modes[mode],
+      gear:Object.fromEntries(Object.entries(r.gear).map(([slot,it])=>[slot,[it.id]])),
+      twoHand:!r.gear.shield,verifiedGear:r.gear,
+      skill:r.focus,deity:r.deity,skillIds:r.skills}:selected.modes[mode];
+    const spec=rankedFlow(ctx,{},selected,mode,base);
+    assert.equal(spec.skill,r.focus,key);
+    assert.equal(spec.deity,r.deity,key);
+    assert.deepEqual(spec.skillIds,r.skills,key);
+    assert.equal(spec.manualPick,false,key);
+    if(mode==="raid")assert.ok(raidFocusIds(id).includes(r.focus),key);
+    if(mode==="boss")assert.ok(bossFocusIds(id).includes(r.focus),key);
+  }
+});
+test("fixed dual dagger plan never receives INT poison creation",()=>{
+  for(const key of ["assassin_cross/clear","assassin_cross/raid/abyss_03/dual","assassin_cross/raid/abbey_03/dual"]){
+    const r=data[key];assert.equal(r.focus,"venom_knife");assert.ok(!r.skills.includes("advanced_create_poison"));assert.ok(r.gear.shield);assert.equal(r.direct,10);
+  }
+});
+
+test("all four no-affix advanced alternatives share the original kit and only replace skill jewels",()=>{
+  const options=globalThis.RO_VERIFIED_ALTERNATIVES;
+  const shared=Object.entries(options).filter(([,r])=>r.metrics?.sharedGear);
+  assert.deepEqual(shared.map(([k])=>k).sort(),[
+    "champion/boss/investigate","champion/raid/abbey_03/tiger","champion/raid/abyss_03/tiger","sniper/raid/abbey_03/clear-kit"
+  ].sort());
+  for(const [key,row] of shared){
+    const main=data[key.slice(0,key.lastIndexOf("/"))];
+    assert.equal(row.direct,0,key);assert.equal(row.focus,row.deity,key);
+    assert.deepEqual(new Set(row.skills),new Set(main.skills),key);
+    assert.deepEqual(row.talents,main.talents,key);assert.deepEqual(row.attributes,main.attributes,key);
+    for(const [slot,g] of Object.entries(row.gear)){
+      for(const f of ["id","affix","roll","cards","star"])assert.deepEqual(g[f],main.gear[slot][f],key+" "+slot+" "+f);
+      assert.ok(g.jewels.every(j=>!/^([ry])\./.test(j)||j.split(".")[1]===row.focus),key+" "+slot);
+    }
+  }
+});

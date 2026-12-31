@@ -83,6 +83,11 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
   if (chosenSpecs.length >= 2) target.secondarySpec = chosenSpecs[1];
   else delete target.secondarySpec;
 
+  const proof=jobEntry.modes[mode]?.verifiedTalents;
+  if(proof&&!appendOnly){
+    for(const k of Object.keys(rawTalents))delete rawTalents[k];
+    Object.assign(rawTalents,proof);
+  }
   const incoming = { ...target, talents: rawTalents };
   const selection = ctx.talentSelection(incoming, chosenSpecs);
   const advanced = ctx.activeAdvancedTalents(incoming, chosenSpecs);
@@ -127,6 +132,40 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
+import "./standalone-verified-loadouts.js";
+const VERIFIED_LOADOUTS=globalThis.RO_VERIFIED_LOADOUTS;
+const VERIFIED_ALTERNATIVES=globalThis.RO_VERIFIED_ALTERNATIVES||{};
+const bossOptions=new Map();
+for(const [path,row] of Object.entries(VERIFIED_ALTERNATIVES)){
+  const [id,mode,value,extra]=path.split("/");
+  if(mode!=="boss"||!value||extra||value==="custom"||!row?.gear?.weapon||row.focus!==row.deity)continue;
+  const key=id+"/boss";
+  if(!bossOptions.has(key))bossOptions.set(key,[]);
+  bossOptions.get(key).push({value,row});
+}
+function measuredChoices(key,stage){
+  if(key.endsWith("/boss"))return bossOptions.get(key)||[];
+  if(!key.endsWith("/raid")||key==="assassin_cross/raid")return [];
+  const path=key+"/"+(stage||"abyss_03"),main=VERIFIED_LOADOUTS[path],clear=VERIFIED_LOADOUTS[key.split("/")[0]+"/clear"];
+  if(!main)return [];
+  return Object.entries(VERIFIED_ALTERNATIVES).flatMap(([p,row])=>{
+    if(!p.startsWith(path+"/")||p.split("/").length!==4||!row?.gear?.armor?.cards?.includes(4386)||row.focus!==row.deity||row.focus===main.focus)return [];
+    const value=p.split("/")[3];
+    if(value==="clear-kit"&&row.focus!==clear?.focus)return [];
+    if(value!=="clear-kit"&&!(key==="champion/raid"&&value==="tiger"&&row.focus==="advanced_palm_strike"))return [];
+    return [{value,row}];
+  });
+}
+function measuredSelection(ctx,key){
+  const value=ctx.skillChoices?.[key];
+  return value&&measuredChoices(key,ctx.raidStage||ctx.flowStage).find(x=>x.value===value);
+}
+function sameSkills(plan,row){
+  return plan?.focus===row.focus&&plan.deity===row.deity&&plan.skills?.length===row.skills.length&&
+    row.skills.every(id=>plan.skills.includes(id));
+}
+const sniperBowIds=new Set([1701,1702,1704,1707,1708,1710,1711,1718,1722,1724,1734]);
+const sniperBow=(ctx,id)=>sniperBowIds.has(id)&&(!ctx.itemsRegistry?.[id]?.wtype||ctx.itemsRegistry[id].wtype==="활");
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
 import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard} from "./standalone-local-learning.js";
 export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
@@ -443,6 +482,9 @@ export function focusJewelsForSlot(spec,mode,slot,catalog,hero=null,{preferHaste
 }
 export function alignFocusJewels(ctx,hero,spec,mode,history){
   if(!spec?.skill||!spec.skillIds?.includes(spec.skill)||!ctx.skillJewels?.lookup)return spec;
+  if(spec.verifiedGear&&Object.values(spec.verifiedGear).every(it=>it.jewels.every(k=>!ctx.parseJewel||ctx.parseJewel(k)))){
+    return {...spec,focusGemAligned:spec.skill+"/"+mode,testedJewels:Object.fromEntries(Object.entries(spec.verifiedGear).map(([slot,it])=>[slot,it.jewels.slice()]))};
+  }
   const actualPower=skillPower(ctx,spec.skill);
   // Fallback stats follow the real selected attack even when a manually
   // chosen MVP skill differs from the original guide's stat family.
@@ -477,7 +519,7 @@ export function reconcileFocusSockets(ctx,hero,spec,mode,stock,take){
   const native=ctx.skillJewels.official,attrs=new Set(spec.gemPrimaryStats||spec.primaryStats||[]);
   const isLegal=(key,want)=>{
     if(!key||ctx.parseJewel&&!ctx.parseJewel(key))return false;
-    if(!/^[ry]\./.test(key))return want?.startsWith("g.")&&key.startsWith("g.")&&attrs.has(key.split(".")[1]);
+    if(!/^[ry]\./.test(key))return spec.verifiedGear?sameSkillGem(key,want):want?.startsWith("g.")&&key.startsWith("g.")&&attrs.has(key.split(".")[1]);
     if(!sameSkillGem(key,want))return false;
     const [color,what,util]=key.split(".");
     const gem={color,what,...(color==="y"?{util}:{})};
@@ -514,6 +556,7 @@ export function reconcileFocusSockets(ctx,hero,spec,mode,stock,take){
 export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkillOverride) {
   // For a bound flow, all named skill gems follow the actual focus. Affixes can
   // legally enhance a different active skill when the focus has no affix pool.
+  if(spec?.verifiedGear?.[slot])return spec.verifiedGear[slot].jewels.slice();
   if(spec?.skillIds&&skillGemSlots.has(slot)){
     const aligned=spec.focusGemAligned===spec.skill+"/"+mode&&spec.testedJewels?.[slot];
     if(aligned?.length===2&&aligned.every(k=>{
@@ -595,7 +638,17 @@ export function readCustomStore(ctx) {
   return structuredClone(store ?? {});
 }
 
-function writeCustomStore(ctx, data) {
+async function writeCustomStore(ctx, data) {
+  if(ctx.beginLoadout){
+    await withLoadoutDraft(ctx,ctx.hero,(safe,hero)=>{
+      safe.saveCharacterWithStash(hero,{...safe.readAccount(),customLoadouts:data});
+      return true;
+    });
+    try{ctx.storage.setItem(ctx.keyFor(CUSTOM_KEY),JSON.stringify(data))}
+    catch(error){console.warn("自訂配裝已存入倉庫，本機快取未更新",error)}
+    globalThis.window?.dispatchEvent?.(new Event("ro-loadout-updated"));
+    return;
+  }
   try {
     ctx.storage.setItem(ctx.keyFor(CUSTOM_KEY), JSON.stringify(data));
     globalThis.window?.dispatchEvent?.(new Event("ro-loadout-updated"));
@@ -674,7 +727,10 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
   return plan;
 }
 
-const venomSpec=spec=>spec?.gearSkill==="venom_knife"&&[1219].includes(spec?.gear?.shield?.[0]);
+const verifiedDualIds=new Set([1135,1214,1216,1219,1222,1228,1234,13046,13420]);
+const verifiedKatarIds=new Set([1250,1254,1256,1258,1261,1262,1265]);
+const venomSpec=spec=>spec?.skill==="venom_knife"&&verifiedDualIds.has(spec?.gear?.shield?.[0])||
+  spec?.gearSkill==="venom_knife"&&verifiedDualIds.has(spec?.gear?.shield?.[0]);
 const critGem=(key,spec)=>key==="o.crit.4"||key==="o.critDmg.4"||(key==="o.area.4"&&venomSpec(spec));
 // At most six head sockets. For a fixed split, the highest qualities dominate.
 // K5 already applies the weapon multiplier. Only scale additional chance.
@@ -861,7 +917,7 @@ export function validateRecommendation(ctx, entry, mode, target) {
   if (!spec.gearSkill ||
       gearSkills.some(id => !id || (id !== "basic" && !ctx.skillRegistry[canonicalSkill(id)])))
     issues.push("缺少有效的流派裝備技能詞條");
-  if (!requiredAffixes.some(affix => String(affix.stat).toLowerCase() === "cd" && Number(affix.min) >= 0.04))
+  if (!spec.verifiedGear&&!requiredAffixes.some(affix => String(affix.stat).toLowerCase() === "cd" && Number(affix.min) >= 0.04))
     issues.push("缺少武器與裝備的 +4% 冷卻縮減綁定條件");
   for (const [slot, ids] of Object.entries(spec.gear)) {
     if (slot === "shield" && spec.twoHand) continue;
@@ -1033,7 +1089,7 @@ const venomFlow=(job,mode)=>job==="assassin_cross"&&["clear"].includes(mode);
 export function raidHands(hero){
   const ids=["weapon","shield"].map(k=>hero?.equipped?.[k]);
   const items=ids.map(uid=>uid&&hero.inventory?.find(i=>i.uid===uid)?.itemId);
-  return items[0]===1262?0:ids[0]!==ids[1]&&items.every(id=>id===1219)?1:null;
+  return verifiedKatarIds.has(items[0])&&!ids[1]?0:ids[0]!==ids[1]&&items.every(id=>verifiedDualIds.has(id))?1:null;
 }
 function raidRow(r){
   if(r.vk===0||r.vk===1)return r.vk;
@@ -1094,13 +1150,14 @@ export function flowWeapons(ctx,hero,job,mode,spec){
   const key=weaponKey(hero,job,mode),wanted=ctx.pendingWeapons?.[key]??savedWeapon(ctx,key);
   const valid=(id,slot)=>{
     const item=ctx.itemsRegistry[id],skill=slotSkills(spec,slot)[0];
-    if(!item||item.slot!=="weapon"||!ctx.canUseWeapon(hero,item)||ctx.twoHand(item)!==!!spec.twoHand)return false;
-    if(item.wtype!==base.wtype&&!(job==="high_priest"&&id===1528))return false;
+    if(!item||item.slot!=="weapon"||job==="sniper"&&!sniperBow(ctx,id)||!ctx.canUseWeapon(hero,item)||ctx.twoHand(item)!==!!spec.twoHand)return false;
+    if(item.wtype!==base.wtype&&!(job==="high_priest"&&id===1528)&&!(venomFlow(job,mode)&&verifiedDualIds.has(id)))return false;
     if(spec.skillIds.some(s=>{const def=ctx.skillRegistry?.[s];return def?.weapons&&!def.weapons.includes(item.wtype)||def?.needsShield&&spec.twoHand}))return false;
     return skill==="basic"||ctx.gearRules.pool(id,hero.job,4)?.includes(skill);
   };
   const dual=venomFlow(job,mode);
-  const pairs=dual?[[1219,1219]]:
+  const hands=dual?[...verifiedDualIds].filter(id=>pool.includes(id)):[];
+  const pairs=dual?hands.flatMap(id=>hands.map(off=>[id,off])):
     [...new Set([main,...(job==="stalker"?[1219]:pool)])].map(id=>[id]);
   const options=pairs.filter(([id,off])=>valid(id,"weapon")&&(!off||valid(off,"shield"))).map(ids=>({
     key:ids.join("-"),id:ids[0],off:ids[1],
@@ -1408,7 +1465,7 @@ function headOutput(s,p,mastery){
 }
 function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
-  if(mode==="raid")spec={...spec,cards:{...spec.cards,armor:raidArmor(spec.cards.armor)}};
+  if(mode==="raid"&&(!spec.verifiedGear||spec.cards.armor?.[0]!==4386))spec={...spec,cards:{...spec.cards,armor:raidArmor(spec.cards.armor)}};
   if (!ctx.stats || !ctx.cardsRegistry || !target.stats) return spec.cards;
   const scan=indexCardUpdates(ctx.cardsRegistry);
   const extra=scan.profiles.get(job.id+"/"+mode)||{};
@@ -1428,6 +1485,19 @@ function planCards(ctx, target, job, mode, spec, desired, jewels, previous, hist
     const copy={...item,cards:cards[slot],jewels:[]};
     draft.inventory.push(copy);
     gear[slot]=copy;
+  }
+  // Reproduce the measured reference instead of repeatedly re-optimizing
+  // its cards into untested permutations. Different gear, stats, missing
+  // stock, protected current cards or actual combat history still use the
+  // existing adaptive optimizer.
+  const proof=spec.verifiedDefault&&!accessoriesOnly&&!history?.n&&verifiedRow(ctx,job,mode,spec);
+  if(proof&&ATTRS.every(k=>target.stats[k]===proof.attributes[k])&&
+     Object.keys(gear).length===Object.keys(proof.gear).length&&
+     Object.entries(gear).every(([slot,it])=>it.itemId===proof.gear[slot]?.id&&it.cards.length===proof.gear[slot].cards.length&&
+        !current[slot].some((cid,i)=>cid&&(!spec.verifiedGear||cid!==proof.gear[slot].cards[i])&&scan.changes.has(cid)&&!measurable(ctx.cardsRegistry[cid])))){
+    const need=new Map();
+    for(const item of Object.values(proof.gear))for(const id of item.cards)need.set(id,(need.get(id)||0)+1);
+    if([...need].every(([id,n])=>(free[id]||0)>=n))return Object.fromEntries(Object.entries(proof.gear).map(([slot,it])=>[slot,it.cards.slice()]));
   }
   for(const [slot,row] of Object.entries(cards))for(const [i,id] of row.entries()){
     const worn=current[slot][i];
@@ -2190,7 +2260,7 @@ const raidOptions={
 };
 export function raidFocusIds(id){
   const primary=LOADOUT_JOBS.find(j=>j.id===id)?.modes.raid.skill;
-  return primary?[primary,...(raidOptions[id]||[]),...(id==="assassin_cross"?["venom_knife"]:[])]:[];
+  return primary?[...new Set([primary,...(raidOptions[id]||[]),...(id==="assassin_cross"?["venom_knife"]:[]),...Object.entries(VERIFIED_LOADOUTS).filter(([key])=>key.startsWith(id+"/raid/")).map(([,row])=>row.focus)])]:[];
 }
 function areaReview(job,spec){
   const base=job.modes.raid;
@@ -2318,7 +2388,7 @@ function raidTeamReview(ctx,hero,job,spec,history,rows=[]){
 
 export function learnFlow(ctx, hero, job, mode, history, source) {
   const base=job.modes[mode];
-  if (!base || !history || history.n<5) return base;
+  if (!base || base.verifiedGear || !history || history.n<5) return base;
   const rows=(source??readPref("combat."+hero.id,[])).filter(r=>r?.auto&&r.job===job.id&&r.mode===mode&&matchingRun(r,job.id,mode,Number(venomSpec(base)))&&
     rowKey(r)===history.key&&r.total>0&&Array.isArray(r.sums)).slice(0,10);
   if(rows.length<5)return base;
@@ -2374,7 +2444,7 @@ export function learnFlow(ctx, hero, job, mode, history, source) {
   spec.calibration={samples:rows.length,top,share:score(top),factor:factors.get(top),shares:Object.fromEntries(scores),pressure,tuned};
   const reviewed=reviewedFlows.has(job.id+"/"+mode)?reviewSkills(ctx,hero,job,mode,spec,history,rows):applySkillPolicy(ctx,hero,job,mode,spec,history);
   const final=mode==="raid"?raidSkillReview(ctx,hero,job,reviewed,history,rows):reviewed;
-  const selected=mode!=="boss"&&ctx.skillRegistry&&ctx.flowSkills?compatibleWaveKit(ctx,hero,job.id,mode,final,false):final;
+  const selected=ctx.skillRegistry&&ctx.flowSkills?compatibleWaveKit(ctx,hero,job.id,mode,final,false):final;
   return ctx.skillJewels?.lookup?alignFocusJewels(ctx,hero,selected,mode,history):selected;
 }
 
@@ -2630,9 +2700,10 @@ function compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used){
   const dual=job==="assassin_cross"&&venomSpec(spec);
   if(!dual&&job!=="stalker"||!ctx.stats||!ctx.equipItem||!ctx.gearRules||!ctx.unequipHolder)return "";
   if(dual&&raidHands(hero)!==1)return "";
+  if(spec.verifiedGear)return "";
   const slots=dual?["weapon","shield"]:["weapon"];
   const equipped=slots.map(slot=>hero.inventory.find(x=>x.uid===hero.equipped[slot]));
-  if(equipped.some(x=>!x||x.locked||x.unid||x.tier!==4||x.quality!==5||![1219].includes(x.itemId)||!Array.isArray(x.cards)))return "";
+  if(equipped.some(x=>!x||x.locked||x.unid||x.tier!==4||x.quality!==5||!(dual?verifiedDualIds.has(x.itemId):x.itemId===1219)||!Array.isArray(x.cards)))return "";
   // Both ID families have the same base ATK. K5 includes refine, crit caps and the actual hand rules.
   const value=trial=>{
     const s=ctx.stats(trial);
@@ -2640,7 +2711,7 @@ function compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used){
     return headValue(s,profile,false)+Math.log(s.powerMelee??1);
   };
   let best=value(hero),winner=null;
-  for(const pair of dual?[[1219,1219]]:[[1219]]){
+  for(const pair of dual?[...verifiedDualIds].flatMap(id=>[...verifiedDualIds].map(off=>[id,off])):[[1219]]){
     let trial=hero;
     for(const [i,slot] of slots.entries()){
       if(equipped[i].itemId===pair[i])continue;
@@ -2657,7 +2728,7 @@ function compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used){
   for(const slot of slots)used?.add(winner.trial.equipped[slot]);
   hero.inventory=winner.trial.inventory;
   hero.equipped=winner.trial.equipped;
-  return "短劍改用 "+winner.pair.map(id=>id===1265?"血拳刃":"長柄短劍").join("＋")+"（比較傷害、有效爆擊與爆傷）";
+  return "短劍改用 "+winner.pair.map(id=>ctx.gearName?.(id)||"#"+id).join("＋")+"（比較傷害、有效爆擊與爆傷）";
 }
 
 // Weight actual area hits by damage, not by the number of skills in a build.
@@ -2689,7 +2760,7 @@ function gearTrial(ctx,hero,spec,slot,old,id,strict){
   const win=hero.inventory.filter(x=>x.itemId===id&&x.tier===4&&x.quality===5&&!x.locked&&!x.unid&&
     !Object.values(hero.equipped).includes(x.uid)&&!ctx.unequipHolder(hero,x.uid)&&
     x.cards?.length===old.cards.length&&!x.cards.some(Boolean)&&!x.jewels?.some(Boolean)&&
-    x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04)&&rank(x)>=0&&
+    (spec.verifiedGear||x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04))&&rank(x)>=0&&
     (skills[rank(x)]==="basic"||pool.includes(skills[rank(x)]))&&
     (!strict||((x.refine||0)>=(old.refine||0)&&stat(x)>=stat(old)&&
       (rank(old)<0||rank(x)<=rank(old)))))
@@ -2751,7 +2822,7 @@ export function reviewManagedEquipment(ctx,hero,job,mode,spec,profile,history,us
   if(!jobEntry)return "";
   const catalog=new Set(ctx.equipmentCatalog()),notes=[];
   // Retain existing fixed boss-mask handling on previously applied outfits.
-  if(mode==="boss"&&spec.gear.head_mid?.[0]===5090){
+  if(!spec.verifiedGear&&mode==="boss"&&spec.gear.head_mid?.[0]===5090){
     const fixedNote=compareGear(ctx,hero,spec,profile,used,[{slot:"head_mid",primary:5090}],job,mode);
     if(fixedNote&&hero.inventory.find(x=>x.uid===hero.equipped.head_mid)?.itemId===5090)notes.push(fixedNote);
   }
@@ -2760,20 +2831,50 @@ export function reviewManagedEquipment(ctx,hero,job,mode,spec,profile,history,us
   const manualWeapon=mode==="raid"&&job==="assassin_cross"?raidWeapon(ctx,hero)!=="auto":
     (ctx.pendingWeapons?.[weaponKey(hero,job,mode)]??savedWeapon(ctx,weaponKey(hero,job,mode)))!=="auto";
   let current=baseline;
+  const dual=job==="assassin_cross"&&venomSpec(spec);
+  if(dual&&spec.verifiedGear&&!manualWeapon&&(history?.n>=3||!exactVerifiedEquipment(hero,spec))){
+    const slots=["weapon","shield"],old=slots.map(slot=>hero.inventory.find(i=>i.uid===hero.equipped[slot]));
+    if(old.every(x=>x&&!x.locked&&!x.unid&&verifiedDualIds.has(x.itemId))){
+      const ids=[...new Set(old.map(i=>i.itemId).concat(hero.inventory.filter(i=>i.tier===4&&i.quality===5&&!i.locked&&!i.unid&&verifiedDualIds.has(i.itemId)).map(i=>i.itemId)))];
+      let best=null;
+      for(const main of ids)for(const off of ids){
+        let trial=hero;const pair=[main,off];
+        for(const [i,slot] of slots.entries()){
+          if(pair[i]===old[i].itemId)continue;
+          const option=gearTrial(ctx,trial,spec,slot,old[i],pair[i],true);
+          if(!option){trial=null;break}
+          trial=option.trial;
+        }
+        if(!trial||trial===hero||raidHands(trial)!==1)continue;
+        const available=ctx.flowSkills(trial),after=score(trial);
+        if(!available.get(spec.skill)?.deity||!spec.skillIds.every(id=>available.has(id))||!after||
+           after.hp<baseline.hp*.95||after.life<baseline.life*.95||
+           mode==="raid"&&baseline.dr>=.6-1e-9&&after.dr<.6-1e-9||
+           after.value<=current.value+Math.log(1.01)||best&&after.value<=best.after.value)continue;
+        best={trial,after,pair};
+      }
+      if(best){
+        for(const item of old)used?.delete(item.uid);
+        hero.inventory=best.trial.inventory;hero.equipped=best.trial.equipped;current=best.after;
+        for(const slot of slots)used?.add(hero.equipped[slot]);
+        notes.push("雙刀整組改用 "+best.pair.map(id=>ctx.gearName?.(id)||"#"+id).join(" ＋ "));
+      }
+    }
+  }
   // Each candidate receives the same sockets; use the original whole-outfit
   // survival floor, not an accumulating 5% loss at each slot.
   for(const slot of SLOTS){
     const uid=hero.equipped[slot],old=hero.inventory.find(x=>x.uid===uid),def=ctx.itemsRegistry[old?.itemId];
     if(!old||!def||old.locked||old.unid||old.tier!==4||old.quality!==5||!Array.isArray(old.cards))continue;
-    if(slot==="weapon"&&(manualWeapon||fixedLoadoutWeapon(jobEntry,mode)||job==="assassin_cross"&&mode==="raid"))continue;
+    if(slot==="weapon"&&(manualWeapon||dual||!spec.verifiedGear&&(fixedLoadoutWeapon(jobEntry,mode)||job==="assassin_cross"&&mode==="raid")))continue;
     if(slot==="shield"&&def.slot==="weapon")continue;
-    if(slot==="head_mid"&&mode==="boss"&&spec.gear.head_mid?.[0]===5090)continue;
-    if(slot==="head_low"&&job==="assassin_cross"&&mode==="clear")continue;
+    if(!spec.verifiedGear&&slot==="head_mid"&&mode==="boss"&&spec.gear.head_mid?.[0]===5090)continue;
+    if(!spec.verifiedGear&&slot==="head_low"&&job==="assassin_cross"&&mode==="clear")continue;
     const ids=[...new Set(hero.inventory.filter(x=>x.itemId!==old.itemId&&catalog.has(x.itemId)&&!x.locked&&!x.unid&&x.tier===4&&x.quality===5).map(x=>x.itemId))];
     let best=null;
     for(const id of ids){
       const candidate=ctx.itemsRegistry[id];
-      if(!candidate||candidate.slot!==def.slot||def.slot==="weapon"&&(candidate.wtype!==def.wtype||ctx.twoHand?.(candidate)!==ctx.twoHand?.(def))||
+      if(!candidate||candidate.slot!==def.slot||slot==="weapon"&&job==="sniper"&&!sniperBow(ctx,id)||def.slot==="weapon"&&(!spec.verifiedGear&&candidate.wtype!==def.wtype||ctx.twoHand?.(candidate)!==ctx.twoHand?.(def))||
          ctx.canUseWeapon&&!ctx.canUseWeapon(hero,candidate))continue;
       const pool=ctx.gearRules.pool(id,hero.job,4).map(canonicalSkill);
       const preferred=[spec.skill,...spec.skillIds].find(k=>pool.includes(k));
@@ -2904,8 +3005,7 @@ export function syncFlowBag(ctx,hero,account,active){
   const bag={...account.kafraBag}, prior=bag.byHero?.[hero.id]??bag.gear??[];
   const carried=new Set(prior), pool=new Map(), selected=new Set(), added=[];
   const register=x=>{
-    if(!x.uid||blocked.has(x.uid)||x.owner&&x.owner!==hero.id||x.unid||x.tier!==4||x.quality!==5||
-       !x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04))return;
+    if(!x.uid||blocked.has(x.uid)||x.owner&&x.owner!==hero.id||x.unid||x.tier!==4||x.quality!==5)return;
     for(const a of x.affixes){
       const skill=affixId(a);
       if(!skill||!(a.value>=.2))continue;
@@ -2916,8 +3016,20 @@ export function syncFlowBag(ctx,hero,account,active){
   };
   hero.inventory.forEach(register);
   const order=x=>worn.has(x.uid)?0:carried.has(x.uid)?1:2;
-  const canIssue=ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const presets=Object.entries(job.modes).map(([mode,spec])=>flowWeapons(mode===ctx.equipMode?ctx:{...ctx,pendingWeapons:null},hero,job.id,mode,classAffixes(job.id,mode,spec)).spec);
+  const canIssue=!active?.verifiedGear&&ctx.makeOwnerItem&&readPref("flowSupply",true);
+  const presets=Object.keys(job.modes).map(mode=>{
+    const c=mode===ctx.equipMode?ctx:{...ctx,pendingWeapons:null};
+    const shown=fullVerifiedEntry(c,stageBuild(mode==="raid"&&job.id==="assassin_cross"?raidVariant(job,pickRaid(hero,c.cardSelections?.["assassin_cross/raid"],c)):job,mode,c.raidStage),mode,hero);
+    const spec=flowWeapons(c,hero,job.id,mode,classAffixes(job.id,mode,shown.modes[mode])).spec;
+    const proof=verifiedRow(c,shown,mode,spec);
+    if(!proof)return spec;
+    const slots=Object.entries(proof.gear);
+    return {...spec,skill:proof.focus,deity:proof.deity,skillIds:proof.skills.slice(),
+      primaryStats:proof.primary.slice(),secondaryStats:proof.secondary.slice(),
+      gear:{...spec.gear,...Object.fromEntries(slots.map(([slot,it])=>[slot,[it.id]]))},
+      slotAffixes:Object.fromEntries(slots.map(([slot,it])=>[slot,[it.affix]])),
+      inactiveAffixes:slots.filter(([,it])=>it.inactive).map(([slot])=>slot)};
+  });
   for(const spec of [...presets,...(active?[active]:[])]){
     const used=new Set();
     for(const [slot,ids] of Object.entries(spec.gear)){
@@ -2926,9 +3038,9 @@ export function syncFlowBag(ctx,hero,account,active){
       if(!id||!skill||!def||!(def.slot===(ITEM_SLOT[slot]??slot)||slot==="shield"&&def.slot==="weapon"))continue;
       if(skill!=="basic"&&((!spec.skillIds.includes(skill)&&!spec.allowInactiveAffix&&!spec.inactiveAffixes?.includes(slot))||!ctx.gearRules.pool(id,hero.job,4).includes(skill)))continue;
       const score=x=>(x.refine||0)+(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?30:spec.secondaryStats.includes(a.stat)?10:0),0);
-      const options=pool.get(id+"."+skill)||[];
+      const options=(pool.get(id+"."+skill)||[]).filter(x=>spec.verifiedGear||x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04));
       let item=options.filter(x=>!used.has(x.uid)).sort((a,b)=>order(a)-order(b)||score(b)-score(a))[0];
-      if(!item&&canIssue){
+      if(!item&&canIssue&&!spec.verifiedGear){
         item=issueFlowItem(ctx,hero,id,skill,spec,added);
         if(item)register(item);
       }
@@ -2958,7 +3070,7 @@ function issueFlowItem(ctx,target,itemId,skill,spec,added){
 // Issue only the canonical catalog item, never arbitrary IDs from a saved plan.
 export function supplyGear(ctx,target,spec,account) {
   const added=[];
-  if(!ctx.isOwner||!ctx.makeOwnerItem||!ctx.gearRules||!ctx.itemsRegistry||!readPref("flowSupply",true))return added;
+  if(spec.verifiedGear||!ctx.isOwner||!ctx.makeOwnerItem||!ctx.gearRules||!ctx.itemsRegistry||!readPref("flowSupply",true))return added;
   const seen=new Map(),claimed=new Set(account.unlocks||[]);
   for(const [slot,ids] of Object.entries(spec.gear)){
     if(slot==="shield"&&spec.twoHand)continue;
@@ -2978,6 +3090,7 @@ export function supplyGear(ctx,target,spec,account) {
 }
 export function notifySupply(ctx,hero,gear,delivered){
   if(ctx.preview||(!gear.length&&!delivered.size))return;
+  if(ctx.afterSave)return ctx.afterSave(live=>notifySupply(live,hero,gear,delivered));
   const lines=[...gear,...Array.from(delivered,([id,n])=>(ctx.cardName?.(id)||"#"+id)+" ×"+n)];
   try{
     const key="leiji.delivery.v1."+hero.id,store=ctx.storage??globalThis.localStorage;
@@ -3286,7 +3399,84 @@ function trainingPlan(ctx,rec,spec,base,reviewed=false){
 }
 
 
+// Native writes await IndexedDB. Previews and synchronous test adapters stay synchronous.
+function publishLoadout(target, source) {
+  for (const key of Object.keys(target)) if (!Object.hasOwn(source,key)) delete target[key];
+  Object.assign(target,source);
+}
+function withLoadoutDraft(ctx,target,run) {
+  if (!target || ctx.preview || ctx.inLoadoutDraft) return run(ctx,target);
+  const commit=ctx.beginLoadout?.(target);
+  if(ctx.beginLoadout && typeof commit!=="function")throw Error("無法確認存檔版本");
+  const draft=structuredClone(target), events=[], writes=new Map();
+  const store=ctx.storage??globalThis.localStorage;
+  const session=ctx.session && {...ctx.session,plan:structuredClone(ctx.session.plan),
+    flowLast:structuredClone(ctx.session.flowLast)};
+  let staged,stock,ready=false;
+  const safe={...ctx,inLoadoutDraft:true,session,refreshInventory:null,
+    trace:ctx.trace && {...ctx.trace},bagReady:()=>{ready=true},
+    afterSave:fn=>events.push(fn),
+    refreshAvatar:id=>events.push(()=>ctx.refreshAvatar?.(id)),
+    storage:{
+      getItem:key=>writes.has(key)?writes.get(key):store?.getItem?.(key)??null,
+      setItem:(key,value)=>writes.set(key,String(value)),removeItem:key=>writes.set(key,null)
+    },
+    readAccount:()=>structuredClone(stock??=structuredClone(ctx.readAccount?.()??{})),
+    saveCharacterWithStash:(hero,account)=>{
+      if(staged||hero.id!==target.id)throw Error("配裝提交對象錯誤或重複提交");
+      staged={hero,account};
+      return true;
+    }
+  };
+  const result=run(safe,draft);
+  if(!staged || result===false){
+    if(ctx.trace)Object.assign(ctx.trace,safe.trace);
+    if(ready)ctx.bagReady?.();
+    return result;
+  }
+  const {hero,account}=staged;
+  if(ctx.includeSeals && result.flow && ctx.stageSeals){
+    const spec=result.flow;
+    result.seals=ctx.stageSeals(hero,spec,result.history,ctx.includeSeals,ctx.scoringParty);
+  }
+  const complete=ok=>{
+    if(ok===false || (commit && ok!==true))throw Error("配裝儲存失敗，請檢查裝置空間後重試。");
+    publishLoadout(target,hero);
+    if(session){
+      if(session.plan)Object.assign(ctx.session.plan,session.plan);
+      for(const key of ["flowLast","lastStatReview"])if(key in session)ctx.session[key]=session[key];
+    }
+    if(ctx.trace)Object.assign(ctx.trace,safe.trace);
+    if(ready)events.push(()=>ctx.bagReady?.());
+    // Preferences and UI are downstream of durable progress. Never retry the
+    // item purchase when only a secondary preference failed.
+    const report=error=>{
+      if(typeof result==="object"&&result)result.syncFailed=true;
+      if(ctx.trace)ctx.trace.syncFailed=true;
+      console.warn("配裝已儲存，部分顯示或偏好未同步",error);
+    };
+    for(const [key,value] of writes)try{
+      if(value===null)store.removeItem(key);else store.setItem(key,value);
+    }catch(error){report(error)}
+    for(const fn of events)try{fn(ctx)}catch(error){report(error)}
+    return result;
+  };
+  if(commit)return Promise.resolve(commit(target,hero,account)).then(complete);
+  // Compatibility with synchronous adapters whose revision is keyed by identity.
+  const original={...target};
+  const restore=error=>{publishLoadout(target,original);throw error};
+  try{
+    publishLoadout(target,hero);
+    const ack=ctx.saveCharacterWithStash(target,account);
+    if(ack?.then){publishLoadout(target,original);return Promise.resolve(ack).then(complete)}
+    return complete(ack);
+  }catch(error){return restore(error)}
+}
+
 export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
+  return withLoadoutDraft(ctx,hero,(safe,draft)=>adjustTrainingInner(safe,draft,stage,diff,raid));
+}
+function adjustTrainingInner(ctx,hero,stage,diff,raid){
   const meta=ctx.trace;
   if(meta)meta.note="未套用相符的內建流派";
   if(meta&&(!trainingLearningEnabled()||!readPref("autoSockets",true)))meta.note="連戰自動調整或實戰校準已關閉";
@@ -3305,11 +3495,23 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }
   let job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId);
   const mode=rec?.mode;
+  const optionalKey=job?.id+"/"+mode,optionalPlan=ctx.session?.plan;
+  const chosenVerifiedOption=rec?.manualPick&&measuredChoices(optionalKey,rec.raidStage).find(({row})=>
+    rec.skill===row.focus&&rec.deity===row.deity&&sameSkills({ ...rec,focus:rec.skill },row));
+  if(chosenVerifiedOption){
+    if((mode==="raid"&&((rec.raidStage||"abyss_03")!==stage||optionalPlan?.stage&&optionalPlan.stage!==stage))||
+      !sameSkills(optionalPlan,chosenVerifiedOption.row)||ctx.session?.manualSkills||optionalPlan.editedSkills){
+      if(meta)meta.note="關卡或手動技能已變更，保留目前配裝，請至配裝 NPC 確認。";
+      return false;
+    }
+    ctx={...ctx,skillChoices:{...ctx.skillChoices,[optionalKey]:chosenVerifiedOption.value}};
+  }
+  if(job?.id==="sniper"&&(!sniperBow(ctx,hero.inventory?.find(i=>i.uid===hero.equipped?.weapon)?.itemId)||hero.equipped?.shield)){if(meta)meta.note="神射手三大流派限定弓，請先重新套用弓配置；保留目前手動裝備";return false;}
   if(mode==="raid")ctx={...ctx,raidStage:stage,flowStage:stage,raidTier:diff.raid};
   job=stageBuild(job,mode,stage);let base=job?.modes[mode];
   if(!base || !rec.gearSkill || resolveLoadoutJobId(hero)!==job.id)return false;
   if(venomFlow(job.id,mode)&&raidHands(hero)!==1){
-    if(meta)meta.note="請先套用雙長柄短劍毒刃流";
+    if(meta)meta.note="請先套用合法雙刀毒刃流";
     return false;
   }
   const squad=activeParty(hero,mode,ctx);
@@ -3342,7 +3544,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
             ctx.saveCharacterWithStash(c,a);
           }},job,mode,copy);
         const spec=result.flow;
-        Object.assign(hero,copy);
+        publishLoadout(hero,copy);
         const patch={skills:spec.skillIds.slice(),slots5:spec.slots5.slice(),focus:spec.skill,deity:spec.deity};
         Object.assign(p,patch);ctx.session.flowLast=patch;
         try{
@@ -3357,29 +3559,75 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
         if(meta)Object.assign(meta,{spec,history:raidHistory,job:job.name,difficulty,note:next?"切換預設雙短劍毒刃（同關卡／難度／隊伍比較）":"依近期通關與死亡紀錄試用拳刃備選"});
         return true;
       }catch(err){
-        if(meta)meta.note="替代武器未能套用，保留現用配置並核對技能寶石 · "+err.message;
-        job=stageBuild(raidVariant(job,current),mode,stage);base=job.modes.raid;
+        // No fall-through with a partially prepared weapon switch.
+        if(meta)meta.note="替代武器未能套用 · "+err.message;
+        throw err;
       }
     }
+  }
+  const currentDefault=fullVerifiedEntry(ctx,job,mode,hero),candidate=currentDefault?.modes?.[mode];
+  if(candidate?.verifiedGear&&candidate.skill===ctx.session?.plan?.focus&&
+     candidate.skillIds.every(id=>ctx.session.plan.skills?.includes(id))&&
+     candidate.skillIds.length===ctx.session.plan.skills?.length&&
+     rec.skill===candidate.skill&&rec.deity===candidate.deity&&
+     (!rec.manualPick||chosenVerifiedOption)&&ctx.flowSkills?.(hero)?.get(candidate.skill)?.deity&&
+     candidate.skillIds.every(id=>ctx.flowSkills(hero).has(id))&&
+     ctx.twoHand?.(ctx.itemsRegistry[hero.inventory.find(i=>i.uid===hero.equipped.weapon)?.itemId])===candidate.twoHand){
+
+    job=currentDefault;base=candidate;
   }
   const history=cardHistory(ctx,hero,job.id,mode).find(row=>row.key===key);
   const manualRaid=ctx.session?.plan&&!managedSkills(ctx,rec,base);
   let spec=flowWeapons(ctx,hero,job.id,mode,manualRaid?base:learnFlow(ctx,hero,job,mode,history)).spec;
-  if(manualRaid){const p=ctx.session.plan;spec={...spec,skillIds:p.skills,skill:p.focus||base.skill,deity:p.deity||base.deity}}else if(ctx.session?.plan)spec=rankedFlow(ctx,hero,job,mode,spec,true);
-  if(ctx.gearRules&&ctx.flowSkills&&ctx.session?.plan&&(mode==="boss"||mode==="raid"||mode==="clear"&&rec.manualPick)){
-    if(mode==="boss"){if(!bossFocusIds(job.id).includes(spec.skill)||spec.deity!==spec.skill)return false;spec={...spec,bossKit:true,cooldownOnly:true}}
+  const runningPlan=ctx.session?.plan,proof=runningPlan&&verifiedRow(ctx,job,mode,spec);
+  // A new measured website/NPC default does not automatically replace a
+  // previously equipped whole kit during a running AFK session. Keep its
+  // actual focus and stat opt-in until the player applies the new preset.
+  const keepApplied=proof&&rec.skill&&rec.skill!==proof.focus&&runningPlan.focus===rec.skill&&runningPlan.deity===rec.deity;
+  const usePlan=()=>({...spec,skillIds:runningPlan.skills.slice(),skill:runningPlan.focus||base.skill,deity:runningPlan.deity||base.deity,verifiedDefault:false});
+  if(manualRaid||keepApplied)spec=usePlan();
+  else if(runningPlan)try{spec=rankedFlow(ctx,hero,job,mode,spec,true)}
+  catch(e){
+    const allowed=ctx.flowSkills?.(hero);
+    if(!allowed?.get(runningPlan.focus)?.deity||!waveSkillLimit(runningPlan.skills)||!runningPlan.skills.every(id=>allowed.has(id))){
+      if(meta)meta.note=e.message;return false;
+    }
+    spec=usePlan();
+  }
+  if(ctx.gearRules&&ctx.flowSkills&&ctx.session?.plan&&(mode==="boss"||mode==="raid"||mode==="clear"&&(rec.manualPick||spec.verifiedDefault))){
+    if(mode==="boss"){if((!spec.verifiedGear&&!bossFocusIds(job.id).includes(spec.skill))||spec.deity!==spec.skill)return false;spec={...spec,bossKit:true,cooldownOnly:true}}
     try{spec=bindKit(ctx,hero,spec,job.id,mode)}catch(e){if(meta)meta.note=e.message;return false}
+    if(spec.verifiedGear){
+      const inactive=[];
+      for(const [slot,uid] of Object.entries(hero.equipped)){
+        const item=hero.inventory.find(i=>i.uid===uid);
+        if(!item)continue;
+        const pool=nativeAffixPool(ctx,item.itemId,hero.job,4);
+        const actual=item.affixes?.find(a=>a.value===.2&&pool.includes(affixId(a)));
+        if(actual){const id=affixId(actual);spec.slotAffixes[slot]=[id];if(!spec.skillIds.includes(id))inactive.push(slot)}
+      }
+      spec.inactiveAffixes=inactive;
+      spec.gearSkill=spec.slotAffixes.weapon?.[0]||spec.gearSkill;
+      spec.weaponSkills=spec.slotAffixes.weapon||spec.weaponSkills;
+      spec.gearSkills=spec.slotAffixes.armor||spec.gearSkills;
+    }
   }
   if(mode!=="boss"&&ctx.session?.plan){
     spec=waveYellow(ctx,hero,spec,mode,history);
   }
-  if(mode!=="boss"&&ctx.flowSkills&&ctx.session?.plan)spec=compatibleWaveKit(ctx,hero,job.id,mode,spec,false);
+  if(ctx.flowSkills&&ctx.session?.plan)spec=compatibleWaveKit(ctx,hero,job.id,mode,spec,false);
   spec=waveAttributes(ctx,job.id,mode,spec);
   spec=alignFocusJewels(ctx,hero,spec,mode,history);
+  if(spec.verifiedGear&&!history?.n&&exactVerifiedEquipment(hero,spec)&&
+     ctx.session?.plan?.focus===spec.skill&&ctx.session?.plan?.deity===spec.deity&&
+     talentSignature(hero.talents)===talentSignature(spec.verifiedTalents)){
+    if(meta)Object.assign(meta,{spec,note:describeVerifiedResult(hero,spec,ctx.session?.plan)+"，保留原配置"});
+    return false;
+  }
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
-  const craft=!!ctx.legendaryOnly && readPref("autoLegendary",true);
+  const craft=!spec.verifiedGear&&!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const compareCrit=mode!=="boss"||katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>waveCards.includes(id));
@@ -3448,8 +3696,8 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
       if(critGem(gem,spec))orange.push({item,i,slot,k:gem});
     }
   }
-  const allowCards=!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=rescoreGems||compareCrit?{...planCards({...ctx,flowStage:stage,isOwner:allowCards},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const allowCards=spec.verifiedGear?adapt:!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
+  const plan=rescoreGems||compareCrit?{...planCards({...ctx,flowStage:stage,isOwner:allowCards&&!spec.verifiedGear},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
   // Before three samples, leave all unrelated hand-picked cards alone.
   if(!adapt&&(compareCrit||compareFlow))for(const slot of Object.keys(plan)){
     if(compareCrit&&(slot==="acc1"||slot==="acc2"))continue;
@@ -3497,7 +3745,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     if(!allowCards&&worn.includes(4386))plan.armor=worn.slice();
     else {
       if(!allowCards&&!(draft.cards[4386]>0)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
-      plan.armor=allowCards?raidArmor(next).slice(0,worn.length):[4386,...worn.slice(1)];
+      plan.armor=allowCards?(spec.verifiedGear&&next[0]===4386?next:raidArmor(next)).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
   for(const [slot,item] of Object.entries(items)){
@@ -3510,7 +3758,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   }
   for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
-      if(allowCards&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===expectedCardCompound(ctx,slot,item)){
+      if(!spec.verifiedGear&&allowCards&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===expectedCardCompound(ctx,slot,item)){
         draft.cards[id]=1;delivered.set(id,(delivered.get(id)||0)+1);
       }
       if(!id || i>=item.cards.length || item.cards[i]===id || !(draft.cards[id]>0))continue;
@@ -3598,7 +3846,7 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   // Invalidate only the affected Creator review marker so an older opt-in
   // STR allocation can be reviewed once; explicit/manual locks still win.
   const acidReview=["skill-stat-v2",spec.skillIds.slice().sort(),...(job.id==="creator"&&mode==="clear"&&spec.skill==="advanced_acid_bomb"?["creator-hybrid-v1"]:[])];
-  const mark=mode!=="boss"&&auto&&JSON.stringify([key,hero.level,spec.skill,raidHands(hero),history?.style,history?.waveSlow,history?.n>=3&&Math.max(history.deaths||0,history.revives||0)>=history.n*.5,...acidReview]);
+  const mark=auto&&JSON.stringify([key,hero.level,spec.skill,raidHands(hero),history?.style,history?.waveSlow,history?.n>=3&&Math.max(history.deaths||0,history.revives||0)>=history.n*.5,...acidReview]);
   if(mark&&auto?.last&&ctx.statRules&&ctx.stats&&history?.n>=3&&auto.mark!==mark&&ctx.session?.lastStatReview!==mark&&
      ATTRS.every(k=>hero.stats?.[k]===auto.last[k])){
     const allocation=planDynamicStats({...ctx,waveHistory:history},draft,{...job,modes:{...job.modes,[mode]:spec}},mode,auto.limits||{});
@@ -3623,9 +3871,9 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
   const beforeFlowLast=ctx.session?.flowLast;
   if(spec.alternatives||mode==="raid"||skillPolicyFor(job.id,mode)||reviewedFlows.has(job.id+"/"+mode)){
     if(!manualRaid&&!spec.lockedVenom&&!spec.alternatives&&spec.calibration&&mode!=="raid")Object.assign(spec,applySkillPolicy(ctx,draft,job,mode,spec,history));
-    if(mode!=="boss"&&ctx.flowSkills)Object.assign(spec,compatibleWaveKit(ctx,draft,job.id,mode,spec,false));
+    if(ctx.flowSkills)Object.assign(spec,compatibleWaveKit(ctx,draft,job.id,mode,spec,false));
     const choices=ctx.flowSkills?.(draft);
-    if((mode==="boss"?spec.skillIds.length===5&&new Set(spec.skillIds).size===5:waveSkillLimit(spec.skillIds))&&[spec.skill,spec.deity].every(id=>spec.skillIds.includes(id))&&
+    if(waveSkillLimit(spec.skillIds)&&[spec.skill,spec.deity].every(id=>spec.skillIds.includes(id))&&
        spec.skillIds.every(id=>choices?.has(id))){
       trainingPlan(ctx,rec,spec,base,true);
       if(meta&&!meta.manual&&spec.calibration?.skillReason)meta.note+=" · "+spec.calibration.skillReason;
@@ -3647,11 +3895,22 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
     changed ||= settled.changed>0;
     const gearNote=reviewManagedEquipment({...ctx,flowStage:stage},draft,job.id,mode,final,profile,history);
     if(gearNote){changed=true;if(meta)meta.note+=" · "+gearNote}
+    if(restoreVerifiedGemPlacement(ctx,draft,job,mode,final,history,stock)>0)changed=true;
     if(final.slotAffixes)try{verifyKit(ctx,draft,final)}catch(error){
       if(beforePlan&&ctx.session?.plan){Object.assign(ctx.session.plan,beforePlan);ctx.session.flowLast=beforeFlowLast}
       if(meta)meta.note=error.message;return false;
     }
-    if(meta)meta.spec=final;
+    if(meta){meta.spec=final;const verifiedNote=describeVerifiedResult(draft,final,ctx.session?.plan);if(verifiedNote)meta.note+=" · "+verifiedNote;}
+  }
+  if(spec.verifiedGear&&Object.entries(hero.equipped).some(([slot,uid])=>{
+    const old=hero.inventory.find(i=>i.uid===uid);
+    if(!old?.locked)return false;
+    const next=draft.inventory.find(i=>i.uid===uid);
+    return draft.equipped[slot]!==uid||JSON.stringify(old)!==JSON.stringify(next);
+  })){
+    if(beforePlan&&ctx.session?.plan){Object.assign(ctx.session.plan,beforePlan);ctx.session.flowLast=beforeFlowLast}
+    if(meta)meta.note="鎖定裝備保留，取消本次自動調整";
+    return false;
   }
   if(!changed && !rolls.size && !assignedStats){ctx.bagReady?.();return false;}
   // A preliminary allocation can be undone by the final pass. Skip a no-op save.
@@ -3677,10 +3936,17 @@ export function adjustTrainingSockets(ctx,hero,stage,diff,raid=false){
 }
 
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
+  return withLoadoutDraft(ctx,target,(safe,draft)=>applyBuiltInLoadoutInner(safe,jobEntry,mode,draft));
+}
+function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   const variant=target&&jobEntry.id==="assassin_cross"&&mode==="raid"
     ?ctx.confirmedHands??ctx.raidVariant??pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;
   if(variant!=null)jobEntry=raidVariant(jobEntry,variant);
-  jobEntry=stageBuild(jobEntry,mode,ctx.raidStage||ctx.flowStage);
+  jobEntry=fullVerifiedEntry(ctx,stageBuild(jobEntry,mode,ctx.raidStage||ctx.flowStage),mode,target);
+  if(target&&jobEntry.id==="sniper"){
+    const key=weaponKey(target,"sniper",mode),wanted=ctx.pendingWeapons?.[key]??savedWeapon(ctx,key);
+    if(wanted!=="auto"&&!sniperBow(ctx,Number(wanted)))throw Error("神射手僅允許弓，請先重新選擇流派武器。已保留原配裝。");
+  }
   const handChoice=target&&jobEntry.id==="assassin_cross"&&mode==="raid"?raidWeapon(ctx,target):"auto";
   const history=ctx.raidVariant!=null?ctx.raidHistory:target?selectedHistory(ctx,target,jobEntry.id,mode):null;
   const selection=flowWeapons(ctx,target,jobEntry.id,mode,learnFlow(ctx,target,jobEntry,mode,history));
@@ -3698,7 +3964,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     planTalents(ctx,jobEntry,copyClear?"clear":mode,trial);
     Object.assign(spec,bindKit(ctx,trial,rankedFlow(ctx,trial,jobEntry,mode,spec,false),jobEntry.id,mode));
   }
-  if(mode!=="boss")Object.assign(spec,waveAttributes(ctx,jobEntry.id,mode,spec));
+  Object.assign(spec,waveAttributes(ctx,jobEntry.id,mode,spec));
   if (ctx.inventorySkillsFor) {
     const issues = validateRecommendation(ctx,linked?{...jobEntry,modes:{...jobEntry.modes,[mode]:spec}}:jobEntry,mode,target);
     if (issues.length) throw Error("攻略資料不符，已取消換裝：" + issues.join("、"));
@@ -3712,17 +3978,20 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   const reserve=syncFlowBag({...ctx,equipMode:mode},target,supplyAccount,spec);
   const added=reserve?.added??supplyGear(ctx,target,spec,supplyAccount);
   const previous = { ...target.equipped };
+  if(spec.verifiedGear&&spec.twoHand&&target.inventory.find(x=>x.uid===previous.shield&&x.locked))
+    throw Error("副手裝備已鎖定，請保留目前武器或先解除鎖定。");
   const equipped = {};
   let weaponNotice = "";
   let equippedCount = 0;
   const missingSlots = [];
   const cooldownRejectedSlots = [];
+  const actualVerifiedAffixes={};
 
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
     const dualOffhand = slot === "shield" && (spec.gear.shield ?? []).some(id => ctx.itemsRegistry[id]?.slot === "weapon");
     const expectedItemSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
-    const fixed = slot === "head_mid" && mode === "boss" && spec.gear.head_mid?.[0] === 5090
+    const fixed = spec.verifiedGear?null:slot === "head_mid" && mode === "boss" && spec.gear.head_mid?.[0] === 5090
       ? {id:5090,name:"哥布靈首領面具"} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear"].includes(mode)
       ? {id:2288,name:"整人面具"} : venomSpec(spec)&&slot==="shield" ? {id:spec.gear.shield[0],name:ctx.gearName?.(spec.gear.shield[0])||"長柄短劍"}
       : slot === "weapon" && (selection.choice||fixedLoadoutWeapon(jobEntry, mode,handChoice));
@@ -3731,18 +4000,38 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       if (reserve && (reserve.blocked.has(item.uid)||item.unid||item.owner&&item.owner!==target.id))return false;
       if (fixed && item.itemId !== fixed.id) return false;
       if (usedUids.has(item.uid)) return false;
+      if(spec.verifiedGear){
+        const locked=target.inventory.find(x=>x.uid===target.equipped[slot]&&x.locked);
+        if(locked&&locked.uid!==item.uid||item.locked&&target.equipped[slot]!==item.uid)return false;
+      }
+      if(jobEntry.id==="sniper"&&slot==="weapon"&&!sniperBow(ctx,item.itemId))return false;
+      if(spec.verifiedGear&&slot==="weapon"&&(ctx.twoHand?.(ctx.itemsRegistry[item.itemId])!==!!spec.twoHand||
+         !ctx.canUseWeapon?.(target,ctx.itemsRegistry[item.itemId])||spec.skillIds.some(id=>{
+           const skill=ctx.skillRegistry?.[id],weapon=ctx.itemsRegistry[item.itemId];
+           return skill?.weapons&&!skill.weapons.includes(weapon?.wtype)||skill?.needsShield&&spec.twoHand;
+         })))return false;
+      if(spec.verifiedGear&&dualOffhand&&(!ctx.canUseWeapon?.(target,ctx.itemsRegistry[item.itemId])||ctx.twoHand?.(ctx.itemsRegistry[item.itemId])))return false;
+      if(spec.verifiedGear&&jobEntry.id==="assassin_cross"&&venomSpec(spec)&&["weapon","shield"].includes(slot)&&!verifiedDualIds.has(item.itemId))return false;
       const def = ctx.itemsRegistry[item.itemId];
       if (!def || def.slot !== expectedItemSlot) return false;
       if (!reserve && ctx.unequipHolder(target, item.uid)) return false;
       return true;
     });
 
-    const allowed = slotSkills(spec,slot).map(canonicalSkill);
-    const match = item => item.affixes?.find(af => allowed.includes(affixId(af)));
+    const allowed = [...new Set([...slotSkills(spec,slot).map(canonicalSkill),
+      ...(spec.verifiedGear?[spec.skill,...spec.skillIds,"basic"]:[])])];
+    const match = item => {
+      const rows=item.affixes||[];
+      if(!spec.verifiedGear)return rows.find(af=>allowed.includes(affixId(af)));
+      const pool=nativeAffixPool(ctx,item.itemId,target.job,4);
+      return allowed.map(id=>rows.find(a=>affixId(a)===id&&a.value===.2&&pool.includes(id))).find(Boolean)
+        ||rows.find(a=>a.value===.2&&pool.includes(affixId(a)));
+    };
     const skillCandidates = candidates.filter(item => {
       if (item.tier !== 4 || item.quality !== 5) return false;
       const af = match(item);
       if (!af) return false;
+      if (spec.verifiedGear&&af.value!==.2)return false;
       if (af.stat === "basic") return af.value === .2;
       return !ctx.gearRules || ctx.gearRules.pool(item.itemId,target.job,4).includes(affixId(af));
     });
@@ -3777,6 +4066,11 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
+        if(spec.verifiedGear?.[slot]){
+          s+=(item.refine||0)*20;
+          for(const roll of spec.verifiedGear[slot].roll||[])
+            if(item.affixes?.some(a=>a.stat===roll.stat&&Number(a.value)>=roll.value))s+=180;
+        }
         const skillAf = match(item);
         if (skillAf) s += 500 + Math.round((skillAf.value ?? 0) * 1000);
         if (item.affixes?.some(af => af.stat === "cd")) s += 60;
@@ -3789,8 +4083,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         }
         return s;
       };
-      const priority = item => allowed.indexOf(affixId(match(item)));
-      const preferred = (slot==="head_top"&&preferredIds[0]===5013 || slot==="shield"&&preferredIds[0]===2110 ||
+      const priority = item => {const index=allowed.indexOf(affixId(match(item)));return index<0?allowed.length:index};
+      const preferred = spec.verifiedGear?preferredIds[0]:(slot==="head_top"&&preferredIds[0]===5013 || slot==="shield"&&preferredIds[0]===2110 ||
         slot==="shoes"&&preferredIds[0]===2418 || slot==="acc2"&&mode==="boss"&&preferredIds[0]===2678)
         ? preferredIds[0] : priorityArmor[jobEntry.id+"/"+mode]?.[slot];
       if (preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
@@ -3809,6 +4103,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
       continue;
     }
     usedUids.add(chosen.uid);
+    if(spec.verifiedGear)actualVerifiedAffixes[slot]=affixId(match(chosen));
     equippedCount++;
     if (slot === "weapon" && preferredIds.length && !preferredIds.includes(chosen.itemId)) {
       const action = previous.weapon === chosen.uid ? "保留原武器" : "改用背包替代武器";
@@ -3820,10 +4115,10 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const gearSkillName = [...new Set(missingSlots.map(slot =>
       slotSkills(spec,slot).map(skill => skill === "basic" ? "普通攻擊" :
         SKILL_ZH[canonicalSkill(skill)] || ctx.skillName?.(skill) || skill).join("／")))].join("、");
-    const cooldownNote = cooldownRejectedSlots.length
+    const cooldownNote = !spec.verifiedGear&&cooldownRejectedSlots.length
       ? `另因缺少 +4% 冷卻縮減詞條而排除：${cooldownRejectedSlots.map(slot => SLOT_LABELS[slot] || slot).join("、")}。`
       : "";
-    const error = new Error(`背包缺少符合「T4 聖物＋${gearSkillName}＋+4% 冷卻縮減」的裝備：${labels}。主／次要屬性詞條僅作優先排序，不是必備條件。${cooldownNote}已取消整套套用並取消換裝，原裝備與設定保留。`);
+    const error = new Error(`背包缺少符合「T4 聖物＋${gearSkillName}${spec.verifiedGear?" ＋20%":"＋+4% 冷卻縮減"}」的裝備：${labels}。其他詞條僅作優先排序，不是必備條件。${cooldownNote}已取消整套套用並取消換裝，原裝備與設定保留。`);
     error.code = "loadout-missing-required-gear";
     error.missingSlots = missingSlots.slice();
     throw error;
@@ -3842,6 +4137,13 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   }
   if(ctx.flowSkills&&ctx.skillRegistry)Object.assign(spec,rankedFlow(ctx,target,jobEntry,mode,spec,true));
   if(linked)Object.assign(spec,bindKit(ctx,target,spec,jobEntry.id,mode));
+  if(spec.verifiedGear){
+    spec.slotAffixes=Object.fromEntries(Object.entries(actualVerifiedAffixes).map(([s,id])=>[s,[id]]));
+    spec.inactiveAffixes=Object.entries(actualVerifiedAffixes).filter(([,id])=>id!=="basic"&&!spec.skillIds.includes(id)||id==="basic"&&!spec.skillIds.includes("basic")).map(([s])=>s);
+    spec.gearSkill=spec.slotAffixes.weapon?.[0]||spec.gearSkill;
+    spec.weaponSkills=spec.slotAffixes.weapon||spec.weaponSkills;
+    spec.gearSkills=spec.slotAffixes.armor||spec.gearSkills;
+  }
   if(ctx.skillJewels?.lookup&&spec.skillIds?.includes(spec.skill))Object.assign(spec,alignFocusJewels(ctx,target,spec,mode,history));
   // 3. Socket recommended cards & jewels (auto-deliver missing cards/jewels for owner)
   const deliveredCards = new Map();
@@ -3854,13 +4156,13 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   let alreadyJewels = 0;
   let noRecipe=false;
   const openSockets = [];
-  const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
+  const {account,take,materialShortage} = jewelSupply(spec.verifiedGear?{...ctx,loadoutJeweler:null}:ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
   const restoreUnfilled=rememberJewels(ctx,target);
 
   // Defer DR until every card and talent is in place. Count only actual socketed quality.
   const pendingGreen=[];
-  const flexibleGreen=(slot,k)=>ctx.stats && ["weapon","shield","acc1","acc2"].includes(slot) && k?.startsWith("g.");
+  const flexibleGreen=(slot,k)=>!spec.verifiedGear&&ctx.stats && ["weapon","shield","acc1","acc2"].includes(slot) && k?.startsWith("g.");
   const pendingOrange = [];
   const pendingDR = [];
   let hpSwaps = 0;
@@ -3868,7 +4170,8 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const item = target.inventory.find(candidate => candidate.uid === equipped[slot]);
     const allowed = slotSkills(spec,slot).map(canonicalSkill);
     const actualSkill = item?.affixes?.map(affixId).find(id => allowed.includes(id));
-    return raidBlue(recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, actualSkill),slot,mode,jobEntry.id,history);
+    const desired=recommendedJewelsForSlot(spec, mode, slot, ctx.skillJewels, actualSkill);
+    return spec.verifiedGear?desired:raidBlue(desired,slot,mode,jobEntry.id,history);
   };
 
   const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);
@@ -3876,16 +4179,30 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const armor=target.inventory.find(item=>item.uid===target.equipped.armor);
     if((!ctx.preview||armor)&&(!armor?.cards?.length||ctx.cardsRegistry?.[4386]?.compound!=="armor"))throw Error("特殊副本護甲需要可用的迪塔勒泰晤勒斯卡槽，已取消換裝。");
   }
+  if(spec.verifiedGear&&Object.entries(equipped).some(([slot,uid])=>{
+    const item=target.inventory.find(x=>x.uid===uid);
+    return item?.locked&&(JSON.stringify(item.cards)!==JSON.stringify(planned[slot])||
+      JSON.stringify(item.jewels)!==JSON.stringify(desiredJewelsForSlot(slot)));
+  }))throw Error("鎖定裝備的卡片或寶石與推薦不同，已保留原配置。");
   const changes=[];
   for(const [slot,row] of Object.entries(planned))row.forEach((id,i)=>{
     if(id!==spec.cards[slot]?.[i])changes.push((SLOT_LABELS[slot]||slot)+" "+(ctx.cardName?.(id)||"#"+id));
   });
   let cardNote=profile.label+" · "+(history?history.label:"均衡配卡")+(changes.length?" · 建議 "+changes.join("、"):" · 沿用預設卡片");
+  if(spec.verifiedGear){
+    const fallback=Object.entries(spec.verifiedGear).filter(([slot,g])=>{
+      const item=target.inventory.find(i=>i.uid===equipped[slot]);
+      return !item||item.itemId!==g.id||item.refine!==10||!g.roll.every(r=>item.affixes?.some(a=>a.stat===r.stat&&a.value===r.value))||
+        actualVerifiedAffixes[slot]!==g.affix;
+    }).map(([slot])=>SLOT_LABELS[slot]||slot);
+    if(fallback.length)cardNote+=" · 庫存合法替代（不等同完整實測配置）："+fallback.join("、");
+    if(spec.inactiveAffixes?.length)cardNote+=" · 無主攻加成的合法備用詞條："+spec.inactiveAffixes.map(s=>SLOT_LABELS[s]||s).join("、");
+  }
   releaseSockets(ctx,target,previous,stashJewels,(slot,uid,item) => {
     const keys = desiredJewelsForSlot(slot);
     const holes = ctx.jewelHoles?.(item.tier,item.quality) ?? 0;
     const usable = holes && keys.length && keys.every(k => !ctx.parseJewel || ctx.parseJewel(k));
-    return [planned[slot] ?? [], usable ? keys.slice(0,holes).map(k => ctx.stats && (k === "b.dr.4" || critGem(k,spec) || flexibleGreen(slot,k)) ? null : k) : null];
+    return [planned[slot] ?? [], usable ? keys.slice(0,holes).map(k => !spec.verifiedGear&&ctx.stats && (k === "b.dr.4" || critGem(k,spec) || flexibleGreen(slot,k)) ? null : k) : null];
   });
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
@@ -3905,7 +4222,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
         const cardDef = ctx.cardsRegistry[cid];
         if (!cardDef || cardDef.compound !== expectedCompound) continue;
         if ((target.cards[cid] ?? 0) <= 0) {
-          if (ctx.isOwner && readPref("flowSupply",true)) {
+          if (!spec.verifiedGear&&ctx.isOwner && readPref("flowSupply",true)) {
             target.cards[cid] = (target.cards[cid] ?? 0) + 1;
             deliveredCards.set(cid, (deliveredCards.get(cid) ?? 0) + 1);
           } else {
@@ -3933,11 +4250,11 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
           pendingGreen.push({item,i,want});
           continue;
         }
-        if(ctx.stats && critGem(want,spec)){
+        if(!spec.verifiedGear&&ctx.stats && critGem(want,spec)){
           pendingOrange.push({item,i,want});
           continue;
         }
-        if (ctx.stats && want === "b.dr.4") {
+        if (!spec.verifiedGear&&ctx.stats && want === "b.dr.4") {
           pendingDR.push({item,i});
           continue;
         }
@@ -4018,19 +4335,19 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   if(headNote)cardNote+=" · "+headNote;
   const outfitNote=ctx.equipmentCatalog?"":adaptOutfit(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(outfitNote)cardNote+=" · "+outfitNote;
-  const talentNote=spec.bossKit||spec.manualPick&&mode==="raid"?"":tuneFlowTalents(ctx,target,jobEntry,mode,spec,history,profile);
+  const talentNote=spec.verifiedGear||spec.bossKit||(spec.manualPick||spec.verifiedDefault)&&mode==="raid"?"":tuneFlowTalents(ctx,target,jobEntry,mode,spec,history,profile);
   if(spec.calibration?.skillReason)cardNote+=" · "+spec.calibration.skillReason;
   if(talentNote)cardNote+=" · "+talentNote;
   // Use the same projected stats in the preview and confirmation, without touching the live hero.
-  const waveAllocation=mode!=="boss"&&ctx.statLocks&&ctx.statRules?
+  const waveAllocation=ctx.statLocks&&ctx.statRules?
     planDynamicStats({...ctx,waveHistory:history},target,{...jobEntry,modes:{...jobEntry.modes,[mode]:spec}},mode,ctx.statLocks):null;
   const projectedStats=waveAllocation?.result.stats||ctx.confirmedStats;
-  const gemHero=mode!=="boss"&&projectedStats?{...target,stats:projectedStats}:target;
-  const gemNote=refineGemSet(ctx,gemHero,jobEntry.id,mode,spec,profile,history,stashJewels);
+  const gemHero=projectedStats?{...target,stats:projectedStats}:target;
+  const gemNote=spec.verifiedGear&&!history?.n&&exactVerifiedEquipment(gemHero,spec)?"":refineGemSet(ctx,gemHero,jobEntry.id,mode,spec,profile,history,stashJewels);
   if(gemHero!==target)target.inventory=gemHero.inventory;
-  if(spec.alternatives||spec.lockedVenom){const moved=fitSkillTree(ctx,target,{mode:copyClear?"clear":mode,skills:spec.skillIds,focus:spec.skill,deity:spec.deity});cardNote+=" · 天賦調整 "+moved+" 點"}else   if(mode!=="raid"&&spec.calibration&&skillPolicyFor(jobEntry.id,mode))Object.assign(spec,applySkillPolicy(ctx,target,jobEntry,mode,spec,history));
+  if(!spec.verifiedGear&&(spec.alternatives||spec.lockedVenom)){const moved=fitSkillTree(ctx,target,{mode:copyClear?"clear":mode,skills:spec.skillIds,focus:spec.skill,deity:spec.deity});cardNote+=" · 天賦調整 "+moved+" 點"}else if(!spec.verifiedGear&&mode!=="raid"&&spec.calibration&&skillPolicyFor(jobEntry.id,mode))Object.assign(spec,applySkillPolicy(ctx,target,jobEntry,mode,spec,history));
   gemHero.talents=target.talents;
-  const review=waveTalentReview(ctx,gemHero,mode,{skills:spec.skillIds,focus:spec.skill,deity:spec.deity},history,!!spec.manualPick);
+  const review=spec.verifiedGear&&!history?.n?"":waveTalentReview(ctx,gemHero,mode,{skills:spec.skillIds,focus:spec.skill,deity:spec.deity},history,!!(spec.manualPick||spec.verifiedDefault));
   if(review){target.talents=gemHero.talents;cardNote+=" · "+review;}
   if(gemNote){
     const keys=SLOTS.flatMap(slot=>target.inventory.find(it=>it.uid===target.equipped[slot])?.jewels||[]);
@@ -4058,10 +4375,13 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     jewelCount+=settled.changed;
     if(settled.missing.length&&!ctx.preview)throw Error("缺少正確技能寶石，已保留原配裝："+settled.missing.join("、"));
   }
-  const reviewedGear=reviewManagedEquipment(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
+  const reviewedGear=spec.verifiedGear&&!history?.n&&exactVerifiedEquipment(target,spec)?"":reviewManagedEquipment(ctx,target,jobEntry.id,mode,spec,profile,history,usedUids);
   if(reviewedGear)cardNote+=" · "+reviewedGear;
+  restoreVerifiedGemPlacement(ctx,target,jobEntry,mode,spec,history,stashJewels);
   if(linked&&!ctx.preview)verifyKit(ctx,target,spec);
+  if(!ctx.preview)ctx.stagePet?.(target);
   persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.confirmedStats);
+  if(spec.verifiedGear&&!ctx.preview)cardNote+=" · "+describeVerifiedResult(target,spec);
   notifySupply(ctx,target,added,deliveredCards);
   if (ctx.hero && target.id === ctx.hero.id) {
     ctx.refreshAvatar?.(target.id);
@@ -4070,12 +4390,12 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
   try {
     const ls = ctx.storage ?? globalThis.localStorage;
     ls?.setItem?.(`leiji.loadout.v1.${target.id}`, JSON.stringify({
-      ...(mode!=="boss"&&ctx.confirmedStats&&ctx.statLimits?{autoStats:{limits:ctx.statLimits,last:ctx.confirmedStats}}:{}),
+      ...(ctx.confirmedStats&&ctx.statLimits?{autoStats:{limits:ctx.statLimits,last:ctx.confirmedStats}}:{}),
       jobId: jobEntry.id, manualPick:!!spec.manualPick,
       jobName: jobEntry.name,
       mode,
       label: spec.label,
-      ...(mode==="raid"&&ctx.raidStage?{raidStage:ctx.raidStage}:{}),
+      ...(mode==="raid"&&(ctx.raidStage||ctx.flowStage||spec.verifiedGear)?{raidStage:ctx.raidStage||ctx.flowStage||"abyss_03"}:{}),
       skill: spec.skill ?? null,
       deity: spec.deity ?? spec.skill ?? null,
       gearSkill: spec.gearSkill ?? spec.skill ?? null,
@@ -4095,7 +4415,7 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
     const prevProtected = JSON.parse(ls?.getItem?.(pKey) || "{}") || {};
     prevProtected[`${target.id}:${jobEntry.id}:${mode}`] = [...usedUids];
     ls?.setItem?.(pKey, JSON.stringify(prevProtected));
-    if(!ctx.preview)globalThis.window?.dispatchEvent?.(new Event("ro-loadout-updated"));
+    if(!ctx.preview)ctx.afterSave(()=>globalThis.window?.dispatchEvent?.(new Event("ro-loadout-updated")));
   } catch {syncFailed=true}
 
   const talentTotal = Object.values(validatedTalents).reduce((a, b) => a + b, 0);
@@ -4121,6 +4441,9 @@ export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
 }
 
 export function applyCustomLoadout(ctx, jobEntry, preset, target) {
+  return withLoadoutDraft(ctx,target,(safe,draft)=>applyCustomLoadoutInner(safe,jobEntry,preset,draft));
+}
+function applyCustomLoadoutInner(ctx, jobEntry, preset, target) {
   if (!preset) throw new Error("此自定義欄位尚未儲存配裝。");
   if (!target) throw new Error(`帳號中沒有「${jobEntry.name}」角色，請先建立或切換該職業。`);
 
@@ -4212,6 +4535,7 @@ export function applyCustomLoadout(ctx, jobEntry, preset, target) {
   }
 
   restoreUnfilled(stashJewels);
+  if(Object.hasOwn(ctx,"originalPet"))target.pet=ctx.originalPet;
   persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.restoreStats);
   if (ctx.hero && target.id === ctx.hero.id) ctx.refreshAvatar?.(target.id);
   let syncFailed=false;
@@ -4313,6 +4637,12 @@ export function captureCustomLoadout(target, name, storage = globalThis.localSto
 }
 
 const canonicalSkill = id => id === "beast_strafe" ? "beast_strafing" : id;
+// The upstream gear roll chooses a skill from its damaging-skill pool OR
+// the native basic attack fallback. Basic is not included in skillAffixPool.
+function nativeAffixPool(ctx,itemId,job,tier=4){
+  const pool=ctx.gearRules.pool(itemId,job,tier).map(canonicalSkill);
+  return Number(ctx.gearRules.basic?.(tier))>=.2&&!pool.includes("basic")?[...pool,"basic"]:pool;
+}
 
 // Record the new selection only after the plan and any squad changes were saved.
 export function syncTraining(storage,id,settings,squad){
@@ -4332,10 +4662,11 @@ export function syncTraining(storage,id,settings,squad){
   const skills=[...new Set((settings.skills||[]).map(canonicalSkill))];
   const prefs={skills,slots5:settings.slots5||[],focus:canonicalSkill(settings.focus)||"",
     deity:canonicalSkill(settings.deity)||"",strategy:settings.strategy||"boss"};
-  const plan=syncLeijiPlan(prev,prefs);
-  if(settings.raidStage){
-    plan.stage=settings.raidStage;
-    if(prev.profiles)plan.profiles={...prev.profiles,[plan.stage]:{...prev.profiles[plan.stage],...prefs}};
+  const raidStage=settings.raidStage||(rec.mode==="raid"&&rec.manualPick&&rec.raidStage);
+  const plan=raidStage?{...prev,...prefs}:syncLeijiPlan(prev,prefs);
+  if(raidStage){
+    plan.stage=raidStage;
+    plan.profiles={...prev.profiles,[plan.stage]:{...prev.profiles?.[plan.stage],...prefs}};
   }
   const changes=[[key,JSON.stringify(plan)]];
   if(squad)changes.push([squadKey,JSON.stringify(syncSquadConfig(JSON.parse(storage.getItem(squadKey)||"null"),squad))]);
@@ -4410,7 +4741,7 @@ function skillPower(ctx,id){
 }
 const attackPower=(s,k)=>k==="powerKick"?Math.max(s.powerMelee||0,s.powerMagic||0):s[k];
 export function waveAttributes(ctx,id,mode,spec){
-  if(!["clear","raid"].includes(mode)||!spec)return spec;
+  if(!["clear","raid","boss"].includes(mode)||!spec)return spec;
   const power=skillPower(ctx,spec.skill);
   // Martyr explicitly scales maximum HP; the other Crusader attacks
   // use their own damage family, with VIT retained for survival.
@@ -4446,13 +4777,24 @@ export function compatibleWaveSkill(ctx,focus,id){
 }
 const waveSkillLimit=ids=>Array.isArray(ids)&&ids.length>=1&&ids.length<=5&&new Set(ids).size===ids.length;
 function compatibleWaveKit(ctx,c,job,mode,spec,actual){
-  if(!attackPathMode(mode)||!spec?.skillIds?.length||!ctx.skillRegistry)return spec;
+  if(!["clear","raid","boss"].includes(mode)||!spec?.skillIds?.length||!ctx.skillRegistry)return spec;
   const dual=job==="assassin_cross"&&(mode==="clear"||venomSpec(spec));
   const focus=dual?"venom_knife":spec.skill;
   const allowed=ctx.flowSkills?.(c);
   const permitted=id=>compatibleWaveSkill(ctx,focus,id)&&(!dual||id!=="advanced_create_poison")&&(!actual||!allowed||allowed.has(id));
   const original=spec.skillIds;
+  if(mode==="boss"&&ctx.skillChoices?.[job+"/boss"]==="custom"&&original.some(id=>!compatibleWaveSkill(ctx,focus,id)))throw Error("自訂技能組包含不同主屬的攻擊技能，請選擇同主屬輸出或輔助技能。");
   const skills=[...new Set(original.includes(focus)?original:[focus,...original])].filter(permitted);
+  const starts=allowed?[...allowed].filter(([id,info])=>info.starting).map(([id])=>id):[];
+  // The native battle grants these talent skills before the first card pick.
+  // They occupy real slots: count them in the recommended five rather than
+  // silently dropping the last recommended skill when entering a map.
+  if(actual&&starts.some(id=>!permitted(id)))throw Error("原生開場天賦技能與主攻主屬不符，請調整天賦或主攻。");
+  for(const id of starts.filter(permitted))if(!skills.includes(id)){
+    if(skills.length>=5){const at=skills.findLastIndex(k=>k!==focus&&!starts.includes(k));if(at>=0)skills.splice(at,1);}
+    if(skills.length<5)skills.splice(Math.max(0,skills.indexOf(focus)+1),0,id);
+  }
+  if(actual&&starts.some(id=>!skills.includes(id)))throw Error("原生開場技能無法納入五招，已保留原配置。");
   const available=allowed?[...allowed.keys()]:[];
   // Only fill from upstream unlocked skills. Prefer genuine non-damaging
   // support, then matching AoE/multi-hit damage and finally other matching damage.
@@ -4462,7 +4804,7 @@ function compatibleWaveKit(ctx,c,job,mode,spec,actual){
   });
   for(const id of ranked)if(skills.length<5&&!skills.includes(id))skills.push(id);
   if(actual&&(!skills.includes(focus)||!allowed?.get(focus)?.deity||!waveSkillLimit(skills)))throw Error("符合主屬性的主攻尚未解鎖，已保留原配置。");
-  const names=id=>ctx.skillName?.(id)||SKILL_ZH[id]||ctx.skillRegistry[id]?.name||id;
+  const names=id=>spec.verifiedSkillNames?.[id]||ctx.skillName?.(id)||SKILL_ZH[id]||ctx.skillRegistry[id]?.name||id;
   const gems={...spec.testedJewels};
   for(const [slot,pair] of Object.entries(gems)){
     if(!pair?.some(key=>/^[ry]\./.test(key)&&!skills.includes(key.split(".")[1])))continue;
@@ -4473,7 +4815,9 @@ function compatibleWaveKit(ctx,c,job,mode,spec,actual){
     gems[slot]=[key,key];
   }
   if(dual&&focus!==spec.skill)for(const slot of ["weapon","shield","acc1","acc2"])gems[slot]=Array(2).fill(slot.startsWith("acc")?"y.venom_knife.haste.4":"r.venom_knife.4");
-  return waveAttributes(ctx,job,mode,{...spec,skill:focus,deity:focus,skillIds:skills,slots5:skills.map(names),testedJewels:gems,
+  const short=skills.length<5?" · 上游同主屬／輔助技能僅 "+skills.length+" 招，不混入不相容攻擊":"";
+  const reason=(spec.calibration?.skillReason||"").replace(/ · 上游同主屬／輔助技能僅 \d+ 招，不混入不相容攻擊/g,"")+short;
+  return waveAttributes(ctx,job,mode,{...spec,calibration:{...spec.calibration,skillReason:reason},skill:focus,deity:focus,skillIds:skills,slots5:skills.map(names),testedJewels:gems,
      ...(spec.raidMenu?{raidMenu:{...spec.raidMenu,pool:[...new Set([...spec.raidMenu.pool,...available])].filter(permitted)}}:{})});
 }
 function waveBackupScore(s,spec){
@@ -4508,6 +4852,17 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
     if (lock.kind==="fixed") ceiling[k]=lock.value;
   }
   if (!validStats(rules,level,floor)) throw Error("鎖定值超過目前等級的點數，請先降低最低值或解除鎖定。");
+  // Apply the measured survivability floor only when the player has not
+  // explicitly chosen a VIT lock. Scale to level and never exceed the budget.
+  if(spec.verifiedVitFloor&&!locks.vit){
+    const goal=Math.min(rules.max,Math.floor(level/99*spec.verifiedVitFloor));
+    for(let n=goal;n>floor.vit;n--){
+      const trial={...floor,vit:n};
+      const main=spec.primaryStats?.find(k=>k!=="vit"&&!locks[k]);
+      if(main)trial[main]=Math.max(trial[main],n);
+      if(validStats(rules,level,trial)){floor.vit=n;break;}
+    }
+  }
   const history=mode==="boss"?null:ctx.waveHistory;
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const tags=ctx.skillRegistry?.[spec.skill]?.tags||[];
@@ -4535,6 +4890,13 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
       crit:Math.min(1,s.critChance),cd:1-rules.cooldown(s.haste),single,area};
   }
   const origin=evaluate(hero.stats);
+  // Prefer the measured allocation only with the complete tested kit,
+  // opt-in, and no explicit lock or later combat evidence.
+  const reference=level===99?spec.verifiedAttributes:level===70?spec.verifiedAttributes70:null;
+  if(reference&&!Object.values(locks).some(Boolean)&&!history?.n&&exactVerifiedEquipment(hero,spec)&&validStats(rules,level,reference)){
+    const result=evaluate(reference);
+    return {origin,result,remaining:rules.left(level,reference),pet:projected.pet,power,pri,sec,locks};
+  }
   const order=[...new Set([...pri,...sec])].filter(k=>ATTRS.includes(k));
   if(!order.length||!pri.some(k=>order.includes(k)))throw Error("流派缺少主屬性，保留原配點。");
   // Manual limits win. Never recycle a high-scoring off-build allocation.
@@ -4629,7 +4991,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
     readAccount:()=>stock,saveCharacterWithStash:(_,v)=>{next=v},
     loadoutJeweler:(read,write)=>ctx.previewJeweler(read,write,copy)};
   const result=preset?applyCustomLoadout(sim,job,preset,copy):applyBuiltInLoadout(sim,job,mode,copy);
-  const allocation=!preset && ctx.statLocks ? result.waveAllocation??planDynamicStats({...ctx,waveHistory:result.history},copy,mode==="boss"?job:{...job,modes:{...job.modes,[mode]:result.flow}},mode,ctx.statLocks) : null;
+  const allocation=!preset && ctx.statLocks ? result.waveAllocation??planDynamicStats({...ctx,waveHistory:result.history},copy,{...job,modes:{...job.modes,[mode]:result.flow}},mode,ctx.statLocks) : null;
   if(allocation) {
     copy.stats={...allocation.result.stats};
     copy.pet=allocation.pet;
@@ -4640,7 +5002,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
   if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("特殊副本武器："+raidBuildText(result.variant===1));
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
   if(!preset&&result.flow?.inactiveAffixes?.length)lines.push("部分裝備上游沒有同主屬技能詞條：保留合法詞條及冷卻，不為詞條加入不相容技能。");
-  if(!preset&&mode!=="boss"&&result.flow?.skillIds?.length<5)lines.push("上游同主屬可用技能不足五招，空位不硬塞不同屬性。");
+  if(!preset&&result.flow?.skillIds?.length<5)lines.push("上游同主屬可用技能不足五招，空位不硬塞不同屬性。");
   const format=n=>Math.round(n).toLocaleString("zh-TW");
   for(const [k,label] of [["atk","近戰 ATK"],["atkRanged","遠程 ATK"],["matk","魔攻"],["maxHp","HP"],["haste","冷卻"]]){
     if(Number.isFinite(before[k]+after[k])){
@@ -4886,11 +5248,28 @@ export function openLoadoutManager(ctx) {
     if(event.target.matches("[data-skill-choice]")){
       if(event.target.dataset.skillChoice==="assassin_cross/raid"&&event.target.value==="clear-kit")ctx.raidWeapon="dual";
       delete ctx.extraChoices[event.target.dataset.skillChoice];
-      ctx.skillChoices[event.target.dataset.skillChoice]=event.target.value;
+      const choiceKey=event.target.dataset.skillChoice,choiceMode=choiceKey.split("/")[1];
+      const selected=measuredChoices(choiceKey,ctx.raidStage).find(x=>x.value===event.target.value);
+      const target=[ctx.hero,...(ctx.characters||[])].find(c=>c&&resolveLoadoutJobId(c)===choiceKey.split("/")[0]);
+      if(selected&&target){
+        const wk=weaponKey(target,choiceKey.split("/")[0],choiceMode);
+        if((ctx.pendingWeapons[wk]??savedWeapon(ctx,wk))!=="auto"){
+          showStatus("請先將流派武器切換為 AI 自動，再選擇完整備選方案。",true);render();return;
+        }
+      }
+      if(selected&&choiceMode==="raid"&&!ctx.raidStage)ctx.raidStage="abyss_03";
+      ctx.skillChoices[choiceKey]=event.target.value;
       render();return;
     }
     if(event.target.matches("[data-flow-weapon]")){
       const key=event.target.dataset.flowWeapon;
+      if(event.target.value!=="auto"){
+        for(const choiceKey of Object.keys(ctx.skillChoices)){
+          if(key.endsWith("."+choiceKey.replace("/","."))&&measuredSelection(ctx,choiceKey)){
+            showStatus("目前為完整備選方案，請先改回預設技能再指定武器。",true);render();return;
+          }
+        }
+      }
       ctx.pendingWeapons[key]=event.target.value;
       render();Array.from(dialog.querySelectorAll("[data-flow-weapon]")).find(s=>s.dataset.flowWeapon===key)?.focus({preventScroll:true});return;
     }
@@ -4901,6 +5280,7 @@ export function openLoadoutManager(ctx) {
     }
     if(event.target.matches("[data-raid-stage]")){
       ctx.raidStage=raids.find(r=>r.id===event.target.value)?.id;
+      for(const key of Object.keys(ctx.skillChoices))if(key.endsWith("/raid")&&["clear-kit","tiger"].includes(ctx.skillChoices[key]))delete ctx.skillChoices[key];
       delete ctx.cardSelections[activeJobId+"/raid"];
       render();return;
     }
@@ -4977,24 +5357,25 @@ export function openLoadoutManager(ctx) {
 
       const modeCards = ["clear", "raid", "boss"].map(mode => {
         const hands=target&&job.id==="assassin_cross"&&mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):undefined;
-        const shown=stageBuild(hands==null?job:raidVariant(job,hands),mode,ctx.raidStage);
+        const shown=fullVerifiedEntry(ctx,stageBuild(hands==null?job:raidVariant(job,hands),mode,ctx.raidStage),mode,target);
         const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):shown.modes[mode]);
         const previewKit=target&&ctx.flowSkills&&ctx.gearRules&&(mode==="boss"||mode==="raid"||mode==="clear");
         const previewHero=previewKit?{...target,talents:{...target.talents}}:target;
-        if(previewKit)planTalents(ctx,shown,useClearTree(ctx,job,mode)?"clear":mode,previewHero);
+        if(previewKit)planTalents(ctx,shown,useClearTree(ctx,shown,mode)?"clear":mode,previewHero);
         const m=rankedFlow(ctx,previewHero,shown,mode,options.spec);
+        const selectedRow=measuredSelection(ctx,job.id+"/"+mode)?.row;
         if(previewKit)try{Object.assign(m,waveYellow(ctx,previewHero,bindKit(ctx,previewHero,m,job.id,mode),mode,selectedHistory(ctx,target,job.id,mode)))}catch(e){m.calibration.skillReason=e.message}
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
         const raidInfo=mode==="raid"&&raids.length?(shown.raidStages?.[ctx.raidStage]?.spec||((raidTitle()||"深淵湖地下洞穴")+" · 依所選關卡校準")):null;
         const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
-        const focusName = ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
+        const focusName = m.verifiedSkillNames?.[m.skill] || ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
         const deityId = m.deity || m.skill;
-        const deityName = ctx.skillName?.(deityId) || SKILL_ZH[deityId] || deityId || "無";
+        const deityName = m.verifiedSkillNames?.[deityId] || ctx.skillName?.(deityId) || SKILL_ZH[deityId] || deityId || "無";
         const affixNames = slot => slotSkills(m,slot).map(id =>
           id === "basic" ? "普通攻擊" : ctx.skillRegistry?.[id]?.name || SKILL_ZH[id] || id
         ).join(" → ");
-        const fixed = options.choice||fixedLoadoutWeapon(shown,mode,hands==null?"auto":raidWeapon(ctx,target));
+        const fixed = options.choice||(!m.verifiedGear&&fixedLoadoutWeapon(shown,mode,hands==null?"auto":raidWeapon(ctx,target)));
         const gearLines = Object.entries(fixed ? {...m.gear, weapon:[fixed.id]} : m.gear ?? {}).filter(([slot,ids])=>ids?.length&&!(m.twoHand&&slot==="shield"))
           .map(([slot,ids])=>`${SLOT_LABELS[slot]||slot}：${ids.map(id=>ctx.gearName?.(id)||`#${id}`).join("／")}`);
         const cardLines = Object.entries(m.cards ?? {}).filter(([,ids])=>ids?.length)
@@ -5021,6 +5402,9 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
             <details class="lm-recommendation">
               <summary>技能與配裝詳情</summary>
+              ${selectedRow?'<div class="lm-meta"><b>完整備選 · Lv99</b> '+esc(Object.entries(selectedRow.attributes).map(([k,n])=>k.toUpperCase()+" "+n).join(" / "))+
+                Object.values(selectedRow.gear).map(g=>'<p>'+esc(g.name+" #"+g.id+" · "+(selectedRow.skillNames?.[g.affix]||ctx.skillName?.(g.affix)||g.affix)+" +20% · "+g.cardNames.join("、")+" · "+g.jewels.map(k=>ctx.parseJewel?.(k)?.name||k).join("、"))+'</p>').join("")+
+                '<details><summary>完整天賦配點</summary>'+esc(Object.entries(selectedRow.talents).map(([id,n])=>(selectedRow.talentNames?.[id]||id)+" "+n).join("、"))+'</details></div>':""}
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).map((label,i) => { const name = ctx.skillRegistry?.[m.skillIds[i]]?.name; return name && !label.startsWith(name) ? name + "〔攻略：" + label + "〕" : label; }).join("、"))}</div>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
 
@@ -5145,10 +5529,30 @@ export function openLoadoutManager(ctx) {
     previous.job=job.id;
     return previous;
   };
-  dialog.querySelector("#lm-undo").onclick=()=>{
+  // Block repeated taps while a durable write is pending.
+  const begin=ctx.beginLoadout;
+  if(begin)ctx={...ctx,beginLoadout:hero=>{
+    const commit=begin(hero);
+    return async (...args)=>{
+      if(dialog.inert)throw Error("配裝儲存中");
+      dialog.inert=true;
+      try{return await commit(...args)}finally{dialog.inert=false}
+    };
+  }};
+  const savePet=(hero,pet)=>withLoadoutDraft(ctx,hero,(safe,draft)=>{
+    draft.pet=pet;
+    safe.saveCharacterWithStash(draft,safe.readAccount());
+    safe.refreshAvatar(hero.id);
+    return true;
+  });
+  dialog.querySelector("#lm-undo").onclick=async ()=>{
     const target=ctx.hero,prior=previousGear.get(target?.id),priorPet=previousPets.get(target?.id),job=LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(target));
-    if(priorPet && (!priorPet.pet || applyRecommendedPet(ctx,target,priorPet.pet))){if(!priorPet.pet)ctx.applyPet?.(target,undefined);previousPets.delete(target.id)}
-    if(!prior){render();return}
+    if(priorPet?.pet&&!ctx.readPets?.()?.pets?.[priorPet.pet])return showStatus("原寵物不可用",true);
+    if(!prior){
+      try{if(priorPet){await savePet(target,priorPet.pet);previousPets.delete(target.id)}render()}
+      catch(err){showStatus(esc(err.message),true)}
+      return;
+    }
     if(!job||prior.job!==job.id)return;
     try{
       ctx.refreshInventory?.(target);
@@ -5162,7 +5566,9 @@ export function openLoadoutManager(ctx) {
           throw Error("原裝備、卡片或寶石已變動，已取消恢復。");
       }
       if(!confirm(preview.lines.join("\n")+"\n恢復穿戴與天賦？已製作的寶石保留，不退材料。"))return;
-      const restored=applyCustomLoadout(safe,job,prior,target);
+      if(priorPet)safe.originalPet=priorPet.pet;
+      const restored=await applyCustomLoadout(safe,job,prior,target);
+      if(priorPet)previousPets.delete(target.id);
       if(prior.weaponKey){(ctx.storage??globalThis.localStorage).setItem(prior.weaponKey,prior.weaponValue);delete ctx.pendingWeapons[prior.weaponKey];}
       if(prior.raidWeapon){(ctx.storage??globalThis.localStorage).setItem(raidWeaponKey(target.id),prior.raidWeapon);delete ctx.raidWeapon;}
       previousGear.delete(target.id);setActiveLoadoutKey(target,"");
@@ -5171,7 +5577,7 @@ export function openLoadoutManager(ctx) {
       showStatus("已恢復上次穿戴與天賦。");render();
     }catch(err){showStatus(esc(err.message),true)}
   };
-  dialog.addEventListener("click", e => {
+  dialog.addEventListener("click", async e => {
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
     if (btn.dataset.act === "open-character-inventory") {
@@ -5192,14 +5598,15 @@ export function openLoadoutManager(ctx) {
       if(!catalog.some(pet=>pet.id===petId)||!ctx.readPets?.()?.pets?.[petId]){showStatus("此推薦寵物尚未擁有或不可用，已保留目前攜帶寵物。",true);return}
       if(target.pet===petId){showStatus("目前已攜帶這隻寵物。");return}
       if(!window.confirm(`更換為 ${ctx.petName?.(petId)||petId}？\n可使用上方復原按鈕切回原寵物。`))return;
-      if(!previousPets.has(target.id))previousPets.set(target.id,{pet:target.pet});
-      if(!applyRecommendedPet(ctx,target,petId)){previousPets.delete(target.id);showStatus("寵物切換未成功，已保留原設定。",true);return}
+      const oldPet=target.pet;
+      try{await savePet(target,petId)}catch(err){showStatus(esc(err.message),true);return}
+      if(!previousPets.has(target.id))previousPets.set(target.id,{pet:oldPet});
       showStatus(`已攜帶 ${esc(ctx.petName?.(petId)||petId)}。可使用上方復原按鈕切回原寵物。`);render();return;
     }
 
     try {
       if (act === "talents-only") {
-        const copy={...target};
+        const copy=structuredClone(target);
         const hands=job.id==="assassin_cross"&&btn.dataset.mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;
         if(hands!=null&&hands!==raidHands(copy))throw Error("所選武器與身上不同。請用一鍵套用切換武器與天賦，勾選六大屬性可一起重新配點。");
         const {before,after}=planTalents(ctx,hands==null?job:raidVariant(job,hands),useClearTree(ctx,job,btn.dataset.mode)?"clear":btn.dataset.mode,copy,true);
@@ -5208,11 +5615,13 @@ export function openLoadoutManager(ctx) {
           return;
         }
         if(!confirm(`${target.name || job.name} · ${stageBuild(job,btn.dataset.mode,ctx.raidStage).modes[btn.dataset.mode].label}\n職業天賦 ${before} → ${after} / ${target.jobLevel} 點。保留原有天賦、裝備及雷基設定，確認補點？`))return;
-        ctx.refreshInventory?.(target);
-        target.talents=copy.talents;
-        target.spec=copy.spec;
-        target.secondarySpec=copy.secondarySpec;
-        ctx.saveCharacterWithStash(target,{...ctx.readAccount()});
+        await withLoadoutDraft(ctx,target,(safe,draft)=>{
+          draft.talents=copy.talents;
+          draft.spec=copy.spec;
+          draft.secondarySpec=copy.secondarySpec;
+          safe.saveCharacterWithStash(draft,safe.readAccount());
+          return true;
+        });
         showStatus(`職業天賦已補 ${after-before} 點，目前 ${after}/${target.jobLevel} 點。`);
         render();
         return;
@@ -5224,20 +5633,21 @@ export function openLoadoutManager(ctx) {
         }
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const startState=analysisState(ctx,target,planForAudit(ctx,target));
-        const res = applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),confirmedHands:prior.confirmedHands,confirmedStats:prior.confirmedStats,statLimits:prior.statLimits}, job, btn.dataset.mode, target);
+        let petRes;
+        const stagePet=draft=>{petRes=autoSwitchRecommendedPet({...ctx,applyPet:(hero,id)=>{hero.pet=id;return true}},job,btn.dataset.mode,draft)};
+        const res = await applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),stagePet,includeSeals:dialog.querySelector("#lm-sync-leiji")?.checked?btn.dataset.mode:null,confirmedHands:prior.confirmedHands,confirmedStats:prior.confirmedStats,statLimits:prior.statLimits}, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
-        const petRes = autoSwitchRecommendedPet(ctx, job, btn.dataset.mode, target);
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
         rememberRecentLoadout(ctx,{kind:"apply-builtin",job:job.id,mode:btn.dataset.mode,label:`${job.name} · ${res.flow.label}`,...(btn.dataset.mode==="raid"&&ctx.raidStage?{raidStage:ctx.raidStage}:{}),at:Date.now()});
         setActiveLoadoutKey(target, btn.dataset.mode);
-        let sealRes = null,teamPreview;
+        let sealRes = res.seals,teamPreview;
         if (!res.syncFailed && dialog.querySelector("#lm-sync-leiji")?.checked && target) {
           try {
             const spec=res.flow;
             if(btn.dataset.mode!=="boss")teamPreview=teamFor(job,target,btn.dataset.mode);
             syncTraining(ctx.storage ?? globalThis.localStorage,target.id,{raidStage:btn.dataset.mode==="raid"?ctx.raidStage:undefined,skills:spec.skillIds,slots5:spec.slots5,focus:spec.skill,deity:spec.deity,strategy:btn.dataset.mode==="boss"?"boss":"crowd"},btn.dataset.mode==="boss"?undefined:{prepared:teamPreview.config});
             if(squadHost?.parentElement.open)renderTeam();
-            if (typeof ctx.syncSkillSeals === "function") {
+            if (!res.seals && typeof ctx.syncSkillSeals === "function") {
               sealRes = ctx.syncSkillSeals(target, { skills: spec.skillIds, focus: spec.skill, deity: spec.deity, history: res.history });
             }
           } catch { res.syncFailed=true }
@@ -5280,7 +5690,7 @@ export function openLoadoutManager(ctx) {
         const store = readCustomStore(ctx);
         const preset = store[job.id]?.[Number(btn.dataset.slot)];
         const prior=rememberBefore(target,job,null,preset);if(!prior)return;
-        const res = applyCustomLoadout(ctx, job, preset, target);
+        const res = await applyCustomLoadout(ctx, job, preset, target);
         previousGear.set(target.id,prior);
         rememberRecentLoadout(ctx,{kind:"apply-custom",job:job.id,slot:Number(btn.dataset.slot),label:`${job.name} · ${preset.name||`收藏 ${Number(btn.dataset.slot)+1}`}`,at:Date.now()});
         setActiveLoadoutKey(target, `custom:${Number(btn.dataset.slot)}`);
@@ -5310,7 +5720,7 @@ export function openLoadoutManager(ctx) {
         ctx.refreshInventory?.(target);
         arr[slotIdx] = captureCustomLoadout(target, prevName, ctx.storage ?? globalThis.localStorage);
         store[job.id] = arr;
-        writeCustomStore(ctx, store);
+        await writeCustomStore(ctx, store);
         setActiveLoadoutKey(target, `custom:${slotIdx}`);
         showStatus(`💾 已將 <b>${esc(job.name)}</b> 目前配裝儲存至「<b>${esc(prevName)}</b>」（已同步記錄於存檔）。`);
         render();
@@ -5324,7 +5734,7 @@ export function openLoadoutManager(ctx) {
         cur.name = nextName.trim().slice(0, 20) || `自定義組合 ${slotIdx + 1}`;
         arr[slotIdx] = cur;
         store[job.id] = arr;
-        writeCustomStore(ctx, store);
+        await writeCustomStore(ctx, store);
         showStatus(`✏️ 已將欄位 ${slotIdx + 1} 改名為「<b>${esc(cur.name)}</b>」。`);
         render();
       } else if (act === "clear-custom") {
@@ -5334,7 +5744,7 @@ export function openLoadoutManager(ctx) {
           const keepName = store[job.id][slotIdx].name;
           if (!window.confirm(`確定清空「${keepName || job.name}」嗎？只會刪除此組設定，裝備仍保留在角色或背包。`)) return;
           store[job.id][slotIdx] = keepName && keepName !== `自定義組合 ${slotIdx + 1}` ? { name: keepName } : null;
-          writeCustomStore(ctx, store);
+          await writeCustomStore(ctx, store);
           if (getActiveLoadoutKey(target, job.id) === `custom:${slotIdx}`) setActiveLoadoutKey(target, "");
           render();
         }
@@ -5356,10 +5766,11 @@ export function openLoadoutManager(ctx) {
 
 
 // Offline dummy trials. Do not simulate during gameplay.
-const classSkills={"lord_knight/clear":["auto_counter","bowling_bash","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"lord_knight/raid":["auto_counter","bowling_bash","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"lord_knight/boss":["pierce","auto_counter","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"paladin/clear":["spear_quicken","grand_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"paladin/raid":["spear_quicken","grand_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"paladin/boss":["spear_quicken","holy_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"high_wizard/clear":["meteor_storm","storm_gust","advanced_magic_power","advanced_gravity","advanced_napalm_vulcan"],"high_wizard/raid":["meteor_storm","storm_gust","advanced_magic_power","advanced_gravity","advanced_napalm_vulcan"],"high_wizard/boss":["meteor_storm","advanced_magic_power","advanced_ganbantein","advanced_gravity","advanced_napalm_vulcan"],"professor/clear":["hindsight","heavens_drive","advanced_soul_burn","advanced_double_casting","advanced_memorize"],"professor/raid":["heavens_drive","advanced_soul_burn","advanced_mind_breaker","advanced_double_casting","advanced_memorize"],"professor/boss":["earth_spike","advanced_soul_burn","advanced_mind_breaker","advanced_double_casting","advanced_memorize"],"sniper/clear":["blitz_beat","detecting","phantasmic_arrow","advanced_sharpshot","advanced_true_sight"],"sniper/raid":["beast_strafing","detecting","advanced_falcon_assault","advanced_sharpshot","advanced_true_sight"],"sniper/boss":["beast_strafing","detecting","advanced_falcon_assault","advanced_sharpshot","advanced_true_sight"],"clown/clear":["arrow_vulcan","advanced_marionette","advanced_frost_joke","advanced_tarot","advanced_special_singer"],"clown/raid":["arrow_vulcan","advanced_marionette","advanced_frost_joke","advanced_tarot","advanced_special_singer"],"clown/boss":["arrow_vulcan","drum_battlefield","advanced_marionette","advanced_tarot","advanced_special_singer"],"gypsy/clear":["arrow_vulcan","advanced_marionette","advanced_scream","advanced_tarot","advanced_special_singer"],"gypsy/raid":["arrow_vulcan","advanced_marionette","advanced_scream","advanced_tarot","advanced_special_singer"],"gypsy/boss":["arrow_vulcan","drum_battlefield","advanced_marionette","advanced_tarot","advanced_special_singer"],"high_priest/clear":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"high_priest/raid":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"high_priest/boss":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"champion/clear":["finger_offensive","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"champion/raid":["asura_strike","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"champion/boss":["fury","asura_strike","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"assassin_cross/clear":["enchant_poison","cloaking","venom_knife","advanced_deadly_poison"],"assassin_cross/raid":["grimtooth","advanced_soul_rend","advanced_katar_mastery","advanced_deadly_poison","advanced_create_poison"],"assassin_cross/boss":["sonic_blow","advanced_soul_rend","advanced_katar_mastery","advanced_deadly_poison","advanced_create_poison"],"assassin_cross/dual":["enchant_poison","cloaking","venom_knife","advanced_deadly_poison"],"stalker/clear":["raid","advanced_close_confine","advanced_reject_sword","advanced_full_strip","advanced_preserve"],"stalker/raid":["back_stab","advanced_close_confine","advanced_reject_sword","advanced_full_strip","advanced_preserve"],"stalker/boss":["back_stab","advanced_close_confine","advanced_reject_sword","advanced_chase_walk","advanced_strip_armor"],"whitesmith/clear":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"whitesmith/raid":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"whitesmith/boss":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"creator/clear":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"creator/raid":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"creator/boss":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"star_gladiator/clear":["warmth_sun","falling_star","solar_burst","union"],"star_gladiator/raid":["warmth_sun","falling_star","solar_burst","union"],"star_gladiator/boss":["warmth_sun","falling_star","solar_burst","union"],"soul_linker/clear":["esma","estun","estin","kaizel"],"soul_linker/raid":["esma","estun","estin","kaizel"],"soul_linker/boss":["esma","estun","estin","kaizel"],"ninja/clear":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"ninja/raid":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"ninja/boss":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"gunslinger/clear":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"],"gunslinger/raid":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"],"gunslinger/boss":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"]};
+const classSkills={"lord_knight/clear":["auto_counter","bowling_bash","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"lord_knight/raid":["auto_counter","bowling_bash","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"lord_knight/boss":["pierce","auto_counter","advanced_spiral","advanced_aura_blade","advanced_parrying","advanced_berserk"],"paladin/clear":["spear_quicken","grand_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"paladin/raid":["spear_quicken","grand_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"paladin/boss":["spear_quicken","holy_cross","advanced_martyr","advanced_defender","advanced_pressure","advanced_gospel"],"high_wizard/clear":["meteor_storm","storm_gust","advanced_magic_power","advanced_gravity","advanced_napalm_vulcan"],"high_wizard/raid":["meteor_storm","storm_gust","advanced_magic_power","advanced_gravity","advanced_napalm_vulcan"],"high_wizard/boss":["meteor_storm","advanced_magic_power","advanced_ganbantein","advanced_gravity","advanced_napalm_vulcan"],"professor/clear":["hindsight","heavens_drive","advanced_soul_burn","advanced_double_casting","advanced_memorize"],"professor/raid":["heavens_drive","advanced_soul_burn","advanced_mind_breaker","advanced_double_casting","advanced_memorize"],"professor/boss":["earth_spike","advanced_soul_burn","advanced_mind_breaker","advanced_double_casting","advanced_memorize"],"sniper/clear":["blitz_beat","detecting","phantasmic_arrow","advanced_sharpshot","advanced_true_sight"],"sniper/raid":["beast_strafing","detecting","advanced_falcon_assault","advanced_sharpshot","advanced_true_sight"],"sniper/boss":["beast_strafing","detecting","advanced_falcon_assault","advanced_sharpshot","advanced_true_sight"],"clown/clear":["arrow_vulcan","advanced_marionette","advanced_frost_joke","advanced_tarot","advanced_special_singer"],"clown/raid":["arrow_vulcan","advanced_marionette","advanced_frost_joke","advanced_tarot","advanced_special_singer"],"clown/boss":["arrow_vulcan","drum_battlefield","advanced_marionette","advanced_tarot","advanced_special_singer"],"gypsy/clear":["arrow_vulcan","advanced_marionette","advanced_scream","advanced_tarot","advanced_special_singer"],"gypsy/raid":["arrow_vulcan","advanced_marionette","advanced_scream","advanced_tarot","advanced_special_singer"],"gypsy/boss":["arrow_vulcan","drum_battlefield","advanced_marionette","advanced_tarot","advanced_special_singer"],"high_priest/clear":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"high_priest/raid":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"high_priest/boss":["benedictio","magnus_exorcismus","advanced_meditatio","advanced_lex_aeterna","advanced_mana_recharge","advanced_gloria"],"champion/clear":["finger_offensive","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"champion/raid":["asura_strike","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"champion/boss":["fury","asura_strike","advanced_zen","advanced_investigate","advanced_palm_strike","advanced_steel_body"],"assassin_cross/clear":["enchant_poison","cloaking","venom_knife","advanced_deadly_poison"],"assassin_cross/raid":["grimtooth","advanced_soul_rend","advanced_katar_mastery","advanced_deadly_poison","advanced_create_poison"],"assassin_cross/boss":["sonic_blow","advanced_soul_rend","advanced_katar_mastery","advanced_deadly_poison","advanced_create_poison"],"assassin_cross/dual":["enchant_poison","cloaking","venom_knife","advanced_deadly_poison"],"stalker/clear":["raid","advanced_close_confine","advanced_reject_sword","advanced_full_strip","advanced_preserve"],"stalker/raid":["back_stab","advanced_close_confine","advanced_reject_sword","advanced_full_strip","advanced_preserve"],"stalker/boss":["back_stab","advanced_close_confine","advanced_reject_sword","advanced_chase_walk","advanced_strip_armor"],"whitesmith/clear":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"whitesmith/raid":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max"],"whitesmith/boss":["axe_tornado","advanced_cart_termination","advanced_cart_boost","advanced_weapon_refine","advanced_overthrust_max","mammonite"],"creator/clear":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"creator/raid":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"creator/boss":["acid_terror","call_homunculus","advanced_acid_bomb","advanced_cultivation","advanced_berserk_pitcher"],"star_gladiator/clear":["warmth_sun","falling_star","solar_burst","union"],"star_gladiator/raid":["warmth_sun","falling_star","solar_burst","union"],"star_gladiator/boss":["warmth_sun","falling_star","solar_burst","union"],"soul_linker/clear":["esma","estun","estin","kaizel"],"soul_linker/raid":["esma","estun","estin","kaizel"],"soul_linker/boss":["esma","estun","estin","kaizel"],"ninja/clear":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"ninja/raid":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"ninja/boss":["shuriken","kunai","huuma","flaming_petals","lightning_strike"],"gunslinger/clear":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"],"gunslinger/raid":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"],"gunslinger/boss":["triple_action","rapid_shower","spread_attack","desperado","ground_drift","tracking"]};
 export const venomFive=Object.freeze(["enchant_poison","advanced_deadly_poison","hiding","cloaking","venom_knife"]);
 const firstSupport=new Set(["endure","hp_recovery","concentration","blessing","hiding","shadowstep","crazy_uproar","enlarge_weight","sprint"]);
 function classAffixes(job,mode,spec){
+  if(spec.verifiedGear)return spec;
   if(mode!=="boss"&&spec.allowInactiveAffix)return spec;
   const allowed=classSkills[job+"/"+mode];
   if(!allowed)return spec;
@@ -5433,6 +5844,20 @@ export function fitSkillTree(ctx,c,p){
 }
 export function prepareSkillPlan(ctx,c,p,rec,manual){
   const job=resolveLoadoutJobId(c),mode=rec?.jobId===job?rec.mode:ctx.mode;
+  // Do not re-rank a complete, already legal measured tree using legacy skill lists.
+  if(!manual&&rec?.jobId===job&&ctx.flowSkills&&ctx.talentsRegistry&&ctx.validateTalents&&ctx.talentSelection){
+    const key=job+"/"+mode,stage=rec.raidStage||p.stage||"abyss_03";
+    const suffix=mode==="raid"?"/"+stage+(job==="assassin_cross"&&raidHands(c)===1?"/dual":""):"";
+    const row=rec.manualPick?measuredChoices(key,stage).find(x=>sameSkills(p,x.row))?.row:VERIFIED_LOADOUTS[key+suffix];
+    if(row&&sameSkills(p,row)&&rec.skill===row.focus&&rec.deity===row.deity&&
+       talentSignature(c.talents)===talentSignature(row.talents)){
+      const active=ctx.flowSkills(c),sel=ctx.talentSelection(c,[c.spec,c.secondarySpec].filter(Number.isInteger));
+      const legal=ctx.validateTalents(Object.entries(c.talents),c.job,c.jobLevel,sel);
+      if(talentSignature(legal)===talentSignature(row.talents)&&active.get(row.focus)?.deity&&
+        waveSkillLimit(p.skills)&&p.skills.every(id=>active.has(id)&&compatibleWaveSkill(ctx,row.focus,id))&&
+        [...active].every(([id,info])=>!info.starting||p.skills.includes(id)))return {n:0,record(){}};
+    }
+  }
   if(attackPathMode(mode)&&rec?.jobId===job&&ctx.skillRegistry){
     const entry=LOADOUT_JOBS.find(j=>j.id===job);
     const base=mode==="raid"?raidVariant(entry,job==="assassin_cross"&&raidHands(c)===1?1:0).modes.raid:entry.modes.clear;
@@ -5473,20 +5898,28 @@ const raidReserves={
   ninja:["shuriken","mirror_image"]
 };
 export function bindKit(ctx,c,spec,job,mode){
-  if(mode!=="boss")spec=compatibleWaveKit(ctx,c,job,mode,spec,false);
+  spec=compatibleWaveKit(ctx,c,job,mode,spec,false);
   const order=[...new Set([spec.skill,...spec.skillIds])],slotAffixes={},inactiveAffixes=[];
   for(const [slot,ids] of Object.entries(spec.gear)){
     if(!ids.length||slot==="shield"&&spec.twoHand)continue;
-    const pool=ctx.gearRules.pool(ids[0],c.job,4).map(canonicalSkill);
+    const pool=nativeAffixPool(ctx,ids[0],c.job,4);
     slotAffixes[slot]=order.filter(id=>pool.includes(id)).slice(0,1);
     if(!slotAffixes[slot].length){
-      if(mode==="boss"||!pool.length)throw Error((SLOT_LABELS[slot]||slot)+"沒有符合技能的合法詞條。");
+      if(!pool.length)throw Error((SLOT_LABELS[slot]||slot)+"沒有符合技能的合法詞條。");
       // Upstream pools omit certain later skills entirely. Do not fabricate
       // a roll or force a mismatched skill into the module. Keep a legal
       // inactive affix (basic attack preferred) and the +4% cooldown.
       slotAffixes[slot]=[pool.includes("basic")?"basic":pool.find(id=>slotSkills(spec,slot).includes(id))||pool[0]];
       inactiveAffixes.push(slot);
     }
+  }
+  if(spec.verifiedGear){
+    for(const [slot,it] of Object.entries(spec.verifiedGear)){
+      const pool=nativeAffixPool(ctx,it.id,c.job,4);
+      if(!pool.includes(it.affix))throw Error("已驗證詞條不符合目前上游規則");
+      slotAffixes[slot]=[it.affix];
+    }
+    inactiveAffixes.splice(0,inactiveAffixes.length,...Object.entries(spec.verifiedGear).filter(([,it])=>it.inactive).map(([slot])=>slot));
   }
   const bound={...spec,slotAffixes,inactiveAffixes,gearSkill:slotAffixes.weapon[0],weaponSkills:slotAffixes.weapon,
     gearSkills:slotAffixes.armor,calibration:{samples:0,...spec.calibration,tuned:{}}};
@@ -5495,15 +5928,17 @@ export function bindKit(ctx,c,spec,job,mode){
 }
 function verifyKit(ctx,c,spec){
   const errors=[];
+  if(resolveLoadoutJobId(c)==="sniper"&&(!sniperBow(ctx,c.inventory?.find(i=>i.uid===c.equipped?.weapon)?.itemId)||c.equipped?.shield))errors.push("神射手僅允許弓");
   const choices=ctx.flowSkills(c);
+  if([...choices].some(([id,info])=>info.starting&&!spec.skillIds.includes(id)))errors.push("原生開場技能未納入技能組");
   if(!spec.bossKit&&spec.skill==="finger_offensive"&&!c.talents?.["monk.0.s2bf"])errors.push("死亡之指（彈指神通範圍）");
   if(!spec.bossKit&&spec.skill==="arrow_vulcan"&&!c.talents?.["bard.0.s1bf"])errors.push("盛大終章（奧義箭亂舞範圍）");
   if(spec.skill!==spec.deity||!spec.skillIds.includes(spec.skill)||!choices.get(spec.skill)?.deity||
-     (spec.bossKit?spec.skillIds.length!==5||new Set(spec.skillIds).size!==5:!waveSkillLimit(spec.skillIds))||spec.skillIds.some(x=>!choices.has(x)))errors.push("技能與天賦");
+     !waveSkillLimit(spec.skillIds)||spec.skillIds.some(x=>!choices.has(x)||!compatibleWaveSkill(ctx,spec.skill,x)))errors.push("技能與天賦");
   for(const [slot,[id]] of Object.entries(spec.slotAffixes)){
     const item=c.inventory.find(it=>it.uid===c.equipped[slot]),label=SLOT_LABELS[slot]||slot;
-    if(!item||item.tier!==4||item.quality!==5||!item.affixes.some(a=>a.stat==="cd"&&a.value>=.04)||
-       !item.affixes.some(a=>affixId(a)===id&&a.value>=.2)||!ctx.gearRules.pool(item.itemId,c.job,4).map(canonicalSkill).includes(id))errors.push(label+"詞條");
+    if(!item||item.tier!==4||item.quality!==5||!spec.verifiedGear&&!item.affixes.some(a=>a.stat==="cd"&&a.value>=.04)||
+       !item.affixes.some(a=>affixId(a)===id&&a.value>=.2)||!nativeAffixPool(ctx,item.itemId,c.job,4).includes(id))errors.push(label+"詞條");
     if(!item)continue;
     if(item.cards?.length!==spec.cards[slot].length||item.cards.some(k=>!k||ctx.cardsRegistry[k]?.compound!==expectedCardCompound(ctx,slot,item)))errors.push(label+"卡片");
     const n=ctx.jewelHoles(item.tier,item.quality);
@@ -5521,7 +5956,7 @@ function clearChoices(job,base){
 }
 function clearForm(ctx,c,job,spec,actual){
   const key=job.id+"/clear",pick=ctx.skillChoices?.[key]||"";
-  const base=rankedFlow({...ctx,kitProbe:true,skillChoices:{},extraChoices:{}},c,job,"clear",spec,actual);
+  const base=rankedFlow({...ctx,kitProbe:true,legacyRanking:ctx.legacyRanking||!!pick,skillChoices:{},extraChoices:{}},c,job,"clear",spec,actual);
   const list=clearChoices(job.id,base);
   // Preserve legal guide-listed skills in the self-selected menu even if the
   // historical ranking omitted them (Taekwon kicks / Ninja mirror image).
@@ -5554,7 +5989,7 @@ function clearForm(ctx,c,job,spec,actual){
 }
 function useClearTree(ctx,job,mode){
   const selected=ctx.skillChoices?.[job.id+"/raid"];
-  return mode==="raid"&&(selected==="clear-kit"||job.id==="champion"&&(selected==="second"||selected==="custom"&&ctx.raidCustom?.["champion/raid"]?.focus==="finger_offensive"));
+  return !job.modes[mode]?.verifiedTalents&&mode==="raid"&&(verifiedRow(ctx,job,mode,job.modes[mode])?.treeMode==="clear"||selected==="clear-kit"||job.id==="champion"&&(selected==="second"||selected==="custom"&&ctx.raidCustom?.["champion/raid"]?.focus==="finger_offensive"));
 }
 function raidKit(ctx,c,job,base,actual){
   const key=job.id+"/raid",pick=ctx.skillChoices?.[key]||"";
@@ -5608,8 +6043,10 @@ function raidMenuHtml(ctx,key,m,name){
   const option=(value,label,current)=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+label+'</option>';
   const select=(attr,html)=>'<select '+attr+' style="width:100%;min-height:44px;font-size:16px;background:white;color:#132643">'+html+'</select>';
   const label=(m.bossKit?"極限打王 MVP":key.endsWith("/clear")?"通關推圖":"特殊副本")+"技能組 · 專注與 Lv20 神祈連動";
-  const items=m.bossKit?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+(m.alternatives[i]?name(m.alternatives[i]):"無其他單王傷害紀錄")]),["custom","自訂五招"]]:key.endsWith("/clear")?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+name(m.alternatives[i]||clear)+(m.alternatives[i]?"":key.startsWith("assassin_cross")?(i===1?" · 暗影步＋偽裝":" · 暗影步＋隱匿"):" · 支援優先")]),["custom","自訂五招"]]:[["","AI ① · "+name(m.alternatives[0])],["second","AI ② · "+name(other)+(sub?" ＋ "+name(sub):other===m.alternatives[0]?" · 支援與冷卻":"")],["clear-kit","沿用通關五招 · "+name(clear)+(key==="assassin_cross/raid"?"（雙刀）":"")],["custom","自訂五招"]];
-  return '<div class="lm-meta"><label>'+label+select('data-skill-choice="'+esc(key)+'"',items.map(([v,t],i)=>m.bossKit&&i<3&&!m.alternatives[i]?'<option disabled>'+t+'</option>':option(v,t,pick)).join(""))+'</label>'+
+  const choices=measuredChoices(key,ctx.raidStage||ctx.flowStage);
+  const title=row=>row.focusName?esc(row.focusName):name(row.focus);
+  const items=m.bossKit&&choices.length?[["",title(VERIFIED_LOADOUTS[key])+"（預設）"],...choices.map(x=>[x.value,title(x.row)+"（可選方案）"]),["custom","自訂五招"]]:m.bossKit?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+(m.alternatives[i]?name(m.alternatives[i]):"無其他單王傷害紀錄")]),["custom","自訂五招"]]:key.endsWith("/clear")?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+name(m.alternatives[i]||clear)+(m.alternatives[i]?"":key.startsWith("assassin_cross")?(i===1?" · 暗影步＋偽裝":" · 暗影步＋隱匿"):" · 支援優先")]),["custom","自訂五招"]]:[["","AI ① · "+name(m.alternatives[0])],...(choices.some(x=>x.value==="tiger")?[]:[["second","AI ② · "+name(other)+(sub?" ＋ "+name(sub):other===m.alternatives[0]?" · 支援與冷卻":"")]]),...(key==="assassin_cross/raid"?[]:choices.length?choices.map(x=>[x.value,(x.value==="clear-kit"?"沿用通關推圖 · ":"備選 · ")+title(x.row)+"（本關完整方案）"]):[["clear-kit","沿用通關五招 · "+name(clear)]]),["custom","自訂五招"]];
+  return '<div class="lm-meta"><label>'+label+select('data-skill-choice="'+esc(key)+'"',items.map(([v,t],i)=>m.bossKit&&!choices.length&&v!=="custom"&&i<3&&!m.alternatives[i]?'<option disabled>'+t+'</option>':option(v,t,pick)).join(""))+'</label>'+
     (pick==="custom"?m.skillIds.map((id,i)=>'<label>'+(i?"副技能 "+i:m.bossKit?"單王主攻":"範圍主攻")+select('data-raid-slot="'+i+'" data-kit="'+esc(key)+'"',(i?pool.filter(x=>x!==m.skill):m.alternatives).map(x=>option(x,name(x),id)).join(""))+'</label>').join(""):"")+
     esc(m.calibration.skillReason)+' · 一鍵套用後生效</div>';
 }
@@ -5617,7 +6054,7 @@ function raidMenuHtml(ctx,key,m,name){
 // Measured Lv20 single-boss DPS, regardless of skill geometry.
 const bossDamage={"lord_knight":[["advanced_spiral",384005],["pierce",349377]],"paladin":[["holy_cross",481589],["advanced_martyr",103144],["advanced_pressure",2128]],"high_wizard":[["advanced_napalm_vulcan",332840],["advanced_gravity",39811],["meteor_storm",22919],["advanced_ganbantein",5683]],"professor":[["advanced_soul_burn",466843],["earth_spike",106578],["advanced_mind_breaker",48257]],"sniper":[["beast_strafing",2830841],["advanced_falcon_assault",249604],["advanced_sharpshot",178702]],"clown":[["arrow_vulcan",1525484],["advanced_tarot",4057],["advanced_marionette",1432]],"gypsy":[["arrow_vulcan",1452641],["advanced_tarot",5349],["advanced_marionette",1432]],"high_priest":[["magnus_exorcismus",369359],["advanced_lex_aeterna",18237],["benedictio",4022]],"champion":[["advanced_investigate",181273],["asura_strike",113409],["advanced_palm_strike",63974]],"assassin_cross":[["sonic_blow",669173],["advanced_create_poison",78461],["advanced_soul_rend",78147]],"stalker":[["back_stab",744416],["advanced_strip_armor",104273],["advanced_close_confine",26988]],"whitesmith":[["advanced_cart_termination",302521],["axe_tornado",29858]],"creator":[["advanced_acid_bomb",244972],["advanced_cultivation",116072],["acid_terror",67694]],"star_gladiator":[["warmth_sun",343647],["falling_star",342653],["solar_burst",101169]],"soul_linker":[["esma",265537],["estun",187303],["estin",102988]],"ninja":[["kunai",202546],["huuma",67557],["shuriken",48380],["lightning_strike",859],["flaming_petals",328]],"gunslinger":[["rapid_shower",42081],["tracking",30076],["triple_action",21623],["spread_attack",6285],["ground_drift",4310],["desperado",3674]]};
 export function bossFocusIds(job){
-  return (bossDamage[job]||[]).map(([id])=>id);
+  return [...new Set([...(bossDamage[job]||[]).map(([id])=>id),...(VERIFIED_LOADOUTS[job+"/boss"]?[VERIFIED_LOADOUTS[job+"/boss"].focus]:[])])];
 }
 function bossKit(ctx,c,job,spec,actual){
   const key=job.id+"/boss",pick=ctx.skillChoices?.[key]||"";
@@ -5628,7 +6065,7 @@ function bossKit(ctx,c,job,spec,actual){
   if(!id||!main.includes(id))throw Error("沒有這個技能的單王傷害紀錄，請重新選擇。");
   const base=job.modes.boss;
   const support=[...firstSupport].filter(x=>options.has(x));
-  const pool=[...new Set([...main,...classSkills[key],...support,...(job.id==="ninja"?["mirror_image"]:[])])];
+  const pool=[...new Set([...main,...classSkills[key],...support,...(job.id==="ninja"?["mirror_image"]:[]),...(VERIFIED_LOADOUTS[key]?.skills||[]),...options.keys()])];
   const defaults=base.skillIds.filter(x=>pool.includes(x));
   const skills=custom?.skills?.slice()||[...new Set([...defaults,...main,...pool])].slice(0,5);
   if(!skills.includes(id)&&!custom){
@@ -5638,14 +6075,14 @@ function bossKit(ctx,c,job,spec,actual){
     if(i<0)i=skills.findLastIndex(x=>!legal.includes(x));
     skills[i<0?4:i]=id;
   }
-  if(!skills.includes(id)||skills.length!==5||new Set(skills).size!==5||skills.some(x=>!pool.includes(x)))throw Error("請確認 MVP 技能組的五招。");
+  if(!skills.includes(id)||!waveSkillLimit(skills)||skills.some(x=>!pool.includes(x)))throw Error("請確認 MVP 技能組的五招。");
   if(actual&&(!options.get(id)?.deity||skills.some(x=>!options.has(x))))throw Error("MVP 技能或神祈尚未解鎖，請檢查武器、天賦與 Job 等級。");
   skills.unshift(skills.splice(skills.indexOf(id),1)[0]);
   const name=x=>ctx.skillName?.(x)||SKILL_ZH[x]||x;
   return {...spec,skill:id,deity:id,skillIds:skills,slots5:skills.map(name),manualPick:!!pick,
     bossKit:true,cooldownOnly:true,alternatives:main,extras:[],raidMenu:{pick,pool:pool.filter(x=>main.includes(x)||options.has(x)),rank},
     calibration:{...spec.calibration,samples:spec.calibration?.samples||0,tuned:{},top:id,
-      skillReason:name(id)+" · Lv20 神祈單王木樁 DPS "+rank.find(x=>x[0]===id)[1].toLocaleString("zh-TW")}};
+      skillReason:name(id)+" · Lv20 神祈單王木樁 DPS "+(rank.find(x=>x[0]===id)?.[1]??0).toLocaleString("zh-TW")}};
 }
 
 function rawRankedFlow(ctx,c,job,mode,spec,actual=false){
@@ -5722,8 +6159,135 @@ function rawRankedFlow(ctx,c,job,mode,spec,actual=false){
     alternatives:pool.slice(0,4),extras:slot>=0?[...new Set([...(extras.includes(bonus)?[bonus]:[]),...extras])].slice(0,3):[],manualPick:!!(choice||bonus),calibration:{samples:0,tuned:{},...spec.calibration,top:focus,skillReason:reason}};
 }
 
+// Fully equipped verified presets replace bare-skill rankings only for the
+// automatic choice. Explicit legacy options, locked weapons and manual skills
+// still take their original paths. The reference is shared with builds.html.
+function verifiedReference(ctx,job,mode,spec){
+  const key=job.id+"/"+mode;
+  const choice=!ctx.legacyRanking&&measuredSelection(ctx,key);
+  if(choice)return choice.row;
+  if(ctx.legacyRanking||ctx.skillChoices?.[key]||ctx.extraChoices?.[key])return null;
+  const stage=mode==="raid"?"/"+(ctx.raidStage||ctx.flowStage||"abyss_03"):"";
+  const dual=mode==="raid"&&job.id==="assassin_cross"&&venomSpec(spec)?"/dual":"";
+  return VERIFIED_LOADOUTS[key+stage+dual]||null;
+}
+function verifiedRow(ctx,job,mode,spec){
+  const row=verifiedReference(ctx,job,mode,spec);
+  return row&&row.gear.weapon.id===spec.gear.weapon[0]&&
+    (row.gear.shield?.id||null)===(spec.twoHand?null:spec.gear.shield?.[0]||null)?row:null;
+}
+// Only the full-roll evidence enables a replacement of the default kit's
+// weapon family and talent tree. Older evidence retains its original behavior.
+function exactVerifiedEquipment(hero,spec){
+  const gear=spec.verifiedGear;
+  if(!gear||Object.keys(hero.equipped||{}).filter(k=>hero.equipped[k]).length!==Object.keys(gear).length)return false;
+  return Object.entries(gear).every(([slot,g])=>{
+    const item=hero.inventory?.find(i=>i.uid===hero.equipped[slot]);
+    return item?.itemId===g.id&&item.tier===4&&item.quality===5&&item.refine===10&&
+      item.affixes?.length===g.roll.length+1&&item.affixes.some(a=>affixId(a)===g.affix&&a.value===.2)&&g.roll.every(r=>item.affixes.some(a=>a.stat===r.stat&&a.value===r.value))&&
+      JSON.stringify(item.cards)===JSON.stringify(g.cards)&&JSON.stringify(item.jewels)===JSON.stringify(g.jewels);
+  });
+}
+function exactVerifiedBuild(hero,spec,plan){
+  if(!spec.verifiedGear||!spec.verifiedAttributes||!spec.verifiedTalents)return false;
+  return exactVerifiedEquipment(hero,spec)&&
+    ATTRS.every(k=>hero.stats?.[k]===spec.verifiedAttributes[k])&&
+    talentSignature(hero.talents||{})===talentSignature(spec.verifiedTalents)&&
+    (!plan||plan.focus===spec.skill&&plan.deity===spec.deity&&
+      plan.skills?.length===spec.skillIds.length&&spec.skillIds.every(id=>plan.skills.includes(id)));
+}
+function describeVerifiedResult(hero,spec,plan){
+  if(!spec.verifiedGear)return "";
+  const exact=exactVerifiedBuild(hero,spec,plan);
+  spec.verifiedExact=exact;
+  return exact?"目前完整套裝與實測參考一致":"目前為合法庫存替代或手動限制配置；參考實測數據不代表目前套裝";
+}
+function fullVerifiedEntry(ctx,job,mode,hero){
+  if(!job?.modes?.[mode]||!hero||!ctx.talentsRegistry||!ctx.flowSkills)return job;
+  const spec=job.modes[mode],row=verifiedReference(ctx,job,mode,spec);
+  if(!row?.gear?.weapon?.roll||
+     (ctx.pendingWeapons?.[weaponKey(hero,job.id,mode)]??savedWeapon(ctx,weaponKey(hero,job.id,mode)))!=="auto")return job;
+  if(job.id==="sniper"&&(!sniperBow(ctx,row.gear.weapon.id)||row.gear.shield))throw Error("神射手弓配置尚未完成驗證");
+  const gear=Object.fromEntries(Object.entries(row.gear).map(([slot,it])=>[slot,[it.id]]));
+  const cards=Object.fromEntries(Object.entries(row.gear).map(([slot,it])=>[slot,it.cards.slice()]));
+  const jewels=Object.fromEntries(Object.entries(row.gear).map(([slot,it])=>[slot,it.jewels.slice()]));
+  const affixes=Object.fromEntries(Object.entries(row.gear).map(([slot,it])=>[slot,[it.affix]]));
+  const treeNodes=Object.entries(row.talents).map(([id,rank])=>({node:ctx.talentsRegistry[id],rank}));
+  if(treeNodes.some(x=>!x.node))return job;
+  const first=ctx.lineage(hero.job)[0];
+  const byJob=id=>treeNodes.filter(x=>x.node.job===id);
+  const tree=id=>({specs:[...new Set(byJob(id).map(x=>x.node.branch))],
+    nodes:byJob(id).map(({node,rank})=>[node.branch,node.row+1,node.col+1,rank])});
+  const main=tree(hero.job),initial=tree(first);
+  const next={...spec,gear,cards,testedJewels:jewels,skill:row.focus,deity:row.deity,
+    skillIds:row.skills.slice(),slots5:row.skills.map(id=>row.skillNames?.[id]||ctx.skillName?.(id)||id),
+    gearSkill:affixes.weapon[0],gearSkills:affixes.armor,weaponSkills:affixes.weapon,
+    slotAffixes:affixes,inactiveAffixes:Object.entries(row.gear).filter(([,it])=>it.inactive).map(([slot])=>slot),
+    twoHand:!row.gear.shield,primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
+    requiredAffixes:[],verifiedDefault:true,verifiedGear:row.gear,verifiedTalents:row.talents,
+    verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames};
+  return {...job,trees:{...job.trees,[mode]:main,[mode+"_first"]:initial},
+    modes:{...job.modes,[mode]:next}};
+}
+// Generic gems of the same grade have the same effect regardless of
+// which eligible socket holds them. Keep a tested reference's per-slot
+// layout when the exact gems are already installed or in owned stock: no craft,
+// no material consumption, and never disturb a player-locked item.
+function restoreVerifiedGemPlacement(ctx,hero,job,mode,spec,history,stock){
+  const proof=spec.verifiedDefault&&!history?.n&&verifiedRow(ctx,job,mode,spec);
+  if(!proof||!ATTRS.every(k=>hero.stats?.[k]===proof.attributes[k]))return 0;
+  const slots=Object.entries(proof.gear).map(([slot,it])=>[hero.inventory.find(x=>x.uid===hero.equipped[slot]),it]);
+  if(Object.keys(hero.equipped).filter(k=>hero.equipped[k]).length!==slots.length||
+     slots.some(([item,it])=>!item||item.locked||item.itemId!==it.id||JSON.stringify(item.cards)!==JSON.stringify(it.cards)))return 0;
+  // Exchange the verified gems with already-owned stock, not crafted replacements.
+  const delta=new Map();
+  for(const [item,it] of slots){
+    for(const key of item.jewels||[])if(key)delta.set(key,(delta.get(key)||0)+1);
+    for(const key of it.jewels)if(key)delta.set(key,(delta.get(key)||0)-1);
+  }
+  if([...delta].some(([key,n])=>n&&(!stock||(stock[key]||0)+n<0)))return 0;
+  for(const [key,n] of delta)if(n)stock[key]=(stock[key]||0)+n;
+  let changed=0;
+  for(const [item,it] of slots){
+    if(JSON.stringify(item.jewels)===JSON.stringify(it.jewels))continue;
+    item.jewels=it.jewels.slice();changed++;
+  }
+  return changed;
+}
+function verifiedRankedFlow(ctx,c,job,mode,spec,actual){
+  const row=spec&&verifiedRow(ctx,job,mode,spec);
+  if(!row)return null;
+  const available=c&&ctx.flowSkills?.(c);
+  if(actual&&(!available?.get(row.focus)?.deity||!row.skills.every(id=>available.has(id))))
+    throw Error("經實戰驗證的技能尚未解鎖，請確認職業等級、天賦或另選合法技能組；已保留原配置。");
+  let old=spec;
+  if(!spec.verifiedGear&&c&&ctx.flowSkills&&ctx.skillRegistry){
+    try{old=rawRankedFlow({...ctx,legacyRanking:true},c,job,mode,spec,false)}catch{}
+  }
+  const names=id=>row.skillNames?.[id]||ctx.skillName?.(id)||SKILL_ZH[id]||id;
+  const gear={...spec.gear},cards={...spec.cards},testedJewels={...spec.testedJewels};
+  for(const [slot,item] of Object.entries(row.gear)){
+    gear[slot]=[item.id,...(gear[slot]||[]).filter(id=>id!==item.id)];
+    cards[slot]=item.cards.slice();
+    testedJewels[slot]=item.jewels.slice();
+  }
+  const optionKey=job.id+"/"+mode,options=bossOptions.get(optionKey),choice=measuredSelection(ctx,optionKey);
+  const selectedOption=!!choice;
+  const alternatives=options?[VERIFIED_LOADOUTS[optionKey].focus,...options.map(x=>x.row.focus)]:[row.focus,...(old.alternatives||[]).slice(1)];
+  const pool=[...new Set([...(old.raidMenu?.pool||[]),...row.skills,...(available?[...available.keys()]:[])])];
+  const raidMenu={...old.raidMenu,pick:choice?.value||"",pool,clear:old.raidMenu?.clear||job.modes.clear.skill,other:old.raidMenu?.other||alternatives[1]||row.focus};
+  return {...old,gear,cards,testedJewels,skill:row.focus,deity:row.focus,skillIds:row.skills.slice(),
+    slots5:row.skills.map(names),primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
+    alternatives,raidMenu,verifiedDefault:true,verifiedSkillNames:row.skillNames,verifiedVitFloor:row.vitFloor||0,manualPick:selectedOption,
+    ...(mode==="boss"?{bossKit:true,cooldownOnly:true}:{}),
+    calibration:{...spec.calibration,samples:0,tuned:{},top:row.focus,
+      skillReason:"完整配裝實戰參考（非目前裝備成績） · "+names(row.focus)+" · "+row.summary}};
+}
 export function rankedFlow(ctx,c,job,mode,spec,actual=false){
-  const result=rawRankedFlow(ctx,c,job,mode,spec,actual);
+  const verified=verifiedRankedFlow(ctx,c,job,mode,spec,actual);
+  const key=job?.id+"/"+mode;
+  if(!verified&&measuredSelection(ctx,key))throw Error("完整實測備選需要相容武器，請恢復自動武器或確認配裝。");
+  const result=verified||rawRankedFlow(ctx,c,job,mode,spec,actual);
   const selected=c&&result?compatibleWaveKit(ctx,c,job.id,mode,result,actual):result;
   return selected&&ctx.skillJewels?.lookup?alignFocusJewels(ctx,actual?c:null,selected,mode):selected;
 }
@@ -5734,4 +6298,3 @@ function skillChoiceMenu(ctx,key,m){
   const extra=m.extras.length?'<label class="lm-meta">替換副技能 · 保留主攻<select data-extra-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">沿用推薦</option>'+m.extras.map(id=>'<option value="'+esc(id)+'" '+(ctx.extraChoices?.[key]===id?'selected':'')+'>'+name(id)+'</option>').join("")+'</select></label>':"";
   return '<label class="lm-meta">主攻技能 · 連動專注、Lv20 神祈與天賦<select data-skill-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">AI 推薦 · '+name(m.alternatives[0])+'</option>'+(key.endsWith("/clear")?'<option value="custom">自訂五招</option>':"")+m.alternatives.map(id=>'<option value="'+esc(id)+'" '+(id===current?'selected':'')+'>固定 · '+name(id)+'</option>').join("")+'</select></label><div class="lm-meta">'+esc(m.calibration.skillReason)+' · 一鍵套用後生效</div>'+extra;
 }
-

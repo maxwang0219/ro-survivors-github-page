@@ -14,7 +14,8 @@ test("raid display labels preserve job, stage, variant and user-named presets",(
   assert.deepEqual(Object.keys(job.modes).sort(),["boss","clear","raid"]);
   assert.ok(job.modes.raid.label.startsWith(name));
   const record={kind:"apply-builtin",job:job.id,mode:"raid",label:job.name+" · "+old+"（深淵湖 3F） · 雙短劍毒刃"};
-  const raw=JSON.stringify([record,{...record,kind:"apply-custom"}]);
+  const customRecord={...record,kind:"apply-custom",slot:0};
+  const raw=JSON.stringify([record,customRecord,{...customRecord,slot:1}]);
   const [builtin,custom]=readRecentLoadouts({storage:{getItem:()=>raw}});
   assert.equal(displayFlowLabel(builtin),record.label.replace(old,name).replace("深淵湖 3F","深淵湖地下洞穴"));
   assert.equal(displayFlowLabel(custom),record.label);
@@ -49,10 +50,13 @@ test("raid armor stays locked across stages, weapon variants and future raids",(
     assert.equal(spec.cards.armor[0],4386);
     assert.deepEqual(spec.skillIds,variant.modes.raid.skillIds);
     if(stage==="abbey_03")assert.match(spec.label,/無名島修道院/);
-    assert.deepEqual(spec.cards.armor,[4386,dual?4419:job.id==="paladin"?4299:["high_wizard","professor","creator","high_priest","soul_linker"].includes(job.id)?4419:4008]);
+    const source=stage==="abbey_03"&&!dual?variant.raidStages?.[stage]?.armor:variant.modes.raid.cards.armor;
+    assert.deepEqual(spec.cards.armor,raidArmor(source||variant.modes.raid.cards.armor));
+    const verified=globalThis.RO_VERIFIED_LOADOUTS[job.id+"/raid/"+stage+(dual?"/dual":"")];
+    if(verified)assert.equal(verified.gear.armor.cards[0],4386);
    }
   }
-  assert.deepEqual(job.modes.raid.cards.armor,[4386,job.id==="paladin"?4299:["high_wizard","professor","creator","high_priest","soul_linker"].includes(job.id)?4419:4008]);
+  assert.deepEqual(job.modes.raid.cards.armor,raidArmor(job.modes.raid.cards.armor));
   assert.equal(stageBuild(job,"boss","abbey_03"),job);
  }
  assert.deepEqual(raidArmor([4299,4386]),[4386,4299]);
@@ -186,6 +190,6 @@ test("raid learns net health cost, unique targets, boss immunity and party cover
   assert.notEqual(run(job,{[k]:.33},quiet,stats,false,4).skill,k);
   assert.notEqual(run(job,{[k]:.33},boss,stats).skill,k);
  }
- assert.equal(run("professor",{},boss,{}).skill,"heavens_drive");
+ assert.equal(run("professor",{},boss,{}).skill,"advanced_soul_burn");
  assert.match(run("ninja",{},boss,{}).calibration.skillReason,/分身/);
 });

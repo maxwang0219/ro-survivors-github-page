@@ -90,7 +90,7 @@ test("all 51 automatic allocations stay within the declared attributes, even wit
 import {readFileSync} from "node:fs";
 import {waveAttributes,rankedFlow} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 const creator=LOADOUT_JOBS.find(j=>j.id==="creator");
-const creatorTags={advanced_acid_bomb:{tags:["hybrid","area","ground"]},advanced_cultivation:{tags:["magic","area"]},acid_terror:{tags:["physical","melee"]}};
+const creatorTags={call_homunculus:{tags:["orbit","melee","physical"]},advanced_acid_bomb:{tags:["hybrid","area","ground"]},advanced_cultivation:{tags:["magic","area"]},acid_terror:{tags:["physical","melee"]}};
 const mainStat=v=>v<=50?v:50+20*(Math.sqrt(1+(v-50)/10)-1);
 // Use the upstream ranged ATK + MATK relationship; other derived values are
 // deliberately fixtures, so this is a stat/skill-path test, not a DPS claim.
@@ -111,18 +111,21 @@ test("Creator clear guide, examples, NPC and green jewels agree on hybrid DEX/IN
   assert.ok(creatorContext.stats({stats:v}).powerHybrid>creatorContext.stats({stats:prior}).powerHybrid);
  }
 });
-test("Creator default and every AI choice bind current focus/prayer to appropriate damage family",()=>{
- const spec=creator.modes.clear;
- const choices=new Map([...new Set([...spec.skillIds,...Object.keys(creatorTags)])].map(id=>[id,{deity:true}]));
+test("Creator measured default and every legacy AI choice bind current focus/prayer to appropriate damage family",()=>{
+ const spec=creator.modes.clear,reference=globalThis.RO_VERIFIED_LOADOUTS["creator/clear"];
+ const choices=new Map([...new Set([...spec.skillIds,...reference.skills,...Object.keys(creatorTags)])].map(id=>[id,{deity:true}]));
  const c={...hero,job:"alchemist",advancedJob:"creator"};
  const base={...creatorContext,flowSkills:()=>choices,gearRules:{},skillChoices:{}};
- const primary=rankedFlow(base,c,creator,"clear",spec,true);
- assert.equal(primary.skill,"advanced_acid_bomb");assert.equal(primary.deity,primary.skill);
- assert.equal(primary.alternatives.length,3);
- assert.deepEqual(new Set(primary.alternatives),new Set(Object.keys(creatorTags)));
+ const measured={...spec,gear:Object.fromEntries(Object.entries(reference.gear).map(([slot,g])=>[slot,[g.id]])),twoHand:!reference.gear.shield,verifiedGear:reference.gear};
+ const primary=rankedFlow(base,c,creator,"clear",measured,true);
+ assert.equal(primary.skill,"acid_terror");assert.equal(primary.deity,primary.skill);
+ assert.deepEqual(primary.skillIds,reference.skills);
+ assert.deepEqual(primary.primaryStats,["str"]);
+ const legacy=rankedFlow({...base,legacyRanking:true},c,creator,"clear",spec,true);
+ assert.equal(legacy.skill,"advanced_acid_bomb");assert.equal(legacy.alternatives.length,3);
  for(let i=0;i<3;i++){
    const selected=rankedFlow({...base,skillChoices:{"creator/clear":"ai"+(i+1)}},c,creator,"clear",spec,true);
-   assert.equal(selected.skill,primary.alternatives[i]);assert.equal(selected.deity,selected.skill);
+   assert.equal(selected.skill,legacy.alternatives[i]);assert.equal(selected.deity,selected.skill);
    const a=waveAttributes(base,"creator","clear",selected);
    assert.deepEqual(a.primaryStats,selected.skill==="advanced_acid_bomb"?["dex","int"]:selected.skill==="advanced_cultivation"?["int"]:["str"]);
  }

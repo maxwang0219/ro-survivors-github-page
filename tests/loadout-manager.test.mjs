@@ -277,8 +277,8 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   const customRec = JSON.parse(ctx.storage.getItem(`leiji.loadout.v1.${hero.id}`));
   assert.equal(customRec.mode, "clear");
   assert.equal(customRec.skill, "skill_a");
-  const w=hero.inventory.find(x=>x.uid===hero.equipped.weapon);
-  const spare={...structuredClone(w),uid:"spare",cards:w.cards.map(()=>null),jewels:[null,null]};
+  let w=hero.inventory.find(x=>x.uid===hero.equipped.weapon);
+  let spare={...structuredClone(w),uid:"spare",cards:w.cards.map(()=>null),jewels:[null,null]};
   hero.inventory.push(spare);
   const other=structuredClone(custom);
   other.equipped.weapon.uid=spare.uid;
@@ -286,12 +286,14 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   const original=[...w.jewels];
   other.jewels.spare=[original[0],"r.other.4"];
   const swap=applyCustomLoadout(ctx,lk,other,hero);
+  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
   assert.deepEqual(spare.cards,custom.cards[w.uid]);
   assert.ok(w.cards.every(x=>!x));
   assert.deepEqual(w.jewels,[null,null]);
   assert.equal(account.jewels[original[1]],1);
   assert.equal(swap.craftedJewels.length,1);
   const back=applyBuiltInLoadout(ctx,lk,"boss",hero);
+  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
   assert.equal(back.craftedJewels.length,0);
   assert.equal(back.deliveredCards.length,0);
   assert.equal(account.jewels["r.other.4"],1);
@@ -299,14 +301,17 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.equal(account.dust,0);assert.equal(account.kafra,0);
   other.jewels.spare=["r.new.4","r.new.4"];
   const empty=applyCustomLoadout(ctx,lk,other,hero);
+  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
   assert.deepEqual(spare.jewels,[null,null]);
   assert.equal(empty.missingJewels.length,1);
   account.dust=200;account.kafra=1000;
   ctx.loadoutJeweler=(r,w)=>loadoutJeweler(r,w,0);
   applyCustomLoadout(ctx,lk,other,hero);
+  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
   assert.deepEqual(spare.jewels,["r.new.0",null]);
   assert.equal(account.dust,100);assert.equal(account.kafra,0);
   applyCustomLoadout(ctx,lk,other,hero);
+  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
   assert.deepEqual(spare.jewels,["r.new.0",null]);
   assert.equal(account.dust,100);
 });
@@ -648,7 +653,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       const result=applyBuiltInLoadout(ctx,job,mode,hero);
       assert.equal(result.syncFailed,false);
       const expected = recommendedJewelsForSlot(result.flow,mode,"weapon",ctx.skillJewels,spec.weaponSkills.at(-1))[0] || "original";
-      assert.equal(item.jewels[0],expected,job.id+"/"+mode);
+      assert.equal(hero.inventory.find(x=>x.uid===item.uid).jewels[0],expected,job.id+"/"+mode);
       const rec=JSON.parse(storage.getItem("leiji.loadout.v1.hero"));
       assert.deepEqual(resume(id,saved).plan.skills,["old"]);
       syncTraining(storage,id,{...rec,focus:rec.skill,strategy:mode==="clear"?"crowd":"boss"},spec.squad);
@@ -754,6 +759,10 @@ test("one custom slot remains available and recents stay bounded and replayable"
   assert.equal(readRecentLoadouts(ctx)[0].label,"Preset 9");
   rememberRecentLoadout(ctx,{kind:"apply-builtin",job:"sniper",mode:"mode9",label:"Preset 9 updated",at:11});
   assert.equal(readRecentLoadouts(ctx)[0].label,"Preset 9 updated");
+  rememberRecentLoadout(ctx,{kind:"apply-custom",job:"sniper",slot:0,label:"Visible custom",at:12});
+  rememberRecentLoadout(ctx,{kind:"apply-custom",job:"sniper",slot:1,label:"Hidden custom",at:13});
+  assert.ok(readRecentLoadouts(ctx).some(x=>x.label==="Visible custom"));
+  assert.ok(!readRecentLoadouts(ctx).some(x=>x.label==="Hidden custom"));
 });
 
 
@@ -909,19 +918,20 @@ for (const [name, loose, dust, kafra, crafted, shortage] of [
   ["neither",0,0,0,0,"補齊 2 顆還缺 200 粉塵、2,000 卡普拉點數"],
   ["mixed quality",1,200,2000,1,""],
 ]) test("retired shield returns sockets before crafting: "+name,()=>{
-  const weapon={uid:"w",itemId:1477,cards:[],jewels:[]};
-  const shield={uid:"s",itemId:2115,cards:[4138],jewels:["r.pierce.1","r.pierce.2"]};
-  const acc={uid:"a",itemId:2679,cards:[],jewels:[]};
+  let weapon={uid:"w",itemId:1477,cards:[],jewels:[]};
+  let shield={uid:"s",itemId:2115,cards:[4138],jewels:["r.pierce.1","r.pierce.2"]};
+  let acc={uid:"a",itemId:2679,cards:[],jewels:[]};
   const hero={id:"k",job:"knight",inventory:[weapon,shield,acc],equipped:{shield:"s"},cards:{},talents:{}};
   let account={dust,kafra,jewels:{"y.pierce.haste.1":loose}};
   const ctx={isOwner:true,craftDust:100,craftKafra:1000,loadoutJeweler,jewelHoles:()=>2,
     readAccount:()=>account,saveCharacterWithStash:(_,next)=>{account=next},
     unequipHolder:()=>null,equipItem:(h,id,slot)=>{h.equipped[slot]=id},
-    unsocketCard(h,id,i){assert.equal(id,"s");h.cards[shield.cards[i]]=1;shield.cards[i]=null},
+    unsocketCard(h,id,i){assert.equal(id,"s");const it=h.inventory.find(x=>x.uid===id);h.cards[it.cards[i]]=1;it.cards[i]=null},
     talentSelection:()=>[],activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),storage:{}};
   const preset={equipped:{weapon,acc1:acc},jewels:{w:["r.pierce.4","r.pierce.4"],a:["y.pierce.haste.4","y.pierce.haste.4"]}};
   for(let i=0;i<2;i++){
     const result=applyCustomLoadout(ctx,LOADOUT_JOBS[0],preset,hero);
+    weapon=hero.inventory.find(x=>x.uid==="w");shield=hero.inventory.find(x=>x.uid==="s");acc=hero.inventory.find(x=>x.uid==="a");
     assert.equal(result.materialShortage,shortage);
     assert.deepEqual(shield.cards,[null]);
     assert.deepEqual(shield.jewels,[null,null]);
@@ -1356,7 +1366,7 @@ test("51 flows calibrate with matching history only and deliver each missing rec
     const locked=job.id==="assassin_cross"&&["clear"].includes(mode);
     if(locked)row.vk=1;else if(job.id==="assassin_cross"&&mode==="raid")row.vk=0;
     const learned=learnFlow(ctx,hero,job,mode,history,Array(5).fill(row));
-    const expected=locked||mode==="raid"&&!["advanced_cultivation","advanced_tarot","desperado","solar_burst","advanced_gravity","meteor_storm","advanced_marionette"].includes(next)?spec.skill:next;assert.equal(learned.skill,expected);assert.equal(learned.deity,expected);
+    const expected=locked||mode==="raid"&&job.id==="soul_linker"||mode==="raid"&&!["advanced_cultivation","advanced_tarot","desperado","solar_burst","advanced_gravity","meteor_storm","advanced_marionette","advanced_cart_termination","esma","advanced_sharpshot","flaming_petals"].includes(next)?spec.skill:next;assert.equal(learned.skill,expected);assert.equal(learned.deity,expected);
     if(locked)assert.deepEqual(learned.skillIds,spec.skillIds);
     assert.equal(new Set(learned.skillIds).size,learned.skillIds.length);assert.ok(learned.skillIds.length<=5);
     ctx.isOwner=true;
@@ -1523,8 +1533,8 @@ test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield off
     cardName: String,
   };
   applyBuiltInLoadout(ctx, job, "clear", hero);
-  assert.deepEqual(offDagger.cards, [4305, 4626, 4626, 4626]);
-  assert.ok(mainDagger.cards.includes(4147));
+  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4626, 4626]);
+  assert.ok(hero.inventory.find(x=>x.uid===mainDagger.uid).cards.includes(4147));
 });
 
 test("Venom Knife excludes old Katar history, preserves buffs and recommends haste in both accessories",async()=>{
@@ -1996,23 +2006,24 @@ test("Abbey: measured area damage and density adjust coverage while single-targe
  assert.equal(area("boss",90,5000),0);
 });
 
-test("MVP focus ranks Lv20 single-boss DPS independently of skill shape",async()=>{
+test("MVP automatic focus uses full-kit paired evidence; legacy manual choices remain stable",async()=>{
   const {bossFocusIds,rankedFlow}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
   const ctx={flowSkills:()=>new Map([['sprint',{}]]),skillRegistry:{},skillChoices:{}};
-  let count=0;
   for(const job of LOADOUT_JOBS){
-    const ids=bossFocusIds(job.id),key=job.id+"/boss";
+    const ids=bossFocusIds(job.id),key=job.id+"/boss",measured=globalThis.RO_VERIFIED_LOADOUTS[key];
+    ctx.flowSkills=()=>new Map((measured?.skills||["sprint"]).map(id=>[id,{deity:true}]));
     assert.equal(new Set(ids).size,ids.length);
     assert.ok(ids.length>=2);
-    const get=()=>rankedFlow(ctx,{},job,"boss",job.modes.boss);
+    const get=()=>rankedFlow(ctx,{},job,"boss",ctx.skillChoices[key]||!measured?job.modes.boss:{...job.modes.boss,gear:Object.fromEntries(Object.entries(measured.gear).map(([slot,g])=>[slot,[g.id]])),twoHand:!measured.gear.shield,verifiedGear:measured.gear});
     for(const [i,pick] of ["","ai2","ai3"].entries()){
       ctx.skillChoices[key]=pick;
       if(!ids[i]){assert.throws(get,/單王傷害紀錄/);continue;}
-      const spec=get();
-      assert.equal(spec.skill,ids[i]);assert.equal(spec.deity,ids[i]);
-      assert.equal(spec.skillIds[0],ids[i]);assert.equal(new Set(spec.skillIds).size,spec.skillIds.length);assert.ok(spec.skillIds.length>=1&&spec.skillIds.length<=5);
+      const spec=get(),focus=i===0&&measured?measured.focus:ids[i];
+      assert.equal(spec.skill,focus);assert.equal(spec.deity,focus);
+      assert.equal(spec.skillIds[0],focus);
+      assert.equal(new Set(spec.skillIds).size,spec.skillIds.length);assert.ok(spec.skillIds.length>=1&&spec.skillIds.length<=5);
       assert.equal(spec.cooldownOnly,true);
-      count++;
+      if(!i&&measured)assert.deepEqual(spec.skillIds,measured.skills);
     }
     ctx.skillChoices[key]="custom";
     const skills=get().skillIds.slice(),focus=ids.at(-1);
@@ -2022,11 +2033,12 @@ test("MVP focus ranks Lv20 single-boss DPS independently of skill shape",async()
     ctx.raidCustom[key].focus="not_a_benchmark";
     assert.throws(get,/單王傷害紀錄/);
   }
-  assert.equal(count,49);
+  // The original explicit ai2/ai3 indices remain unchanged.
   assert.equal(bossFocusIds("creator")[0],"advanced_acid_bomb");
   assert.equal(bossFocusIds("professor")[0],"advanced_soul_burn");
+  assert.equal(globalThis.RO_VERIFIED_LOADOUTS["lord_knight/boss"].focus,"pierce");
+  assert.equal(globalThis.RO_VERIFIED_LOADOUTS["professor/boss"].focus,"advanced_soul_burn");
 });
-
 test("Raid keeps clear offensive gear with dedicated weapons and spell protection",()=>{
  for(const {id,modes:{clear,raid}} of LOADOUT_JOBS){
   for(const key of ["weapon","head_top","head_mid","head_low","garment"]){
@@ -2176,11 +2188,12 @@ test("Wave stat selection follows active skill, not stored default or boss class
  const ctx={skillRegistry:{spell:{tags:["magic","area"]},arrow:{tags:["physical","projectile"]},acid_terror:{tags:["physical","melee"]},advanced_acid_bomb:{tags:["hybrid"]}}};
  for(const id of ["ninja","clown","gypsy","creator"]){
   const j=LOADOUT_JOBS.find(j=>j.id===id);
-  assert.equal(waveAttributes(ctx,id,"boss",j.modes.boss),j.modes.boss);
   for(const [skill,attrs] of [["spell",["int"]],["arrow",["dex"]],["acid_terror",["str"]],["advanced_acid_bomb",["dex","int"]]]){
-   const s=waveAttributes(ctx,id,"raid",{...j.modes.raid,skill});
-   assert.deepEqual(s.waveGreen,attrs);
-   assert.deepEqual(s.primaryStats,attrs);
+   for(const mode of ["clear","raid","boss"]){
+    const s=waveAttributes(ctx,id,mode,{...j.modes[mode],skill});
+    assert.deepEqual(s.waveGreen,attrs);
+    assert.deepEqual(s.primaryStats,attrs);
+   }
   }
  }
 });

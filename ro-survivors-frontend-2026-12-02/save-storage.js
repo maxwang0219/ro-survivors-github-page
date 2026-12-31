@@ -224,7 +224,22 @@ class ProgressStorage extends EventTarget {
     }
   }
 
+  // Reserve only the paired records during flush + strict IDB replacement.
+  // Ordinary edits to other keys remain queued by replace().
+  #outfitKeys;
+  async commitLoadout(changes, check, keys) {
+    if (this.#outfitKeys || this.#replacing) throw new Error("另一筆存檔進行中");
+    this.#outfitKeys = new Set(keys);
+    try {
+      await this.replace(changes, check);
+      return true;
+    } finally {
+      this.#outfitKeys = null;
+    }
+  }
+
   #change(key, value) {
+    if(this.#outfitKeys?.has(key))throw new Error("角色與倉庫儲存中");
     if (prefixOf(key) === null) throw new Error("Invalid progress key");
     if (this.getItem(key) === value) return;
     this.#apply([[key, value]]);

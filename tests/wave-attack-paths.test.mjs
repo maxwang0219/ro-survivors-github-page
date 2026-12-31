@@ -26,12 +26,21 @@ const flowSkills=c=>{
   if(n.learn)learned.push(n.learn);if(n.advanced)learned.push(n.mod.skill);if(n.start&&m.bZ(n,c.testWeapon,c.testShield))starts.push(n.start.skill);
  }
  const ids=new Set([...starts,...m.f2(c.job,learned).map(x=>x.id)]);
- return new Map([...ids].filter(id=>{const s=skillRegistry[id];return s&&(!s.needsShield||c.testShield)&&(!s.weapons||s.weapons.includes(c.testWeapon))}).map(id=>[id,{deity:m.d6(id)}]));
+ return new Map([...ids].filter(id=>{const s=skillRegistry[id];return s&&(!s.needsShield||c.testShield)&&(!s.weapons||s.weapons.includes(c.testWeapon))}).map(id=>[id,{deity:m.d6(id),starting:starts.includes(id)}]));
 };
 const ctx={talentsRegistry:reg,skillRegistry,lineage:m.bF,advancedTalentIdsFor,activeAdvancedTalents,
  specializationLimit:c=>(classes.get(c.job)?.rank??1)<2?0:c.advancedJob?2:1,
  talentSelection:selection,canRankTalent:m.w,validateTalents:m.cq,flowSkills,storage:localStorage};
 const hero=(j,mode,level=100)=>{const spec=j.modes[mode],c={id:'isolated-'+j.id,job:j.baseJob,jobLevel:level,level:99,look:{gender:j.gender||'m'},talents:{},inventory:[],equipped:{},stats:{str:1,agi:1,vit:1,int:1,dex:1,luk:1}};c.advancedJob=glastAdvancement(c)?.id;c.testWeapon=m.bg[spec.gear.weapon[0]]?.wtype;c.testShield=!!spec.gear.shield?.length&&m.bg[spec.gear.shield[0]]?.slot==='shield';return c};
+
+function actualProofFixture(j,mode,c,base,ref){
+ const gear=Object.fromEntries(Object.entries(ref.gear).map(([slot,g])=>[slot,[g.id]]));
+ const spec={...base,gear,twoHand:!gear.shield,verifiedGear:ref.gear,verifiedTalents:ref.talents,skill:ref.focus,deity:ref.deity,skillIds:ref.skills.slice(),
+ slotAffixes:Object.fromEntries(Object.entries(ref.gear).map(([slot,g])=>[slot,[g.affix]]))};
+ const specs=[...new Set(Object.keys(ref.talents).map(id=>reg[id]).filter(n=>n?.job===c.job).map(n=>n.branch))];
+ c.testWeapon=m.bg[gear.weapon[0]]?.wtype;c.testShield=!!gear.shield?.length&&m.bg[gear.shield[0]]?.slot==="shield";
+ return {spec,j:{...j,modes:{...j.modes,[mode]:spec},trees:{...j.trees,[mode]:{...j.trees[mode],specs}}}};
+}
 const sameRanks=(a,b)=>assert.deepEqual(Object.entries(a).sort(),Object.entries(b).sort());
 const legal=c=>{assert.ok(m.cp(c.talents));sameRanks(m.cq(Object.entries(c.talents),c.job,c.jobLevel,selection(c)),c.talents);assert.ok(!Object.entries(c.talents).some(([id,r])=>r>0&&reg[id]?.path?.endsWith('.a')));const sum=job=>Object.entries(c.talents).reduce((n,[id,r])=>n+(reg[id]?.job===job?r:0),0);assert.equal(sum(c.job),c.jobLevel);const first=m.bF(c.job)[0];if(first!==c.job)assert.equal(sum(first),50)};
 const profiles=LOADOUT_JOBS.flatMap(j=>[{j,mode:'clear',stage:'ordinary'},...['abyss_03','abbey_03'].flatMap(stage=>[{j:stageBuild(j,'raid',stage),mode:'raid',stage},...(j.id==='assassin_cross'?[{j:stageBuild(raidVariant(j,1),'raid',stage),mode:'raid',stage:stage+'-dual'}]:[])])]);
@@ -67,10 +76,15 @@ for(const {j,mode,stage} of profiles)test(`${j.name} ${mode}/${stage}: NPC alter
    // Production forces the dual dagger branch for Assassin COPY.
    if(j.id==='assassin_cross'&&mode==='raid'&&pick==='clear-kit'&&!stage.endsWith('-dual'))continue;
    const spec=j.modes[mode],c=hero(j,mode),key=j.id+'/'+mode;
-   const opts={...ctx,gearRules:m.gearRules,skillChoices:{[key]:pick},raidCustom:{[key]:{skills:spec.skillIds,focus:spec.skill}}};
-   const treeMode=mode==='raid'&&(pick==='clear-kit'||j.id==='champion'&&pick==='second')?'clear':mode;
-   planTalents(opts,j,treeMode,c);
-   let selected;try{selected=rankedFlow(opts,c,j,mode,spec,true)}catch(e){const draft=rankedFlow(opts,c,j,mode,spec,false);throw Error(j.id+" "+mode+" "+stage+" pick="+pick+": "+e.message+"; focus="+draft.skill+" skills="+draft.skillIds+" alternatives="+draft.alternatives+" options="+[...flowSkills(c).keys()]+" pool="+draft.raidMenu?.pool)}
+   const raidStage=mode==="raid"?stage.replace(/-dual$/,""):undefined;
+   const reference=globalThis.RO_VERIFIED_LOADOUTS[key+(raidStage?"/"+raidStage+(stage.endsWith("-dual")?"/dual":""):"")];
+   const opts={...ctx,gearRules:m.gearRules,raidStage,flowStage:raidStage,skillChoices:{[key]:pick},raidCustom:{[key]:{skills:spec.skillIds,focus:spec.skill}}};
+   const alternative=pick==="clear-kit"&&raidStage&&!stage.endsWith("-dual")?globalThis.RO_VERIFIED_ALTERNATIVES[key+"/"+raidStage+"/clear-kit"]:null;
+   const proof=alternative||(!pick?reference:null);
+   const treeMode=proof?proof.treeMode:mode==='raid'&&(pick==='clear-kit'||j.id==='champion'&&pick==='second')?'clear':mode;
+   const measured=proof?actualProofFixture(j,mode,c,spec,proof):{j,spec};
+   planTalents(opts,measured.j,treeMode,c);
+   let selected;try{selected=rankedFlow(opts,c,measured.j,mode,measured.spec,true)}catch(e){const draft=rankedFlow(opts,c,measured.j,mode,measured.spec,false);throw Error(j.id+" "+mode+" "+stage+" pick="+pick+": "+e.message+"; focus="+draft.skill+" skills="+draft.skillIds+" alternatives="+draft.alternatives+" options="+[...flowSkills(c).keys()]+" pool="+draft.raidMenu?.pool)}
    assert.equal(selected.skill,selected.deity);
    assert.ok(selected.skillIds.length>=1&&selected.skillIds.length<=5);assert.equal(new Set(selected.skillIds).size,selected.skillIds.length);assert.ok(selected.skillIds.every(id=>compatibleWaveSkill(opts,selected.skill,id)),selected.skill+" / "+selected.skillIds);if(j.id==="assassin_cross"&&stage.endsWith("-dual")){assert.equal(selected.skill,"venom_knife");assert.ok(!selected.skillIds.includes("advanced_create_poison"))}
    fitSkillTree(opts,c,{mode:treeMode,skills:selected.skillIds,focus:selected.skill,deity:selected.deity});
@@ -82,9 +96,10 @@ test('Leiji inter-run AI stores a right-side-only talent change without replacin
  const j=LOADOUT_JOBS.find(j=>j.id==='sniper'),mode='clear',spec=j.modes.clear,c=hero(j,mode);planTalents(ctx,j,mode,c);
  const old={...c.talents},left=Object.values(reg).filter(n=>n.path==='detecting.a'),right=Object.values(reg).filter(n=>n.path==='detecting.b');
  let points=right.reduce((a,n)=>a+(old[n.id]||0),0);for(const n of right)delete old[n.id];for(const n of left){const rank=Math.min(points,n.maxRank);if(rank)old[n.id]=rank;points-=rank;}assert.equal(points,0);assert.ok(m.cp(old));c.talents=old;c.cards={};
+ c.inventory=[{uid:"test-bow",itemId:1734,cards:[],jewels:[],affixes:[],tier:4,quality:5,refine:10}];c.equipped={weapon:"test-bow"};
  const plan={skills:spec.skillIds.slice(),focus:spec.skill,deity:spec.deity};const storeKey='leiji.loadout.v1.'+c.id;
  localStorage.setItem(storeKey,JSON.stringify({jobId:j.id,mode,gearSkill:spec.gearSkill,manualPick:true,skills:plan.skills,skill:plan.focus,deity:plan.deity}));
  localStorage.setItem('ro.custom.tools.v1.combat.'+c.id,JSON.stringify(Array.from({length:3},()=>({auto:true,job:j.id,mode,stage:'prt_castle',cardDifficulty:'普通',squad:1,deaths:0,win:true}))));
- let saved=0;const ai={...ctx,session:{plan},readAccount:()=>({jewels:{}}),jewelHoles:()=>0,saveCharacterWithStash:()=>{saved++},stats:()=>({damageMult:1,areaMult:1,speedMult:1,maxHp:1000,critChance:.5,critMult:2,haste:0,flee:0,damageReduction:.2,powerMelee:1,powerRanged:1,powerMagic:1,powerHybrid:1,ext:{}})};
- try{assert.equal(adjustTrainingSockets(ai,c,'prt_castle',{}),true);assert.equal(saved,1);legal(c);assert.deepEqual(plan.skills,spec.skillIds);assert.equal(plan.focus,spec.skill);assert.equal(plan.deity,spec.deity)}finally{localStorage.removeItem(storeKey);localStorage.removeItem('ro.custom.tools.v1.combat.'+c.id)}
+ let saved=0;const ai={...ctx,trace:{},session:{plan},readAccount:()=>({jewels:{}}),jewelHoles:()=>0,saveCharacterWithStash:()=>{saved++},stats:()=>({damageMult:1,areaMult:1,speedMult:1,maxHp:1000,critChance:.5,critMult:2,haste:0,flee:0,damageReduction:.2,powerMelee:1,powerRanged:1,powerMagic:1,powerHybrid:1,ext:{}})};
+ try{assert.equal(adjustTrainingSockets(ai,c,'prt_castle',{}),true,JSON.stringify(ai.trace));assert.equal(saved,1);legal(c);assert.deepEqual(plan.skills,spec.skillIds);assert.equal(plan.focus,spec.skill);assert.equal(plan.deity,spec.deity)}finally{localStorage.removeItem(storeKey);localStorage.removeItem('ro.custom.tools.v1.combat.'+c.id)}
 });
