@@ -1549,7 +1549,7 @@ test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield off
     cardName: String,
   };
   applyBuiltInLoadout(ctx, job, "clear", hero);
-  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4626, 4626]);
+  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4305, 4305]);
   assert.ok(hero.inventory.find(x=>x.uid===mainDagger.uid).cards.includes(4147));
 });
 
@@ -2345,4 +2345,69 @@ test("Phase two: melee hit sources, HP-scaled Martyr and single Firelock recover
   assert.deepEqual(gunnerShoes("clear",history,hp,stock,8,true),hp);
   assert.deepEqual(gunnerShoes("clear",{...history,deaths:1},attack,{},10,true),attack);
   assert.deepEqual(gunnerShoes("clear",history,[300297,4319],stock,10,true),[300297,4319]);
+});
+
+test("Card balance: every 85 preset has at most one Angry Clock per weapon and one Detale per raid armor",()=>{
+ const rows={...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES};
+ assert.equal(Object.keys(rows).length,85);
+ for(const [key,r] of Object.entries(rows)){
+   for(const [slot,it] of Object.entries(r.gear))if(slot==="weapon"||slot==="shield"&&it.cards.length===4)
+      assert.ok(it.cards.filter(id=>id===4626).length<=1,key+"/"+slot);
+   if(key.includes("/raid/")){assert.equal(r.gear.armor.cards[0],4386,key);assert.notEqual(r.gear.armor.cards[1],4386,key);}
+ }
+ const d=rows["assassin_cross/raid/abbey_03/dual"].gear;
+ assert.deepEqual(d.weapon.cards,[4626,4147,4305,4140]);
+ assert.deepEqual(d.shield.cards,[4626,4147,4305,4137]);
+ assert.deepEqual(d.armor.cards,[4386,4299]);
+});
+test("Card balance: dynamic recommendations use existing stock per hand, leave locked items alone and report shortage",async()=>{
+ const {limitRecommendedCards,raidArmor}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const h={equipped:{weapon:"w",shield:"s",armor:"a"},inventory:[{uid:"w",itemId:1219,cards:[4626,4626,4147,4305]},{uid:"s",itemId:1219,cards:[4626,4626,4147,4305]},{uid:"a",itemId:2353,cards:[4386,4386]}],cards:{4305:1,4137:2,4299:1}};
+ const ctx={itemsRegistry:{1219:{id:1219,slot:"weapon",weaponType:"dagger",wtype:"dagger"},2353:{id:2353,slot:"armor"}},cardsRegistry:Object.fromEntries([4626,4305,4147,4137,4386,4299].map(id=>[id,{compound:[4386,4299].includes(id)?"armor":"weapon"}]))};
+ const plan=Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,h.inventory.find(i=>i.uid===uid).cards.slice()]));
+ const spec={cards:{weapon:[4626,4305,4147,4305],shield:[4626,4137,4147,4305],armor:[4386,4299]}};
+ assert.ok(limitRecommendedCards(ctx,h,plan,spec,"raid"));
+ assert.deepEqual(plan.weapon,[4626,4305,4147,4305]);assert.deepEqual(plan.shield,[4626,4137,4147,4305]);assert.deepEqual(plan.armor,[4386,4299]);
+ assert.deepEqual(h.inventory[0].cards,[4626,4626,4147,4305]);assert.deepEqual(raidArmor([4386,4386]),[4386,4299]);
+ const locked={weapon:[4626,4626,4147,4305]};h.inventory[0].locked=true;
+ assert.ok(limitRecommendedCards(ctx,h,locked,spec,"raid"));assert.deepEqual(locked.weapon,[4626,4626,4147,4305]);
+ h.inventory[0].locked=false;h.cards={};const shortage={weapon:[4626,4626,4147,4305]};
+ assert.equal(limitRecommendedCards(ctx,h,shortage,spec,"raid"),false);
+});
+
+test("Card review requires five identical safe observations before any survival reduction",async()=>{
+ const {stableCardHistory,safeCardTrial}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const safe={win:1,deaths:0,revives:0,shield:0},five=Array.from({length:5},()=>({...safe}));
+ assert.equal(stableCardHistory(five.slice(1)),false);assert.equal(stableCardHistory(five),true);
+ for(const k of ["deaths","revives","shield"])assert.equal(stableCardHistory([...five.slice(1),{...safe,[k]:1}]),false);
+ assert.equal(stableCardHistory([...five.slice(1),{...safe,win:0}]),false);
+ const old={hp:100,life:100};
+ assert.equal(safeCardTrial(old,{hp:94,life:94},false),false);
+ assert.equal(safeCardTrial(old,{hp:94,life:94},true),true);
+ assert.equal(safeCardTrial(old,{hp:89,life:100},true),false);
+ assert.equal(safeCardTrial(old,{hp:100,life:101},false),true);
+});
+
+test("Leiji local head card trial removes one White Snake only after five safe runs and keeps locks",async()=>{
+ const {chooseLocalCardTrial}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const mk=(id,compound,bonus)=>({id,compound,bonuses:bonus.map(([id,value])=>({group:{id,value}}))});
+ const h={equipped:{head_top:"head"},inventory:[{uid:"head",itemId:5013,cards:[4372,4372]}],cards:{4148:3},stats:{str:99}};
+ const ctx={cardsRegistry:{4372:mk(4372,"headgear",[[27,.08],[16,1]]),4148:mk(4148,"headgear",[[39,3],[2,.06]])},
+ itemsRegistry:{5013:{id:5013,slot:"head_top"}},skillRegistry:{venom_knife:{tags:["physical","melee"]}},session:{plan:{focus:"venom_knife",skills:["venom_knife"],stage:"ice_dun03"}},
+ stats:c=>{const cards=c.inventory[0].cards,w=cards.filter(x=>x===4372).length,p=cards.filter(x=>x===4148).length;
+ return {maxHp:1000*(1+.08*w),powerMelee:100,damageMult:1,haste:.06*p,critChance:0,critMult:1,areaMult:1,speedMult:1,regen:w,armor:0,damageReduction:0,flee:0,ext:{}}}};
+ const flow={job:"assassin_cross",mode:"clear",spec:{skill:"venom_knife",skillIds:["venom_knife"],cards:{head_top:[4372,4372]}}};
+ const rows=Array.from({length:5},()=>({win:1,deaths:0,revives:0,shield:0}));
+ assert.equal(chooseLocalCardTrial(ctx,h,flow,rows.slice(1)),null);
+ const p=chooseLocalCardTrial(ctx,h,flow,rows);assert.ok(p);assert.equal(p.a,4372);assert.equal(p.b,4148);assert.equal(p.slot,"head_top");assert.deepEqual(h.inventory[0].cards,[4372,4372]);
+ h.inventory[0].locked=true;assert.equal(chooseLocalCardTrial(ctx,h,flow,rows),null);
+});
+
+test("Leiji bulk card optimizer cannot remove survival cards before local one-card validation",async()=>{
+ const {protectSurvivalCardPlan}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const h={equipped:{head_top:"h",armor:"a",acc1:"1"},inventory:[{uid:"h",cards:[4372,4372]},{uid:"a",cards:[4386,4386]},{uid:"1",cards:[4144,4054]}]};
+ const ctx={cardsRegistry:{4372:{bonuses:[{group:{id:27,value:.08}}]},4386:{bonuses:[{group:{id:93,value:.1}}]},4054:{bonuses:[{group:{id:4,value:60}}]}}};
+ const p={head_top:[4148,4148],armor:[4386,4299],acc1:[4144,4331]};
+ assert.deepEqual(protectSurvivalCardPlan(ctx,h,p,"raid"),{head_top:[4372,4372],armor:[4386,4299],acc1:[4144,4331]});
+ const c={acc1:[4144,4331]};assert.deepEqual(protectSurvivalCardPlan(ctx,h,c,"clear"),{acc1:[4144,4054]});
 });

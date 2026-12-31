@@ -1,5 +1,5 @@
 import {retireMixedFlow} from './cloud-profile.js';
-import {localRunBuild} from "./standalone-local-learning.js";
+import {localRunBuild,localLearningEvidence} from "./standalone-local-learning.js";
 try{retireMixedFlow(globalThis.localStorage)}catch{}
 // Custom published edition. Portable exports remain separate from cloud preferences.
 import { skillDamageFactor as squadDamageFactor } from "./standalone-skill-damage.js";
@@ -981,11 +981,26 @@ export function realRun(game,hero,win,api,points=0){
   }
   writePref(k,[row,...(Array.isArray(history)?history:[])].slice(0,trainingLearningEnabled()?30:10))
 }
+export function leijiEvidence(hero,storage=globalThis.localStorage){
+  const read=(k,def)=>{try{return JSON.parse(storage?.getItem(k)||"null")??def}catch{return def}};
+  const rows=read(key+"combat."+hero.id,[]),results=read("ro.results.v2."+hero.id,{});
+  return {format:"ro-leiji-evidence-v1",exportedAt:new Date().toISOString(),job:hero.advancedJob||hero.job,
+    recentRuns:Array.isArray(rows)?rows.slice(0,30):[],stageTotals:Array.isArray(results.stages)?results.stages:[],
+    deviceLearning:localLearningEvidence(hero.id,storage)};
+}
 function analytics(hero,api){
   const {body}=popup("實戰分析與刷寶效率");
   const limits={readCaps:true},stats=api.stats(hero,limits),warnings=overflow({...stats,...limits});
   el("b",body,"素質檢查");note(body,warnings.length?warnings.join("、")+"。可優先換下超額詞綴，再比較輸出及生存。":"目前未偵測到爆擊、迴避、減傷等常駐屬性溢出。");
+
   el("b",body,"最近 10 場實戰 · 遊戲內時間");
+  const exportButton=el("button",body,"匯出雷基分析 JSON");exportButton.type="button";
+  exportButton.onclick=()=>{
+    const blob=new Blob([JSON.stringify(leijiEvidence(hero),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download="ro-leiji-analysis-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  note(body,"僅匯出本角色最近 30 場詳細紀錄、關卡累計與本機 AI 證據；不匯出背包或存檔，也不寫入雲端。");
   const savedRows=readPref("combat."+hero.id,[]),rows=(Array.isArray(savedRows)?savedRows:[]).slice(0,10);
   if(!rows.length)note(body,"更新後完成關卡即可查看。");
   rows.forEach((r,i)=>{
