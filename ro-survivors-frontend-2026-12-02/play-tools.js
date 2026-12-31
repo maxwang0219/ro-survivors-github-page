@@ -1957,7 +1957,16 @@ export function squadPanel(parent,hero,jobs,build){
     : [["paladin","tank",true],["high_priest","heal",false],["high_wizard","strike",false],["gypsy","aid",false]];
   const config={...saved,strategy:teamStrategy(saved),locks:Array.from({length:4},(_,i)=>!!saved?.locks?.[i]),enabled:saved?.enabled===true,count:saved?.enabled?Math.max(2,Math.min(5,saved.count||slots.length+1)):1,
     stance:saved?saved.stance===true:loadoutSquad?.selfStance===true,members:defaults.map(([job,role,st],i)=>slots[i]||{job:squadChoice(job,i,jobs)??jobs[0].id,role,stance:st})};
-  const area=el("div",parent,null,"solo-squad");
+  const preflight=!!parent.querySelector("[data-rounds]");
+  const area=el(preflight?"details":"div",parent,null,"solo-squad");
+  const summary=preflight?el("summary",area):null;
+  if(summary){
+    summary.style.cssText="cursor:pointer;min-height:44px;box-sizing:border-box;padding:11px 0;font-weight:700;line-height:1.5;overflow-wrap:anywhere";
+    try{area.open=localStorage.getItem("leiji.squad.open")==="1"}catch{}
+    area.addEventListener("toggle",()=>{
+      try{localStorage.setItem("leiji.squad.open",area.open?"1":"0")}catch{}
+    });
+  }
   const heading=parent.querySelector("[data-rounds]")?.previousElementSibling;
   if(heading)heading.before(area);
   el("strong",area,"進階二轉隊伍 · Base Lv "+hero.level+" · 人數含自己");
@@ -2017,6 +2026,7 @@ export function squadPanel(parent,hero,jobs,build){
     choice.onclick=()=>{config.count=n;config.enabled=n>1;refresh()};
   }
   function draw(){
+    if(summary)summary.textContent="虛擬隊友設定（"+config.count+" 人含自己｜"+teamModes[config.strategy]+"）";
     options.hidden=config.strategy==="manual";options.style.display=options.hidden?"none":"flex";
     boxes.stance.checked=!!config.stance;
     hint.textContent=options.hidden?"手動配置會保留。":"調整職業或分工會鎖定該隊友。相同條件每 5 場評估一次。";

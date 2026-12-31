@@ -744,10 +744,10 @@ test("pet rankings use real effect text and change with mode needs", () => {
   assert.match(args("raid").pets[0].reason,/生存／續航/);
 });
 
-test("favorites expand to eight slots and recents stay bounded and replayable", () => {
-  assert.equal(visibleCustomSlotCount([]),2);
-  assert.equal(visibleCustomSlotCount([{equipped:{weapon:{}}},{equipped:{armor:{}}}]),3);
-  assert.equal(visibleCustomSlotCount(Array.from({length:8},()=>null)),8);
+test("one custom slot remains available and recents stay bounded and replayable", () => {
+  assert.equal(visibleCustomSlotCount([]),1);
+  assert.equal(visibleCustomSlotCount([{equipped:{weapon:{}}},{equipped:{armor:{}}}]),1);
+  assert.equal(visibleCustomSlotCount(Array.from({length:8},()=>null)),1);
   const data=new Map(),storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)},ctx={storage};
   for(let i=0;i<10;i++)rememberRecentLoadout(ctx,{kind:"apply-builtin",job:"sniper",mode:`mode${i}`,label:`Preset ${i}`,at:i});
   assert.equal(readRecentLoadouts(ctx).length,8);

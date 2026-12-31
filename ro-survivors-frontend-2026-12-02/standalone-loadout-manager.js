@@ -136,7 +136,7 @@ export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
 
 const CUSTOM_KEY = "ro-survivors.loadout-custom.v1";
 const RECENT_KEY = "ro-survivors.loadout-recent.v1";
-const MAX_CUSTOM_LOADOUTS = 8;
+const MAX_CUSTOM_LOADOUTS = 1;
 const SKILL_ZH = {
   bowling_bash: "怪物互擊",
   pierce: "連刺攻擊",
@@ -548,11 +548,8 @@ export function recommendedJewelsForSlot(spec, mode, slot, skillJewels, gearSkil
   return [];
 }
 
-export function visibleCustomSlotCount(slots = []) {
-  const list = Array.isArray(slots) ? slots : [];
-  let lastUsed = -1;
-  list.forEach((preset,index)=>{ if(preset?.equipped&&Object.keys(preset.equipped).length)lastUsed=index; });
-  return Math.min(MAX_CUSTOM_LOADOUTS,Math.max(2,list.length,lastUsed+2));
+export function visibleCustomSlotCount() {
+  return MAX_CUSTOM_LOADOUTS;
 }
 
 export function readRecentLoadouts(ctx) {
@@ -560,7 +557,7 @@ export function readRecentLoadouts(ctx) {
     const key=ctx.keyFor?.(RECENT_KEY) ?? RECENT_KEY;
     const raw=(ctx.storage ?? globalThis.localStorage)?.getItem(key);
     const value=raw?JSON.parse(raw):[];
-    return Array.isArray(value)?value.filter(x=>x&&x.mode!=='hybrid'&&typeof x.job==="string"&&["apply-builtin","apply-custom"].includes(x.kind)).slice(0,8):[];
+    return Array.isArray(value)?value.filter(x=>x&&(x.kind!=="apply-custom"||Number(x.slot)===0)&&x.mode!=='hybrid'&&typeof x.job==="string"&&["apply-builtin","apply-custom"].includes(x.kind)).slice(0,8):[];
   } catch { return []; }
 }
 
@@ -4791,7 +4788,7 @@ export function openLoadoutManager(ctx) {
       .lm-job summary::-webkit-details-marker{display:none}
       .lm-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#2b3247;color:#b8c2db;font-weight:600}
       .lm-badge.cur{background:#664b17;color:#ffe082;border:1px solid #c99a3a}
-      .lm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px;padding:12px}
+      .lm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
       .lm-card{background:#12151f;border:1px solid #2a3042;border-radius:10px;padding:11px;display:flex;flex-direction:column;gap:7px}
       .lm-card.equipped{background:#10261e;border:1.5px solid #34d399;box-shadow:0 0 0 1px rgba(52,211,153,.22),0 6px 18px rgba(16,185,129,.12)}
       .lm-card h4{margin:0;font-size:14px;color:#ffd86b;display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -4812,6 +4809,23 @@ export function openLoadoutManager(ctx) {
       .lm-head,.lm-close,.lm-body>*{flex-shrink:0}
       .lm-close{white-space:nowrap}
       .lm-card,.lm-job{min-width:0}
+      .lm-grid .lm-card{overflow-wrap:anywhere;gap:9px}
+      .lm-card>*{min-width:0;max-width:100%;box-sizing:border-box}
+      .lm-card h4{order:-1;flex-wrap:wrap;border-bottom:1px solid #30394e;padding-bottom:8px}
+      .lm-card select,.lm-card button{min-width:0;max-width:100%;box-sizing:border-box;min-height:42px}
+      .lm-card .lm-actions{margin-top:0}
+      .lm-card .lm-actions:last-child{margin-top:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr))}
+      .lm-card .lm-btn{white-space:normal;overflow-wrap:anywhere}
+      .lm-card .lm-recommendation summary:before{content:"▸";margin-right:5px}
+      .lm-card .lm-recommendation[open]>summary:before{content:"▾"}
+      .lm-card .lm-recommendation .lm-meta{margin-bottom:8px}
+      @media(max-width:600px){
+        .lm-grid{gap:6px;padding:6px}
+        .lm-grid .lm-card{padding:8px;gap:7px}
+        .lm-card .lm-btn{padding:6px 4px}
+        .lm-card .lm-actions:last-child{grid-template-columns:1fr}
+        .lm-card .lm-recommendation{padding:0 5px}
+      }
       @media(max-height:480px){.lm-head{padding:6px 12px}.lm-sub{max-height:3em;overflow:auto}}
       @media(pointer:coarse){.lm-btn,.lm-close{min-height:44px}}
     </style>
@@ -4959,9 +4973,9 @@ export function openLoadoutManager(ctx) {
       const target = resolveTarget(job);
       const isCurrent = job.id === activeJobId;
       const activeKey = getActiveLoadoutKey(target, job.id);
-      const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null, null];
+      const customSlots = Array.isArray(customStore[job.id]) ? customStore[job.id] : [null];
 
-      const modeCards = ["clear",  "boss", "raid"].map(mode => {
+      const modeCards = ["clear", "raid", "boss"].map(mode => {
         const hands=target&&job.id==="assassin_cross"&&mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):undefined;
         const shown=stageBuild(hands==null?job:raidVariant(job,hands),mode,ctx.raidStage);
         const options=flowWeapons(ctx,target,job.id,mode,target?learnFlow(ctx,target,shown,mode,selectedHistory(ctx,target,job.id,mode)):shown.modes[mode]);
@@ -5005,10 +5019,11 @@ export function openLoadoutManager(ctx) {
             ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
+            <details class="lm-recommendation">
+              <summary>技能與配裝詳情</summary>
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).map((label,i) => { const name = ctx.skillRegistry?.[m.skillIds[i]]?.name; return name && !label.startsWith(name) ? name + "〔攻略：" + label + "〕" : label; }).join("、"))}</div>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
-            <details class="lm-recommendation">
-              <summary>完整配裝、卡片、寶石與推薦思路</summary>
+
               <p><b>流派用途：</b>${esc(raidInfo || m.spec || m.label)}。核心技能為 ${esc(focusName)}；主要屬性 ${esc((m.primaryStats||job.primaryStats||[]).map(x=>x.toUpperCase()).join("、")||"依角色")}${m.secondaryStats?.length?`，輔助屬性 ${esc(m.secondaryStats.map(x=>x.toUpperCase()).join("、"))}`:""}。</p>
               <p><b>裝備候選：</b>${esc(gearLines.join("；")||"未列裝備")}</p>
               <p><b>武器詞綴優先順序</b> ${esc(affixNames("weapon"))}</p>
@@ -5016,10 +5031,10 @@ export function openLoadoutManager(ctx) {
               <p><b>預設卡片（套用時依屬性及雷基戰報調整）：</b>${esc(cardLines.join("；")||"未列卡片")}</p>
               <p><b>寶石預設（綠寶石依屬性與庫存調整。套用時保留冷卻與範圍，按常駐爆擊率與爆傷調整頭飾。常駐減傷達 60% 後，其餘減傷孔改配最大 HP）：</b>${esc(jewelLines.join("；")||"此流派目前沒有可用的寶石配方")}</p>
               <p>套用時會再依背包可用裝備、技能詞條及屬性評分挑選；寶石依技能配方與流派用途配置。實際效果仍以角色可用孔位和材料為準。</p>
-            </details>
             <div class="lm-meta"><b>${esc(petGuide.source)}：</b>${esc(petGuide.text || "此流派尚無寵物建議資料")}</div>
             <div class="lm-meta"><b>攻略平價替代：</b>${esc(petGuide.budget || "攻略未列平價替代")}</div>
             <div class="lm-meta"><b>攻略選擇理由：</b>${esc(petGuide.reason || "攻略未提供額外理由")}</div>
+            </details>
             ${mode==="raid"?'<div class="lm-meta">🔒 護甲必備 · 迪塔勒泰晤勒斯卡片 #4386（受到魔法傷害 −10%）</div>':""}
             ${job.id===activeJobId&&mode==="raid"?raidSelector():""}
             ${picker}
@@ -5042,7 +5057,7 @@ export function openLoadoutManager(ctx) {
         const isEquipped = hasGear && activeKey === `custom:${slotIdx}`;
         const desc = hasGear
           ? `已儲存 ${Object.keys(preset.equipped).length} 件裝備、${Object.values(preset.talents || {}).reduce((a, b) => a + b, 0)} 點天賦`
-          : "尚未儲存任何配裝（預留欄位）";
+          : "尚未儲存。可將目前穿戴的裝備與天賦存到這裡。";
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             <h4><span>⭐ ${esc(preset?.name || `自定義組合 ${slotIdx + 1}`)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
@@ -5289,7 +5304,7 @@ export function openLoadoutManager(ctx) {
         if (!target) throw new Error(`帳號中沒有「${job.name}」角色。`);
         const slotIdx = Number(btn.dataset.slot);
         const store = readCustomStore(ctx);
-        const arr = Array.isArray(store[job.id]) ? store[job.id] : [null, null];
+        const arr = Array.isArray(store[job.id]) ? store[job.id] : [null];
         const prevName = arr[slotIdx]?.name || `自定義組合 ${slotIdx + 1}`;
         if (arr[slotIdx]?.equipped && !window.confirm(`確定用「${target.name || job.name}」目前的配裝覆蓋「${prevName}」嗎？取消會保留舊設定。`)) return;
         ctx.refreshInventory?.(target);
@@ -5302,7 +5317,7 @@ export function openLoadoutManager(ctx) {
       } else if (act === "rename-custom") {
         const slotIdx = Number(btn.dataset.slot);
         const store = readCustomStore(ctx);
-        const arr = Array.isArray(store[job.id]) ? store[job.id] : [null, null];
+        const arr = Array.isArray(store[job.id]) ? store[job.id] : [null];
         const cur = arr[slotIdx] ?? { name: `自定義組合 ${slotIdx + 1}` };
         const nextName = window.prompt("輸入自定義組合名稱：", cur.name || `自定義組合 ${slotIdx + 1}`);
         if (nextName === null) return;
