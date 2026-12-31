@@ -1549,7 +1549,7 @@ test("applyBuiltInLoadout sockets physical wave weapon cards into dual-wield off
     cardName: String,
   };
   applyBuiltInLoadout(ctx, job, "clear", hero);
-  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4626, 4626]);
+  assert.deepEqual(hero.inventory.find(x=>x.uid===offDagger.uid).cards, [4305, 4626, 4305, 4305]);
   assert.ok(hero.inventory.find(x=>x.uid===mainDagger.uid).cards.includes(4147));
 });
 
@@ -2345,4 +2345,32 @@ test("Phase two: melee hit sources, HP-scaled Martyr and single Firelock recover
   assert.deepEqual(gunnerShoes("clear",history,hp,stock,8,true),hp);
   assert.deepEqual(gunnerShoes("clear",{...history,deaths:1},attack,{},10,true),attack);
   assert.deepEqual(gunnerShoes("clear",history,[300297,4319],stock,10,true),[300297,4319]);
+});
+
+test("Card balance: every 85 preset has at most one Angry Clock per weapon and one Detale per raid armor",()=>{
+ const rows={...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES};
+ assert.equal(Object.keys(rows).length,85);
+ for(const [key,r] of Object.entries(rows)){
+   for(const [slot,it] of Object.entries(r.gear))if(slot==="weapon"||slot==="shield"&&it.cards.length===4)
+      assert.ok(it.cards.filter(id=>id===4626).length<=1,key+"/"+slot);
+   if(key.includes("/raid/")){assert.equal(r.gear.armor.cards[0],4386,key);assert.notEqual(r.gear.armor.cards[1],4386,key);}
+ }
+ const d=rows["assassin_cross/raid/abbey_03/dual"].gear;
+ assert.deepEqual(d.weapon.cards,[4626,4147,4305,4140]);
+ assert.deepEqual(d.shield.cards,[4626,4147,4305,4137]);
+ assert.deepEqual(d.armor.cards,[4386,4299]);
+});
+test("Card balance: dynamic recommendations use existing stock per hand, leave locked items alone and report shortage",async()=>{
+ const {limitRecommendedCards,raidArmor}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const h={equipped:{weapon:"w",shield:"s",armor:"a"},inventory:[{uid:"w",itemId:1219,cards:[4626,4626,4147,4305]},{uid:"s",itemId:1219,cards:[4626,4626,4147,4305]},{uid:"a",itemId:2353,cards:[4386,4386]}],cards:{4305:1,4137:2,4299:1}};
+ const ctx={itemsRegistry:{1219:{id:1219,slot:"weapon",weaponType:"dagger",wtype:"dagger"},2353:{id:2353,slot:"armor"}},cardsRegistry:Object.fromEntries([4626,4305,4147,4137,4386,4299].map(id=>[id,{compound:[4386,4299].includes(id)?"armor":"weapon"}]))};
+ const plan=Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,h.inventory.find(i=>i.uid===uid).cards.slice()]));
+ const spec={cards:{weapon:[4626,4305,4147,4305],shield:[4626,4137,4147,4305],armor:[4386,4299]}};
+ assert.ok(limitRecommendedCards(ctx,h,plan,spec,"raid"));
+ assert.deepEqual(plan.weapon,[4626,4305,4147,4305]);assert.deepEqual(plan.shield,[4626,4137,4147,4305]);assert.deepEqual(plan.armor,[4386,4299]);
+ assert.deepEqual(h.inventory[0].cards,[4626,4626,4147,4305]);assert.deepEqual(raidArmor([4386,4386]),[4386,4299]);
+ const locked={weapon:[4626,4626,4147,4305]};h.inventory[0].locked=true;
+ assert.ok(limitRecommendedCards(ctx,h,locked,spec,"raid"));assert.deepEqual(locked.weapon,[4626,4626,4147,4305]);
+ h.inventory[0].locked=false;h.cards={};const shortage={weapon:[4626,4626,4147,4305]};
+ assert.equal(limitRecommendedCards(ctx,h,shortage,spec,"raid"),false);
 });

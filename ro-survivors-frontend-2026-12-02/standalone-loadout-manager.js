@@ -1136,7 +1136,7 @@ const hasFixedOsiris=hero=>{
 };
 const fixedRaidArmor=hero=>hero.inventory.find(it=>it.uid===hero.equipped.armor)?.cards?.[0]===4386;
 export function raidArmor(cards=[]){
-  if(cards[0]===4386&&cards[1])return cards.slice(0,2);
+  if(cards[0]===4386&&cards[1])return cards[1]===4386?[4386,4299]:cards.slice(0,2);
   const other=cards.find(id=>id&&id!==4386);
   return other?[4386,other]:[4386];
 }
@@ -1670,10 +1670,40 @@ export function verifyCardStock(ctx,hero,plan,previous,spec){
   }
   if(missing.length)throw Error("缺少卡片，保留原配裝。"+missing.join("、"));
 }
+// Recommendation policy only; never override user-locked equipment or manufacture stock.
+export function limitRecommendedCards(ctx,target,plan,spec,mode,previous={}){
+  const active=new Map(Object.entries(target.equipped||{}).map(([slot,uid])=>[uid,slot]));
+  const old=new Set(Object.values(previous||{})),items={},stock={...target.cards};
+  for(const it of target.inventory||[]){
+    const slot=active.get(it.uid);
+    if(slot)items[slot]=it;
+    if(slot||old.has(it.uid)&&!it.locked&&!it.cardLocked&&!it.socketLocked&&!ctx.unequipHolder?.(target,it.uid))
+      for(const id of it.cards||[])if(id)stock[id]=(stock[id]||0)+1;
+  }
+  for(const [slot,it] of Object.entries(items))for(const id of plan[slot]||it.cards||[])if(id)stock[id]=(stock[id]||0)-1;
+  for(const [slot,row] of Object.entries(plan)){
+    const it=items[slot];if(!it||it.locked||it.cardLocked||it.socketLocked||!Array.isArray(row))continue;
+    const compound=expectedCardCompound(ctx,slot,it);
+    const limited=compound==="weapon"?4626:mode==="raid"&&slot==="armor"?4386:0;
+    if(!limited||!ctx.cardsRegistry?.[limited])continue;
+    let seen=false;plan[slot]=row.slice();
+    for(const [i,id] of row.entries()){
+      if(id!==limited)continue;if(!seen){seen=true;continue;}
+      const picks=limited===4386?[4299,4419,4054,4216]:[spec.cards?.[slot]?.[i],...(mode==="raid"?[4137,4305,4140,4126,4147]:[4305,4137,4147,4126])];
+      const replacement=picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound&&stock[x]>0);
+      if(!replacement){ // Preserve current gear when there is no legal stock; never empty a socket to enforce a preference.
+        return false;
+      }
+      plan[slot][i]=replacement;stock[replacement]--;stock[id]=(stock[id]||0)+1;
+    }
+  }
+  return plan;
+}
 function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly=false){
   const planned=planCardsAdaptive(spec.verifiedGear?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
-  if(mode==="raid"&&spec.cards.armor?.[0]===4386&&spec.cards.armor[1]===4386)planned.armor=[4386,4386];
+  // The verified preset and adaptive armor pass already reserve the first ward socket.
   const result={...copyClearRaidAccessories(job,mode,planned)};
+  if(!accessoriesOnly&&!limitRecommendedCards(ctx,target,result,spec,mode,previous))throw Error("卡片庫存不足，無法在不重複堆疊的情況下完成配裝，已保留原配裝。");
   // Only the two double Water Turtle presets trade HP for one ranged card.
   // Do not let generic one-hole proposals stack a second copy or waive the HP floor elsewhere.
   if(!accessoriesOnly&&gunnerPair(job.id,mode,spec)){
@@ -2159,7 +2189,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
         const beforeTrial=score();let winner=original,high=beforeTrial+.005;
         const shortlist=n===0?pool:[...ranked].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id])=>id);
         for(const id of shortlist){
-          if(id===original||(!ctx.isOwner&&!(reserve[id]>0)))continue;
+          if(id===original||(!ctx.isOwner&&!(reserve[id]>0))||id===4626&&row.includes(4626))continue;
           if((id===4128||ctx.cardsRegistry[id]?.uniquePerCharacter)&&Object.values(cards).some(a=>a.includes(id)))continue;
           if(amatsuIds.has(id)&&(!(reserve[id]>0)||!year.can(id,latestCardStats)))continue;
           row[h.i]=id;
@@ -4071,15 +4101,11 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     if(!allowCards&&worn.includes(4386))plan.armor=worn[0]===4386?worn.slice():[4386,worn[0]];
     else {
       if(!allowCards&&!(draft.cards[4386]>0)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
-      plan.armor=allowCards?(spec.verifiedGear&&next[0]===4386?next:raidArmor(next)).slice(0,worn.length):[4386,...worn.slice(1)];
+      plan.armor=allowCards?raidArmor(next).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
-  if(mode==="raid"&&spec.cards.armor?.[1]===4386&&spec.cards.armor[0]===4386){
-    plan.armor=[4386,4386];
-    if(!items.armor||items.armor.cards.length<2){if(meta)meta.note="鎧甲卡槽不足，保留原配裝";return false}
-  }
+  if(allowCards&&!limitRecommendedCards(ctx,draft,plan,spec,mode)){if(meta)meta.note="卡片庫存不足，保留原配裝";return false;}
   const requiredAccessorySlots=new Set();
-  if(mode==="raid"&&plan.armor?.[1]===4386)requiredAccessorySlots.add("armor");
   if(requireOsiris(ctx)&&!hasFixedOsiris(draft)){
     if(!items.acc1?.cards?.length||items.acc1.locked||
       (!draft.cards[4144]&&!["acc1","acc2"].some(s=>items[s]?.cards?.includes(4144)))||

@@ -196,8 +196,8 @@ test("raid learns net health cost, unique targets, boss immunity and party cover
 
 test("raid duplicate card reservations use real stock, never owner entitlement",async()=>{
  const {raidArmor,verifyCardStock}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
- const cards={armor:raidArmor([4386,4386])};
- assert.deepEqual(cards.armor,[4386,4386]);
+ assert.deepEqual(raidArmor([4386,4386]),[4386,4299]);
+ const cards={armor:[4386,4386]}; // Explicit manual requests may still stack cards; stock checks remain valid.
  const arm={uid:"a",cards:[4386,4054]},other={uid:"b",cards:[4386,null]};
  const hero={equipped:{armor:"a"},inventory:[arm,other],cards:{}};
  const check=(old={},holder=null)=>verifyCardStock({isOwner:true,unequipHolder:()=>holder},hero,cards,old,{cards});
