@@ -63,6 +63,9 @@ function heroKey(hero,skip){
     ordered(hero.stats),ordered(hero.talents),ordered(hero.skills),gear,
     typeof hero.pet==="object"&&hero.pet?[hero.pet.id,hero.pet.level,hero.pet.equipped??hero.pet.accessory??null]:hero.pet??null,hero.mount??null]);
 }
+const abbeyRangeFocus=new Set(["finger_offensive","advanced_palm_strike","heavens_drive","axe_tornado","ground_drift"]);
+export const abbeyRangeGemProfile=(mode,stage,focus)=>mode==="raid"&&stage==="abbey_03"&&abbeyRangeFocus.has(focus);
+const gemBuildKey=(hero,focus,deity)=>hash([heroKey(hero),focus,deity]);
 function planKey(plan,diff,stage){
   return hash([stage,diff?.raid??null,diff?.easy??null,diff?.pace??null,diff?.level??null,diff?.raidTank??null,
     plan?.skills??[],plan?.focus,plan?.focusCap??0,plan?.deity,plan?.distance??"auto",plan?.strategy,
@@ -116,8 +119,11 @@ export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,en
   const session=game._m7Q,stage=game.stageId,plan=planKey(session.plan,game.difficulty,stage),control=planKey(session.plan,{},stage),squad=squadKey(game);
   const d=read(storage),trial=d.trials[hero.id],gear=heroKey(hero);
   const key=hash([hero.id,flow.job,flow.mode,stage,plan,squad,gear,environment,config,ruleset]);
+  const gemScope=abbeyRangeGemProfile(flow.mode,stage,session.plan?.focus);
+  const gemMeta=gemScope?{gemBuild:gemBuildKey(hero,session.plan.focus,session.plan.deity),gemContext:hash([plan,squad,environment,config,ruleset]),
+    gemTier:game.difficulty?.raid??null,gemDistance:session.plan?.distance??"auto",gemConfig:config,gemRuleset:ruleset}:{};
   runs.set(game,{id:hero.id,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,config,ruleset,key,build,round:session.round,
-    level:hero.level,jobLevel:hero.jobLevel,
+    level:hero.level,jobLevel:hero.jobLevel,...gemMeta,
     ...(matches(hero,trial,session.plan,game.difficulty,stage)&&trial.squad===squad&&trial.environment===environment&&trial.config===config&&trial.ruleset===ruleset?
       {trial:trial.id,variant:currentCard(hero,trial)===trial.b?"B":"A"}:{})});
 }
@@ -166,10 +172,34 @@ function stopWorst(a,b){
     (last.revives||0)>Math.max(...a.map(r=>r.revives||0))||
     last.shield>Math.max(...a.map(r=>r.shield));
 }
-function remember(d,run,r){
+function rangeAllyDown(game){
+  if(!game.soloSquad)return 0;
+  const members=game.soloSquad.members;
+  if(!Array.isArray(members)||members.some(m=>!Number.isSafeInteger(m.falls)||m.falls<0))return null;
+  return members.reduce((n,m)=>n+m.falls,0);
+}
+function attachGemProof(group,run,r,game){
+  if(!run.gemBuild)return;
+  for(const k of ["gemBuild","gemContext","gemTier","gemDistance","gemConfig","gemRuleset"])group[k]=run[k];
+  const ally=rangeAllyDown(game);
+  if(!r||ally===null){group.gemCount=0;group.gemInvalid=true;return}delete group.gemInvalid;
+  r.allyDown=ally;
+  group.gemCount=Math.min(MAX_SAMPLES,(group.gemCount||0)+1);
+}
+// No cloud or portable fields: these are existing device-only groups, still
+// below the same hard 96 KiB budget. Legacy samples cannot authorize a trial.
+export function localRangeGemEvidence(hero,{mode,stage,focus,deity,tier,distance,config,ruleset},storage){
+  if(!hero?.id||!abbeyRangeGemProfile(mode,stage,focus)||!Number.isInteger(tier))return [];
+  const build=gemBuildKey(hero,focus,deity);
+  return read(storage).groups.filter(g=>g.id===hero.id&&g.mode===mode&&g.stage===stage&&g.gemBuild===build&&
+       g.gemTier===tier&&g.gemConfig===config&&g.gemRuleset===ruleset&&(distance===undefined||g.gemDistance===distance)&&
+       typeof g.gemContext==="string"&&Number.isInteger(g.gemCount)&&(g.gemCount>0||g.gemInvalid===true))
+    .sort((a,b)=>b.at-a.at).map(g=>({context:g.gemContext,at:g.at,invalid:g.gemInvalid===true,samples:g.gemCount>0?g.samples.slice(-g.gemCount):[]}));
+}
+function remember(d,run,r,game){
   let g=d.groups.find(g=>g.key===run.key);
   if(!g){g={key:run.key,id:run.id,job:run.flow.job,mode:run.flow.mode,stage:run.stage,stageTitle:run.stageTitle,samples:[],at:0};d.groups.push(g)}
-  g.at=Date.now();g.samples.push(r);g.samples=g.samples.slice(-MAX_SAMPLES);
+  g.at=Date.now();attachGemProof(g,run,r,game);g.samples.push(r);g.samples=g.samples.slice(-MAX_SAMPLES);
   return g;
 }
 function swapDraft(hero,trial,id,api){
@@ -211,6 +241,11 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,defe
     result(d,obsolete,"cancelled");delete d.trials[hero.id];write(d,storage);
   }
   if(!r){
+    if(run.gemBuild){
+      let g=d.groups.find(g=>g.key===run.key);
+      if(!g){g={key:run.key,id:run.id,job:run.flow.job,mode:run.flow.mode,stage:run.stage,stageTitle:run.stageTitle,samples:[],at:0};d.groups.push(g)}
+      g.at=Date.now();attachGemProof(g,run,null,game);write(d,storage);
+    }
     const t=d.trials[hero.id];
     if(t&&run.trial===t.id&&run.variant==="B"&&matches(hero,t,game._m7Q.plan,game.difficulty,game.stageId)){
       const draft=swapDraft(hero,t,t.a,api);
@@ -218,7 +253,7 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,defe
     }
     return null;
   }
-  const g=remember(d,run,r);let t=d.trials[hero.id],next=null,status="";
+  const g=remember(d,run,r,game);let t=d.trials[hero.id],next=null,status="";
   const exact=hero.level===run.level&&hero.jobLevel===run.jobLevel&&heroKey(hero)===run.gear&&
     planKey(game._m7Q.plan,game.difficulty,game.stageId)===run.plan;
   const active=t&&run.trial===t.id&&matches(hero,t,game._m7Q.plan,game.difficulty,game.stageId)&&
@@ -272,7 +307,7 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,defe
   hero.inventory=draft.inventory;hero.cards=draft.cards;return "trial";
 }
 export function localLearningSummary(id,storage){
-  const d=read(storage),groups=d.groups.filter(g=>g.id===id).sort((a,b)=>b.at-a.at);
+  const d=read(storage),groups=d.groups.filter(g=>g.id===id&&g.samples.length).sort((a,b)=>b.at-a.at);
   return {enabled:d.settings[id]===true,bytes:size(JSON.stringify(d)),groups:groups.slice(0,5).map(g=>({stage:g.stage,stageTitle:g.stageTitle||g.stage,mode:g.mode,n:g.samples.length,
     wins:avg(g.samples,"win"),deaths:avg(g.samples,"deaths"),revives:avg(g.samples,"revives"),shield:avg(g.samples,"shield"),
     dps:median(g.samples,"dps"),time:median(g.samples,"time"),top:g.samples.at(-1)?.top||[],loss:g.samples.at(-1)?.loss||[]})),

@@ -182,3 +182,31 @@ test("Leiji evidence export reads selected character only and does not write clo
  assert.ok(!JSON.stringify(e).includes("private-other"));assert.ok(!JSON.stringify(e).includes("armor1"));
  assert.deepEqual(s.keys().map(k=>[k,s.getItem(k)]),before);
 });
+
+test("range evidence v2 records team falls in bounded device-only groups; unknown data resets the proof",async t=>{
+ const {localRangeGemEvidence}=await import("../ro-survivors-frontend-2026-12-02/standalone-local-learning.js");
+ const h=hero(),s=storage(),p={...plan,stage:"abbey_03",skills:["finger_offensive"],focus:"finger_offensive",deity:"finger_offensive"};
+ const flow={job:"champion",mode:"raid"},config=localPartyConfigKey({enabled:true,count:2,members:[{job:"high_priest",role:"heal"}]}),ruleset="gem-v2",tier=3;
+ const options={mode:"raid",stage:"abbey_03",focus:p.focus,deity:p.deity,tier,config,ruleset,distance:p.distance};
+ let now=1000;t.mock.method(Date,"now",()=>++now);
+ const run=(shield,falls=0,job="high_priest")=>{
+   const g=game(1,{stage:"abbey_03",difficulty:{raid:tier,pace:2},config:p});
+   g.raid={teamShieldMiss:shield};g.soloSquad={members:[{job,role:"heal",falls}]};
+   g.dmgLog=new Map([[p.focus,new Map([["physical",60000]])]]);
+   beginLocalLearning(g,h,flow,{storage:s,config,ruleset,build:"fixture"});g.time=600;
+   settleLocalLearning(g,h,true,{managed:()=>false},{storage:s,enabled:false});
+ };
+ for(let i=0;i<5;i++)run(0);
+ let proof=localRangeGemEvidence(h,options,s)[0];assert.equal(proof.samples.length,5);assert.ok(proof.samples.every(x=>x.allyDown===0));
+ const save={data:{"ro-survivors.characters.v1":[{id:h.id,job:h.job}]}};
+ assert.ok(!JSON.stringify(withProfile(save,s)).includes("gemContext"));
+ run(0,1);proof=localRangeGemEvidence(h,options,s)[0];assert.equal(proof.samples.at(-1).allyDown,1);
+ run(undefined);proof=localRangeGemEvidence(h,options,s)[0];assert.equal(proof.invalid,true);assert.equal(proof.samples.length,0);
+ for(let i=0;i<4;i++)run(0);
+ proof=localRangeGemEvidence(h,options,s)[0];assert.equal(proof.samples.length,4);assert.equal(proof.invalid,false);
+ run(0,0,"gypsy");const groups=localRangeGemEvidence(h,options,s);assert.equal(groups.length,2);assert.equal(groups[0].samples.length,1);assert.notEqual(groups[0].context,groups[1].context);
+ assert.deepEqual(localRangeGemEvidence(h,{...options,tier:2},s),[]);
+ assert.deepEqual(localRangeGemEvidence(h,{...options,config:localPartyConfigKey(null)},s),[]);
+ assert.deepEqual(localRangeGemEvidence(h,{...options,deity:"advanced_palm_strike"},s),[]);
+ assert.ok(new TextEncoder().encode(s.getItem(LOCAL_LEARNING_KEY)).length<=LOCAL_LEARNING_MAX);
+});

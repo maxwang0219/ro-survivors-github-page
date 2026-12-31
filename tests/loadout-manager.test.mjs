@@ -2501,3 +2501,61 @@ test("verified gems use five clean matching runs, exact stock and reversible one
  assert.equal(check(bad,{},trial).key,"b.hp.4");
  hero.inventory[0].locked=true;assert.equal(check(),undefined);
 });
+
+test("five Abbey range profiles need device-only same-build and party proof, then one socket and measured rollback",async t=>{
+ const {reviewGemPlan,recommendedJewelsForSlot}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const {buildSignature}=await import("../ro-survivors-frontend-2026-12-02/play-tools.js");
+ const {beginLocalLearning,settleLocalLearning,localRangeGemEvidence,localPartyConfigKey,LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX}=await import("../ro-survivors-frontend-2026-12-02/standalone-local-learning.js");
+ const {isProfileKey,withProfile}=await import("../ro-survivors-frontend-2026-12-02/cloud-profile.js");
+ let now=100000;t.mock.method(Date,"now",()=>++now);
+ const makeStorage=()=>{const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),keys:()=>[...m.keys()]}};
+ const candidates=[["champion","finger_offensive"],["champion","advanced_palm_strike"],["professor","heavens_drive"],["whitesmith","axe_tornado"],["gunslinger","ground_drift"]];
+ for(const [job,focus] of candidates){
+   const s=makeStorage(),hero={id:"range-test",job,level:99,jobLevel:100,stats:{str:99,agi:50},talents:{x:5},pet:"wolf",
+     inventory:[{itemId:1,uid:"h",tier:4,quality:5,refine:10,cards:[4148],jewels:["o.area.4","o.area.4"]}],equipped:{head_low:"h"}};
+   const spec={skill:focus,skillIds:[focus],deity:focus,verifiedGear:{head_low:{id:1,jewels:["o.area.4","o.area.4"]}}};
+   const config=localPartyConfigKey(null),ruleset="range-fixture";
+   const options={mode:"raid",stage:"abbey_03",focus,deity:focus,tier:3,distance:"auto",config,ruleset};
+   const ctx={raidStage:"abbey_03",raidTier:3,learningStorage:s,learningRuleset:()=>ruleset,parseJewel:k=>k.startsWith("o.")?{}:null,
+     stats:c=>{const n=c.inventory[0].jewels.filter(x=>x==="o.critDmg.4").length;return {maxHp:1000,damageReduction:.5,critChance:.5,critMult:2+.2*n,haste:1,areaMult:1.4-.07*n}}};
+   const live={...ctx,session:{plan:{focus,deity:focus,skills:[focus],distance:"auto"}}};
+   const row=(h,at)=>({at,mode:"raid",stage:"abbey_03",cardDifficulty:"fixture 3",squad:1,build:buildSignature(h),activeSkills:[focus],
+     win:true,deaths:0,revives:0,shieldMiss:0,total:60000,dps:100,seconds:600,kills:1200,sums:[[focus,60000]],distance:"auto"});
+   const rows=Array.from({length:5},(_,n)=>row(hero,n));
+   const record=(h,patch={})=>{
+     const {win=true,time=600,dps=100,kills=1200,shield=0,revives=0,tier=3,ally=0,distance="auto",deity=focus}=patch;
+     const g={stageId:"abbey_03",difficulty:{raid:tier,pace:2},time:0,raid:{teamShieldMiss:shield},_m7Q:{round:1,plan:{focus,deity,skills:[focus],distance}},
+       player:{dead:!win},revivesUsed:revives,perksMax:{revive:0},perksLeft:{revive:0},kills,dmgLog:new Map([[focus,new Map([["physical",dps*time]])]])};
+     if(ally!==0)g.soloSquad={members:[{job:"high_priest",role:"heal",falls:ally}]};
+     beginLocalLearning(g,h,{job,mode:"raid"},{storage:s,config,ruleset,build:buildSignature(h)});g.time=time;
+     settleLocalLearning(g,h,win,{managed:()=>false},{storage:s,enabled:false});
+   };
+   const check=(c=hero,stock={"o.critDmg.4":1},r=rows,services=ctx)=>reviewGemPlan(services,c,"raid",spec,{stage:"abbey_03",tier:3},stock,r);
+   assert.equal(check(),undefined,job+" legacy cloud rows are not proof");
+   for(let i=0;i<4;i++)record(hero);
+   assert.equal(check(),undefined,job+" needs five runs");
+   record(hero);
+   assert.equal(localRangeGemEvidence(hero,options,s)[0].samples.length,5);
+   const move=check();assert.equal(move?.key,"o.critDmg.4",focus);
+   assert.deepEqual(check(hero,{"o.critDmg.4":1},rows,live),move,"NPC and Leiji agree");
+   assert.deepEqual(recommendedJewelsForSlot({...spec,gemTrial:move},"raid","head_low"),["o.critDmg.4","o.area.4"]);
+   assert.deepEqual(spec.verifiedGear.head_low.jewels,["o.area.4","o.area.4"],"static preset unchanged");
+   assert.equal(check(hero,{}),undefined,"no stock");
+   const changed=structuredClone(hero);changed.stats.agi++;assert.equal(check(changed),undefined,"wrong six-stat build");
+   assert.equal(check(hero,{"o.critDmg.4":1},rows,{...ctx,raidTier:2}),undefined,"wrong difficulty");
+   assert.equal(check(hero,{"o.critDmg.4":1},rows,{...ctx,learningRuleset:()=>"different"}),undefined,"wrong runtime rules");
+   hero.inventory[0].jewelLocked=true;assert.equal(check(),undefined);delete hero.inventory[0].jewelLocked;
+   const trial=structuredClone(hero);trial.inventory[0].jewels[move.i]=move.key;
+   assert.equal(check(trial,{"o.area.4":1})?.key,move.key,"hold while first trial is pending");
+   for(let i=0;i<3;i++)record(trial,{time:650,dps:95,kills:1100});
+   const trialRows=[row(trial,100),...rows];
+   assert.equal(check(trial,{"o.area.4":1},trialRows).key,"o.area.4","slower trial rolls back");
+   assert.equal(check(trial,{},trialRows).key,move.key,"never craft or overwrite when original unavailable");
+   trial.inventory[0].gemLocked=true;assert.equal(check(trial,{"o.area.4":1},trialRows).key,move.key,"locked trial is never auto-restored");delete trial.inventory[0].gemLocked;
+   record(trial,{shield:null});assert.equal(check(trial,{"o.area.4":1},trialRows).key,"o.area.4","unknown telemetry cannot authorize keeping the trial");
+   assert.equal(check(),undefined,"known failed variant not retried");
+   const save={data:{"ro-survivors.characters.v1":[{id:hero.id,job:hero.job}]}};
+   assert.equal(isProfileKey(LOCAL_LEARNING_KEY),false);assert.ok(!JSON.stringify(withProfile(save,s)).includes("gemContext"));
+   assert.ok(new TextEncoder().encode(s.getItem(LOCAL_LEARNING_KEY)).length<=LOCAL_LEARNING_MAX);
+ }
+});

@@ -168,7 +168,7 @@ function sameSkills(plan,row){
 const sniperBowIds=new Set([1701,1702,1704,1707,1708,1710,1711,1718,1722,1724,1734]);
 const sniperBow=(ctx,id)=>sniperBowIds.has(id)&&(!ctx.itemsRegistry?.[id]?.wtype||ctx.itemsRegistry[id].wtype==="활");
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
-import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard} from "./standalone-local-learning.js";
+import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence} from "./standalone-local-learning.js";
 export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
   if(!trainingLearningEnabled()&&!hasLocalPending(hero.id))return false;
   return holdLocalTrial(hero,session,stage,diff,undefined,localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset);
@@ -1855,8 +1855,7 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
   const matched=rows.filter(r=>r.mode===mode&&r.stage===stage&&r.activeSkills?.length===skills.length&&
     skills.every(id=>r.activeSkills.includes(id))).sort((a,b)=>b.at-a.at);
   const latest=matched.find(r=>r.build===fingerprint);
-  if(!latest)return;
-  const samples=hash=>matched.filter(r=>r.build===hash&&r.distance===latest.distance&&r.teamMode===latest.teamMode&&rowKey(r)===rowKey(latest));
+  const samples=hash=>latest?matched.filter(r=>r.build===hash&&r.distance===latest.distance&&r.teamMode===latest.teamMode&&rowKey(r)===rowKey(latest)):[];
   const current=samples(fingerprint),recent=current.slice(0,5);
   const mean=(a,k)=>a.reduce((n,r)=>n+r[k],0)/a.length;
   const worse=(a,b)=>a.length>=3&&b.length>=3&&(mean(a,"dps")<.98*mean(b,"dps")||
@@ -1874,6 +1873,40 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
     if(h.base.startsWith("y."+focus+".")&&mode!=="boss")return ["y."+focus+".haste.4","y."+focus+".area.4"];
     return [];
   };
+  const rangeScope=abbeyRangeGemProfile(mode,stage,focus);
+  const rangeOptions={mode,stage,focus,deity:spec.deity,tier:ctx.raidTier??history?.tier,
+    distance:live?.distance??latest?.distance,config:localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset:ctx.learningRuleset?.()||""};
+  const rangeGroups=c=>rangeScope?localRangeGemEvidence(c,rangeOptions,ctx.learningStorage):[];
+  const metric=r=>Number.isFinite(r.time)&&r.time>=30&&Number.isFinite(r.dps)&&r.dps>0&&Number.isSafeInteger(r.kills)&&r.kills>0&&
+    [r.deaths,r.revives,r.shield,r.allyDown].every(n=>Number.isSafeInteger(n)&&n>=0);
+  const safeRange=r=>metric(r)&&r.win===1&&!r.deaths&&!r.revives&&!r.shield&&!r.allyDown;
+  const rangeStable=g=>{
+    const rs=g?.samples?.slice(-5)??[];
+    if(rs.length!==5||!rs.every(safeRange))return false;
+    const rates=rs.map(r=>r.kills/r.time),mid=rates.slice().sort((a,b)=>a-b)[2];
+    return rates.every(x=>x>=.85*mid)&&rs.every(r=>r.top?.some(([id,pct])=>id===focus&&pct>=35));
+  };
+  const rangeDeclined=(trial,baseline)=>{
+    if(trial.some(r=>!safeRange(r)))return true;
+    if(trial.length<3||baseline.length<3)return false;
+    const avg=(rs,key)=>mean(rs,key),rate=rs=>rs.reduce((n,r)=>n+r.kills/r.time,0)/rs.length;
+    return avg(trial,"dps")<.98*avg(baseline,"dps")||avg(trial,"time")>1.05*avg(baseline,"time")||rate(trial)<.95*rate(baseline);
+  };
+  const rangeTrial=changes.length===1&&rangeScope&&changes[0].base==="o.area.4"&&changes[0].key==="o.critDmg.4";
+  if(rangeTrial){
+    const h=changes[0];if(locked(h))return decision(h,h.key,"範圍寶石已鎖定，維持現況");if(!legal(h.key))return;
+    const trial=rangeGroups(hero)[0],base=rangeGroups(copy(h,h.base)).find(g=>!trial||g.context===trial.context);
+    // An old/manual deviation is retained, not overwritten, until matching
+    // device-only baseline proof exists. Never infer a different party/build.
+    if(!rangeStable(base)||!trial||trial.at<=base.at)return decision(h,h.key,"範圍試換：等待同機體實戰證據");
+    const baseline=base.samples.slice(-5),current=trial.samples.slice(-5);
+    const insufficientBenefit=current.length>=5&&current.every(safeRange)&&
+      mean(current,"dps")<1.02*mean(baseline,"dps")&&mean(current,"time")>.98*mean(baseline,"time");
+    if((trial.invalid||rangeDeclined(current,baseline)||insufficientBenefit)&&stock[h.base]>0&&legal(h.base))
+      return decision(h,h.base,"範圍減少後實戰不佳，恢復原寶石");
+    return decision(h,h.key,"範圍試換：維持單顆，持續驗證");
+  }
+  if(!latest)return;
   if(changes.length){
     const h=changes[0];
     if(locked(h)||!options(h).includes(h.key)||!legal(h.key))return;
@@ -1917,7 +1950,21 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
           gain=share*(attackPower(after,power)/attackPower(before,power)-1);
           note="生存穩定，改用主屬性";
         }else if(key.startsWith("o.")){
-          if(h.key==="o.area.4"||key==="o.area.4"&&!coverage)continue;
+          if(h.key==="o.area.4"){
+            if(!rangeScope||key!=="o.critDmg.4"||slow||share<.35||hasLocalPending(hero.id,ctx.learningStorage)||
+              !Number.isFinite(before.areaMult)||!(before.areaMult>0)||!Number.isFinite(after.areaMult)||
+              after.areaMult/before.areaMult<.94)continue;
+            const base=rangeGroups(hero)[0];
+            if(!rangeStable(base))continue;
+            const prior=rangeGroups(candidate).find(g=>g.context===base.context);
+            if(prior&&(prior.invalid||rangeDeclined(prior.samples,base.samples.slice(-5))||prior.samples.length>=5&&
+              mean(prior.samples,"dps")<1.02*mean(base.samples.slice(-5),"dps")&&mean(prior.samples,"time")>.98*mean(base.samples.slice(-5),"time")))continue;
+            gain=crit(after)/crit(before)*(1+after.haste)/(1+before.haste)-1;
+            note="同機體五場穩定，單顆範圍換爆傷試驗";
+            if(gain>best){best=gain;pick=decision(h,key,note)}
+            continue;
+          }
+          if(key==="o.area.4"&&!coverage)continue;
           gain=crit(after)/crit(before)*(1+after.haste)/(1+before.haste)*
             (coverage?after.areaMult/before.areaMult:1)-1;
           note=key==="o.area.4"?"清怪變慢，擴大範圍":"比較爆擊期望與冷卻";
@@ -3983,13 +4030,30 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
   }
   return proposal;
 }
+function activeRangeGemVariant(hero,flow,plan,stage){
+  if(!abbeyRangeGemProfile(flow.mode,stage,plan?.focus))return false;
+  const key=flow.job+"/raid/"+stage,byId=new Map((hero.inventory??[]).map(i=>[i.uid,i]));
+  return Object.entries({...VERIFIED_LOADOUTS,...VERIFIED_ALTERNATIVES}).some(([k,row])=>{
+    if(!(k===key||k.startsWith(key+"/"))||row.focus!==plan.focus||row.deity!==plan.deity)return false;
+    if(row.skills.length!==plan.skills?.length||!row.skills.every(id=>plan.skills.includes(id)))return false;
+    let changed=0;
+    for(const [slot,g] of Object.entries(row.gear)){
+      const item=byId.get(hero.equipped?.[slot]);if(!item||item.itemId!==g.id||item.jewels?.length!==g.jewels.length)return false;
+      for(const [i,base] of g.jewels.entries()){
+        if(item.jewels[i]===base)continue;
+        if(base!=="o.area.4"||item.jewels[i]!=="o.critDmg.4"||++changed>1)return false;
+      }
+    }
+    return changed===1;
+  });
+}
 export function finishLocalFlowLearning(game,hero,won,ctx){
   const flow=localFlow(hero,game?._m7Q,ctx.storage);
   if(!game?._m7Q||!flow)return null;
   return settleLocalLearning(game,hero,won,{
     socketCard:ctx.socketCard,
     legal:(h,t,id)=>legalLocalCard({...ctx,session:game._m7Q},h,t,id),
-    managed:()=>flow.managed&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
+    managed:()=>flow.managed&&!activeRangeGemVariant(hero,flow,game._m7Q.plan,game.stageId)&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
     manualChanged:()=>!flow.managed,
     choose:(h,_,samples,allowed)=>chooseLocalCardTrial({...ctx,session:game._m7Q},h,flow,samples,allowed),
   },{storage:ctx.learningStorage,deferDone:!!ctx.learningStorage,enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});

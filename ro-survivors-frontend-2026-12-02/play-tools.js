@@ -2332,7 +2332,7 @@ export function startSquad(game,hero,rows,actors,selfTank=false,growth={damage:0
     const actor=actors[index],style=squadStyle(build?.c?.job??job),level=game.level??hero.level;
     const baseHp=build?.stats.maxHp??game.stats.maxHp,max=maxAt(baseHp);
     const member={actor,mid:index+1,stance,job,role,level,style,build,baseHp,max,hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,down:Number.isFinite(down)?Math.min(3,Math.max(0,down)):0,returnIn:Number.isFinite(returnIn)?Math.min(15,Math.max(0,returnIn)):15,immune:hp>0&&Number.isFinite(immune)?Math.min(3,Math.max(0,immune)):0,action:'集結',cd:index*.24,aid:0,mirror:true,
-      stuck:0,escapeUntil:0,escapeHeading:null,
+      falls:0,stuck:0,escapeUntil:0,escapeHeading:null,
       get x(){return actor.x},get y(){return actor.y},
       hit(amount,attacker,magic=false){
         if(!this.hp||this.immune>1e-6||!Number.isFinite(amount)||amount<=0)return;
