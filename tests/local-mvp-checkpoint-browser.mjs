@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {chromium} from "playwright";
+
+const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url));
+const origin="http://127.0.0.1:8917/";
+const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8");
+const hook=`
+window.__auditMvp={
+  app:Es,world:()=>W,hideSplash:()=>Gt.hide(),hero:()=>st("mvp-checkpoint-fixture"),
+  make(){const c={...OI("knight"),id:"mvp-checkpoint-fixture",name:"MVP checkpoint test",slot:0,job:"knight",look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:50,jobLevel:50};io(c);return st(c.id)},
+  async begin(key="maya"){const c=this.hero()||this.make(),r=createLocalMvpRun(key,{random:()=>.05});armWorldBossRun(r);await Zi(c,undefined,{...An,bank:1,pace:WORLD_BOSS_PACE},BOSSES[key].stage);return r},
+  async ordinary(){await Zi(this.hero()||this.make(),undefined,{...An,bank:1,pace:1},"prontera");return W},
+  checkpoint:()=>Ts(true),saved:()=>Ah("mvp-checkpoint-fixture"),stash:()=>Pt(),
+  finish:(win,quit)=>Pc(win,quit),progress(c){let exp=c.exp;for(let i=1;i<c.level;i++)exp+=Zr(i);return exp},
+  async resume(){const c=this.hero(),save=this.saved();await Zi(c,save,save.difficulty,save.stage);return W},flush:()=>ds.flush?.()
+};
+`;
+const browser=await chromium.launch({headless:true,...process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:"chrome"},args:["--enable-unsafe-swiftshader"]});
+const contexts=[];
+async function open(){
+  const ctx=await browser.newContext({locale:"zh-TW",viewport:{width:1000,height:750},serviceWorkers:"block"});contexts.push(ctx);
+  await ctx.route("**/*",async r=>{
+    const url=r.request().url();
+    if(!url.startsWith(origin))return r.abort();
+    const p=new URL(url).pathname.slice(1)||"index.html";
+    if(p.includes(".."))return r.abort();
+    if(p==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});
+    const f=path.resolve(root,decodeURIComponent(p));
+    const rel=path.relative(root,f);
+    if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(f)||!fs.statSync(f).isFile())return r.fulfill({status:404,body:"fixture missing"});
+    const type={".js":"application/javascript",".json":"application/json",".html":"text/html;charset=utf-8",".css":"text/css",".png":"image/png",".jpg":"image/jpeg",".webp":"image/webp",".svg":"image/svg+xml",".mp3":"audio/mpeg",".ogg":"audio/ogg",".wav":"audio/wav"}[path.extname(f)];
+    return r.fulfill({path:f,...type?{contentType:type}:{}});
+  });
+  await ctx.addInitScript(()=>localStorage.setItem("ro-survivors:settings",JSON.stringify({lang:"zh-TW",muted:true})));
+  const page=await ctx.newPage();await page.goto(origin,{waitUntil:"domcontentloaded"});
+  await ready(page);return page;
+}
+async function ready(page){
+  await page.waitForFunction(()=>window.__auditMvp&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
+  await page.evaluate(()=>{const t=window.__auditMvp;t.app.ticker.stop();t.hideSplash()});
+}
+try{
+  const page=await open();
+  const result=await page.evaluate(async()=>{
+    const t=window.__auditMvp;await t.begin("maya");const w=t.world();await w.world3d.whenReady();
+    const pre=t.checkpoint();w.god=true;w.weapons.length=0;
+    for(let i=0;i<20;i++){w.state="playing";w.tick(.05)}w.state="playing";
+    const post=t.checkpoint();await t.flush();
+    return {local:!!w.wbRun?.localMvp,world:!!w.script.worldRun,length:w.script.runLength,pre,post,saved:!!t.saved()};
+  });
+  assert.deepEqual(result,{local:true,world:true,length:1800,pre:false,post:false,saved:false});
+  await page.reload({waitUntil:"domcontentloaded"});await ready(page);
+  assert.equal(await page.evaluate(()=>!!window.__auditMvp.saved()),false);
+  const ordinary=await page.evaluate(async()=>{
+    const t=window.__auditMvp,w=await t.ordinary();await w.world3d.whenReady();w.state="playing";
+    const saved=t.checkpoint();await t.flush();return {saved,stage:t.saved()?.stage};
+  });
+  assert.deepEqual(ordinary,{saved:true,stage:"prontera"});
+  await page.reload({waitUntil:"domcontentloaded"});await ready(page);
+  assert.deepEqual(await page.evaluate(async()=>{
+    const t=window.__auditMvp,w=await t.resume();await w.world3d.whenReady();
+    return {stage:w.stageId,local:!!w.wbRun?.localMvp,saved:!!t.saved()};
+  }),{stage:"prontera",local:false,saved:true});
+  await page.context().close();
+
+  const retreatPage=await open();
+  const retreat=await retreatPage.evaluate(async()=>{
+    const t=window.__auditMvp,r=await t.begin("phreeoni"),w=t.world();await w.world3d.whenReady();w.god=true;w.weapons.length=0;
+    for(let i=0;i<20;i++){w.state="playing";w.tick(.05)}
+    const before=t.stash().cards[4115]||0,prizeBefore=t.stash().cards[4121]||0;
+    w.collect({kind:"card",ref:4115,quality:6},undefined,true);
+    await t.finish(false,true);await t.flush();
+    const once=t.stash().cards[4115]||0;
+    await t.finish(false,true);await t.flush();
+    return {ordinary:once-before,repeated:(t.stash().cards[4115]||0)-once,prize:(t.stash().cards[4121]||0)-prizeBefore,over:r.over(),reward:r.lastHitReward,saved:!!t.saved()};
+  });
+  assert.deepEqual(retreat,{ordinary:1,repeated:0,prize:0,over:null,reward:null,saved:false});
+  await retreatPage.context().close();
+
+  const victoryPage=await open();
+  const victory=await victoryPage.evaluate(async()=>{
+    const t=window.__auditMvp,r=await t.begin("phreeoni"),w=t.world();await w.world3d.whenReady();w.god=true;w.weapons.length=0;
+    const step=()=>{w.state="playing";w.tick(.05)};for(let i=0;i<60&&!w.bosses.length;i++)step();
+    const b=w.bosses[0];if(!b)throw Error("boss missing");
+    const base=t.progress(t.hero()),account=t.stash().cards[4121]||0,exp=w.charExp.base;
+    b.hp=1;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step();step();
+    const earned=w.charExp.base-exp;
+    await t.finish(true,false);await t.flush();
+    const first={exp:t.progress(t.hero())-base,card:(t.stash().cards[4121]||0)-account};
+    await t.finish(true,false);await t.flush();
+    return {earned,first,repeatExp:t.progress(t.hero())-base-first.exp,repeatCard:(t.stash().cards[4121]||0)-account-first.card,reward:r.lastHitReward,over:r.over(),saved:!!t.saved()};
+  });
+  assert.deepEqual(victory,{earned:150000,first:{exp:150000,card:1},repeatExp:0,repeatCard:0,reward:4121,over:"defeated",saved:false});
+  console.log(JSON.stringify({mvpNoCheckpoint:result,ordinary,retreat,victory}));
+} finally{
+  for(const ctx of contexts)await ctx.close().catch(()=>{});
+  await browser.close();
+}

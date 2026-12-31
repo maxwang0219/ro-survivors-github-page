@@ -4468,6 +4468,12 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   const missingSlots = [];
   const cooldownRejectedSlots = [];
   const actualVerifiedAffixes={};
+  // A request selects one job and tier. The native pool depends only on item ID.
+  const nativePools=new Map();
+  const poolFor=itemId=>{
+    if(!nativePools.has(itemId))nativePools.set(itemId,nativeAffixPool(ctx,itemId,target.job,4));
+    return nativePools.get(itemId);
+  };
 
   for (const slot of SLOTS) {
     if (spec.twoHand && slot === "shield") continue;
@@ -4504,12 +4510,18 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
 
     const allowed = [...new Set([...slotSkills(spec,slot).map(canonicalSkill),
       ...(spec.verifiedGear?[spec.skill,...spec.skillIds,"basic"]:[])])];
-    const match = item => {
+    const computeMatch = item => {
       const rows=item.affixes||[];
       if(!spec.verifiedGear)return rows.find(af=>allowed.includes(affixId(af)));
-      const pool=nativeAffixPool(ctx,item.itemId,target.job,4);
+      const pool=poolFor(item.itemId);
       return allowed.map(id=>rows.find(a=>affixId(a)===id&&a.value===.2&&pool.includes(id))).find(Boolean)
         ||rows.find(a=>a.value===.2&&pool.includes(affixId(a)));
+    };
+    // The sort comparator reuses this immutable per-slot affix match.
+    const matches=new Map();
+    const match=item=>{
+      if(!matches.has(item))matches.set(item,computeMatch(item));
+      return matches.get(item);
     };
     const skillCandidates = candidates.filter(item => {
       if (item.tier !== 4 || item.quality !== 5) return false;
@@ -4589,7 +4601,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       continue;
     }
     usedUids.add(chosen.uid);
-    if(spec.verifiedGear)actualVerifiedAffixes[slot]=affixId(match(chosen));
+    if(spec.verifiedGear)actualVerifiedAffixes[slot]=affixId(computeMatch(chosen));
     equippedCount++;
     if (slot === "weapon" && preferredIds.length && !preferredIds.includes(chosen.itemId)) {
       const action = previous.weapon === chosen.uid ? "保留原武器" : "改用背包替代武器";

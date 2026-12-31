@@ -8,3 +8,5 @@
 
 - A successful local MVP boss kill awards a fixed 150,000 Base EXP once, without changing normal mob, Job EXP or online boss formulas.
 - The local MVP detail links to the existing shared virtual teammate roster. Choose 1–5 total (up to 4 virtual members). The existing actor AI, stats, survival and roles are reused, including actual damage to the personal boss; online hunts still prohibit virtual teammates. This does not increase boss health, duplicate rewards or add a new save format.
+
+- Local MVP hunts are intentionally non-resumable. Before and after the boss claims its in-memory hunt state, ordinary expedition checkpoints are disabled. Normal retreat still uses the existing settlement for already-collected ordinary drops; no victory prize is granted on retreat. Reloading discards un-settled hunt progress and creates no ordinary save. Existing snapshots are not auto-deleted (older snapshots do not identify the local MVP mode reliably); complete or normally settle them before starting a new hunt.
