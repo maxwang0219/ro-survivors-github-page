@@ -4,4 +4,4 @@ export const createClient=unavailable, selectSaveSlot=unavailable, bindLegacySlo
 export const slotPrefix="directory:",guestPrefix=slotPrefix,savePrefix=()=>slotPrefix,saveKey=k=>slotPrefix+k;
 export const isProgressKey=()=>false,sessionSave={getItem:()=>null,setItem:unavailable,removeItem:unavailable},progressStorage=sessionSave,progressSaved=async()=>true;
 
-export const mailKey="directory:mail",validMailState=()=>false,validLetterId=()=>false;
+export const mailKey="directory:mail",validMailState=()=>false,validLetterId=()=>false,eraseProgress=unavailable;
