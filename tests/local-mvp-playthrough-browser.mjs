@@ -66,7 +66,7 @@ window.__mvpPlay={
   await new Promise(res=>setTimeout(res,0));return this.status();
  },
  status(){
-  const w=this.w,r=this.run,b=w.bosses.find(x=>x.def.id===r.bossKey);return {time:w.time,killedAt:this.killedAt,minHero:this.minHero,minParty:this.minParty,state:w.state,ended:this.ended,over:r.over(),runEnded:r.ended,bossHp:b?.hp??null,bossMaxHp:b?.maxHp??null,bossHpPct:b?Math.max(0,b.hp/b.maxHp):null,phase:r.phase(),heroHp:w.hp,maxHp:w.stats.maxHp,heroDead:w.player.dead,revives:w.revivesUsed,slots:w.slots.slice(),level:w.level,deity:w.runItems.skillDeity()?.item??null,kills:w.kills,exp:w.charExp.base,damage:w.mvpDealt,party:w.soloSquad?.members.map(x=>({job:x.job,role:x.role,hp:x.hp,down:x.down}))||[],balance:r.balance};
+  const w=this.w,r=this.run,b=w.bosses.find(x=>x.def.id===r.bossKey);return {time:w.time,killedAt:this.killedAt,minHero:this.minHero,minParty:this.minParty,state:w.state,ended:this.ended,over:r.over(),runEnded:r.ended,bossHp:b?.hp??null,bossMaxHp:b?.maxHp??null,bossHpPct:b?Math.max(0,b.hp/b.maxHp):null,phase:r.phase(),heroHp:w.hp,maxHp:w.stats.maxHp,heroDead:w.player.dead,revives:w.revivesUsed,slots:w.slots.slice(),level:w.level,deity:w.runItems.skillDeity()?.item??null,kills:w.kills,exp:w.charExp.base,victoryExp:r.victoryExp,killTime:r.victoryGameSeconds,damage:w.mvpDealt,party:w.soloSquad?.members.map(x=>({job:x.job,role:x.role,hp:x.hp,down:x.down}))||[],balance:r.balance};
  }
 };`;
 const seed=Number(process.env.RO_MVP_SEED||271828);assert.ok(Number.isInteger(seed)&&seed>=0);
@@ -91,6 +91,6 @@ try{
   }
   results.push({boss,count,seed,hpTest,attackTest,defenseTest,start,last,samples,elapsedMs:Date.now()-began,errors});fs.writeFileSync(output,JSON.stringify(results,null,2));
   await context.close();
-  assert.equal(errors.length,0);if(!experimentalModule){assert.equal(last.over,"defeated","MVP must be defeated by native combat");assert.ok(last.killedAt<(count===1?780:900));}
+  assert.equal(errors.length,0);if(!experimentalModule){assert.equal(last.over,"defeated","MVP must be defeated by native combat");assert.ok(last.killedAt<(count===1?780:900));assert.ok(last.exp<=Math.min(5000000,Math.floor(last.killTime/2/60*440000))+1,"total Base EXP must stay within the time budget");}
  }
 }finally{await browser.close();server.kill();}

@@ -16,7 +16,7 @@ This patch hardens local game persistence only. It does not change upstream item
 - settlement-draft-parity-browser.mjs: exact original Rw result/character parity for victory/retreat/skip; draft does not modify the source character or storage.
 - settlement-atomic-core-browser.mjs: faults at each account/roster/checkpoint/achievement/pet IndexedDB write; preserved old state and retry once; stale character and shared account guards.
 - settlement-flow-browser.mjs: real Pc injected failures and retry, exact prepared gear UID, +1230 Kafra sale, +42 EXP, +1 card and +1 run; outbox LocalStorage quota failure followed by retry/reload before retry (exact +20 merit); V1 discard on cold reload; real Leiji session receives one report and queues next round only after successful durable settlement.
-- local-mvp-checkpoint-browser.mjs: no checkpoint for MVP, normal stage resume, retreat and victory reward once, +1000000 solo Phreeoni EXP and one prize, unrelated suspended checkpoint unchanged.
+- local-mvp-checkpoint-browser.mjs: no checkpoint for MVP, normal stage resume, retreat and victory reward once, time-budgeted solo Phreeoni EXP and one prize, unrelated suspended checkpoint unchanged.
 - google-cloud-durable-browser.mjs: mock quota failure blocks upload; retry exactly one upload of 10,025 gear (~1.83 MB), remote newer revision not applied/overwritten.
 - settlement-effects.test.mjs: staged local changes, partial replay idempotence, external change rejection.
 - Existing storage and class/loot/learning tests retained, source-bound assertions updated to new settlement boundary.

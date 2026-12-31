@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {BOSSES,defaultLoot,WORLD_BOSS_RUN_SECS,WORLD_BOSS_PACE} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
-import {LOCAL_MVP_RUN_SECS,LOCAL_MVP_BASE_EXP,localMvpBalance,localMvpCatalog,localMvpEligible,createLocalMvpRun,localMvpLayout,armWorldBossRun,disarmWorldBossRun,claimWorldBossRun,closeWorldBossRun,saveWorldBossRewards,worldBossResultHtml} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
+import {LOCAL_MVP_RUN_SECS,LOCAL_MVP_BASE_EXP,LOCAL_MVP_EXP_PER_ACTIVE_MIN,localMvpVictoryExp,localMvpBalance,localMvpCatalog,localMvpEligible,createLocalMvpRun,localMvpLayout,armWorldBossRun,disarmWorldBossRun,claimWorldBossRun,closeWorldBossRun,saveWorldBossRewards,worldBossResultHtml} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
 const text=(es,en,zh)=>zh;
 test("MVP catalogue follows upstream and exposes both native dungeon bosses, never hardcodes a UI list",()=>{
  const list=localMvpCatalog();assert.deepEqual(list.map(e=>e.key),Object.keys(BOSSES));
@@ -12,7 +12,7 @@ test("MVP catalogue follows upstream and exposes both native dungeon bosses, nev
  assert.equal(localMvpEligible({level:30}),true);
 });
 test("30-minute local mode leaves original 15-minute online runs unchanged",async()=>{
- assert.equal(LOCAL_MVP_BASE_EXP,5_000_000);for(const [key,hp,atk,def] of [["maya",15,4.5,2.5],["phreeoni",10,3.75,2.5],["future-boss",10,2.5,2.5]])assert.deepEqual([1,2,3,4,5].map(n=>localMvpBalance(n,key)),[1,2,3,4,5].map(n=>({count:n,hp:n*hp,attack:(1+(n-1)*.5)*atk,defense:(1+(n-1)*.5)*def,baseExp:n*1_000_000})));assert.equal(localMvpBalance(0).count,1);assert.equal(localMvpBalance(9).baseExp,5_000_000);assert.equal(LOCAL_MVP_RUN_SECS,1800);assert.equal(WORLD_BOSS_RUN_SECS,900);assert.equal(WORLD_BOSS_PACE,2);
+ assert.equal(LOCAL_MVP_BASE_EXP,5_000_000);for(const [key,hp,atk,def] of [["maya",15,4.5,2.5],["phreeoni",10,3.75,2.5],["future-boss",10,2.5,2.5]])assert.deepEqual([1,2,3,4,5].map(n=>localMvpBalance(n,key)),[1,2,3,4,5].map(n=>({count:n,hp:n*hp,attack:(1+(n-1)*.5)*atk,defense:(1+(n-1)*.5)*def,baseExpCap:5_000_000})));assert.equal(localMvpBalance(0).count,1);assert.equal(localMvpBalance(9).baseExpCap,5_000_000);assert.equal(LOCAL_MVP_RUN_SECS,1800);assert.equal(WORLD_BOSS_RUN_SECS,900);assert.equal(WORLD_BOSS_PACE,2);
  for(const k of Object.keys(BOSSES)){
   const r=createLocalMvpRun(k,{random:()=>.05});armWorldBossRun(r);
   assert.deepEqual(localMvpLayout(BOSSES[k].stage),{runLength:1800});assert.deepEqual(localMvpLayout("wrong"),{});
@@ -29,4 +29,10 @@ test("fresh attempts have independent rewards; timeouts cannot award success",as
  const r=createLocalMvpRun("phreeoni",{random:()=>.99});await r.settle();assert.equal(r.complete(),false);assert.equal(r.lastHitReward,null);
  const next=createLocalMvpRun("phreeoni",{random:()=>.99});assert.equal(next.complete(),true);assert.ok(BOSSES.phreeoni.gear.some(g=>g.id===next.lastHitReward));
  assert.equal(localMvpLayout("sograt_desert").runLength,undefined);
+});
+
+test("Local MVP Base EXP tracks active real minutes, counts normal mob EXP and caps every team equally",()=>{
+ assert.equal(LOCAL_MVP_EXP_PER_ACTIVE_MIN,440_000);
+ for(const n of [1,2,3,4,5])assert.equal(localMvpBalance(n).baseExpCap,5_000_000);
+ for(const [seconds,mobs,expected] of [[0,0,0],[60,0,220_000],[120,0,440_000],[900,0,3_300_000],[1800,0,5_000_000],[3600,0,5_000_000],[120,123.1,439876],[60,300000,0],[-1,0,0],[NaN,0,0],[120,NaN,0]])assert.equal(localMvpVictoryExp(seconds,mobs),expected);
 });

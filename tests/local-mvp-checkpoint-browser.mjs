@@ -91,9 +91,9 @@ try{
     await t.finish(true,false);await t.flush();
     const first={exp:t.progress(t.hero())-base,card:(t.stash().cards[4121]||0)-account};
     await t.finish(true,false);await t.flush();
-    return {earned,first,repeatExp:t.progress(t.hero())-base-first.exp,repeatCard:(t.stash().cards[4121]||0)-account-first.card,reward:r.lastHitReward,over:r.over(),saved:!!t.saved()};
+    return {earned,initialExp:exp,killTime:r.victoryGameSeconds,first,repeatExp:t.progress(t.hero())-base-first.exp,repeatCard:(t.stash().cards[4121]||0)-account-first.card,reward:r.lastHitReward,over:r.over(),saved:!!t.saved()};
   });
-  assert.deepEqual(victory,{earned:1000000,first:{exp:1000000,card:1},repeatExp:0,repeatCard:0,reward:4121,over:"defeated",saved:false});
+  const budget=Math.min(5000000,Math.floor(victory.killTime/2/60*440000)),expected=Math.max(0,budget-Math.ceil(victory.initialExp));assert.deepEqual(victory,{earned:expected,initialExp:victory.initialExp,killTime:victory.killTime,first:{exp:Math.round(expected+victory.initialExp),card:1},repeatExp:0,repeatCard:0,reward:4121,over:"defeated",saved:false});
   const unrelatedPage=await open();
   await unrelatedPage.evaluate(async()=>{const t=window.__auditMvp,w=await t.ordinary();await w.world3d.whenReady();w.state="playing";w.collect({kind:"card",ref:4115,quality:6},undefined,true);t.checkpoint();await t.flush();});
   await unrelatedPage.reload({waitUntil:"domcontentloaded"});await ready(unrelatedPage);

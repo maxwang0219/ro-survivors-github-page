@@ -1,6 +1,6 @@
 // Hunt reports for the shared world map and solo or party dungeon (default).
 import { leaveBattle } from "./standalone-battle-entry.js";
-import { BOSS_MODES, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints, defaultLoot, worldBossLastHitItem } from "./standalone-world-boss-protocol.js";
+import { BOSS_MODES, WORLD_BOSS_PACE, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints, defaultLoot, worldBossLastHitItem } from "./standalone-world-boss-protocol.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
 
@@ -382,7 +382,15 @@ export function createWorldBossRun({ endpoint, access = null, pid, name, job, vi
 // new hunt is armed before loading. Resumed local saves must never report.
 let armed = null, current = null;
 export const LOCAL_MVP_RUN_SECS=30*60;
-export const LOCAL_MVP_BASE_EXP=5_000_000; // maximum for five participants
+export const LOCAL_MVP_BASE_EXP=5_000_000; // same maximum for every team size
+export const LOCAL_MVP_EXP_PER_ACTIVE_MIN=440_000;
+// Game time advances only during play; native MVP pace is fixed at 2x.
+// Count ordinary Base EXP toward the same budget, without changing its native reward.
+export function localMvpVictoryExp(gameSeconds,ordinaryBase=0){
+  if(!Number.isFinite(gameSeconds)||gameSeconds<=0||!Number.isFinite(ordinaryBase))return 0;
+  const budget=Math.floor(Math.min(gameSeconds,LOCAL_MVP_RUN_SECS)/WORLD_BOSS_PACE/60*LOCAL_MVP_EXP_PER_ACTIVE_MIN);
+  return Math.max(0,Math.min(LOCAL_MVP_BASE_EXP,budget)-Math.ceil(Math.max(0,ordinaryBase)));
+}
 const LOCAL_MVP_DEFAULT=Object.freeze({hp:10,attack:2.5,defense:2.5});
 const LOCAL_MVP_TUNING=Object.freeze({
   maya:Object.freeze({hp:15,attack:4.5,defense:2.5}),
@@ -392,7 +400,7 @@ export function localMvpBalance(participants=1,bossKey){
   const count=Math.max(1,Math.min(5,Math.trunc(Number(participants)||1)));
   const base=LOCAL_MVP_TUNING[bossKey]??LOCAL_MVP_DEFAULT;
   const teamCombat=1+(count-1)*.5;
-  return {count,hp:count*base.hp,attack:teamCombat*base.attack,defense:teamCombat*base.defense,baseExp:LOCAL_MVP_BASE_EXP*count/5};
+  return {count,hp:count*base.hp,attack:teamCombat*base.attack,defense:teamCombat*base.defense,baseExpCap:LOCAL_MVP_BASE_EXP};
 }
 // The existing upstream dungeon registry is the only catalogue. A new boss
 // appears automatically when its native map, script and sprite are present.
