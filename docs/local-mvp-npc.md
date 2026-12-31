@@ -1,0 +1,7 @@
+# Local MVP NPC (custom Prontera)
+- Owner-only existing custom plaza, royal guard native sprite, MVP label; no south-gate request or online service.
+- Catalogue derived from upstream BOSSES. A new boss is automatically listed when native text, stage, monster, skills, hunt layout and hook exist; a missing integration is labelled unavailable, not silently invented.
+- Each hunt uses native dungeon difficulty, level-scaled personal HP, map, enemy waves, native skills and phase code. Local victory at actual personal HP floor; no global pool, burrow refill, rank or last-hit competition. 1800 game seconds, fixed native 2x, unlimited new attempts. Preserve documented Lv30 or Byalan MVP entry condition. Existing saved expedition is not discarded.
+- One personal victory draw uses upstream defaultLoot / worldBossLastHitItem odds; reward ID is selected for the actual chosen boss. Original participation egg / gear rule applies once. No rank reward, and no victory loot on timeout / death. Standard existing game collection / save path and custom loot filters, no new save schema or external API.
+- Online south-gate remains 900 game seconds and its server rules unchanged. Separate test-only synthetic characters exercise both maps, actual phase brains, rewards and existing settlement.
+- On upstream update, preserve the local MVP integration in build/main and standalone-world-boss.js; run local-mvp.test and local-mvp-browser plus upstream world boss / deployment checks. Add no copied boss data: the upstream registry is the single source of truth.

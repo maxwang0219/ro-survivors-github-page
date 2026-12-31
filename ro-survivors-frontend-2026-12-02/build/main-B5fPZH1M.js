@@ -61,7 +61,7 @@ import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, 
 import { BOSS_MODES, bossOf, bossStrength, isBossCard, worldBossGear, worldBossBurrowItem, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_LOOT_LEVEL, WORLD_BOSS_RELIC_QUALITY, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
 import { partyErrorText, waitingStandalonePartyBattle } from "../standalone-party-client.js";
 import { enterBattle, leaveBattle, battleMessage } from "../standalone-battle-entry.js";
-import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, worldBossLastHitHint, nameBossGear, noPrizes, saveWorldBossRewards } from "../standalone-world-boss.js";
+import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, worldBossLastHitHint, nameBossGear, noPrizes, saveWorldBossRewards, LOCAL_MVP_RUN_SECS, localMvpCatalog, localMvpEligible, createLocalMvpRun, localMvpLayout, worldBossRewardName } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaPhase, mayaEggSpots } from "../standalone-ant-hell.js";
 import { SOGRAT_STAGE, SOGRAT_WORLD_LAYOUT, SOGRAT_TRAITS, PHREEONI_PET, createPhreeoniSkills, phreeoniMouth } from "../standalone-phreeoni.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
@@ -5729,7 +5729,8 @@ function collectWorldBossRewards(game,run,rankReward){
   if(!game.localStageLoot||run.collected)return;
   run.collected=true;
   if(!run.prizes)return;
-  const src=BOSS_MODES[run.mode].boss,boss=bossOf(run.mode);
+  if(run.localMvp&&run.over()!=="defeated")return;
+  const src=run.bossKey??BOSS_MODES[run.mode].boss,boss=BOSSES[src];
   const gear=(id,quality)=>Ae[id]&&game.collect({kind:"loot",ref:id,quality,src},undefined,true);
   if(run.lastHitReward===boss.card){
     game.collect({kind:"card",ref:boss.card,quality:Gn},undefined,true);
@@ -5837,7 +5838,7 @@ function worldBossHunt(game,boss){
     if(strengthFrom!==undefined&&(!event||event===strengthFrom))return;
     strengthFrom=event;
     boss.huntSkills=event?.skills;
-    boss.huntPhase=event?.phase;
+    boss.huntPhase=run.localMvp?undefined:event?.phase;
     const next=bossStrength(run.mode,event),attack=next.attack/strength.attack,size=next.size/strength.size;
     strength=next;
     if(attack!==1)boss.damage=Math.round(boss.damage*attack);
@@ -5848,7 +5849,7 @@ function worldBossHunt(game,boss){
   };
   strengthen();
   const party=!!game.coop,host=()=>!game.coop?.replica,mates=()=>game.coop?game.coop.players():1;
-  const endAt=game.time+WORLD_BOSS_RUN_SECS;
+  const endAt=game.time+(run.localMvp?LOCAL_MVP_RUN_SECS:WORLD_BOSS_RUN_SECS);
   run.left=()=>run.ended?null:Math.max(0,endAt-game.time);
   if(!party&&run.arenaSeat){
     run.arena=joinWorldBossArena(game,boss,run);
@@ -5857,16 +5858,16 @@ function worldBossHunt(game,boss){
     if(run.arenaSeat.client)run.partyChat=mountHuntPartyChat(game,run,run.arenaSeat.client);
   }
   mountWorldBossHud(run,S);
-  const lines=bossText(run.mode,S);
+  const lines=bossText(run.mode,S,run.bossKey);
   // Every copy keeps her alive at 1 HP: members' own hits must not kill her either.
   boss.hpFloor=1;boss.worldShare=run.share();boss.wbNet=0;boss.wbHeal=!0;
   let last=boss.hp,reportedAt=performance.now(),leaving=false,checking=false;
-  const pointsFor=dealt=>worldBossPoints(dealt,boss.maxHp,bossOf(run.mode).bar);
+  const pointsFor=dealt=>worldBossPoints(dealt,boss.maxHp,BOSSES[run.bossKey??BOSS_MODES[run.mode].boss].bar);
   // A party can reuse an old trip after the event closes. Require observation
   // of the open event before accepting a victory for this run.
   let ended=!!run.state&&!run.open()&&!run.joined;
   if(ended)boss.hpFloor=0;
-  else game.events.onAnnounce(bossTitle(run.mode,S)+" · "+(party?lines.startParty:lines.startSolo));
+  else game.events.onAnnounce(run.localMvp?"MVP："+lines.name+" · 個人討伐開始":bossTitle(run.mode,S)+" · "+(party?lines.startParty:lines.startSolo));
   run.flush();
   // A member's own damage, as it goes to the host (sendHits).
   boss.wbOwn=dealt=>{ended||run.add(pointsFor(dealt),dealt)};
@@ -5961,6 +5962,7 @@ function worldBossHunt(game,boss){
       // Her HP drop this frame, less what the members' hits took (netHit).
       const own=Math.max(0,last-boss.hp-boss.wbNet);
       if(!ended&&own>0){const points=pointsFor(own);run.add(points,own);run.arena?.dealt(points)}
+      if(run.localMvp)run.syncHp(boss.hp,boss.maxHp);
       if(run.arena){
         // On the shared map everyone breaks one bar together. Each player gets
         // the solo bonus for their own part of it, and the chest if they had one.
@@ -5971,6 +5973,7 @@ function worldBossHunt(game,boss){
         }
         if(!ended)boss.hp=run.arena.hp(boss.maxHp);
       }else if(!ended&&boss.hp<=boss.hpFloor&&boss.hiddenUntil<=game.time){
+        if(run.localMvp){run.complete();victory();return true;}
         const bonus=WORLD_BOSS_BURROW_BONUS/mates();
         run.add(bonus);run.burrow();boss.hp=boss.maxHp;boss.hiddenUntil=game.time+2;N2(game,boss,450);H.play("hammerfall",.35,2);
         resurface();burrowSays(bonus);burrowLoot();
@@ -6447,7 +6450,7 @@ advancedWard:{color:0xffeab0,text:value=>glastText(`-${ca(value)} damage taken`,
   this.runJewels=[];
   this.runBalls=[];
   this.localStageLoot=false;
-  w(this,"serverLoot",!1);w(this,"serverDrops",!1);w(this,"dropCap",null);w(this,"onDrop",null);w(this,"dropsBy",new Map);w(this,"mysteryCards",0);w(this,"easyCards",0);w(this,"bossDrops",new Map);w(this,"dropSeed",null);w(this,"dropsIdx",new Map);w(this,"dropTaken",new Set);w(this,"gearOdds",new Map);w(this,"discSum",0);w(this,"discKills",0);w(this,"mobLoot",0);w(this,"runCards",[]);w(this,"runEggs",[]);w(this,"pet",null);w(this,"petTalk",null);w(this,"noEgg",new Set(U_()));w(this,"revivesUsed",0);w(this,"chestMsgCd",0);w(this,"nextEliteAt",l0);w(this,"difficulty",{...An});w(this,"mobHp",1);w(this,"mobDmg",1);w(this,"t3n",0);w(this,"t3Loot",!1);w(this,"t3Boss",!1);w(this,"t3Revenge",!1);w(this,"t3Totem",!1);w(this,"t3Caster",!1);w(this,"t3",null);w(this,"eliteEvery",l0);w(this,"hordeEvery",r0);w(this,"nextHordeAt",r0);w(this,"bossArena",!1);w(this,"openingChest",null);w(this,"openingCost",0);w(this,"hand",null);w(this,"levelsAfterChest",!1);w(this,"bankedChests",[]);w(this,"bankOpen",!1);w(this,"bankWanted",!1);w(this,"partyChests",[]);w(this,"dieSounds",new Map);w(this,"cleanup",[]);w(this,"nextEnvCheck",US);w(this,"hitElem",new Map);w(this,"stepAcc",0);w(this,"ticks",0);w(this,"runCtx",Sk());w(this,"netLeft",null);w(this,"netAt",0);w(this,"shakeLeft",0);w(this,"shakeAmp",0);w(this,"levelUpQueued",!1);w(this,"wings",null);w(this,"lastFrame",performance.now());w(this,"hpBars",new Map);w(this,"playerBar",null);w(this,"deterministic",!1);w(this,"moves",[]);w(this,"replayMoves",null);w(this,"moveTicks",0);w(this,"seed",0);w(this,"checks",[]);w(this,"netDead",new Set);w(this,"netZenyOut",[]);w(this,"swordLineCache");w(this,"lastSiege",-1);w(this,"looseSiege",new Map);w(this,"looseColdBolt",null);w(this,"freeCasters",new Map);w(this,"regen5Left",mM);w(this,"healShown",0);w(this,"healFlush",fM);w(this,"bleedHealLeft",0);w(this,"bleedHealReset",0);w(this,"critFxCount",0);var N,D,R,B,U,z,Y,G;this.app=e,this.loadout=n,this.classDef=t,this.events=o,this.stageId=i,this.script=huntLayouts[i]&&worldBossRunArmed()?{...pt[i],...huntLayouts[i],bosses:huntLayouts[i].bosses.map(b=>({...b}))}:stageScript,!this.script.story&&i!=="endless"&&this.script.waves.length>1&&(this.mixPool=[...new Set(this.script.waves.flatMap(O=>O.pool))].filter(O=>Xe[O]&&!Xe[O].boss),this.waveRef=this.script.waves.map(O=>{const A=O.pool.map(F=>Xe[F]).filter(F=>F&&!F.boss),_=F=>A.reduce((V,J)=>V+J[F],0)/Math.max(1,A.length);return{hp:_("hp"),damage:_("damage"),exp:_("exp")}})),this.map=re.maps.get(this.script.map);const r=this.map.width*dt,l=this.map.height*dt;this.bounds=this.stageId==="pyramid"?{x0:0,y0:0,x1:r,y1:l}:{x0:Up*dt,y0:Up*dt,x1:r-Up*dt,y1:l-Up*dt},this.world3d=new UE(this.map,document.getElementById("stage")),this.ambient=new _T(this.map),this.mapEffects=new yN(this.map);const c=this.map.walk;this.walk=c?new IT(c.w,c.h,c.mask):null,this.walk&&(this.walk.pyramidCorners=usesSweptMovement(this)||this.stageId===GEFFEN_DUNGEON_ID||this.stageId===CLOCK_TOWER_ID),(N=this.walk)==null||N.setWarps(this.map.warps),this.warpFx=this.map.warps.map(O=>({x:(O.from[0]+.5)*(dt/2),y:(O.from[1]+.5)*(dt/2)}));const u=this.script.gate;if(u&&this.walk){const O=A=>this.map.warps.findIndex(_=>_.name===A);this.gate={down:O(u.down),up:O(u.up),open:!1,crossed:!1},this.walk.setWarpOpen(this.gate.down,!1),this.walk.setWarpOpen(this.gate.up,!1)}this.atmosphere=applyFestivalSky(uS(this.map.name)?applyXmasWeather(new dS(this.world3d,this.map.lights),this.map.name,c=>new ja(Mn.from(c))):null,this.map.name,festivalSkyKit);const h=this.script.mood;this.gloom=h==="gloom"?new Pp(this.world3d):h==="cave"||h==="sewer"||h==="sea"?new Pp(this.world3d,h==="cave"?hS:h==="sewer"?pS:mS,this.map.fires):null,h==="sea"&&this.world3d.useRswGroundLight(),this.hall=h==="hall"?new gH(this.world3d,hH):null,this.mapFires=this.map.fires.map(O=>({...O,fx:null})),this.entityLayer.sortableChildren=!0,this.world.addChild(this.fxLayer,this.warnLayer,this.numberLayer),e.stage.addChild(this.world),this.atmosphere&&e.stage.addChild(this.atmosphere.view),this.gloom&&e.stage.addChild(this.gloom.view),this.hall&&e.stage.addChild(this.hall.view),this.gemTextures={gem_blue:re.iconTextures.get("gem_blue"),gem_yellow:re.iconTextures.get("gem_yellow"),gem_red:re.iconTextures.get("gem_red"),meat:re.iconTextures.get("meat"),zeny:re.sheet("fx_coin").action("a0").dirs[0][0],chest:re.sheet("chest_wood").action("a0").dirs[0][0],magnet:re.itemTextures.get(g7)};for(const[O,A]of Object.entries(Xe)){const _=A.sprite??O;if(!re.manifest.sprites[_])continue;const F=re.sheetInfo(_).action("die").sounds,V=Object.values(F)[0];V&&this.dieSounds.set(O,V)}this.player=new fc(t,s);this.playerIdleHeight=this.player.sprite.height;const m=this.script.start??(n.pvpMapStart||this.script.story||this.stageId==="pyramid"?this.map.start:null),f=m?[(m[0]+.5)*(dt/2),(m[1]+.5)*(dt/2)]:[r/2,l/2];[this.player.x,this.player.y]=this.walk?this.walk.nearestWalkable(f[0],f[1]):[f[0],f[1]],this.entityLayer.addChild(this.player.view);const g=(D=this.script.arena)==null?void 0:D.theme;if(g&&!zm){const O=(B=(R=this.map.themes)==null?void 0:R.find(A=>A.id===g))==null?void 0:B.cells;O&&this.world3d.setGroundTheme(O,this.player.x,this.player.y,.5),this.world3d.setArenaTheme(g),this.setStageMood(g)}n.pet&&(this.pet=new M1(n.petLook??oo(n.pet),this.player.x,this.player.y),this.entityLayer.addChild(this.pet.view),this.petTalk=new JH(this,this.pet,n.petLook??oo(n.pet)),this.schedule(1.2,()=>{var O;return(O=this.petTalk)==null?void 0:O.start()})),this.recomputeStats(),this.hp=this.stats.maxHp;const y=this.weaponBasic=bj((U=n.weapon)==null?void 0:U.wtype),p=(Y=(z=we[y])==null?void 0:z.tags)==null?void 0:Y.includes("melee");this.basicAttack=this.stats.infuse?p?vj:wj:y,this.addWeapon(this.basicAttack,!1);const b=this.weapons.find(O=>O.id===this.basicAttack);b&&kj(b,y);for(const O of n.starts){let A=this.weapons.find(_=>_.id===O.skill);if(!A&&((G=we[O.skill])!=null&&G.create)&&this.slots.length<this.maxSkills&&(this.addWeapon(O.skill),A=this.weapons[this.weapons.length-1]),!!A)for(;A.rank<O.level;){const _=A.rollUpgrade(this);if(!_)break;A.applyUpgrade(_)}}for(const O of ns.start)O(this);xy(this);const v=O=>{const A=O.target;if((A==null?void 0:A.tagName)==="INPUT"&&A.type!=="checkbox"&&A.type!=="range")return;const _=O.key.toLowerCase();this.keys.add(_)},x=O=>this.keys.delete(O.key.toLowerCase()),k=()=>this.keys.clear();window.addEventListener("keydown",v),window.addEventListener("keyup",x),window.addEventListener("blur",k);const M=e.canvas;let E=null;this.isRotating=()=>E!==null;const $=O=>{O.button===2&&(E=O.clientX)},C=O=>{E!==null&&(ut.targetYaw-=(O.clientX-E)*.005,E=O.clientX)},L=O=>{O.button===2&&(E=null)},T=O=>{var A,_,F;if(O.target===M)return O.preventDefault();(_=(A=O.target)==null?void 0:A.closest)!=null&&_.call(A,"#picker")&&(O.preventDefault(),E=null,(F=this.mouse)==null||F.release())},q=O=>{O.preventDefault(),this.zoomBy(qk(-O.deltaY*.001))};M.addEventListener("pointerdown",$),window.addEventListener("pointermove",C),window.addEventListener("pointerup",L),document.addEventListener("contextmenu",T),M.addEventListener("wheel",q,{passive:!1}),this.mouse=tt?null:new qT(M,this.world3d,e.stage,{moveTo:(O,A)=>this.moveTo(O,A),pick:(O,A)=>!!this.modScene?.pick?.(O,A),rotating:()=>this.isRotating()});const j=tt?new KE(M,{move:this.touchMove,rotateBy:O=>ut.targetYaw+=O,zoomBy:O=>this.zoomBy(O),holdKey:(O,A)=>A?this.keys.add(O):this.keys.delete(O),tap:(O,A)=>{if(this.modScene?.pick?.(O,A))return;const _=M.getBoundingClientRect(),F=this.world3d.pickGround(O-_.left,A-_.top);F&&this.moveTo(F.x,F.y)}}):null;this.cleanup.push(()=>{window.removeEventListener("keydown",v),window.removeEventListener("keyup",x),window.removeEventListener("blur",k),M.removeEventListener("pointerdown",$),window.removeEventListener("pointermove",C),window.removeEventListener("pointerup",L),document.removeEventListener("contextmenu",T),M.removeEventListener("wheel",q),j==null||j.destroy()}),H.music(this.script.bgm),this.script.story==="sunken"?this.story=new C8(this):this.script.story==="castle"&&(this.story=new I8(this)),n.missingWeapon&&setTimeout(()=>o.onAnnounce(d("¡Sin {what} no puedes atacar!",{what:d(n.missingWeapon)})),300)}get waveTime(){return Math.max(0,this.time-this.waveStart-this.hostLag)}get maxSkills(){return GE(awakenRank$(this.classDef.rank,this.look))}releaseKeys(){this.keys.clear()}ignite(e,t,s,n=!1,o=H8){if(t<=0)return;this.dotSeen=!0,t*=1+this.stats.dotDmg,this.burnRamp.until>this.time&&(t*=1+this.burnRamp.n*yj.per);const i=e.burnUntil>this.time?e.burnDps*(e.burnUntil-this.time):0;e.burnDps=(i+t)/o,e.burnUntil=this.time+o,e.burnSrc=s,e.burnNoChain=n}
+  w(this,"serverLoot",!1);w(this,"serverDrops",!1);w(this,"dropCap",null);w(this,"onDrop",null);w(this,"dropsBy",new Map);w(this,"mysteryCards",0);w(this,"easyCards",0);w(this,"bossDrops",new Map);w(this,"dropSeed",null);w(this,"dropsIdx",new Map);w(this,"dropTaken",new Set);w(this,"gearOdds",new Map);w(this,"discSum",0);w(this,"discKills",0);w(this,"mobLoot",0);w(this,"runCards",[]);w(this,"runEggs",[]);w(this,"pet",null);w(this,"petTalk",null);w(this,"noEgg",new Set(U_()));w(this,"revivesUsed",0);w(this,"chestMsgCd",0);w(this,"nextEliteAt",l0);w(this,"difficulty",{...An});w(this,"mobHp",1);w(this,"mobDmg",1);w(this,"t3n",0);w(this,"t3Loot",!1);w(this,"t3Boss",!1);w(this,"t3Revenge",!1);w(this,"t3Totem",!1);w(this,"t3Caster",!1);w(this,"t3",null);w(this,"eliteEvery",l0);w(this,"hordeEvery",r0);w(this,"nextHordeAt",r0);w(this,"bossArena",!1);w(this,"openingChest",null);w(this,"openingCost",0);w(this,"hand",null);w(this,"levelsAfterChest",!1);w(this,"bankedChests",[]);w(this,"bankOpen",!1);w(this,"bankWanted",!1);w(this,"partyChests",[]);w(this,"dieSounds",new Map);w(this,"cleanup",[]);w(this,"nextEnvCheck",US);w(this,"hitElem",new Map);w(this,"stepAcc",0);w(this,"ticks",0);w(this,"runCtx",Sk());w(this,"netLeft",null);w(this,"netAt",0);w(this,"shakeLeft",0);w(this,"shakeAmp",0);w(this,"levelUpQueued",!1);w(this,"wings",null);w(this,"lastFrame",performance.now());w(this,"hpBars",new Map);w(this,"playerBar",null);w(this,"deterministic",!1);w(this,"moves",[]);w(this,"replayMoves",null);w(this,"moveTicks",0);w(this,"seed",0);w(this,"checks",[]);w(this,"netDead",new Set);w(this,"netZenyOut",[]);w(this,"swordLineCache");w(this,"lastSiege",-1);w(this,"looseSiege",new Map);w(this,"looseColdBolt",null);w(this,"freeCasters",new Map);w(this,"regen5Left",mM);w(this,"healShown",0);w(this,"healFlush",fM);w(this,"bleedHealLeft",0);w(this,"bleedHealReset",0);w(this,"critFxCount",0);var N,D,R,B,U,z,Y,G;this.app=e,this.loadout=n,this.classDef=t,this.events=o,this.stageId=i,this.script=huntLayouts[i]&&worldBossRunArmed()?{...pt[i],...huntLayouts[i],...localMvpLayout(i),bosses:huntLayouts[i].bosses.map(b=>({...b}))}:stageScript,!this.script.story&&i!=="endless"&&this.script.waves.length>1&&(this.mixPool=[...new Set(this.script.waves.flatMap(O=>O.pool))].filter(O=>Xe[O]&&!Xe[O].boss),this.waveRef=this.script.waves.map(O=>{const A=O.pool.map(F=>Xe[F]).filter(F=>F&&!F.boss),_=F=>A.reduce((V,J)=>V+J[F],0)/Math.max(1,A.length);return{hp:_("hp"),damage:_("damage"),exp:_("exp")}})),this.map=re.maps.get(this.script.map);const r=this.map.width*dt,l=this.map.height*dt;this.bounds=this.stageId==="pyramid"?{x0:0,y0:0,x1:r,y1:l}:{x0:Up*dt,y0:Up*dt,x1:r-Up*dt,y1:l-Up*dt},this.world3d=new UE(this.map,document.getElementById("stage")),this.ambient=new _T(this.map),this.mapEffects=new yN(this.map);const c=this.map.walk;this.walk=c?new IT(c.w,c.h,c.mask):null,this.walk&&(this.walk.pyramidCorners=usesSweptMovement(this)||this.stageId===GEFFEN_DUNGEON_ID||this.stageId===CLOCK_TOWER_ID),(N=this.walk)==null||N.setWarps(this.map.warps),this.warpFx=this.map.warps.map(O=>({x:(O.from[0]+.5)*(dt/2),y:(O.from[1]+.5)*(dt/2)}));const u=this.script.gate;if(u&&this.walk){const O=A=>this.map.warps.findIndex(_=>_.name===A);this.gate={down:O(u.down),up:O(u.up),open:!1,crossed:!1},this.walk.setWarpOpen(this.gate.down,!1),this.walk.setWarpOpen(this.gate.up,!1)}this.atmosphere=applyFestivalSky(uS(this.map.name)?applyXmasWeather(new dS(this.world3d,this.map.lights),this.map.name,c=>new ja(Mn.from(c))):null,this.map.name,festivalSkyKit);const h=this.script.mood;this.gloom=h==="gloom"?new Pp(this.world3d):h==="cave"||h==="sewer"||h==="sea"?new Pp(this.world3d,h==="cave"?hS:h==="sewer"?pS:mS,this.map.fires):null,h==="sea"&&this.world3d.useRswGroundLight(),this.hall=h==="hall"?new gH(this.world3d,hH):null,this.mapFires=this.map.fires.map(O=>({...O,fx:null})),this.entityLayer.sortableChildren=!0,this.world.addChild(this.fxLayer,this.warnLayer,this.numberLayer),e.stage.addChild(this.world),this.atmosphere&&e.stage.addChild(this.atmosphere.view),this.gloom&&e.stage.addChild(this.gloom.view),this.hall&&e.stage.addChild(this.hall.view),this.gemTextures={gem_blue:re.iconTextures.get("gem_blue"),gem_yellow:re.iconTextures.get("gem_yellow"),gem_red:re.iconTextures.get("gem_red"),meat:re.iconTextures.get("meat"),zeny:re.sheet("fx_coin").action("a0").dirs[0][0],chest:re.sheet("chest_wood").action("a0").dirs[0][0],magnet:re.itemTextures.get(g7)};for(const[O,A]of Object.entries(Xe)){const _=A.sprite??O;if(!re.manifest.sprites[_])continue;const F=re.sheetInfo(_).action("die").sounds,V=Object.values(F)[0];V&&this.dieSounds.set(O,V)}this.player=new fc(t,s);this.playerIdleHeight=this.player.sprite.height;const m=this.script.start??(n.pvpMapStart||this.script.story||this.stageId==="pyramid"?this.map.start:null),f=m?[(m[0]+.5)*(dt/2),(m[1]+.5)*(dt/2)]:[r/2,l/2];[this.player.x,this.player.y]=this.walk?this.walk.nearestWalkable(f[0],f[1]):[f[0],f[1]],this.entityLayer.addChild(this.player.view);const g=(D=this.script.arena)==null?void 0:D.theme;if(g&&!zm){const O=(B=(R=this.map.themes)==null?void 0:R.find(A=>A.id===g))==null?void 0:B.cells;O&&this.world3d.setGroundTheme(O,this.player.x,this.player.y,.5),this.world3d.setArenaTheme(g),this.setStageMood(g)}n.pet&&(this.pet=new M1(n.petLook??oo(n.pet),this.player.x,this.player.y),this.entityLayer.addChild(this.pet.view),this.petTalk=new JH(this,this.pet,n.petLook??oo(n.pet)),this.schedule(1.2,()=>{var O;return(O=this.petTalk)==null?void 0:O.start()})),this.recomputeStats(),this.hp=this.stats.maxHp;const y=this.weaponBasic=bj((U=n.weapon)==null?void 0:U.wtype),p=(Y=(z=we[y])==null?void 0:z.tags)==null?void 0:Y.includes("melee");this.basicAttack=this.stats.infuse?p?vj:wj:y,this.addWeapon(this.basicAttack,!1);const b=this.weapons.find(O=>O.id===this.basicAttack);b&&kj(b,y);for(const O of n.starts){let A=this.weapons.find(_=>_.id===O.skill);if(!A&&((G=we[O.skill])!=null&&G.create)&&this.slots.length<this.maxSkills&&(this.addWeapon(O.skill),A=this.weapons[this.weapons.length-1]),!!A)for(;A.rank<O.level;){const _=A.rollUpgrade(this);if(!_)break;A.applyUpgrade(_)}}for(const O of ns.start)O(this);xy(this);const v=O=>{const A=O.target;if((A==null?void 0:A.tagName)==="INPUT"&&A.type!=="checkbox"&&A.type!=="range")return;const _=O.key.toLowerCase();this.keys.add(_)},x=O=>this.keys.delete(O.key.toLowerCase()),k=()=>this.keys.clear();window.addEventListener("keydown",v),window.addEventListener("keyup",x),window.addEventListener("blur",k);const M=e.canvas;let E=null;this.isRotating=()=>E!==null;const $=O=>{O.button===2&&(E=O.clientX)},C=O=>{E!==null&&(ut.targetYaw-=(O.clientX-E)*.005,E=O.clientX)},L=O=>{O.button===2&&(E=null)},T=O=>{var A,_,F;if(O.target===M)return O.preventDefault();(_=(A=O.target)==null?void 0:A.closest)!=null&&_.call(A,"#picker")&&(O.preventDefault(),E=null,(F=this.mouse)==null||F.release())},q=O=>{O.preventDefault(),this.zoomBy(qk(-O.deltaY*.001))};M.addEventListener("pointerdown",$),window.addEventListener("pointermove",C),window.addEventListener("pointerup",L),document.addEventListener("contextmenu",T),M.addEventListener("wheel",q,{passive:!1}),this.mouse=tt?null:new qT(M,this.world3d,e.stage,{moveTo:(O,A)=>this.moveTo(O,A),pick:(O,A)=>!!this.modScene?.pick?.(O,A),rotating:()=>this.isRotating()});const j=tt?new KE(M,{move:this.touchMove,rotateBy:O=>ut.targetYaw+=O,zoomBy:O=>this.zoomBy(O),holdKey:(O,A)=>A?this.keys.add(O):this.keys.delete(O),tap:(O,A)=>{if(this.modScene?.pick?.(O,A))return;const _=M.getBoundingClientRect(),F=this.world3d.pickGround(O-_.left,A-_.top);F&&this.moveTo(F.x,F.y)}}):null;this.cleanup.push(()=>{window.removeEventListener("keydown",v),window.removeEventListener("keyup",x),window.removeEventListener("blur",k),M.removeEventListener("pointerdown",$),window.removeEventListener("pointermove",C),window.removeEventListener("pointerup",L),document.removeEventListener("contextmenu",T),M.removeEventListener("wheel",q),j==null||j.destroy()}),H.music(this.script.bgm),this.script.story==="sunken"?this.story=new C8(this):this.script.story==="castle"&&(this.story=new I8(this)),n.missingWeapon&&setTimeout(()=>o.onAnnounce(d("¡Sin {what} no puedes atacar!",{what:d(n.missingWeapon)})),300)}get waveTime(){return Math.max(0,this.time-this.waveStart-this.hostLag)}get maxSkills(){return GE(awakenRank$(this.classDef.rank,this.look))}releaseKeys(){this.keys.clear()}ignite(e,t,s,n=!1,o=H8){if(t<=0)return;this.dotSeen=!0,t*=1+this.stats.dotDmg,this.burnRamp.until>this.time&&(t*=1+this.burnRamp.n*yj.per);const i=e.burnUntil>this.time?e.burnDps*(e.burnUntil-this.time):0;e.burnDps=(i+t)/o,e.burnUntil=this.time+o,e.burnSrc=s,e.burnNoChain=n}
 logDamage(src, part, amount, hp, peak = amount, preserved = false) {
   if (amount <= 0) return;
   // A copied skill occupies one row, including its secondary hits and status ticks.
@@ -15240,8 +15243,10 @@ lobby.$uP10Q=$uP10Q;
       lobby.cleanup.push(()=>shortcut.remove());
     }
     const styleNpcLabel=(id,color)=>{const n=lobby.npcs.find(x=>x.id===id);if(n?.label){const s=n.label.style;s.setProperty("color",color,"important");s.setProperty("background","rgba(15,23,42,0.92)","important");s.setProperty("border",`2px solid ${color}`,"important");s.setProperty("box-shadow","0 2px 8px rgba(0,0,0,0.65)","important");s.setProperty("font-size","16px","important");s.setProperty("font-weight","900","important");s.setProperty("padding","3px 12px","important");s.setProperty("letter-spacing","1px","important");s.setProperty("text-shadow","0 1px 2px #000","important")}};
-    re.loadSheets(["npc_counselor","npc_lab_director","npc_bishop","npc_butler","npc_blacksmith"]).catch(()=>{}).then(()=>{
+    re.loadSheets(["npc_counselor","npc_lab_director","npc_bishop","npc_butler","npc_blacksmith","npc_royalguard"]).catch(()=>{}).then(()=>{
       if(ce!==lobby||!$wQ0Z())return;
+      lobby.addNpc("local-mvp","npc_royalguard","MVP","挑戰個人副本王",-360,584,5,()=>{if(ce===lobby&&!W&&!cloudPlayBlocked)openLocalMvp(a,lobby)});
+      styleNpcLabel("local-mvp","#fbbf24");
       lobby.addNpc("equipment-guide",re.sheetInfo("npc_lab_director")?"npc_lab_director":"npc_librarian","裝備","查詢裝備與技能詞綴",-120,584,5,openGearGuide);
       styleNpcLabel("equipment-guide","#38bdf8");
       lobby.addNpc("skill-guide",re.sheetInfo("npc_bishop")?"npc_bishop":"npc_minister","技能","查詢技能與天賦",0,584,5,async()=>{
@@ -15759,6 +15764,40 @@ function openFestivalNpc({ stage, npc, panel }, depart) {
 }
 function festivalTrip(a,stage){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,stage);K1(e,stage)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
+// Local, personal MVP entrance: it never requests a South Gate service or
+// claims any server participation/rank record. The data comes from BOSSES.
+function openLocalMvp(characterId,lobby=ce){
+  if(W||!lobby||ce!==lobby||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch)return;
+  const hero=st(characterId);if(!hero)return;
+  const catalogue=localMvpCatalog((id,boss)=>!!pt[boss.stage]&&!!Xe[id]&&!!Ec[id]&&!!Uy[id]&&!!huntLayouts[boss.stage]?.bosses?.some(b=>b.id===id));
+  const available=()=>localMvpEligible(st(characterId),(pt.byalan?.bosses||[]).map(b=>b.id));
+  const eligible=available();
+  const open=entry=>{
+    const {key,boss,loot}=entry,name=bossText("dungeon",S,key).name;
+    const totalLast=loot.gear.reduce((n,g)=>n+g[2],0);
+    const gear=loot.gear.map(([id,,weight])=>jo(worldBossRewardName(id,S))+" "+(totalLast?((100-loot.card)*weight/totalLast).toFixed(1):"0")+"%").join("、");
+    const moves=(Ec[key]||[]).map(skill=>skill.name?jo(d(skill.name)):"").filter(Boolean).join("、");
+    const card=jo(worldBossRewardName(boss.card,S)),egg=jo(worldBossRewardName(boss.egg,S));
+    const photo=Tt(key,2);
+    const html=(photo?'<p><img alt="" src="'+jo(photo)+'" style="max-height:96px;max-width:96px;object-fit:contain"></p>':'')+
+      '<p>原生招式與個體血量，個人血量 66%／33% 進入第二／三階段。固定標準難度、2 倍速、30 分鐘遊戲時間，不限次。</p>'+
+      (moves?'<p><b>招式：</b>'+moves+'</p>':'')+
+      '<p><b>個人擊敗獎勵：</b>'+card+' '+loot.card+'%，其餘依上游原權重抽取一件 T4 聖物。</p><p><b>裝備：</b>'+gear+'</p><p><b>參與獎：</b>'+egg+'（首次未持有時），已持有則依上游權重抽裝備。無尾刀競賽、無全服排行。</p>';
+    qe("MVP："+name,html,[{label:"返回",run:()=>openLocalMvp(characterId,lobby)},{label:"開始挑戰",primary:true,run:async()=>{
+      if(ce!==lobby||W||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch||!available())return;
+      const c=st(characterId);if(!c)return;
+      // A saved expedition belongs to the player; never discard it silently.
+      if(Ah(characterId)){qe("MVP","請先完成或正常結束目前保存的遠征。",[{label:"確定",primary:true}]);return;}
+      const hunt=createLocalMvpRun(key);armWorldBossRun(hunt);
+      try{Ws();await Zi(c,undefined,{...An,bank:Nr().bank===1?1:0,pace:WORLD_BOSS_PACE},boss.stage);}
+      catch(error){console.error("Local MVP launch failed",error);disarmWorldBossRun();throw error;}
+      finally{if(!W||W.stageId!==boss.stage)disarmWorldBossRun();}
+    }}]);
+  };
+  const buttons=[{label:"離開"},...catalogue.filter(e=>e.available&&eligible).map(e=>({label:bossText("dungeon",S,e.key).name,primary:true,run:()=>open(e)}))];
+  const missing=catalogue.filter(e=>!e.available).map(e=>jo(e.key));
+  qe("MVP","<p>挑戰上游原生副本王，無尾刀及全服血量競賽。每場 30 分鐘遊戲時間，隨時不限次。</p>"+(!eligible?"<p>進入條件：角色 Lv30 或已擊敗柏伊亞嵐島 MVP。</p>":"")+(missing.length?"<p>等待原生地圖／招式相容的王："+missing.join("、")+"</p>":""),buttons);
+}
 function specialDungeonGo(a,stage=Ou){if(stage===Ou)return HV(a);if(stage===TOWER_DEFENSE_STAGE)return void openTowerDefense(a,()=>os(a));const e=st(a);e&&K1(e,stage)}
 function openSpecialDungeons(a,go=specialDungeonGo,getParty=null,huntStage=null){
   // The world boss and the dungeon boss are online events: only the south gate (which passes getParty)
@@ -16662,7 +16701,8 @@ function standaloneReviveOffer(a,e){const g=W;if(e&&g?._m7Q)$pX.z11(g);if(g?.rai
       if(W!==game||Js||run.closed)return;
       // A host sends "over" on both retreat and victory. Only victory
       // starts the normal pickup countdown on the other party members.
-      if(run.lastHitReward||a&&run.joined&&game.lootUntil>=0)run.ended="defeated";
+      if(run.localMvp)run.ended=run.over()==="defeated"?"defeated":run.ended||(game.player.dead?"dead":"time");
+      else if(run.lastHitReward||a&&run.joined&&game.lootUntil>=0)run.ended="defeated";
       else if(a&&!run.ended)run.ended=run.over()==="escaped"?"escaped":"time";
       return saveWorldBossRewards(run,prize=>{
         if(W!==game||Js||run.closed)return false;
@@ -16674,6 +16714,7 @@ function standaloneReviveOffer(a,e){const g=W;if(e&&g?._m7Q)$pX.z11(g);if(g?.rai
       });
     });
   }
+  if(W?.wbRun?.localMvp&&W.wbRun.finalized)a=W.wbRun.over()==="defeated";
   if(W?.guildWar){if(e)W.guildWar.quit();return;}if(W?.modScene){if(e)W.modScene.quit();return;}if(W?.pvp){if(e){const launch=W.standaloneParty;cl();launch?.onReturn();}return;}const t=!e||!(Ot!=null&&Ot.hasMates());e&&(Ot==null||Ot.abandon()),W.state="over";
   // A party can finish while a member is still choosing a level or Deity.
   if (W.standaloneParty && gi("picker")) { rf(); ve("skill-tip"); }

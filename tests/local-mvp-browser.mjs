@@ -1,0 +1,56 @@
+import fs from "node:fs";
+import {spawn} from "node:child_process";
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+const root=process.cwd()+"/ro-survivors-frontend-2026-12-02/";
+const python=process.env.RO_MVP_PYTHON||"python3";
+const server=spawn(python,["serve_local.py","--no-browser","--port","0"],{cwd:process.cwd()});
+const url=await new Promise((resolve,reject)=>{let s="";const timer=setTimeout(()=>reject(Error("server timeout")),15000);server.stdout.on("data",d=>{s+=d;const m=s.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(timer);resolve(m[0])}});server.stderr.on("data",d=>console.error(String(d)));server.once("exit",code=>reject(Error("server exited "+code)));server.once("error",reject)});
+let browser;
+try {
+ browser=await chromium.launch({headless:true,channel:"chrome",args:["--enable-unsafe-swiftshader"]});
+ const page=await browser.newPage({locale:"zh-TW",viewport:{width:1280,height:900},serviceWorkers:"block"});
+ await page.route("**/*",r=>r.request().url().startsWith(url)?r.continue():r.abort());
+ await page.addInitScript(()=>localStorage.setItem("ro-survivors:settings",JSON.stringify({lang:"zh-TW",muted:true})));
+ const errors=[];page.on("pageerror",e=>{errors.push(e.message);console.error("PAGE",e.message)});
+ const main=fs.readFileSync(root+"build/main-B5fPZH1M.js","utf8");
+ await page.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"application/javascript",body:main+`
+window.__localMvpTest={app:Es,world:()=>W,lobby:()=>ce,hideSplash:()=>Gt.hide(),make(id){const c={...OI("knight"),id,name:"MVP測試",slot:0,job:"knight",look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:50,jobLevel:50};io(c);return st(id)},async town(id){$uP0Q=true;await os(id);$uP0Q=true;syncOwnerNpcs?.()},async direct(c,key){const r=createLocalMvpRun(key,{random:()=>.05});armWorldBossRun(r);await Zi(c,undefined,{...An,bank:1,pace:WORLD_BOSS_PACE},BOSSES[key].stage);return r;},catalog:()=>localMvpCatalog((key,b)=>!!pt[b.stage]&&!!Xe[key]&&!!Ec[key]&&!!Uy[key]&&!!huntLayouts[b.stage]?.bosses?.some(x=>x.id===key)),close:()=>cl(),collect:(g,r)=>collectWorldBossRewards(g,r,null),finish:(won)=>Pc(won,false),character:id=>st(id)};`}));
+ await page.goto(url,{waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__localMvpTest&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
+ const result=await page.evaluate(async()=>{
+   const t=window.__localMvpTest;t.app.ticker.stop();t.hideSplash();
+   const c=t.make("mvp-test");const x=await t.town(c.id);return {catalog:t.catalog().map(x=>[x.key,x.available]),lobby:!!t.lobby()};
+ });
+ console.log("town",result);assert.equal(result.lobby,true);assert.deepEqual(result.catalog,[["maya",true],["phreeoni",true]]);
+ await page.waitForFunction(()=>window.__localMvpTest.lobby()?.npcs?.some(x=>x.id==="local-mvp"),undefined,{timeout:15000});
+ await page.evaluate(()=>window.__localMvpTest.lobby().npcs.find(x=>x.id==="local-mvp").onTalk());
+ console.log("menu",await page.locator("#npc-text").innerText());
+ await page.locator("#npc-options button").filter({hasText:"蟻后"}).click();
+ assert.match(await page.locator("#npc-text").innerText(),/30 分鐘/);
+ assert.match(await page.locator("#npc-text").innerText(),/10%/);
+ await page.screenshot({path:"../mvp-test-temp/mvp-npc-detail.png"});
+ await page.locator("#npc-options button").filter({hasText:"開始挑戰"}).click();
+ await page.waitForFunction(()=>window.__localMvpTest.world()?.stageId==="ant_nest",undefined,{timeout:120000});
+ const maya=await page.evaluate(async()=>{
+   const t=window.__localMvpTest,w=t.world();await w.world3d.whenReady();w.god=true;w.weapons.length=0;
+   const step=(n=1)=>{for(let i=0;i<n;i++){w.state="playing";w.tick(.05)}};
+   for(let i=0;i<60&&!w.bosses.length;i++)step();
+   const b=w.bosses[0],r=w.wbRun;if(!b||!r?.localMvp)throw Error("Local native boss failed to spawn");
+   const initial={id:b.def.id,maxHP:b.maxHp,phase:r.phase(),limit:w.script.runLength,stage:w.stageId};
+   const brain=w.bossBrains.get(b);
+   b.hp=b.maxHp*.64;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step(3);const p2=r.phase(),native2=brain.phase,share2=b.worldShare;
+   b.hp=b.maxHp*.31;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step(3);const p3=r.phase(),native3=brain.phase,share3=b.worldShare;
+   b.hp=1;b.hiddenUntil=0;step(2);const win=r.over(),reward=r.lastHitReward;
+   t.collect(w,r);const before=JSON.stringify([w.runLoot,w.runCards,w.groundLoot]);t.collect(w,r);const after=JSON.stringify([w.runLoot,w.runCards,w.groundLoot]);
+   return {initial,p2,p3,native2,native3,share2,share3,win,reward,same:before===after,participation:r.participation,body:document.querySelector("#wb-hud")?.textContent};
+ });
+ console.log("maya",maya);assert.equal(maya.initial.id,"maya");assert.equal(maya.initial.limit,1800);assert.equal(maya.p2,2);assert.equal(maya.p3,3);assert.ok(maya.share2<.66&&maya.share3<.33);assert.ok(maya.native2>=1&&maya.native3>=2);assert.equal(maya.win,"defeated");assert.equal(maya.same,true);assert.ok([4146,2234,2235,2615].includes(maya.reward));assert.ok(maya.participation);
+ // Fresh browser context, no real data, second boss through native battle.
+ const page2=await browser.newPage({locale:"zh-TW",serviceWorkers:"block"}); await page2.route("**/*",r=>r.request().url().startsWith(url)?r.continue():r.abort());
+ await page2.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"application/javascript",body:main+`
+window.__localMvpTest={app:Es,world:()=>W,hideSplash:()=>Gt.hide(),make(){const c={...OI("knight"),id:"phr-mvp-test",name:"MVP測試",slot:0,job:"knight",look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:50,jobLevel:50};io(c);return st(c.id)},async direct(c,key){const r=createLocalMvpRun(key,{random:()=>.05});armWorldBossRun(r);await Zi(c,undefined,{...An,bank:1,pace:WORLD_BOSS_PACE},BOSSES[key].stage);return r;},collect:(g,r)=>collectWorldBossRewards(g,r,null),finish:(won)=>Pc(won,false),character:id=>st(id),close:()=>cl()};`}));
+ await page2.goto(url,{waitUntil:"domcontentloaded"});await page2.waitForFunction(()=>window.__localMvpTest&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
+ const phr=await page2.evaluate(async()=>{const t=window.__localMvpTest;t.app.ticker.stop();t.hideSplash();const r=await t.direct(t.make(),"phreeoni"),w=t.world();await w.world3d.whenReady();w.god=true;w.weapons.length=0;const step=()=>{w.state="playing";w.tick(.05)};for(let i=0;i<60&&!w.bosses.length;i++)step();const b=w.bosses[0];const initial={id:b.def.id,maxHp:b.maxHp,limit:w.script.runLength};const brain=w.bossBrains.get(b);b.hp=b.maxHp*.65;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step();step();step();const p2=r.phase(),native2=brain.phase;b.hp=b.maxHp*.32;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step();step();step();const p3=r.phase(),native3=brain.phase;b.hp=1;b.hiddenUntil=0;step();step();const before=t.character("phr-mvp-test").cards?.[4121]||0;await t.finish(true);const after=t.character("phr-mvp-test").cards?.[4121]||0;return {initial,p2,p3,native2,native3,win:r.over(),reward:r.lastHitReward,participation:r.participation,before,after};});
+ console.log("phreeoni",phr);assert.equal(phr.initial.id,"phreeoni");assert.equal(phr.initial.limit,1800);assert.equal(phr.p2,2);assert.equal(phr.p3,3);assert.ok(phr.native2>=1&&phr.native3>=2);assert.equal(phr.win,"defeated");assert.equal(phr.reward,4121);assert.ok(phr.participation);assert.equal(phr.after,phr.before+1);assert.equal(errors.length,0);
+ console.log("Local MVP native browser test PASS");
+}finally{await browser?.close();server.kill();}

@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {BOSSES,defaultLoot,WORLD_BOSS_RUN_SECS,WORLD_BOSS_PACE} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
+import {LOCAL_MVP_RUN_SECS,localMvpCatalog,localMvpEligible,createLocalMvpRun,localMvpLayout,armWorldBossRun,disarmWorldBossRun,claimWorldBossRun,closeWorldBossRun,saveWorldBossRewards,worldBossResultHtml} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
+const text=(es,en,zh)=>zh;
+test("MVP catalogue follows upstream and exposes both native dungeon bosses, never hardcodes a UI list",()=>{
+ const list=localMvpCatalog();assert.deepEqual(list.map(e=>e.key),Object.keys(BOSSES));
+ for(const e of list)assert.deepEqual(e.loot,defaultLoot("dungeon",BOSSES[e.key]));
+ assert.equal(localMvpCatalog((id)=>id==="phreeoni").filter(e=>e.available).length,1);
+ assert.equal(localMvpEligible({level:29,mvpsDefeated:[]},["strouf"]),false);
+ assert.equal(localMvpEligible({level:29,mvpsDefeated:["strouf"]},["strouf"]),true);
+ assert.equal(localMvpEligible({level:30}),true);
+});
+test("30-minute local mode leaves original 15-minute online runs unchanged",async()=>{
+ assert.equal(LOCAL_MVP_RUN_SECS,1800);assert.equal(WORLD_BOSS_RUN_SECS,900);assert.equal(WORLD_BOSS_PACE,2);
+ for(const k of Object.keys(BOSSES)){
+  const r=createLocalMvpRun(k,{random:()=>.05});armWorldBossRun(r);
+  assert.deepEqual(localMvpLayout(BOSSES[k].stage),{runLength:1800});assert.deepEqual(localMvpLayout("wrong"),{});
+  assert.equal(claimWorldBossRun({}),r);assert.deepEqual(localMvpLayout(BOSSES[k].stage),{});
+  r.syncHp(66,100);assert.equal(r.phase(),2);r.syncHp(33,100);assert.equal(r.phase(),3);
+  r.add(50,900);assert.equal(r.lastHitReward,null);assert.equal(r.complete(),true);assert.equal(r.lastHitReward,BOSSES[k].card);
+  assert.equal(r.complete(),false);await r.settle();assert.equal(r.over(),"defeated");
+  let n=0;await saveWorldBossRewards(r,reward=>{assert.equal(reward,null);n++});assert.equal(n,1);
+  const html=worldBossResultHtml(r,text);assert.ok(html.includes("個人討伐獎勵"));assert.ok(!html.includes("最後一擊"));assert.ok(!html.includes("目前名次"));
+  await closeWorldBossRun();
+ }
+});
+test("fresh attempts have independent rewards; timeouts cannot award success",async()=>{
+ const r=createLocalMvpRun("phreeoni",{random:()=>.99});await r.settle();assert.equal(r.complete(),false);assert.equal(r.lastHitReward,null);
+ const next=createLocalMvpRun("phreeoni",{random:()=>.99});assert.equal(next.complete(),true);assert.ok(BOSSES.phreeoni.gear.some(g=>g.id===next.lastHitReward));
+ assert.equal(localMvpLayout("sograt_desert").runLength,undefined);
+});

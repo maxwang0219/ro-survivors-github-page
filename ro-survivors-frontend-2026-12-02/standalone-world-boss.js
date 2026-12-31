@@ -1,6 +1,6 @@
 // Hunt reports for the shared world map and solo or party dungeon (default).
 import { leaveBattle } from "./standalone-battle-entry.js";
-import { BOSS_MODES, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints } from "./standalone-world-boss-protocol.js";
+import { BOSS_MODES, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_RELIC_QUALITY, BOSSES, bossOf, isBossCard, bossLoot, lootShares, worldBossShare, worldBossPhase, worldBossWholePoints, defaultLoot, worldBossLastHitItem } from "./standalone-world-boss-protocol.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
 
@@ -140,14 +140,14 @@ const BOSS_TEXT = {
   }),
 };
 // The lines of the boss that an event has now.
-export const bossText = (mode, text) => BOSS_TEXT[BOSS_MODES[mode].boss](text);
+export const bossText = (mode, text, bossKey=BOSS_MODES[mode].boss) => BOSS_TEXT[bossKey](text);
 
 export function bossModeName(mode, text) {
   return mode === "world" ? text("Jefe mundial", "World boss", "世界王", "Chefe mundial", "ワールドボス")
     : text("Jefe de mazmorra", "Dungeon boss", "副本王", "Chefe de masmorra", "ダンジョンボス");
 }
-export function bossTitle(mode, text) {
-  return bossModeName(mode, text) + text(": ", ": ", "：", ": ", "：") + bossText(mode, text).name;
+export function bossTitle(mode, text, bossKey=BOSS_MODES[mode].boss) {
+  return bossModeName(mode, text) + text(": ", ": ", "：", ": ", "：") + bossText(mode, text,bossKey).name;
 }
 
 // A random id per browser profile; it only ties reports to one ranking entry.
@@ -381,6 +381,45 @@ export function createWorldBossRun({ endpoint, access = null, pid, name, job, vi
 // The next battle on a boss's stage runs as a boss event run when one is armed. Every
 // new hunt is armed before loading. Resumed local saves must never report.
 let armed = null, current = null;
+export const LOCAL_MVP_RUN_SECS=30*60;
+// The existing upstream dungeon registry is the only catalogue. A new boss
+// appears automatically when its native map, script and sprite are present.
+export function localMvpCatalog(canLaunch=()=>true){
+  return Object.entries(BOSSES).map(([key,boss])=>({key,boss,loot:defaultLoot("dungeon",boss),available:!!BOSS_TEXT[key]&&!!canLaunch(key,boss)}));
+}
+export function localMvpEligible(hero,byalanBosses=[]){
+  return !!hero&&(hero.level>=30||byalanBosses.some(id=>hero.mvpsDefeated?.includes(id)));
+}
+// In-memory, no service, no leaderboard, no shared HP or persisted event.
+export function createLocalMvpRun(bossKey,{random=Math.random}={}){
+  const boss=BOSSES[bossKey];if(!boss||!BOSS_TEXT[bossKey])throw Error("Unknown local MVP");
+  const loot=defaultLoot("dungeon",boss),target=1000*boss.bar;
+  const listeners=new Set(),event={id:"local-mvp-"+bossKey,share:1,phase:1,max:target,left:target,result:null,prizes:true};
+  const run={mode:"dungeon",localMvp:true,bossKey,id:event.id,eventId:event.id,receivedAt:Date.now(),state:{active:true,event,me:{points:0}},joined:true,replaced:false,prizes:true,loot,earned:0,sent:0,failures:0,finished:false,closed:false,error:null,ended:null,landedLastHit:false,lastHitReward:null,
+    participation:null,rankReward:null,entry:null,arena:null,arenaSeat:null,left:null,game:null,
+    get outstanding(){return 0},
+    share(){return event.share},phase(){return event.phase},open(){return !run.closed&&!run.finished&&!event.result},ours(){return true},over(){return event.result},
+    add(points,damage=0){
+      if(!run.open()||!Number.isFinite(points)||points<=0||!Number.isFinite(damage)||damage<0)return;
+      run.earned+=points;run.sent=run.earned;run.state.me.points=run.earned;
+      event.left=Math.max(0,target-run.earned);event.share=event.left/target;event.phase=worldBossPhase(event.share);
+    },
+    syncHp(hp,max){if(run.open()&&Number.isFinite(hp)&&Number.isFinite(max)&&max>0){event.share=Math.max(0,Math.min(1,hp/max));event.left=target*event.share;event.phase=worldBossPhase(event.share)}},
+    // Called only from the actual personal boss HP-floor crossing.
+    // The upstream last-hit distribution is used once, renamed victory loot.
+    complete(){
+      if(!run.open())return false;
+      event.left=0;event.share=0;event.phase=3;event.result="defeated";run.state.active=false;run.ended="defeated";
+      run.lastHitReward=worldBossLastHitItem(boss,loot,random);run.landedLastHit=true;
+      run.notify();return true;
+    },
+    burrow(){},notify(){for(const cb of listeners)cb(run)},onChange(cb){listeners.add(cb);return ()=>listeners.delete(cb)},
+    flush(){run.notify();return Promise.resolve()},settle(){run.finished=true;return Promise.resolve(run)},
+    release(){run.released=true},close(){run.closed=true;listeners.clear();return Promise.resolve()},
+  };
+  return run;
+}
+export function localMvpLayout(stage){return armed?.localMvp&&BOSSES[armed.bossKey]?.stage===stage?{runLength:LOCAL_MVP_RUN_SECS}:{};}
 export function armWorldBossRun(run) { armed = run; }
 export function disarmWorldBossRun() { armed?.release(); armed = null; }
 // The next battle there is a boss event run: it starts at the fixed standard
@@ -468,6 +507,7 @@ async function claimRankReward(run, endpoint, fetchImpl) {
 // The local marker and Web Lock still coordinate tabs. Missing storage must
 // neither bypass the service nor block saving unrelated loot.
 export async function saveWorldBossRewards(run, save) {
+  if (run.localMvp) return save(null);
   if (run.entry) await run.confirmParticipation();
   if (!eligibleRank(run)) return save(null);
   const key = `ro-survivors.${BOSS_MODES[run.mode].path}.rank.v1.${run.pid}`;
@@ -611,6 +651,13 @@ function arenaText(arena, text) {
 }
 
 export function mountWorldBossHud(run, text, doc = globalThis.document) {
+  if(run.localMvp){
+    const hud=doc.createElement("div"),bar=doc.createElement("div"),fill=doc.createElement("i"),line=doc.createElement("span"),left=doc.createElement("span");
+    hud.id="wb-hud";hud.setAttribute("role","status");bar.className="wb-bar";line.className="wb-pool";left.className="wb-run";bar.append(fill);hud.append(bar,line,left);doc.body.append(hud);
+    const render=()=>{fill.style.width=(run.share()*100).toFixed(1)+"%";line.textContent=bossText("dungeon",text,run.bossKey).name+" · 個人討伐 "+Math.ceil(run.share()*100)+"%";left.textContent=run.ended==="defeated"?"討伐成功":"本場剩餘 "+clock((run.left?.()??LOCAL_MVP_RUN_SECS)*1000);};
+    const unsub=run.onChange(render),timer=setInterval(render,500);render();
+    run.hud={remove(){clearInterval(timer);unsub();hud.remove()}};return run.hud;
+  }
   const hud = doc.createElement("div");
   hud.id = "wb-hud";
   hud.setAttribute("role", "status");
@@ -750,11 +797,19 @@ export function worldBossResultHtml(run, text) {
     const item = worldBossRewardName(id, text);
     if (!item) return "";
     const card = isBossCard(id);
-    if (key === "last-hit" && !card)
+    if ((key === "last-hit"||key==="victory") && !card)
       label += " · " + text("Relic", "Relic", "聖物", "Relíquia", "レリック");
     return `<div class="wb-reward${card ? " wb-card-prize" : ""}" data-reward="${key}">`
       + `<img alt="" src="${worldBossRewardIcon(id)}"><div><small>${label}</small><strong>${item}</strong></div></div>`;
   };
+  if(run.localMvp){
+    const name=bossText("dungeon",text,run.bossKey).name,won=run.over()==="defeated";
+    const loot=reward("victory",run.lastHitReward,"個人討伐獎勵")+
+      reward("participation",run.participation,"參與獎");
+    return '<h3>MVP：'+name+'</h3><p class="wb-why">'+(won?"討伐成功":run.ended==="dead"?"角色陣亡，討伐未完成":"挑戰結束，討伐未完成")+'</p>'+
+      (loot?'<div class="wb-rewards">'+loot+'</div>':'')+
+      '<div class="wb-result-grid"><span>個人討伐點</span><b>'+format(run.earned)+'</b></div>';
+  }
   const rewards = reward("last-hit", run.lastHitReward, text("Último golpe", "Last hit reward", "最後一擊獎勵", "Prêmio do último golpe", "とどめ報酬"))
     + reward("participation", run.participation, text("Participación", "Participation reward", "參與獎", "Participação", "参加報酬"))
     + reward("rank", run.rankReward?.id, text("Contribución", "Contribution", "貢獻獎", "Contribuição", "貢献報酬"));
