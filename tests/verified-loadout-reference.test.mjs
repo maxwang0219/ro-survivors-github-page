@@ -70,6 +70,9 @@ test("automatic preview uses the shared reference rather than legacy single-skil
 test("fixed dual dagger plan never receives INT poison creation",()=>{
   for(const key of ["assassin_cross/clear","assassin_cross/raid/abyss_03/dual","assassin_cross/raid/abbey_03/dual"]){
     const r=data[key];assert.equal(r.focus,"venom_knife");assert.ok(!r.skills.includes("advanced_create_poison"));assert.ok(r.gear.shield);assert.equal(r.direct,10);
+    for(const item of [r.gear.weapon,r.gear.shield]){
+      assert.equal(item.id,1219);assert.equal(item.affix,"venom_knife");assert.equal(item.cards.length,4);
+    }
   }
 });
 
