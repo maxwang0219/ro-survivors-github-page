@@ -93,7 +93,7 @@ try{
     await t.finish(true,false);await t.flush();
     return {earned,first,repeatExp:t.progress(t.hero())-base-first.exp,repeatCard:(t.stash().cards[4121]||0)-account-first.card,reward:r.lastHitReward,over:r.over(),saved:!!t.saved()};
   });
-  assert.deepEqual(victory,{earned:150000,first:{exp:150000,card:1},repeatExp:0,repeatCard:0,reward:4121,over:"defeated",saved:false});
+  assert.deepEqual(victory,{earned:1000000,first:{exp:1000000,card:1},repeatExp:0,repeatCard:0,reward:4121,over:"defeated",saved:false});
   const unrelatedPage=await open();
   await unrelatedPage.evaluate(async()=>{const t=window.__auditMvp,w=await t.ordinary();await w.world3d.whenReady();w.state="playing";w.collect({kind:"card",ref:4115,quality:6},undefined,true);t.checkpoint();await t.flush();});
   await unrelatedPage.reload({waitUntil:"domcontentloaded"});await ready(unrelatedPage);

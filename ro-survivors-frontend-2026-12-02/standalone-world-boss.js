@@ -382,7 +382,8 @@ export function createWorldBossRun({ endpoint, access = null, pid, name, job, vi
 // new hunt is armed before loading. Resumed local saves must never report.
 let armed = null, current = null;
 export const LOCAL_MVP_RUN_SECS=30*60;
-export const LOCAL_MVP_BASE_EXP=150_000;
+export const LOCAL_MVP_BASE_EXP=5_000_000; // maximum for five participants
+export function localMvpBalance(participants=1){const count=Math.max(1,Math.min(5,Math.trunc(Number(participants)||1)));return {count,hp:count,attack:1+(count-1)*.5,defense:1+(count-1)*.5,baseExp:LOCAL_MVP_BASE_EXP*count/5};}
 // The existing upstream dungeon registry is the only catalogue. A new boss
 // appears automatically when its native map, script and sprite are present.
 export function localMvpCatalog(canLaunch=()=>true){

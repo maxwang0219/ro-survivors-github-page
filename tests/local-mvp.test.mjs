@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {BOSSES,defaultLoot,WORLD_BOSS_RUN_SECS,WORLD_BOSS_PACE} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
-import {LOCAL_MVP_RUN_SECS,localMvpCatalog,localMvpEligible,createLocalMvpRun,localMvpLayout,armWorldBossRun,disarmWorldBossRun,claimWorldBossRun,closeWorldBossRun,saveWorldBossRewards,worldBossResultHtml} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
+import {LOCAL_MVP_RUN_SECS,LOCAL_MVP_BASE_EXP,localMvpBalance,localMvpCatalog,localMvpEligible,createLocalMvpRun,localMvpLayout,armWorldBossRun,disarmWorldBossRun,claimWorldBossRun,closeWorldBossRun,saveWorldBossRewards,worldBossResultHtml} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
 const text=(es,en,zh)=>zh;
 test("MVP catalogue follows upstream and exposes both native dungeon bosses, never hardcodes a UI list",()=>{
  const list=localMvpCatalog();assert.deepEqual(list.map(e=>e.key),Object.keys(BOSSES));
@@ -12,7 +12,7 @@ test("MVP catalogue follows upstream and exposes both native dungeon bosses, nev
  assert.equal(localMvpEligible({level:30}),true);
 });
 test("30-minute local mode leaves original 15-minute online runs unchanged",async()=>{
- assert.equal(LOCAL_MVP_RUN_SECS,1800);assert.equal(WORLD_BOSS_RUN_SECS,900);assert.equal(WORLD_BOSS_PACE,2);
+ assert.equal(LOCAL_MVP_BASE_EXP,5_000_000);assert.deepEqual([1,2,3,4,5].map(localMvpBalance),[1,2,3,4,5].map(n=>({count:n,hp:n,attack:1+(n-1)*.5,defense:1+(n-1)*.5,baseExp:n*1_000_000})));assert.equal(localMvpBalance(0).count,1);assert.equal(localMvpBalance(9).baseExp,5_000_000);assert.equal(LOCAL_MVP_RUN_SECS,1800);assert.equal(WORLD_BOSS_RUN_SECS,900);assert.equal(WORLD_BOSS_PACE,2);
  for(const k of Object.keys(BOSSES)){
   const r=createLocalMvpRun(k,{random:()=>.05});armWorldBossRun(r);
   assert.deepEqual(localMvpLayout(BOSSES[k].stage),{runLength:1800});assert.deepEqual(localMvpLayout("wrong"),{});

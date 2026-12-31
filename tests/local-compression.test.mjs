@@ -16,7 +16,7 @@ function get(url, headers) {
 }
 
 test("local server negotiates gzip, preserves response bytes and revalidates compressed text", async t => {
-  const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0"], {
+  const server = spawn(process.env.RO_MVP_PYTHON||"python3", ["serve_local.py", "--no-browser", "--port", "0"], {
     cwd: new URL("../", import.meta.url), stdio: ["ignore", "pipe", "inherit"],
   });
   t.after(() => server.kill());
