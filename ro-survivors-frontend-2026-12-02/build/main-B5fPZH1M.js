@@ -2900,7 +2900,7 @@ function customInbox(){
   inbox.mail.unshift({id:v2171NewYearId,kind:"gift",at:1798790000000,read:true,claimed:false,
     title:text("v2.17.1 天津跨年祭全套禮包（11 張新卡各 50 張＋4 隻新寵物）"),
     body:text("v2.17.1 天津跨年祭專屬補齊包：\n・11 張全新卡片各 50 張：元靈武士 (#4263)、火鳥 (#4431)、牛蛙 (#4175)、武士火槍兵 (#4160)、米糕 (#4231)、傘妖 (#4286)、火焰妖 (#4215)、米雅畢 (#4208)、火忍西怒畢 (#4230)、天狗 (#4282)、麻糬 (#95103)\n・4 隻全新寵物直接解鎖（預設親密，尚未擁有的自動加入）：元靈武士 (#9152)、米雅畢 (#9048)、火忍西怒畢 (#9044)、麻糬 (#9028)\n請先同步最新存檔，只在一台裝置領取，領完再同步。"),
-    attach:{cards:Object.fromEntries(v2171NewYearCards.map(id=>[id,50]))}});
+    attach:{cards:Object.fromEntries(v2171NewYearCards.map(id=>[id,50])),pets:v2171NewYearPetEggs.map(item=>({item,name:Fo.find(p=>p.egg===item)?.petName??String(item)}))}});
   inbox.pending++;
   return inbox;
 }
@@ -10186,6 +10186,41 @@ const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;
   const inventory = stash.inventory.map(entry => entry === item ? {...entry, jewels:fitted} : entry);
   Yo({...stash,inventory,jewels});
 }
+function workshopPages(){
+  const size=64;
+  let page=0,bar;
+  function locate(rows,uid){
+    const index=uid?rows.findIndex(row=>(row.item??row).uid===uid):-1;
+    page=index<0?0:Math.floor(index/size);
+  }
+  function slice(rows){
+    page=Math.min(page,Math.max(0,Math.ceil(rows.length/size)-1));
+    return rows.slice(page*size,(page+1)*size);
+  }
+  function attach(list,total,redraw){
+    bar?.remove();
+    const pages=Math.ceil(total/size);
+    if(pages<=1)return;
+    bar=document.createElement("div");
+    bar.className="workshop-pages";
+    bar.style.cssText="display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0;flex:none";
+    const select=document.createElement("select");
+    select.style.cssText="width:auto;min-width:0;max-width:60%;height:36px;font-size:16px";
+    for(let i=0;i<pages;i++)select.add(new Option((i+1)+" / "+pages,String(i)));
+    select.value=String(page);
+    const move=next=>{page=next;list.scrollTop=0;redraw()};
+    select.onchange=()=>move(select.selectedIndex);
+    function arrow(delta){
+      const btn=document.createElement("button");
+      btn.type="button";btn.className="inv-chip";btn.style.cssText="min-width:38px;min-height:36px";
+      btn.textContent=delta<0?"◀":"▶";btn.disabled=page+delta<0||page+delta>=pages;
+      btn.onclick=()=>move(page+delta);
+      return btn;
+    }
+    bar.append(arrow(-1),select,arrow(1));list.before(bar);
+  }
+  return {size,locate,slice,attach,clear:()=>bar?.remove()};
+}
 function QU(a,e,focusUid=null){let t=st(a),s=!0,n="";
   const direct=focusUid!==null,previousTab=Nl;
   const jewelPages=workshopPages();
@@ -15161,7 +15196,7 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
       }
     }
   }
-  Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);setupTownAuras(i,e,townGuildGear(e));ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();if(r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,i.look,WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>talkToSmith(a)),ce.setNpcAlert("smith",rerollNotice.pending()),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-362,720,5,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>openFestivalHost(a,stage=>festivalTrip(a,stage),e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT})),ce.setNpcAlert("festival",festivalNotices.get("festival").pending()),FESTIVALS.forEach(festival=>{const{npc}=festival;ce.addNpc(npc.id,npc.sprite,d(npc.name),d(npc.talk),npc.x,npc.y,npc.dir,()=>openFestivalNpc(festival,stage=>festivalTrip(a,stage))),ce.setNpcAlert(npc.id,festivalNotices.get(npc.id).pending())}),e.dev||(ce.addNpc("presets","npc_kafra",Be.lang==="zh-TW"?"卡普拉倉庫":d("Kafra de presets"),Be.lang==="zh-TW"?"與卡普拉倉庫交談":d("Hablar con la Kafra"),-250,352,6,()=>{markKafraSeen();A3(a,true)}),ce.setNpcAlert("presets",warehouseNotice.pending())),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3()),!e.dev){const l=ce;ce.addNpc("postman","npc_postman",d("Cartero"),d("Mirar el correo"),211,910,0,()=>C9(c=>ce==null?void 0:ce.setNpcAlert("postman",c))),ce.mailHook=()=>ce==null?void 0:ce.setNpcAlert("postman",!0),M9().then(c=>{ce===l&&l.setNpcAlert("postman",c)})}ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{
+  Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);setupTownAuras(i,e,townGuildGear(e));ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();if(r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,i.look,WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>talkToSmith(a)),ce.setNpcAlert("smith",rerollNotice.pending()),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-362,720,5,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>openFestivalHost(a,stage=>festivalTrip(a,stage),e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT})),ce.setNpcAlert("festival",festivalNotices.get("festival").pending()),FESTIVALS.forEach(festival=>{const{npc}=festival;ce.addNpc(npc.id,npc.sprite,d(npc.name),d(npc.talk),npc.x,npc.y,npc.dir,()=>openFestivalNpc(festival,stage=>festivalTrip(a,stage))),ce.setNpcAlert(npc.id,festivalNotices.get(npc.id).pending())}),e.dev||(ce.addNpc("presets","npc_kafra",Be.lang==="zh-TW"?"卡普拉倉庫":d("Kafra de presets"),Be.lang==="zh-TW"?"與卡普拉倉庫交談":d("Hablar con la Kafra"),-250,352,6,()=>{warehouseNotice.dismiss();A3(a,true)}),ce.setNpcAlert("presets",warehouseNotice.pending())),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3()),!e.dev){const l=ce;ce.addNpc("postman","npc_postman",d("Cartero"),d("Mirar el correo"),211,910,0,()=>C9(c=>ce==null?void 0:ce.setNpcAlert("postman",c))),ce.mailHook=()=>ce==null?void 0:ce.setNpcAlert("postman",!0),M9().then(c=>{ce===l&&l.setNpcAlert("postman",c)})}ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{
   const lobby=ce, custom=isStandaloneGame();
   const oldSpot=[259,257], festival=[377,135];
   const spacing=Math.round(Math.hypot(festival[0]-oldSpot[0],festival[1]-oldSpot[1]));
