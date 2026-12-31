@@ -249,7 +249,13 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.ok(preview.lines.some(line=>line.includes("雷基技能：")));
   const emptyBag=previewOutfit(ctx,lk,{...structuredClone(hero),inventory:[],equipped:{}},"boss");
   assert.ok(emptyBag.lines.some(line=>line.includes("背包缺少裝備：")));
+  // The fixed card is never auto-delivered, including to owners.
+  assert.throws(()=>applyBuiltInLoadout(ctx,lk,"boss",hero),/4144/);
+  assert.deepEqual({account,hero},snapshot);
+  assert.equal(saved+refreshed+ctx.storage.size,0);
+  hero.cards[4144]=1;
   const res = applyBuiltInLoadout(ctx, lk, "boss", hero);
+  assert.equal(hero.inventory.find(it=>it.uid===hero.equipped.acc1).cards[0],4144);
   assert.equal(previewOutfit(ctx,lk,hero,"boss").points,0);
   assert.equal(res.equippedCount, 9);
   assert.equal(res.socketedCount, 20);

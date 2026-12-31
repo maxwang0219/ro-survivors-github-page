@@ -1125,9 +1125,12 @@ function measuredAlternatives(job,mode){
     k.gear.armor?.cards?.includes(4386)&&main.focus!==k.focus&&(key===path+"/clear-kit"&&k.focus===globalThis.RO_VERIFIED_LOADOUTS[job+"/clear"]?.focus||job==="champion"&&key===path+"/tiger"&&k.focus==="advanced_palm_strike")))
     .map(([key,k])=>measuredAlternativeCard(main,k,mode,key)).join("");
 }
+function fixedCardHint(raid){
+  return '<p data-fixed-cards>🔒 飾品一第一孔固定俄塞里斯卡片 #4144'+(raid?'，護甲第一孔固定迪塔勒泰晤勒斯卡片 #4386':'')+'。缺卡或需要更動鎖定裝備時，保留原配裝。</p>';
+}
 function measuredAlternativeCard(main,k,mode,key){
   const names=id=>k.skillNames?.[id]||id;
-  return '<section class="box" data-measured-'+mode+'-alternative><h3>'+(mode==="boss"?"打王備選":RAID_BUILDS[currentRaid].label+(key.endsWith("/clear-kit")?" · 沿用通關推圖":" · 備選"))+" · "+k.focusName+'</h3><p>預設為'+main.focusName+'；此方案僅於配裝 NPC 主動選擇時套用。'+k.summary+'</p>'+
+  return '<section class="box" data-measured-'+mode+'-alternative><h3>'+(mode==="boss"?"打王備選":RAID_BUILDS[currentRaid].label+(key.endsWith("/clear-kit")?" · 沿用通關推圖":" · 備選"))+" · "+k.focusName+'</h3>'+fixedCardHint(mode==='raid')+'<p>預設為'+main.focusName+'；此方案僅於配裝 NPC 主動選擇時套用。'+k.summary+'</p>'+
     '<p><b>專注／神祇：</b>'+k.focusName+'<br><b>技能組：</b>'+k.skills.map(names).join("、")+'<br><b>主／次屬性：</b>'+k.primary.join("、").toUpperCase()+'／'+k.secondary.join("、").toUpperCase()+'<br><b>Lv99：</b>'+Object.entries(k.attributes).map(([id,n])=>id.toUpperCase()+" "+n).join(" / ")+'</p>'+
     Object.entries(k.gear).map(([slot,g])=>'<div class="box"><b>'+AUDIT_SLOT_NAMES[slot]+'：'+linkGearText(g.name+" (#"+g.id+")")+' ＋10 T4 聖物</b><div>'+g.star.join("、")+'｜'+g.roll.map(r=>r.stat+" "+r.value).join("、")+'</div><div>技能詞條：'+names(g.affix)+' +20%</div><div>卡片：'+g.cardNames.join(" ＋ ")+'</div><div>傳說寶石：'+g.jewels.map(g=>familyGem(g,k.focusName)).join(" ＋ ")+'</div></div>').join("")+
     '<h4>原生天賦實際配點</h4>'+Object.entries(k.talents).map(([id,n])=>'<div>'+((k.talentNames||{})[id]||id)+'：'+n+'</div>').join("")+'</section>';
@@ -1357,7 +1360,7 @@ function syncSocketRows(cfg, rows){
   return rows.map(([slot,cards,gems])=>[slot, slots[slot]||cards, cfg.gemPreset?.[slot]||gems]);
 }
 function socketSummary(job, mode, cfg){
-  if(cfg.verified)return '<section class="box" data-socket-review data-verified-kit><h3>全身卡片與寶石 · 原生完整配裝實測</h3><p>'+cfg.verified.summary+'；'+cfg.verified.direct+'／'+Object.keys(cfg.verified.gear).length+' 個穿戴部位為主攻 +20%。原生未開放直詞條時，保留合法副技能或備用詞條；不偽造。下列為實際測試套件，不保證每個帳號庫存相同。</p>'+
+  if(cfg.verified)return '<section class="box" data-socket-review data-verified-kit><h3>全身卡片與寶石 · v2.16.0</h3>'+fixedCardHint(currentMode==='raid')+'<p>'+cfg.verified.summary+'；'+cfg.verified.direct+'／'+Object.keys(cfg.verified.gear).length+' 個穿戴部位為主攻 +20%。原生未開放直詞條時，保留合法副技能或備用詞條；不偽造。下列為實際測試套件，不保證每個帳號庫存相同。</p>'+
     cfg.exactSocketRows.map(([slot,cards,gems])=>'<div class="box"><b>'+slot+'</b><div>'+linkGearText(cards)+'</div><div class="muted">'+gems+'</div></div>').join("")+'</section>';
   if(cfg.raidWeaponVariant==="dual")return '<section class="box" data-socket-review><h3>雙刀毒刃 · 全身卡片與寶石（10 部位）</h3><p>與拳刃備選分開。實際 NPC／雷基依合法庫存及關卡動態評估，保留迪塔勒泰晤勒斯與三頭龍、歐西里斯。</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px">'+cfg.exactSocketRows.map(([slot,cards,gems])=>'<div style="padding:10px;border:1px solid #859fc94d;border-radius:9px"><b style="color:var(--gold)">'+slot+'</b><div style="margin:5px 0">'+linkGearText(cards)+'</div><span class="muted">'+gems+'</span></div>').join("")+'</div></section>';
   const data=SOCKET_TESTS[job+"/"+mode];
@@ -1418,7 +1421,7 @@ function renderDetail(){
         </div>
         <div>推圖 ${tierHtml(j.clearTier)} · 打王 ${tierHtml(j.bossTier)}</div>
       </div>
-      <div class="muted" style="margin-bottom:10px">${cfg.verified?("本流派完整裝備實測專注：【"+cfg.verified.focusName+"】。"+cfg.verified.summary):j.headline}</div>
+      <div class="muted" style="margin-bottom:10px">${cfg.verified?("本流派配裝專注：【"+cfg.verified.focusName+"】。"+cfg.verified.summary):j.headline}</div>
       <div class="grid grid-3">
         ${j.branches.map((b, idx) => {
           const picked = cfg.verified?.talentPositions?[...new Set(cfg.verified.talentPositions.filter(t=>t.job===cfg.verified.baseJob&&t.rank>0).map(t=>t.branch))]:j.id==="assassin_cross"&&(currentMode==="clear"||assassinRaidDual(j.id,currentMode))?[1,2]:j.id==="stalker" && currentMode==="boss" ? [0,2] : j.pickedBranches;

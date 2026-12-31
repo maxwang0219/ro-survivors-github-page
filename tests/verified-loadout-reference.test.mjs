@@ -90,3 +90,11 @@ test("all four no-affix advanced alternatives share the original kit and only re
     }
   }
 });
+
+test("every built-in reference fixes Osiris in accessory1 socket1",()=>{
+  for(const [key,row] of Object.entries({...data,...globalThis.RO_VERIFIED_ALTERNATIVES})){
+    assert.equal(row.gear.acc1.cards[0],4144,key);
+    assert.equal([...row.gear.acc1.cards,...row.gear.acc2.cards].filter(id=>id===4144).length,1,key);
+    if(key.includes("/raid/"))assert.equal(row.gear.armor.cards[0],4386,key);
+  }
+});
