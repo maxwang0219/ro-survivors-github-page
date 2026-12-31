@@ -1133,12 +1133,14 @@ function measuredAlternativeCard(main,k,mode,key){
   return '<section class="box" data-measured-'+mode+'-alternative><h3>'+(mode==="boss"?"打王備選":RAID_BUILDS[currentRaid].label+(key.endsWith("/clear-kit")?" · 沿用通關推圖":" · 備選"))+" · "+k.focusName+'</h3>'+fixedCardHint(mode==='raid')+'<p>預設為'+main.focusName+'；此方案僅於配裝 NPC 主動選擇時套用。'+k.summary+(k.metrics?.beforeAccessoryChange?'；飾品已沿用通關推圖，調整前戰績僅供參考。':'')+'</p>'+
     '<p><b>專注／神祇：</b>'+k.focusName+'<br><b>技能組：</b>'+k.skills.map(names).join("、")+'<br><b>主／次屬性：</b>'+k.primary.join("、").toUpperCase()+'／'+k.secondary.join("、").toUpperCase()+'<br><b>Lv99：</b>'+Object.entries(k.attributes).map(([id,n])=>id.toUpperCase()+" "+n).join(" / ")+'</p>'+
     Object.entries(k.gear).map(([slot,g])=>'<div class="box"><b>'+AUDIT_SLOT_NAMES[slot]+'：'+linkGearText(g.name+" (#"+g.id+")")+' ＋10 T4 聖物</b><div>'+g.star.join("、")+'｜'+g.roll.map(r=>r.stat+" "+r.value).join("、")+'</div><div>技能詞條：'+names(g.affix)+' +20%</div><div>卡片：'+g.cardNames.join(" ＋ ")+'</div><div>傳說寶石：'+g.jewels.map(g=>familyGem(g,k.focusName)).join(" ＋ ")+'</div></div>').join("")+
-    '<h4>原生天賦實際配點</h4>'+Object.entries(k.talents).map(([id,n])=>'<div>'+((k.talentNames||{})[id]||id)+'：'+n+'</div>').join("")+'</section>';
+    '<details class="box" style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">🌳 原生天賦實際配點（共 '+Object.keys(k.talents).length+' 項，點此展開）</summary><div style="margin-top:6px">'+Object.entries(k.talents).map(([id,n])=>'<div>'+((k.talentNames||{})[id]||id)+'：'+n+'</div>').join("")+'</div></details></section>';
 }
 function verifiedTalentCard(k){
   if(!k)return "";
-  return '<section class="box" data-verified-talents><h3>原生天賦實際配點</h3><p>專注、神祇與上方實測配裝同步；推圖及特殊副本主動技右側攻擊路徑。</p>'+
-  Object.entries(k.talents).map(([id,rank])=>'<div>'+((k.talentNames||{})[id]||id)+'：'+rank+'</div>').join("")+"</section>";
+  const entries=Object.entries(k.talents);
+  const total=entries.reduce((s,[,r])=>s+(Number(r)||0),0);
+  return '<details class="box" data-verified-talents><summary style="cursor:pointer;font-weight:800;font-size:15px">🌳 原生天賦實際配點（共 '+entries.length+' 項 · '+total+' 點，點此展開）</summary><div style="margin-top:8px"><p style="margin:0 0 8px">專注、神祇與上方實測配裝同步；推圖及特殊副本主動技右側攻擊路徑。</p>'+
+  entries.map(([id,rank])=>'<div>'+((k.talentNames||{})[id]||id)+'：'+rank+'</div>').join("")+"</div></details>";
 }
 function equipmentFocusAudit(jobId,mode,variant=currentAssassinRaidVariant){
   const k=verifiedKitFor(jobId,mode,variant);
