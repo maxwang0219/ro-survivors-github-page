@@ -110,3 +110,19 @@ test("Instant kits never pre-bind Beelzebub in any default or alternative",()=>{
       assert.ok(![...row.gear.acc1.cards,...row.gear.acc2.cards].includes(4145),key);
   }
 });
+
+test("Creator uses the clear hammer and shield in both raids",()=>{
+  for(const stage of ["abyss_03","abbey_03"]){
+    const row=data["creator/raid/"+stage];
+    for(const slot of ["weapon","shield"])assert.deepEqual(row.gear[slot],data["creator/clear"].gear[slot]);
+    assert.equal(row.direct,10);
+    assert.equal(row.gear.armor.cards[0],4386);
+  }
+});
+
+test("Lord Knight swords use 1138 and boss variants use two-handed 1477",()=>{
+  for(const [key,row] of Object.entries({...data,...globalThis.RO_VERIFIED_ALTERNATIVES})){
+    if(key.startsWith("lord_knight/"))assert.equal(row.gear.weapon.id,key.includes("/boss")?1477:1138,key);
+    if(key.startsWith("lord_knight/boss")){assert.ok(!row.gear.shield);assert.equal(row.direct,9);}
+  }
+});

@@ -1188,7 +1188,17 @@ export function flowWeapons(ctx,hero,job,mode,spec){
   if(!choice)return {options,choice:null,key,spec};
   return {options,choice,key,spec:{...spec,gear:{...spec.gear,weapon:[choice.id],...(choice.off?{shield:[choice.off]}:{})}}};
 }
+function requestedGear(job,mode,spec,slot){
+  if(slot==="weapon"&&job==="lord_knight"&&mode==="boss"&&spec.gear?.weapon?.[0]===1477)return {id:1477,name:"妖怪的槍"};
+  if(slot==="weapon"&&job==="lord_knight"&&mode!=="boss"&&spec.gear?.weapon?.[0]===1138)return {id:1138,name:"妖劍 弒光"};
+  if(job==="creator"&&mode==="raid"&&spec.verifiedHammerShield){
+    if(slot==="weapon"&&spec.gear.weapon?.[0]===1528)return {id:1528,name:"聖錘 十字星"};
+    if(slot==="shield"&&spec.gear.shield?.[0]===2110)return {id:2110,name:"聖耀之盾"};
+  }
+  return null;
+}
 function compareFlowWeapons(ctx,hero,job,mode,spec,profile,used){
+  if(requestedGear(job,mode,spec,"weapon"))return "";
   if(!ctx.weaponCatalog||!ctx.stats||!ctx.equipItem||!ctx.unequipHolder)return compareAbbeyDaggers(ctx,hero,job,mode,spec,profile,used);
   if(job==="assassin_cross"&&mode==="raid"){
     if(raidWeapon(ctx,hero)!=="auto")return "";
@@ -2980,6 +2990,7 @@ export function reviewManagedEquipment(ctx,hero,job,mode,spec,profile,history,us
   for(const slot of SLOTS){
     const uid=hero.equipped[slot],old=hero.inventory.find(x=>x.uid===uid),def=ctx.itemsRegistry[old?.itemId];
     if(!old||!def||old.locked||old.unid||old.tier!==4||old.quality!==5||!Array.isArray(old.cards))continue;
+    if(requestedGear(job,mode,spec,slot))continue;
     if(slot==="weapon"&&(manualWeapon||dual||!spec.verifiedGear&&(fixedLoadoutWeapon(jobEntry,mode)||job==="assassin_cross"&&mode==="raid")))continue;
     if(slot==="shield"&&def.slot==="weapon")continue;
     if(!spec.verifiedGear&&slot==="head_mid"&&mode==="boss"&&spec.gear.head_mid?.[0]===5090)continue;
@@ -4151,11 +4162,11 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
     if (spec.twoHand && slot === "shield") continue;
     const dualOffhand = slot === "shield" && (spec.gear.shield ?? []).some(id => ctx.itemsRegistry[id]?.slot === "weapon");
     const expectedItemSlot = dualOffhand ? "weapon" : (ITEM_SLOT[slot] ?? slot);
-    const fixed = spec.verifiedGladius&&["weapon","shield"].includes(slot)&&spec.gear[slot]?.[0]===1219
+    const fixed = (spec.verifiedGear?requestedGear(jobEntry.id,mode,spec,slot):null)??(spec.verifiedGladius&&["weapon","shield"].includes(slot)&&spec.gear[slot]?.[0]===1219
       ? {id:1219,name:"長柄短劍"} : spec.verifiedGear?null:slot === "head_mid" && mode === "boss" && spec.gear.head_mid?.[0] === 5090
       ? {id:5090,name:"哥布靈首領面具"} : slot === "head_low" && jobEntry.id === "assassin_cross" && ["clear"].includes(mode)
       ? {id:2288,name:"整人面具"} : venomSpec(spec)&&slot==="shield" ? {id:spec.gear.shield[0],name:ctx.gearName?.(spec.gear.shield[0])||"長柄短劍"}
-      : slot === "weapon" && (selection.choice||fixedLoadoutWeapon(jobEntry, mode,handChoice));
+      : slot === "weapon" && (selection.choice||fixedLoadoutWeapon(jobEntry, mode,handChoice)));
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const candidates = target.inventory.filter(item => {
       if (reserve && (reserve.blocked.has(item.uid)||item.unid||item.owner&&item.owner!==target.id))return false;
@@ -6389,6 +6400,9 @@ function describeVerifiedResult(hero,spec,plan){
   if(!spec.verifiedGear)return "";
   const exact=exactVerifiedBuild(hero,spec,plan);
   spec.verifiedExact=exact;
+  if(exact&&spec.verifiedSpear)return "已套用雙手妖怪的槍，原步兵長矛與鏡盾戰績僅供參考";
+  if(exact&&spec.verifiedSword)return "已套用妖劍 弒光，原水靈之刀戰績僅供參考";
+  if(exact&&spec.verifiedHammerShield)return "已套用聖錘 十字星與聖耀之盾，原雙手斧戰績僅供參考";
   if(exact&&spec.verifiedGladius)return "已套用雙長柄短劍，原雙大馬士革短劍戰績僅供參考";
   if(exact&&spec.verifiedAccessoryChange)return "目前套裝與新版參考一致，戰績為飾品換卡前測試";
   if(exact&&spec.verifiedPreOsiris)return "目前完整套裝與新版參考一致；戰績為俄塞里斯綁定前測試";
@@ -6417,7 +6431,7 @@ function fullVerifiedEntry(ctx,job,mode,hero){
     slotAffixes:affixes,inactiveAffixes:Object.entries(row.gear).filter(([,it])=>it.inactive).map(([slot])=>slot),
     twoHand:!row.gear.shield,primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
     requiredAffixes:[],verifiedDefault:true,verifiedGear:row.gear,verifiedTalents:row.talents,
-    verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedGladius:!!row.metrics?.beforeGladius,verifiedAccessoryChange:!!row.metrics?.beforeAccessoryChange,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
+    verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedSpear:!!row.metrics?.beforeSpear,verifiedSword:!!row.metrics?.beforeSword,verifiedHammerShield:!!row.metrics?.beforeHammerShield,verifiedGladius:!!row.metrics?.beforeGladius,verifiedAccessoryChange:!!row.metrics?.beforeAccessoryChange,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
   return {...job,trees:{...job.trees,[mode]:main,[mode+"_first"]:initial},
     modes:{...job.modes,[mode]:next}};
 }
