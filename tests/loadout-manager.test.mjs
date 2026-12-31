@@ -2374,3 +2374,31 @@ test("Card balance: dynamic recommendations use existing stock per hand, leave l
  h.inventory[0].locked=false;h.cards={};const shortage={weapon:[4626,4626,4147,4305]};
  assert.equal(limitRecommendedCards(ctx,h,shortage,spec,"raid"),false);
 });
+
+test("Card review requires five identical safe observations before any survival reduction",async()=>{
+ const {stableCardHistory,safeCardTrial}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const safe={win:1,deaths:0,revives:0,shield:0},five=Array.from({length:5},()=>({...safe}));
+ assert.equal(stableCardHistory(five.slice(1)),false);assert.equal(stableCardHistory(five),true);
+ for(const k of ["deaths","revives","shield"])assert.equal(stableCardHistory([...five.slice(1),{...safe,[k]:1}]),false);
+ assert.equal(stableCardHistory([...five.slice(1),{...safe,win:0}]),false);
+ const old={hp:100,life:100};
+ assert.equal(safeCardTrial(old,{hp:94,life:94},false),false);
+ assert.equal(safeCardTrial(old,{hp:94,life:94},true),true);
+ assert.equal(safeCardTrial(old,{hp:89,life:100},true),false);
+ assert.equal(safeCardTrial(old,{hp:100,life:101},false),true);
+});
+
+test("Leiji local head card trial removes one White Snake only after five safe runs and keeps locks",async()=>{
+ const {chooseLocalCardTrial}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const mk=(id,compound,bonus)=>({id,compound,bonuses:bonus.map(([id,value])=>({group:{id,value}}))});
+ const h={equipped:{head_top:"head"},inventory:[{uid:"head",itemId:5013,cards:[4372,4372]}],cards:{4148:3},stats:{str:99}};
+ const ctx={cardsRegistry:{4372:mk(4372,"headgear",[[27,.08],[16,1]]),4148:mk(4148,"headgear",[[39,3],[2,.06]])},
+ itemsRegistry:{5013:{id:5013,slot:"head_top"}},skillRegistry:{venom_knife:{tags:["physical","melee"]}},session:{plan:{focus:"venom_knife",skills:["venom_knife"],stage:"ice_dun03"}},
+ stats:c=>{const cards=c.inventory[0].cards,w=cards.filter(x=>x===4372).length,p=cards.filter(x=>x===4148).length;
+ return {maxHp:1000*(1+.08*w),powerMelee:100,damageMult:1,haste:.06*p,critChance:0,critMult:1,areaMult:1,speedMult:1,regen:w,armor:0,damageReduction:0,flee:0,ext:{}}}};
+ const flow={job:"assassin_cross",mode:"clear",spec:{skill:"venom_knife",skillIds:["venom_knife"],cards:{head_top:[4372,4372]}}};
+ const rows=Array.from({length:5},()=>({win:1,deaths:0,revives:0,shield:0}));
+ assert.equal(chooseLocalCardTrial(ctx,h,flow,rows.slice(1)),null);
+ const p=chooseLocalCardTrial(ctx,h,flow,rows);assert.ok(p);assert.equal(p.a,4372);assert.equal(p.b,4148);assert.equal(p.slot,"head_top");assert.deepEqual(h.inventory[0].cards,[4372,4372]);
+ h.inventory[0].locked=true;assert.equal(chooseLocalCardTrial(ctx,h,flow,rows),null);
+});

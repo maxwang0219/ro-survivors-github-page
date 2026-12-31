@@ -144,9 +144,9 @@ const avg=(a,k)=>a.reduce((n,r)=>n+num(r[k]),0)/Math.max(1,a.length);
 function median(rows,k){const values=rows.map(r=>num(r[k])).sort((a,b)=>a-b);return values.length?values[Math.floor(values.length/2)]:0}
 export function compareLocalTrials(a,b,mode){
   if(a.length<MIN_RUNS||b.length<MIN_RUNS)return "more";
-  const win=avg(b,"win")-avg(a,"win"),death=avg(b,"deaths")-avg(a,"deaths"),shield=avg(b,"shield")-avg(a,"shield");
-  if(win<0||death>0||shield>0)return "reject";
-  if(win>0||death<0||shield<0)return "accept";
+  const win=avg(b,"win")-avg(a,"win"),death=avg(b,"deaths")-avg(a,"deaths"),revive=avg(b,"revives")-avg(a,"revives"),shield=avg(b,"shield")-avg(a,"shield");
+  if(win<0||death>0||revive>0||shield>0)return "reject";
+  if(win>0||death<0||revive<0||shield<0)return "accept";
   if(avg(a,"win")===0)return "reject";
   const speed=median(b.filter(r=>r.win),"time"),old=median(a.filter(r=>r.win),"time");
   const dps=median(b,"dps"),baseline=median(a,"dps");
@@ -159,8 +159,9 @@ function stopWorst(a,b){
   // A previously consistently successful safe baseline losing or adding a
   // death/failed shield is enough to stop trying the candidate.
   return a.every(r=>r.win)&&!last.win||
-    last.deaths>Math.max(...a.map(r=>r.deaths))+1||
-    last.shield>Math.max(...a.map(r=>r.shield))+1;
+    last.deaths>Math.max(...a.map(r=>r.deaths))||
+    (last.revives||0)>Math.max(...a.map(r=>r.revives||0))||
+    last.shield>Math.max(...a.map(r=>r.shield));
 }
 function remember(d,run,r){
   let g=d.groups.find(g=>g.key===run.key);

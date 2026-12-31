@@ -3571,7 +3571,17 @@ export function startLocalFlowLearning(game,hero,storage,environment,stageTitle,
   if(flow)beginLocalLearning(game,hero,{job:flow.job,mode:flow.mode},{build:buildSignature(hero),environment,stageTitle,ruleset,config:localPartyConfigKey(readPref("squad."+hero.id,null))});
 }
 const localProtectedCards=new Set([4144,4384,4386,4109,4115,4318,4625,4166,4168,4299,4136,4146,4190]);
-const localReviewSlots=new Set(["armor","garment","shoes","acc1","acc2"]);
+const localReviewSlots=new Set(["head_top","head_mid","head_low","weapon","shield","armor","garment","shoes","acc1","acc2"]);
+// These observations are from the exact build, encounter, difficulty and team
+// in local learning, not a count of all historical runs in the stage.
+export function stableCardHistory(samples){
+  return Array.isArray(samples)&&samples.length>=5&&samples.slice(-5).every(r=>r.win&&r.deaths===0&&r.revives===0&&r.shield===0);
+}
+export function safeCardTrial(initial,after,stable){
+  if(!after||!initial||!(initial.hp>0&&initial.life>0))return false;
+  const sacrificing=after.hp<initial.hp*.99||after.life<initial.life*.99;
+  return (!sacrificing||stable)&&after.hp>=initial.hp*(stable?.90:.95)&&after.life>=initial.life*(stable?.90:.95);
+}
 const localCardGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,100]);
 function localCardVerified(ctx,id){
   const c=ctx.cardsRegistry?.[id];
@@ -3579,65 +3589,88 @@ function localCardVerified(ctx,id){
 }
 function legalLocalCard(ctx,hero,t,id){
   // Instant kits can only introduce #4145 via the joint comparison, never a one-hole trial.
-  if(id===4145&&!accessoryTiming(ctx,{skillIds:ctx.session?.plan?.skills,skill:ctx.session?.plan?.focus}).cast)return false;
+  if(id===t.b&&id===4145&&!accessoryTiming(ctx,{skillIds:ctx.session?.plan?.skills,skill:ctx.session?.plan?.focus}).cast)return false;
   const item=hero.inventory?.find(x=>x.uid===hero.equipped?.[t.slot]);
   if(!item||!localReviewSlots.has(t.slot)||item.uid!==t.uid||item.itemId!==t.itemId||
     item.locked||item.cardLocked||item.socketLocked||!localCardVerified(ctx,id)||
     localProtectedCards.has(id)||ctx.cardsRegistry[id].uniquePerCharacter)return false;
-  return ctx.cardsRegistry[id].compound===expectedCardCompound(ctx,t.slot,item);
+  const compound=expectedCardCompound(ctx,t.slot,item);
+  if(id===t.b&&id===4626&&item.cards.some((c,i)=>i!==t.index&&c===4626))return false;
+  if(t.mode!=="boss"&&id===t.b&&t.a===4147&&compound==="weapon"){
+    const hands=hero.inventory.filter(i=>["weapon","shield"].some(slot=>hero.equipped?.[slot]===i.uid));
+    if(hands.flatMap(i=>i.cards||[]).filter(c=>c===4147).length<=1)return false;
+  }
+  return ctx.cardsRegistry[id].compound===compound;
 }
 export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
   const mode=flow.mode,focus=ctx.session?.plan?.focus||flow.spec.skill;
   const power=skillPower(ctx,focus);
   if(!power||!ctx.stats||!ctx.cardsRegistry||!ctx.itemsRegistry)return null;
   const ranged=power==="powerRanged",magic=power==="powerMagic";
-  const danger=samples.some(r=>r.deaths>0||r.shield>0||!r.win);
+  const stable=stableCardHistory(samples);
+  const danger=samples.some(r=>r.deaths>0||r.revives>0||r.shield>0||!r.win);
   const samplesSummary={n:samples.length,wins:samples.filter(x=>x.win).length,deaths:danger?1:0,
     revives:samples.reduce((n,x)=>n+(x.revives||0),0),meat:samples.reduce((n,x)=>n+(x.meat||0),0),
     seconds:samples.reduce((n,x)=>n+(x.seconds||0),0)};
   const year=amatsuPolicy(ctx.skillRegistry,focus,ctx.session?.plan?.skills||flow.spec.skillIds,mode,samplesSummary,mode==="boss"?1:0);
+  const physicalShare=power==="powerHybrid"?.5:magic?0:1;
+  const bossWeight=mode==="boss"?1:mode==="raid"?.45:.18;
+  const large=mode==="raid"?raidLargeShare(ctx,ctx.session?.plan?.stage||"abyss_03",bossWeight):mode==="boss"&&ctx.mobTraits?.[ctx.session?.plan?.stage]?.size==="large"?1:0;
   const base=ctx.stats(hero),math=s=>{
     const hp=s.maxHp,life=hp/Math.max(.05,(1-Math.min(.6,s.damageReduction||0))*(1-Math.min(.5,s.flee||0)*(mode==="raid"?.4:.68)))*
-      (1+(s.armor||0)/100);
+      (1+(s.armor||0)/100)*(1+5*(s.regen||0)/Math.max(1,hp));
     const atk=attackPower(s,power)*s.damageMult*(1+Math.max(0,s.haste||0))*
       expectedCrit(s,s.critChance,s.critMult,false);
     if(!(hp>0&&life>0&&atk>0))return null;
     let output=Math.log(atk);
     output+=year.value(s)+Math.log(martyrBase(focus,hp));
     if(magic)output+=Math.log1p(s.ext?.magicDamage||0);
+    const ext=s.ext||{};
+    output+=physicalShare*(Math.log1p(ext.physicalDamage||0)+bossWeight*Math.log1p(ext.physicalBossDamage||0)+(1-bossWeight)*Math.log1p(ext.physicalMobDamage||0));
+    output+=bossWeight*Math.log(s.bossEliteMult||1)+physicalShare*(large||0)*Math.log1p(ext.physicalLargeDamage||0);
     const timing=spellTiming(ctx.skillRegistry?.[focus]);
     if(timing){
       const cd=timing.cd/(1+Math.max(0,s.haste||0)),cast=timing.cast*Math.max(0,1-(s.dex||0)/timing.dex)*Math.max(0,1-(s.ext?.darkIllusion||0));
       output+=Math.log((timing.cast+cd)/(cast/(1+Math.max(0,s.castHaste||0))+cd));
     }
     if(mode!=="boss")output+=.3*Math.log(s.areaMult||1)+.1*Math.log(s.speedMult||1);
-    return {hp,life,value:output+(danger?.8:mode==="boss"?.1:.3)*Math.log(life)};
+    return {hp,life,output,value:output+(danger?.8:mode==="boss"?.1:.3)*Math.log(life)};
   },initial=math(base);
   if(!initial)return null;
-  let best=initial.value+.01,proposal=null,checked=0;
+  let best=initial.value+.01,proposal=null;
   for(const slot of localReviewSlots){
-    if(mode==="raid"&&(slot==="acc1"||slot==="acc2"))continue;
+    if(mode==="raid"&&(slot==="acc1"||slot==="acc2"))continue; // raid follows the clear accessory kit
+    const extraSlot=slot.startsWith("head_")||slot==="weapon"||slot==="shield";
+    if(extraSlot&&!stable)continue;
     const uid=hero.equipped?.[slot],index=hero.inventory?.findIndex(x=>x.uid===uid),item=hero.inventory?.[index];
     if(!item||item.locked||item.cardLocked||item.socketLocked)continue;
     if(slot==="shoes"&&mode!=="boss"&&flow.job==="gunslinger"&&item.cards?.includes(4319))continue;
+    let checked=0;const seenPrior=new Set();
     for(let i=0;i<(item.cards?.length||0);i++){
       const prior=item.cards[i];
       // Start from a known managed preset socket, not a hand-entered card.
-      if(!prior||localProtectedCards.has(prior)||!localCardVerified(ctx,prior)||!flow.spec.cards?.[slot]?.includes(prior))continue;
+      const stage=ctx.session?.plan?.stage,refKey=flow.job+"/"+mode+(mode==="raid"?"/"+stage:"");
+      const refs=Object.entries({...VERIFIED_LOADOUTS,...VERIFIED_ALTERNATIVES}).filter(([k,r])=>(k===refKey||k.startsWith(refKey+"/"))&&r.focus===focus);
+      const managed=flow.spec.cards?.[slot]?.includes(prior)||refs.some(([,r])=>r.gear[slot]?.id===item.itemId&&r.gear[slot].cards.includes(prior));
+      if(!prior||localProtectedCards.has(prior)||!localCardVerified(ctx,prior)||!managed)continue;
+      if(prior===4372&&!stable||seenPrior.has(prior))continue;
+      seenPrior.add(prior);
       for(const key of Object.keys(hero.cards||{})){
         const id=Number(key),c=ctx.cardsRegistry[id];
         if(!(hero.cards[id]>0)||id===prior||!c||c.uniquePerCharacter)continue;
-        const proposalKey={slot,index:i,uid,itemId:item.itemId,a:prior,b:id,an:ctx.cardName?.(prior)||"#"+prior,bn:ctx.cardName?.(id)||"#"+id};
+        const proposalKey={mode,slot,index:i,uid,itemId:item.itemId,a:prior,b:id,an:ctx.cardName?.(prior)||"#"+prior,bn:ctx.cardName?.(id)||"#"+id};
         if(!legalLocalCard(ctx,hero,proposalKey,id)||!allowed(proposalKey))continue;
         if(id===4297&&!ranged)continue;
-        if(amatsuIds.has(id)){if(!amatsuCard(c)||!year.can(id,base))continue;}else if(id!==4145&&id!==4303&&id!==4297&&(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id))))continue;
-        if(++checked>300)break;
+        if(id===4169&&!spellTiming(ctx.skillRegistry?.[focus]))continue;
+        if(amatsuIds.has(id)){if(!amatsuCard(c)||!year.can(id,base))continue;}else if(![4145,4303,4297,4169,4140,4126,4305,4626].includes(id)&&(!c.bonuses?.length||!c.bonuses.every(b=>localCardGroups.has(b.group?.id))))continue;
+        if(++checked>48)break;
         const copy={...hero,inventory:hero.inventory.slice()};
         copy.inventory[index]={...item,cards:item.cards.slice()};copy.inventory[index].cards[i]=id;
         const after=math(ctx.stats(copy));
-        if(after&&after.hp>=initial.hp*.95&&after.life>=initial.life*.95&&after.value>best){
-          best=after.value;proposal=proposalKey;
-        }
+        if(!safeCardTrial(initial,after,stable))continue;
+        const reduced=after.hp<initial.hp*.99||after.life<initial.life*.99;
+        const value=stable&&reduced?initial.value+after.output-initial.output:after.value;
+        if(value>best){best=value;proposal=proposalKey;}
       }
     }
   }

@@ -162,3 +162,8 @@ test("legacy raid accessory experiment no longer holds or overwrites the fixed p
   assert.equal(localLearningSummary(h.id,s).trial,null);
   assert.equal(localLearningSummary(h.id,s).results[0].status,"cancelled");
 });
+
+test("card trial rejects any new revival even if damage increases",()=>{
+ const old=Array.from({length:3},()=>({win:1,deaths:0,revives:0,shield:0,time:100,dps:100}));
+ assert.equal(compareLocalTrials(old,old.map(x=>({...x,revives:1,time:80,dps:140})),"clear"),"reject");
+});
