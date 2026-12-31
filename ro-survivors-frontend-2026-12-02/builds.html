@@ -214,6 +214,86 @@ li{margin:3px 0}
   .card-pop-eff{padding:10px 12px;border-radius:10px;background:var(--box);border:1px solid var(--line);font-size:14px;line-height:1.6;color:var(--txt)}
   .card-pop-drop{font-size:12.5px;line-height:1.5;color:var(--muted)}
   .card-pop-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+
+/* Reading-first layout: keep navigation and the current build above reference notes. */
+:root{--txt:var(--text);--box:var(--sub);--gold:#92400e}
+[data-theme="dark"]{--gold:#fcd34d}
+.wrap,.card,.box,.grid,.grid2,.section-content{min-width:0}
+.wrap{width:100%}.wrap>.wrap{max-width:100%;margin:0}.pill-strip{max-width:100%}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:8px}
+.card,.box,.raid-banner{overflow-wrap:anywhere}
+.card p,.box p{margin:8px 0;line-height:1.6}
+.section-group,.gear-section{padding:12px 16px}
+.section-group>summary,.gear-section>summary,.raid-notes>summary{gap:12px;justify-content:flex-start;line-height:1.45;min-height:44px;list-style:none}
+.section-group>summary::-webkit-details-marker,.gear-section>summary::-webkit-details-marker,.raid-notes>summary::-webkit-details-marker{display:none}
+.section-group>summary:after,.gear-section>summary:after,.raid-notes>summary:after{content:"＋";color:var(--pri);font-size:20px;line-height:1;margin-left:auto;flex:none}
+.section-group[open]>summary:after,.gear-section[open]>summary:after,.raid-notes[open]>summary:after{content:"−"}
+.section-content{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.section-content>.card,.section-content>.box{box-shadow:none;margin:0!important}
+.section-content>.grid{align-items:start}
+.section-group .section-content>details>summary{line-height:1.45;gap:8px}
+.update-group>.section-content{gap:8px}
+.detail-controls{display:flex;flex-direction:column;gap:8px;padding:12px}
+.detail-controls .mode-bar{grid-template-columns:repeat(3,minmax(0,1fr))}
+.detail-controls .raid-subbar .btn,.detail-controls .mode-bar .btn{white-space:normal;font-size:14px;padding:7px 10px}
+.detail-primary{display:flex;flex-direction:column;gap:10px}
+.focus-line{background:var(--sec);color:var(--sec-fg);border-radius:10px;padding:9px 12px;font-weight:700;font-size:15px}
+.raid-notes{border:1px solid var(--line);border-radius:12px;background:var(--sub);padding:8px 12px}
+.raid-notes .raid-banner{margin:6px 0 0;background:var(--card)}
+[data-socket-review]>div.box{margin-top:8px;background:var(--card)}
+[data-socket-review]>div.box>b{display:block;margin-bottom:4px}
+[data-socket-review] .card-link{line-height:1.8}
+.build-actions .btn{white-space:normal;text-align:center}
+@media(min-width:761px){
+  .nav-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .overview-picker #job-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  [data-socket-review][data-verified-kit]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  [data-socket-review][data-verified-kit]>h3,[data-socket-review][data-verified-kit]>p{grid-column:1/-1;margin:0}
+  [data-socket-review][data-verified-kit]>div.box{margin:0}
+}
+@media(max-width:760px){
+  body{font-size:16px;line-height:1.55;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .wrap{gap:10px}.card{padding:12px;border-radius:13px}.box{padding:10px;border-radius:10px}
+  .brand h1{font-size:19px}.brand .muted{font-size:14px;line-height:1.5}
+  .links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+  .links a,.links .btn{font-size:14px;min-height:42px;text-align:center;padding:7px 8px}
+  .nav-tabs{gap:5px;padding:4px 0;top:max(3px,env(safe-area-inset-top))}
+  .nav-tabs .btn{font-size:15px;min-height:40px;padding:6px 8px}
+  h2{font-size:18px}h3{font-size:16px}
+  .search-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .search-bar input{width:100%;min-width:0;font-size:16px;padding:9px 10px;height:44px}
+  #global-search-count{grid-column:1/-1;font-size:13px!important}
+  .job-card{padding:11px;gap:5px}.job-head{flex-wrap:wrap}.job-head>div{min-width:0}
+  .job-card .muted,.detail-primary .muted,.gear-section .muted{font-size:15px;line-height:1.55}
+  .grid-2,.grid-3,.grid2{grid-template-columns:minmax(0,1fr)}
+  .detail-controls .mode-bar{grid-template-columns:minmax(0,1fr)}
+  .detail-controls .mode-bar .btn{min-height:44px;font-size:16px}
+  .detail-controls .raid-subbar .btn{min-height:42px}
+  .detail-controls .raid-subbar{padding:8px}
+  .detail-controls .raid-subbar .muted{font-size:13px!important}
+  .detail-primary .slot-list{grid-template-columns:minmax(0,1fr);gap:5px}
+  .slot-item{font-size:16px;line-height:1.45;padding:9px 10px}
+  .focus-line{font-size:16px}
+  .gear-section .affix-pill{font-size:14px}
+  .gear-section .gear-link,.gear-section .card-link{font-size:16px}
+  .section-group>summary,.gear-section>summary,.raid-notes>summary{font-size:16px}
+  .section-group .section-content>details>summary{font-size:15px!important}
+  .section-group .section-content p,.section-group .section-content li{font-size:15px;line-height:1.6}
+  .section-content{gap:8px}
+  .table-wrap{max-width:100%;overflow-x:auto}
+  .stat-row{min-width:0}.stat-ctrl{flex-wrap:wrap}
+  .stat-lv-custom input{font-size:16px}
+}
+
+
+/* Compact header links; theme stays available without opening a menu. */
+.header-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.header-menu{min-width:0}.header-menu>summary{display:flex;justify-content:space-between;gap:8px;min-height:42px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sub);font-size:14px;list-style:none;color:var(--text)}
+.header-menu>summary::-webkit-details-marker{display:none}.header-menu>summary:after{content:"⌄";color:var(--pri);font-weight:700}
+.header-menu[open]>summary:after{content:"⌃"}.header-menu .links,.header-rules>.muted{margin-top:8px}.header-tools:has(.header-menu[open]){align-items:flex-start}
+html{scroll-padding-top:60px}
+@media(max-width:760px){html{scroll-padding-top:100px}.header-tools{width:100%;gap:6px}.header-tools>.btn,.header-menu>summary{min-height:38px;padding:6px 10px;font-size:14px}.header-menu[open]{flex-basis:100%}.header-menu .links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.header-rules>.muted{font-size:14px}}
+
 </style>
 </head>
 <body>
@@ -225,14 +305,21 @@ li{margin:3px 0}
         <span class="badge outline">武器4洞 · 頭上/中/下6洞 · 防具/飾品2洞</span>
       </div>
       <h1>⚔️ 全 17 職業配裝與 5 格技能推薦</h1>
-      <div class="muted">嚴格遵守：進階二轉 3 選 2（絕不跨 3 分支）、二轉 3 選 1、覺醒 100 點；對齊 guide.html / talents.html / main 卡片庫。</div>
+
     </div>
+    <div class="header-tools">
+      <details class="header-menu"><summary>其他攻略</summary>
     <div class="links">
       <a class="btn" href="./tips.html?v=2.17.1">🐉 通關攻略 ↗</a>
       <a class="btn" href="./tips.html?v=2.17.1#pets">🐾 寵物圖鑑 ↗</a>
       <a href="./guide.html?v=2.17.1">裝備/技能圖鑑 ↗</a>
       <a href="./talents.html">天賦樹 ↗</a>
+    </div>
+      </details>
       <button type="button" class="btn" id="theme-btn">🌓 深/淺色</button>
+      <details class="header-menu header-rules"><summary>配裝規則</summary>
+      <div class="muted">嚴格遵守：進階二轉 3 選 2（絕不跨 3 分支）、二轉 3 選 1、覺醒 100 點；對齊 guide.html / talents.html / main 卡片庫。</div>
+      </details>
     </div>
   </header>
 
@@ -245,11 +332,24 @@ li{margin:3px 0}
 
   <!-- OVERVIEW -->
   <section id="view-overview" class="wrap" style="padding:0">
-    
-    
+
+
+    <div class="card overview-picker">
+      <h2>📊 點選職業查看完整 5 格技能與滿洞配裝</h2>
+      <div class="search-bar">
+        <input type="search" id="global-search" placeholder="🔍 快速搜尋職業、技能、裝備或卡片（例：米洛斯、法老王、無影之牙、伯爵斗篷）">
+        <button type="button" class="btn" id="global-search-clear">清除</button>
+        <small id="global-search-count" class="muted" style="font-size:12.5px"></small>
+      </div>
+      <div id="job-cards" class="grid grid-2"></div>
+    </div>
+
+    <details class="card section-group update-group" data-overview-updates>
+      <summary>🆕 版本更新、活動與遊戲規則（查看完整資料）</summary>
+      <div class="section-content">
     <section class="box" data-amatsu-cards><h3>天津跨年祭卡片調整</h3><p>85 組中，41 組改用牛蛙、20 組改用武士火槍兵。創造者和聖殿十字軍的 9 組各換一張牛蛙。覺醒神槍手以 +10 鞋子試算，通關推圖連續 5 場無死亡、無復活且全勝時可換一張武士火槍兵，深淵湖保留雙水靈龜。換卡後尚未實戰，原戰績僅供參考。</p></section>
     <section class="box" data-upstream-v217><h3>v2.17.1 上游同步</h3><p>天津跨年祭、神社巫女、元靈武士、節慶主持人、鐵匠每頁 24 件與投擲長矛視覺改善已同步。</p><p>原生最大 HP 公式、收藏卡冊、技能洗鍊、技能測試場及精簡掉落展示已同步。卡普拉倉庫保留自訂容量、分類及原 +20% 戰利品保留規則，並新增裝備批次存取。</p><p class="muted">已核對 v2.17.1 的 219 張一般卡片，新增的 10 種特殊效果待實測，暫不自動換入。本頁配裝延續 v2.16.0 已驗證建議；舊實戰數據不代表 v2.17.1 新公式與新卡片環境下的勝率及傷害。</p></section>
-    <details class="card card-gold" open style="margin-bottom:14px">
+    <details class="card card-gold" style="margin-bottom:14px">
       <summary class="sum-gold" style="cursor:pointer;font-weight:800;font-size:15px">🆕 v2.17.1 &amp; v2.17.0 版本更新重點（2026/12/31 · 天津跨年祭 Lv 95–99 · 11 張新卡＆4 隻新寵物 · 卡普拉倉庫 5,000 格 · 鐵匠技能洗鍊＆分頁 · 收藏卡冊 · 技能測試場）</summary>
       <div style="margin-top:10px;font-size:13.5px;line-height:1.65;color:var(--txt)">
         <div class="grid2" style="gap:8px">
@@ -475,15 +575,8 @@ li{margin:3px 0}
       </div>
     </details>
 
-    <div class="card">
-      <h2>📊 點選職業查看完整 5 格技能與滿洞配裝</h2>
-      <div class="search-bar">
-        <input type="search" id="global-search" placeholder="🔍 快速搜尋職業、技能、裝備或卡片（例：米洛斯、法老王、無影之牙、伯爵斗篷）">
-        <button type="button" class="btn" id="global-search-clear">清除</button>
-        <small id="global-search-count" class="muted" style="font-size:12.5px"></small>
       </div>
-      <div id="job-cards" class="grid grid-2"></div>
-    </div>
+    </details>
 
     <details class="card">
       <summary>🛡️ 全職業 T4 畢業防具與飾品速查表（點開展開）</summary>
@@ -1480,8 +1573,71 @@ function renderDetail(){
           return `<div class="box ${locked ? "locked" : "pri"}" style="font-size:13px">${locked ? "🔒 未選：" : "✅ 已選："}${b}</div>`;
         }).join("")}
       </div>
+
+    </div>
+
+    <div class="card detail-controls">
+    <div class="mode-bar">
+      <button type="button" class="btn ${currentMode==="clear"?"active":""}" data-mode="clear">🌊 通關推圖流</button>
+      <button type="button" class="btn ${currentMode==="boss"?"active":""}" data-mode="boss">👑 極限打王 MVP 流</button>
+      <button type="button" class="btn ${currentMode==="raid"?"active":""}" data-mode="raid">🐉 特殊副本推圖流</button>
+    </div>
+    ${currentMode==="raid" ? `
+    <div class="raid-subbar">
+      ${Object.entries(RAID_BUILDS).map(([rid, r]) => `<button type="button" class="btn ${currentRaid===rid?"active":""}" data-raid="${rid}">${r.label}</button>`).join("")}
+      <span class="muted" style="font-size:12px">（未來上游新增其他特殊副本，將自動於此擴充獨立分頁）</span>
+    </div>
+    <details class="raid-notes"><summary>📌 副本機制、固定卡片與雷基規則</summary><div class="raid-banner">${raidMeta.banner}<br><strong>護甲固定 · 迪塔勒泰晤勒斯卡片（#4386）</strong>　受到魔法傷害 −10%。所有特殊副本推圖流皆保留一張，AI 只調整另一孔。<br><strong>雷基 · ${j.name}</strong> ${RAID_NOTES[j.id]||""}<br>飾品一推薦俄塞里斯與三頭龍。重擊時比較毛皮大衣及披肩減傷，持續傷害優先走位。紅黃石看主攻循環，綠石保留主屬，橘石看有效爆率，藍石達減傷上限後改生命。<br>單人重生存，兩人優先補師，三人補坦，四至五人再補爆發與清怪。主角兼任坦補時調整，保留手動與鎖定。各副本分開學習。<br>同副本、難度及隊伍累積至少 5 場有效戰報後，依武器、封印、怪群與王戰倒地原因評估天賦及技能。專注與 Lv20 神祈同步，優先保留相容詞條與紅黃寶石。</div></details>` : ""}
+      ${j.id==="assassin_cross"&&currentMode==="raid"?assassinRaidChoiceButtons():""}
       ${measuredAlternatives(j.id,currentMode)}
     </div>
+
+    <div class="card detail-primary">
+      <div class="focus-line">🎯 專注技能／Lv 20 神祇：${cfg.verified?.focusName||equipmentFocusAudit(j.id,currentMode)?.focus||"依流派專注"}</div>
+      <div class="badge" style="align-self:flex-start;border-radius:10px;padding:6px 10px">🌳 ${cfg.spec}</div>
+
+      <div class="box pri">
+        <h3>🎮 5 格主動技能配置（剛好 5 招）</h3>
+        <div class="slot-list">
+          ${(cfg.slots5 || []).map((sk, i) => `<div class="slot-item"><span class="slot-num">${i+1}</span><span>${sk}</span></div>`).join("")}
+        </div>
+      </div>
+
+      <div class="box"><h3>🎯 局內升級卡優先順序</h3><div class="muted">${cfg.skills}</div></div>
+    </div>
+
+    <div class="grid grid-3 build-actions" style="gap:8px">
+      <button type="button" class="btn" id="jump-first-btn" style="width:100%${FIRST_TREES[j.id]?"":";display:none"}">${currentMode === "raid" ? `🐉 查看「${FIRST_TREES[j.id]?.firstJobLabel || "一轉"}」特殊副本 50 點天賦樹` : `🌱 查看「${FIRST_TREES[j.id]?.firstJobLabel || "一轉"}」${currentMode === "boss" && BOSS_FIRST_TREES[j.id] ? "打王專用" : (currentMode === "clear") && CLEAR_FIRST_TREES[j.id] ? "推圖專用" : "推薦"} 50 點天賦樹`}</button>
+      <button type="button" class="btn" id="jump-sim-btn" style="width:100%">${currentMode === "raid" ? `🐉 查看「${j.name}」特殊副本（${raidMeta.label}）天賦樹` : `🌳 查看「${j.name}」推薦天賦樹`}</button>
+      <button type="button" class="btn" id="copy-build-btn" style="width:100%">📋 複製本流派配裝清單</button>
+    </div>
+
+    <details class="card gear-section" open data-gear-section>
+      <summary>🛡️ 完整裝備、卡片與寶石（全部部位）</summary>
+      <div class="section-content">
+      <div class="grid grid-2">
+        <div class="box"><h3>⚔️ 武器 [4 洞] <small class="muted" style="font-weight:400;font-size:11px">（點裝備／卡片名直達圖鑑 ↗）</small></h3><div class="muted">${linkGearText(cfg.weapon)}</div>${slotAffixTag(j.id, affixMode, "weapon")}</div>
+        <div class="box"><h3>${j.id==="assassin_cross"&&(currentMode==="clear"||assassinRaidDual(j.id,currentMode))?"🗡️ 副手短劍 [4 洞]":"🛡️ 盾牌 [2 洞]"}</h3><div class="muted">${linkGearText(cfg.shield)}</div>${slotAffixTag(j.id, affixMode, "shield", cfg.shield)}</div>
+        <div class="box"><h3>🎩 頭上/中/下 [共 6 洞 · 全 T4 實刷帶技能詞綴]</h3><div class="muted">${linkGearText(cfg.head)}</div>${headTrial(j.id,currentMode,cfg.head)}${slotAffixTag(j.id, affixMode, "head")}</div>
+        <div class="box"><h3>🧥 護甲/披肩/鞋子 [各 2 洞]</h3><div class="muted">${linkGearText(cfg.armor)}</div>${slotAffixTag(j.id, affixMode, "armor")}</div>
+        <div class="box"><h3>💍 飾品 ×2 [共 4 洞] <small class="muted" style="font-weight:700;font-size:11px;color:var(--gold)">（🔒 歐西里斯 #4144 必備不可替代）</small></h3><div class="muted">${linkGearText(cfg.acc)}</div>
+    ${j.id==="stalker" && currentMode==="boss" ? '<div class="muted" data-stalker-crit style="margin-top:10px;line-height:1.7"><b style="color:var(--gold)">飾品配卡</b>　預設俄塞里斯 ×1、火焰龜 ×3。配裝 NPC 與雷基保留俄塞里斯，依爆擊率、爆擊傷害、傷害加成及可用橘寶石比較火焰龜與石砲火樹的組合。</div>' : ""}
+    ${assassinRaidDual(j.id,currentMode) ? '<div class="muted">雙刀預設 · 主副手八洞依上游一般武器卡與實際物理傷害、關卡重新比較，保留赤蒼蠅及波次範圍核心。紅寶石依主攻調整。雙刀固定毒刃，STR 主屬＋INT 毒傷（參考通關推圖配點），不與毒液製作混搭。</div>' : ""}
+    ${j.id==="assassin_cross" && currentMode==="clear" ? '<div class="muted" data-venom-note style="margin-top:10px;line-height:1.7"><b style="color:var(--gold)">雙短劍・毒刃</b>　毒刃黃寶石使用冷卻 ×4。主副手八洞一起評估，紅寶石強化毒刃。保留俄塞里斯，另三孔依實際物理傷害、爆擊及冷卻比較一般飾品卡；惡靈卡僅增加持續傷害，不視作毒刃直接增傷。配裝 NPC 和雷基分開統計毒刃與拳刃戰報，自動調整保留五招、專注及 Lv20 神祈。</div>' : ""}
+    ${j.id==="assassin_cross" && currentMode==="raid" ? '<div class="box" data-raid-switch><b>雷基連戰 · 雙配置</b>　預設使用雙長柄短劍與毒刃（STR 主屬、INT 毒傷；分支 1＋2；排除毒液製作）。拳刃備選另有獨立詳細方案。AI 自動模式會以同關卡、難度、隊伍的三場連續樣本比較通關與死亡；固定武器時不切換。兩套獨立學習。</div>' : ""}
+    ${j.id==="assassin_cross" && (currentMode==="boss"||currentMode==="raid"&&!assassinRaidDual(j.id,currentMode)) ? '<div class="muted" data-katar-note style="margin-top:10px;line-height:1.7"><b style="color:var(--gold)">拳刃 · 滿爆配裝</b>　'+({clear:"冷卻 ×3、範圍 ×3",boss:"冷卻 ×3、爆傷 ×3",raid:"冷卻 ×3、爆傷 ×3"})[currentMode]+'。<br>拳刃總爆擊率翻倍，上限 100%。面板已含倍率。高階拳刃修練可暫時再加 16 個百分點，爆傷不變。<br>表列為高爆擊配置。爆擊不足時，可把 '+(currentMode==="raid"?"1":"1–2")+' 張石砲火樹換成火焰龜，每張增加 8 個百分點。'+(currentMode==="clear"?"保留清怪範圍。":"傳說爆擊寶石每顆增加 6 個百分點，可與爆傷互換。")+'配裝 NPC 和雷基會比較增益期間與平時的預期傷害，依實際配裝及庫存調整。</div>' : ""}${slotAffixTag(j.id, affixMode, "acc")}</div>
+        <div class="box"><h3>🎰 武器與防具洗詞綴建議 <small class="muted" style="font-weight:400;font-size:11px">（上游 T4 合法池實測）</small></h3><div class="muted">${renderAffixAdvice(j.id, affixMode, cfg.affix)}</div></div>
+      </div>
+
+      <p data-card-plan>推圖技能模組以專注技主屬為準；混合技能依實際公式判定、輔助技能不受傷害屬性限制。上游同系技能不足五招時保留空位；法定詞條無同系技能時保留合法備用詞條，不因此加入異屬技能。以上為預設卡片。配裝 NPC 依基本素質、裝備、寶石及流派調整頭飾、盾牌、披肩和飾品卡片，保留復活卡。下方歷史測試未涵蓋最新調整。</p>${socketSummary(j.id,currentMode,cfg)}
+      ${cfg.stats ? `<div class="box"><h3>📊 本流派推薦主／次屬性</h3><div class="muted"><strong>主屬性：</strong>${cfg.stats.primary}<br><strong>次要屬性：</strong>${cfg.stats.secondary}<br><strong>Lv 70：</strong><code>${cfg.stats.lv70}</code><br><strong>Lv 99：</strong><code>${cfg.stats.lv99}</code></div></div>` : ""}
+      </div>
+    </details>
+
+    <details class="card section-group" data-build-extras>
+      <summary>📚 六大屬性、神祇、寵物與配裝分析</summary>
+      <div class="section-content">
+
 
 
     ${V280_TIPS[j.id] ? `<div class="card" style="border-left:4px solid var(--gold);background:rgba(245,197,99,.07);font-size:13px;line-height:1.65"><details><summary>v2.9.0 歷史筆記（當期配裝請見下方）</summary>${V280_TIPS[j.id]}</details></div>` : ""}
@@ -1521,13 +1677,13 @@ function renderDetail(){
       </div>
     </div>` : ""}
 
-    
+
     ${currentMode==="boss" ? '<div class="box">頭中固定哥布靈首領面具（對頭目 +12%）。配裝 NPC 和雷基會依實際爆擊率、爆擊傷害、冷卻與減傷收益比較可替換的頭上與頭下。</div>' : ""}
     ${["high_wizard","professor","high_priest","soul_linker"].includes(j.id)?'<div class="muted">時間支配者限裝一張，提供 MATK +15%。配裝 NPC 與雷基依主要技能的魔法傷害收益調整。</div>':""}
     <div class="muted">配裝 NPC 與雷基會合併評估頭飾六洞，並搭配橘寶石選擇飾品卡。特殊副本依怪群、頭目與魔物體型調整武器卡，保留打王能力。</div>
     <div class="muted">盾卡會考慮 60% 減傷上限、物理與魔法傷害比例及怪群壓力。換卡後重新評估藍、橘寶石。</div>
     <div class="muted">配裝表為預設方案。配裝 NPC 與雷基依實際專注技能與神祈，評估所有部位合法、同孔位且已擁有的 T4 備品。保留固定武器、鎖定裝備與整套 HP／有效生存底線。</div>
-    ${j.id==="assassin_cross"&&currentMode==="raid"?assassinRaidChoiceButtons():""}
+
     ${renderEquipmentFocusAudit(j.id,currentMode)}
     ${verifiedTalentCard(cfg.verified)}
     ${renderAiVariantKit(j.id,currentMode)}
@@ -1571,51 +1727,9 @@ function renderDetail(){
       </div>
     </div>` : ""}
 
-    <div class="mode-bar">
-      <button type="button" class="btn ${currentMode==="clear"?"active":""}" data-mode="clear">🌊 通關推圖流</button>
-      <button type="button" class="btn ${currentMode==="boss"?"active":""}" data-mode="boss">👑 極限打王 MVP 流</button>
-      <button type="button" class="btn ${currentMode==="raid"?"active":""}" data-mode="raid">🐉 特殊副本推圖流</button>
-    </div>
-    ${currentMode==="raid" ? `
-    <div class="raid-subbar">
-      ${Object.entries(RAID_BUILDS).map(([rid, r]) => `<button type="button" class="btn ${currentRaid===rid?"active":""}" data-raid="${rid}">${r.label}</button>`).join("")}
-      <span class="muted" style="font-size:12px">（未來上游新增其他特殊副本，將自動於此擴充獨立分頁）</span>
-    </div>
-    <div class="raid-banner">${raidMeta.banner}<br><strong>護甲固定 · 迪塔勒泰晤勒斯卡片（#4386）</strong>　受到魔法傷害 −10%。所有特殊副本推圖流皆保留一張，AI 只調整另一孔。<br><strong>雷基 · ${j.name}</strong> ${RAID_NOTES[j.id]||""}<br>飾品一推薦俄塞里斯與三頭龍。重擊時比較毛皮大衣及披肩減傷，持續傷害優先走位。紅黃石看主攻循環，綠石保留主屬，橘石看有效爆率，藍石達減傷上限後改生命。<br>單人重生存，兩人優先補師，三人補坦，四至五人再補爆發與清怪。主角兼任坦補時調整，保留手動與鎖定。各副本分開學習。<br>同副本、難度及隊伍累積至少 5 場有效戰報後，依武器、封印、怪群與王戰倒地原因評估天賦及技能。專注與 Lv20 神祈同步，優先保留相容詞條與紅黃寶石。</div>` : ""}
-    <div class="grid grid-3" style="gap:8px">
-      <button type="button" class="btn" id="jump-first-btn" style="width:100%${FIRST_TREES[j.id]?"":";display:none"}">${currentMode === "raid" ? `🐉 查看「${FIRST_TREES[j.id]?.firstJobLabel || "一轉"}」特殊副本 50 點天賦樹` : `🌱 查看「${FIRST_TREES[j.id]?.firstJobLabel || "一轉"}」${currentMode === "boss" && BOSS_FIRST_TREES[j.id] ? "打王專用" : (currentMode === "clear") && CLEAR_FIRST_TREES[j.id] ? "推圖專用" : "推薦"} 50 點天賦樹`}</button>
-      <button type="button" class="btn" id="jump-sim-btn" style="width:100%">${currentMode === "raid" ? `🐉 查看「${j.name}」特殊副本（${raidMeta.label}）天賦樹` : `🌳 查看「${j.name}」推薦天賦樹`}</button>
-      <button type="button" class="btn" id="copy-build-btn" style="width:100%">📋 複製本流派配裝清單</button>
-    </div>
-
-    <div class="card" style="display:flex;flex-direction:column;gap:10px">
-      <div class="badge" style="align-self:flex-start;border-radius:10px;padding:6px 10px">🌳 ${cfg.spec}</div>
-
-      <div class="box pri">
-        <h3>🎮 5 格主動技能配置（剛好 5 招）</h3>
-        <div class="slot-list">
-          ${(cfg.slots5 || []).map((sk, i) => `<div class="slot-item"><span class="slot-num">${i+1}</span><span>${sk}</span></div>`).join("")}
-        </div>
       </div>
+    </details>
 
-      <div class="grid grid-2">
-        <div class="box"><h3>⚔️ 武器 [4 洞] <small class="muted" style="font-weight:400;font-size:11px">（點裝備／卡片名直達圖鑑 ↗）</small></h3><div class="muted">${linkGearText(cfg.weapon)}</div>${slotAffixTag(j.id, affixMode, "weapon")}</div>
-        <div class="box"><h3>${j.id==="assassin_cross"&&(currentMode==="clear"||assassinRaidDual(j.id,currentMode))?"🗡️ 副手短劍 [4 洞]":"🛡️ 盾牌 [2 洞]"}</h3><div class="muted">${linkGearText(cfg.shield)}</div>${slotAffixTag(j.id, affixMode, "shield", cfg.shield)}</div>
-        <div class="box"><h3>🎩 頭上/中/下 [共 6 洞 · 全 T4 實刷帶技能詞綴]</h3><div class="muted">${linkGearText(cfg.head)}</div>${headTrial(j.id,currentMode,cfg.head)}${slotAffixTag(j.id, affixMode, "head")}</div>
-        <div class="box"><h3>🧥 護甲/披肩/鞋子 [各 2 洞]</h3><div class="muted">${linkGearText(cfg.armor)}</div>${slotAffixTag(j.id, affixMode, "armor")}</div>
-        <div class="box"><h3>💍 飾品 ×2 [共 4 洞] <small class="muted" style="font-weight:700;font-size:11px;color:var(--gold)">（🔒 歐西里斯 #4144 必備不可替代）</small></h3><div class="muted">${linkGearText(cfg.acc)}</div>
-    ${j.id==="stalker" && currentMode==="boss" ? '<div class="muted" data-stalker-crit style="margin-top:10px;line-height:1.7"><b style="color:var(--gold)">飾品配卡</b>　預設俄塞里斯 ×1、火焰龜 ×3。配裝 NPC 與雷基保留俄塞里斯，依爆擊率、爆擊傷害、傷害加成及可用橘寶石比較火焰龜與石砲火樹的組合。</div>' : ""}
-    ${assassinRaidDual(j.id,currentMode) ? '<div class="muted">雙刀預設 · 主副手八洞依上游一般武器卡與實際物理傷害、關卡重新比較，保留赤蒼蠅及波次範圍核心。紅寶石依主攻調整。雙刀固定毒刃，STR 主屬＋INT 毒傷（參考通關推圖配點），不與毒液製作混搭。</div>' : ""}
-    ${j.id==="assassin_cross" && currentMode==="clear" ? '<div class="muted" data-venom-note style="margin-top:10px;line-height:1.7"><b style="color:var(--gold)">雙短劍・毒刃</b>　毒刃黃寶石使用冷卻 ×4。主副手八洞一起評估，紅寶石強化毒刃。保留俄塞里斯，另三孔依實際物理傷害、爆擊及冷卻比較一般飾品卡；惡靈卡僅增加持續傷害，不視作毒刃直接增傷。配裝 NPC 和雷基分開統計毒刃與拳刃戰報，自動調整保留五招、專注及 Lv20 神祈。</div>' : ""}
-    ${j.id==="assassin_cross" && currentMode==="raid" ? '<div class="box" data-raid-switch><b>雷基連戰 · 雙配置</b>　預設使用雙長柄短劍與毒刃（STR 主屬、INT 毒傷；分支 1＋2；排除毒液製作）。拳刃備選另有獨立詳細方案。AI 自動模式會以同關卡、難度、隊伍的三場連續樣本比較通關與死亡；固定武器時不切換。兩套獨立學習。</div>' : ""}
-    ${j.id==="assassin_cross" && (currentMode==="boss"||currentMode==="raid"&&!assassinRaidDual(j.id,currentMode)) ? '<div class="muted" data-katar-note style="margin-top:10px;line-height:1.7"><b style="color:var(--gold)">拳刃 · 滿爆配裝</b>　'+({clear:"冷卻 ×3、範圍 ×3",boss:"冷卻 ×3、爆傷 ×3",raid:"冷卻 ×3、爆傷 ×3"})[currentMode]+'。<br>拳刃總爆擊率翻倍，上限 100%。面板已含倍率。高階拳刃修練可暫時再加 16 個百分點，爆傷不變。<br>表列為高爆擊配置。爆擊不足時，可把 '+(currentMode==="raid"?"1":"1–2")+' 張石砲火樹換成火焰龜，每張增加 8 個百分點。'+(currentMode==="clear"?"保留清怪範圍。":"傳說爆擊寶石每顆增加 6 個百分點，可與爆傷互換。")+'配裝 NPC 和雷基會比較增益期間與平時的預期傷害，依實際配裝及庫存調整。</div>' : ""}${slotAffixTag(j.id, affixMode, "acc")}</div>
-        <div class="box"><h3>🎰 武器與防具洗詞綴建議 <small class="muted" style="font-weight:400;font-size:11px">（上游 T4 合法池實測）</small></h3><div class="muted">${renderAffixAdvice(j.id, affixMode, cfg.affix)}</div></div>
-      </div>
-
-      <p data-card-plan>推圖技能模組以專注技主屬為準；混合技能依實際公式判定、輔助技能不受傷害屬性限制。上游同系技能不足五招時保留空位；法定詞條無同系技能時保留合法備用詞條，不因此加入異屬技能。以上為預設卡片。配裝 NPC 依基本素質、裝備、寶石及流派調整頭飾、盾牌、披肩和飾品卡片，保留復活卡。下方歷史測試未涵蓋最新調整。</p>${socketSummary(j.id,currentMode,cfg)}
-      ${cfg.stats ? `<div class="box"><h3>📊 本流派推薦主／次屬性</h3><div class="muted"><strong>主屬性：</strong>${cfg.stats.primary}<br><strong>次要屬性：</strong>${cfg.stats.secondary}<br><strong>Lv 70：</strong><code>${cfg.stats.lv70}</code><br><strong>Lv 99：</strong><code>${cfg.stats.lv99}</code></div></div>` : ""}
-      <div class="box"><h3>🎯 局內升級卡優先順序</h3><div class="muted">${cfg.skills}</div></div>
-    </div>
 
     ${renderPartyCard(j.id, currentMode)}
 

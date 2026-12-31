@@ -167,6 +167,131 @@
       display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
       background: rgba(148, 163, 184, 0.16); color: #e2e8f0; margin-right: 4px;
     }
+
+    /* Reading layout v2 */
+    body { font-size: 16px; }
+    .topbar-inner { gap: 12px; }
+    .nav-links { gap: 6px; }
+    .nav-pill { min-height: 44px; display: inline-flex; align-items: center; padding: 9px 13px; }
+    .hero { padding: 18px; }
+    .hero p { font-size: 15px; line-height: 1.6; }
+    .tabs { grid-template-columns: repeat(5,minmax(0,1fr)); margin-bottom: 12px; }
+    .tab-btn { min-height: 48px; padding: 10px 8px; font-size: 15px; line-height: 1.35; }
+    .tab-btn:focus-visible, .nav-pill:focus-visible, summary:focus-visible,
+    .chip-btn:focus-visible, input:focus-visible, select:focus-visible, .tbl-wrap:focus-visible, .table-wrap:focus-visible {
+      outline: 2px solid var(--cyan); outline-offset: 3px;
+    }
+    .release-notes { margin: 0 0 14px; padding: 0 12px; }
+    .release-notes > summary, .sub-fold > summary, .guide-fold > summary {
+      display: flex; align-items: center; gap: 10px; min-height: 44px;
+      cursor: pointer; list-style: none; padding: 10px 0; line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    summary::-webkit-details-marker { display: none; }
+    .release-notes > summary::after, .sub-fold > summary::after, .guide-fold > summary::after {
+      content: ''; width: 8px; height: 8px; border-right: 2px solid var(--cyan);
+      border-bottom: 2px solid var(--cyan); transform: rotate(45deg);
+      flex: 0 0 8px; margin: 0 4px 4px auto;
+    }
+    .release-notes[open] > summary::after, .sub-fold[open] > summary::after, .guide-fold[open] > summary::after {
+      transform: rotate(225deg); margin-bottom: 0;
+    }
+    .release-notes > .fold-body { border-top: 1px solid var(--line); padding: 12px 0; }
+    .guide-fold { padding-block: 0; }
+    .guide-fold > summary { padding: 13px 0; }
+    .guide-fold > summary h2, .sub-fold > summary h3 { margin: 0; display: block; flex: 1; line-height: 1.4; }
+    .guide-fold[open] > .fold-body { border-top: 1px solid var(--line); padding: 14px 0 16px; }
+    .sub-fold { margin: 12px 0; padding: 0 12px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; }
+    .sub-fold[open] > .fold-body { border-top: 1px solid var(--line); padding: 12px 0; }
+    .panel .card > h2 { line-height: 1.4; }
+    .callout, .panel p, .panel li, .tl-desc, .stat-box .sub { overflow-wrap: anywhere; }
+    .callout, ul.clean li { font-size: 15px; line-height: 1.65; }
+    .stat-box .label, .tl-time { font-size: 13px; line-height: 1.4; }
+    .stat-box .sub, .tl-desc { font-size: 14px; line-height: 1.55; }
+    .stat-box .val { line-height: 1.4; overflow-wrap: anywhere; }
+    .card code, .release-notes code { white-space: normal; overflow-wrap: anywhere; }
+    .tbl-wrap, .table-wrap { max-width: 100%; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .tbl-wrap table, .table-wrap table { min-width: 520px; }
+    #panel-exp table { min-width: 860px; }
+    #panel-squad .guide-fold table { min-width: 660px; }
+    .picker-row > select, .picker-row > input, .chip-btn { min-height: 44px; }
+    .picker-row > label { line-height: 1.5; }
+    #petSearch { color: var(--text) !important; border-color: var(--line) !important; }
+    #petFilterChips { display: flex; flex-wrap: wrap; gap: 6px; }
+    #pickerResult { overflow-wrap: anywhere; }
+    @media (max-width: 720px) {
+      .topbar { position: static; padding: 10px 12px; }
+      .topbar-inner { display: block; }
+      .brand { flex-wrap: wrap; gap: 6px; }
+      .nav-links { margin-top: 8px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .nav-pill { padding: 7px 9px; justify-content: center; text-align: center; font-size: 13px; }
+      .wrap { padding: 12px 12px 48px; }
+      .hero { padding: 13px 14px; margin-bottom: 12px; }
+      .hero h1 { font-size: 21px; line-height: 1.4; letter-spacing: 0; }
+      .hero p { font-size: 14px; }
+      .tabs { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+      .tab-btn:last-child { grid-column: 1/-1; }
+      .card { padding: 14px; margin-bottom: 10px; }
+      .guide-fold { padding-block: 0; }
+      .guide-fold > summary { padding: 12px 0; }
+      .guide-fold[open] > .fold-body { padding: 12px 0 14px; }
+      .card h2 { font-size: 18px; }
+      .card h3 { font-size: 16px; }
+      .release-notes > summary { font-size: 15px; }
+      .panel p, .panel ul.clean li, .panel .callout, .release-notes > .fold-body { font-size: 16px !important; line-height: 1.62; }
+      .grid-4 { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+      .grid-4 .stat-box { padding: 10px; }
+      .grid-4 .stat-box .val { font-size: 18px; }
+      .stat-box .label, .tl-time { font-size: 14px; }
+      .stat-box .sub, .tl-desc { font-size: 15px; line-height: 1.6; }
+      .timeline { grid-template-columns: 1fr; gap: 8px; }
+      .callout { padding: 12px; }
+      .tbl-wrap table, .table-wrap table { font-size: 15px; }
+      th { font-size: 13px; }
+      .picker-row { display: grid; grid-template-columns: 1fr; gap: 8px; }
+      .picker-row > select, .picker-row > input { width: 100%; min-width: 0 !important; font-size: 16px !important; }
+      .picker-row > label { font-size: 15px !important; }
+      #modeChips, #petFilterChips { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+      #modeChips > :last-child, #petFilterChips > :last-child { grid-column: 1/-1; }
+      #sizeChips { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+      .chip-btn { padding: 8px 6px; font-size: 14px; line-height: 1.25; }
+      #pickerResult > div:last-child { font-size: 16px !important; line-height: 1.62; }
+      #pickerResult .tag { font-size: 13px; }
+      #pickerResult > div:nth-child(2) > span:last-child { display: block; margin: 6px 0 0 !important; }
+      /* Pet rows are naturally readable as labeled cards rather than a wide matrix. */
+      #panel-pets .table-wrap table { min-width: 0; }
+      #panel-pets table, #panel-pets tbody { display: block; width: 100%; }
+      #panel-pets thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      #panel-pets tr { display: block; border-bottom: 1px solid var(--line); padding: 10px 0; }
+      #panel-pets tr:last-child { border-bottom: 0; }
+      #panel-pets td { font-size: 15px !important; display: grid; grid-template-columns: minmax(90px,35%) minmax(0,1fr); gap: 8px; padding: 4px 0; border: 0; line-height: 1.5; overflow-wrap: anywhere; }
+      #panel-pets td::before { content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 600; }
+      #panel-pets td:first-child { display: block; font-size: 17px !important; margin-bottom: 3px; }
+      #panel-pets td:first-child::before, #panel-pets td[colspan]::before { display: none; }
+      #panel-pets td[colspan] { display: block; }
+      #panel-pets td > .tag { justify-self: start; }
+    }
+    @media (max-width: 355px) {
+      .grid-4 { grid-template-columns: 1fr; }
+      #sizeChips { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+
+    /* Common compact cross-guide menu on phones. */
+    .tips-related { display: contents; }
+    .tips-related > summary { display: none; }
+    @media(max-width:720px){
+      .topbar { padding: 10px 12px; }
+      .topbar-inner { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; justify-content: space-between; }
+      .brand { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35; gap: 4px; }
+      .brand-badge { font-size: 12px; }
+      .tips-related { display: block; position: relative; flex: none; }
+      .tips-related > summary { display:flex; align-items:center; gap:6px; min-height:44px; padding:8px 11px; cursor:pointer; list-style:none; color:var(--text); background:var(--card2); border:1px solid var(--line); border-radius:10px; font-size:15px; font-weight:700; }
+      .tips-related > summary::after { content:"▾"; font-size:12px; }
+      .tips-related[open] > summary::after { content:"▴"; }
+      .tips-related:not([open]) .nav-links { display:none; }
+      .tips-related .nav-links { position:absolute; right:0; top:calc(100% + 5px); margin:0; z-index:60; min-width:190px; display:grid; grid-template-columns:1fr; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 8px 22px #0004; }
+      .tips-related .nav-pill { justify-content:flex-start; padding:8px 12px; font-size:15px; min-height:44px; }
+    }
   </style>
 </head>
 <body>
@@ -176,12 +301,12 @@
         <span>🛡️ RO Survivors 通關攻略</span>
         <span class="brand-badge">v2.17.1 引擎實測</span>
       </div>
-      <nav class="nav-links">
+      <details class="tips-related" open><summary>其他攻略</summary><nav class="nav-links">
         <a class="nav-pill active" href="./tips.html?v=2.17.1">通關技巧＆遠征</a>
         <a class="nav-pill" href="./builds.html?v=2.17.1">配裝＋天賦樹</a>
         <a class="nav-pill" href="./guide.html?v=2.17.1">裝備／關卡圖鑑</a>
         <a class="nav-pill" href="./talents.html">空白天賦模擬器</a>
-      </nav>
+      </nav></details>
     </div>
   </header>
 
@@ -192,24 +317,27 @@
     </section>
 
     
-    <div class="callout" style="margin-bottom:14px;border-left-color:var(--gold);background:rgba(245,196,81,.10)">
-      <strong>🆕 v2.17.1 &amp; v2.17.0 版本更新重點（2026/12/31）：</strong>
+    <div class="tabs" role="tablist" aria-label="攻略分類">
+      <button class="tab-btn active" id="tab-abyss" type="button" role="tab" aria-controls="panel-abyss" aria-selected="true" tabindex="0" data-tab="abyss">🐉 深淵湖＆無名島</button>
+      <button class="tab-btn" id="tab-squad" type="button" role="tab" aria-controls="panel-squad" aria-selected="false" tabindex="-1" data-tab="squad">🛡️ 1–5 人組隊配團</button>
+      <button class="tab-btn" id="tab-exp" type="button" role="tab" aria-controls="panel-exp" aria-selected="false" tabindex="-1" data-tab="exp">📈 練等與經驗懲罰</button>
+      <button class="tab-btn" id="tab-pets" type="button" role="tab" aria-controls="panel-pets" aria-selected="false" tabindex="-1" data-tab="pets">🐾 全寵物圖鑑</button>
+      <button class="tab-btn" id="tab-combat" type="button" role="tab" aria-controls="panel-combat" aria-selected="false" tabindex="-1" data-tab="combat">⚔️ 技能／寶石／卡片</button>
+    </div>
+    <details class="callout release-notes">
+      <summary><strong>🆕 v2.17.1 &amp; v2.17.0 版本更新重點（2026/12/31）：</strong></summary>
+      <div class="fold-body">
       ① <strong>天津跨年祭（Lv 95–99 · 無入場門檻 · 全額經驗）</strong>：到噴泉廣場或南門找神社巫女，單人擊敗火鳥 20% 出<strong>元靈武士</strong>（御守平安符 #6499 必出；組隊必出不耗御守），新增 <strong>11 張卡片＋4 隻寵物</strong>（無新裝備）；燈籠節與薑餅城雪夜祭改由節慶主持人統一開啟。
       ② <strong>卡普拉倉庫＆鐵匠技能洗鍊</strong>：自訂版支援批次存入和提出，無滿倉自動販售；鐵匠新增 <strong>10 萬點技能洗鍊</strong>（可保留原詞綴）與每頁 24 件分頁精煉不中斷。
       ③ <strong>收藏卡冊＆技能測試場</strong>：卡片頁改版為收藏卡冊，噴泉廣場新增技能測試場單測傷害；投擲長矛範圍加成只擴命中範圍並以金色光暈標示；一／二轉 %HP 改與 VIT 乘算並修正公會戰／PK 場最大 HP 公式。
-    </div>
-    <div class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="abyss">🐉 深淵湖＆無名島</button>
-      <button class="tab-btn" data-tab="squad">🛡️ 1–5 人組隊配團</button>
-      <button class="tab-btn" data-tab="exp">📈 練等與經驗懲罰</button>
-      <button class="tab-btn" data-tab="pets">🐾 全寵物圖鑑</button>
-      <button class="tab-btn" data-tab="combat">⚔️ 技能／寶石／卡片</button>
-    </div>
+      </div>
+    </details>
 
     <!-- ==================== TAB 1: ABYSS LAKE 3F ==================== -->
-    <section class="panel active" id="panel-abyss">
-      <div class="card" style="border-color:rgba(244,63,94,.42)">
-        <h2>⛩️ 天津跨年祭（v2.17.1 新活動 · Lv 95–99 · 無入場門檻 · 全額經驗！）</h2>
+    <section class="panel active" id="panel-abyss" role="tabpanel" aria-labelledby="tab-abyss">
+      <details class="card guide-fold" style="border-color:rgba(244,63,94,.42)">
+        <summary><h2>⛩️ 天津跨年祭（v2.17.1 新活動 · Lv 95–99 · 無入場門檻 · 全額經驗！）</h2></summary>
+        <div class="fold-body">
         <div class="grid-4">
           <div class="stat-box"><div class="label">小怪／頭目等級</div><div class="val" style="color:var(--gold)">Lv 95–99</div><div class="sub">小怪 95–98 · 火鳥/元靈武士 99</div></div>
           <div class="stat-box"><div class="label">經驗倍率＆Job上限</div><div class="val" style="color:var(--cyan)">4.00×</div><div class="sub">無 2% 經驗懲罰 · JobCap 100</div></div>
@@ -222,13 +350,19 @@
           <strong>⭐ A 級</strong>：<code>米糕 (#4231 盾：受小王與 MVP 傷害 -5%，物魔皆減)</code>、<code>米雅畢 (#4208 鞋：INT+3，冰箭/冰凍/霜凍/暴風雪 +6%)</code>、<code>傘妖 (#4286 甲：+1 護甲，每 10 秒擋 1 發投射物)</code>｜
           <strong>🟡 情境／趣味</strong>：<code>火鳥 (#4431 披/限1：+3% 迴避，物攻 8% Lv5 火箭)</code>、<code>火忍西怒畢 (#4230 飾：AGI+3，受物傷 5% 隱身 2 秒)</code>、<code>火焰妖 (#4215 飾：5% 點燃 3 秒)</code>、<code>天狗 (#4282 飾：吃肉 +15% 補＆+10% 移速 5 秒)</code>、<code>麻糬 (#95103 頭：LUK+3、HP+30)</code>。
         </div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card" style="border-color:rgba(245,196,81,.42)">
-        <h3>全職業卡片稽核 · 17 職業三流派</h3>
+      <details class="card guide-fold" style="border-color:rgba(245,196,81,.42)">
+        <summary><h2>⛪ 無名島修道院（v2.16.0 上修 · Lv 95–99 · 1～5 人無門檻）</h2></summary>
+        <div class="fold-body">
+        <details class="sub-fold">
+          <summary><h3>全職業卡片稽核 · 17 職業三流派</h3></summary>
+          <div class="fold-body">
         <p><strong>寶石同步：</strong>所有流派紅、黃寶石依實際專注技能及上游 main 84a447c7 的合法配方，不因裝備備用詞條換成其他技能。上游沒有對應配方時用實際主屬綠寶石；覺醒忍者、覺醒神槍手原有自訂技能寶石仍保留在背包與手動製作功能，但 NPC／雷基不自動推薦或製作。橘寶石依爆擊及範圍，藍寶石依 60% 減傷上限搭配 HP。</p>
         <p>配裝 NPC、雷基與配裝推薦頁共用新版一般卡片資料。選卡依專注技能的實際物理／魔法／混合傷害、怪物類型、角色屬性與生存需求比較；保留歐西里斯復活與遠征專屬防護。毒刃的直接傷害為 STR 系物理傷害，惡靈卡只增加中毒等持續傷害。巴風特競技場獎品及過期版不列為一般畢業裝。新版卡片為引擎數值稽核結果，並非新配置的實戰通關率。</p>
-        <h2>⛪ 無名島修道院（v2.16.0 上修 · Lv 95–99 · 1～5 人無門檻）</h2>
+          </div>
+        </details>
         <div class="grid-4">
           <div class="stat-box"><div class="label">小怪／頭目等級</div><div class="val" style="color:var(--gold)">Lv 95–99</div><div class="sub">小怪 95–98 · MVP 貝雷傑 99</div></div>
           <div class="stat-box"><div class="label">經驗倍率＆Job上限</div><div class="val" style="color:var(--cyan)">5.00×</div><div class="sub">難度 Base EXP 1.5–3× · JobCap 100</div></div>
@@ -249,10 +383,12 @@
           <strong>🟡 武器情境候選</strong>：<code>行妖術者 (#4440 武：INT+4 / 魔傷+5%)</code>（心靈震波等混合型與魔法技能納入動態比較）｜
           <strong>⚪ 不替換現行畢業卡</strong>：<code>墮落大神官 (#4441 鞋 +6% 魔傷 &lt; 哥布靈王 +10%)</code>、<code>地獄貴賓狗 (#4437 飾)</code>。
         </div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2>🐉 深淵湖地下洞穴・真實機制時間軸</h2>
+      <details class="card guide-fold" open>
+        <summary><h2>🐉 深淵湖地下洞穴・真實機制時間軸</h2></summary>
+        <div class="fold-body">
         <div class="grid-4">
           <div class="stat-box">
             <div class="label">每層小怪時間</div>
@@ -298,10 +434,12 @@
             <div class="tl-desc">全場重擊！務必靠攏隊友吃團補與光環，並保留保命減傷技（光之盾／金剛不壞／雙劍挌擋）。</div>
           </div>
         </div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2>🎯 深淵湖地下洞穴 五人團・4 大實戰黃金陣容</h2>
+      <details class="card guide-fold">
+        <summary><h2>🎯 深淵湖地下洞穴 五人團・4 大實戰黃金陣容</h2></summary>
+        <div class="fold-body">
         <div class="callout">
           <strong>鐵則：</strong>全隊<strong>只讓主坦 1 人開「坦克姿態」</strong>（傷害 -20% · 承傷 -15% · 仇恨 ×5），其他人全關！單人不帶隊友也請關閉坦克姿態。
         </div>
@@ -333,10 +471,12 @@
           <li><strong>兼顧清小怪</strong>：<span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-wiz">巫</span><span class="r r-aid">舞</span>（前 3 分鐘超快，進王房後也穩）</li>
           <li><strong>自己拉王超穩想拚純單體</strong>：<span class="r r-heal">補</span><span class="r r-hun">獵</span><span class="r r-aid">舞</span><span class="r r-sin">刺</span>（十字刺客貼王理論秒傷最高，但射程僅 92 需主坦把王定住）</li>
         </ul>
-      </div>
+        </div>
+      </details>
 
-      <div class="card" style="border-color:rgba(56,189,248,.55)">
-        <h2>🧊 v2.13.0 新增遠征：冰之洞窟（Lv 90–95 · 裝分 ≥ 730 · 4.60× 最高經驗！）</h2>
+      <details class="card guide-fold" style="border-color:rgba(56,189,248,.55)">
+        <summary><h2>🧊 v2.13.0 新增遠征：冰之洞窟（Lv 90–95 · 裝分 ≥ 730 · 4.60× 最高經驗！）</h2></summary>
+        <div class="fold-body">
         <div class="grid-4">
           <div class="stat-box"><div class="label">入場門檻</div><div class="val" style="color:var(--gold)">裝分 730+</div><div class="sub">先過烏龜島擊敗烏龜將軍</div></div>
           <div class="stat-box"><div class="label">小怪經驗倍率</div><div class="val" style="color:var(--cyan)">4.60×（最高）</div><div class="sub">Lv 90–99 終局衝等首選</div></div>
@@ -352,10 +492,12 @@
           <li><strong>蓋俄斯提卡（#4418 飾品/小王）</strong>：<code>DEX +2 / 冷卻縮減 +3%</code> ｜ <strong>小雪獸卡（#4416 飾品）</strong>：<code>INT +3</code> ｜ <strong>雪熊卡（#4216 護甲）</strong>：<code>VIT +2 / 最大 HP +60</code>。</li>
           <li><strong>公會神器（遠征／公會戰／PK 場生效）</strong>：<strong>雷神之錘 #1530</strong>（傷害 +10%）、<strong>雷神腰帶 #2629</strong>（STR/INT/DEX +15）、<strong>史雷普尼爾之靴 #2410</strong>（移速 +12% / 最大 HP +12%）、<strong>女神頸鍊 #2630</strong>（六圍各 +8）、<strong>太陽神頭盔 #5022</strong>（減傷 +10%）。</li>
         </ul>
-      </div>
+        </div>
+      </details>
 
-      <div class="card" style="border-color:rgba(52,211,153,.5)">
-        <h2>🐢 v2.10.0 新增遠征：烏龜島（Lv 84–90 · 裝分 ≥ 690 · 4.20× 經驗）</h2>
+      <details class="card guide-fold" style="border-color:rgba(52,211,153,.5)">
+        <summary><h2>🐢 v2.10.0 新增遠征：烏龜島（Lv 84–90 · 裝分 ≥ 690 · 4.20× 經驗）</h2></summary>
+        <div class="fold-body">
         <div class="grid-4">
           <div class="stat-box"><div class="label">入場門檻</div><div class="val" style="color:var(--gold)">裝分 690+</div><div class="sub">先過人面獅身像 B5 法老王</div></div>
           <div class="stat-box"><div class="label">小怪經驗倍率</div><div class="val" style="color:var(--green)">4.20×（次高）</div><div class="sub">Lv 84–90 過渡至冰之洞窟</div></div>
@@ -371,10 +513,12 @@
           <li><strong>風靈龜卡（#4246 武器/小王）</strong>：<code>STR +2 / 爆擊 +6%</code> ｜ <strong>火焰龜卡（#4331 飾品）</strong>：<code>爆擊 +4%</code>（全職業飾品暴擊第一名！）。</li>
           <li><strong>岩石龜卡（#4220 護甲）</strong>：<code>護甲 +3 / VIT +1</code> ｜ <strong>水靈龜卡（#4319 鞋子）</strong>：<code>最大 HP +100</code> ｜ <strong>果樹龜（#4311 頭）</strong>：<code>護甲 +2</code> ｜ <strong>單眼蟲（#4315 甲）</strong>：<code>INT +2 / HP +40</code>。</li>
         </ul>
-      </div>
+        </div>
+      </details>
 
-      <div class="card" style="border-color:rgba(251,191,36,.45)">
-        <h2>🏛️ v2.9.0 新增遠征：人面獅身像 地下 5 樓（Lv 76–84 · 裝分 ≥ 650）</h2>
+      <details class="card guide-fold" style="border-color:rgba(251,191,36,.45)">
+        <summary><h2>🏛️ v2.9.0 新增遠征：人面獅身像 地下 5 樓（Lv 76–84 · 裝分 ≥ 650）</h2></summary>
+        <div class="fold-body">
         <div class="grid-4">
           <div class="stat-box"><div class="label">入場門檻</div><div class="val" style="color:var(--gold)">裝分 650+</div><div class="sub">先過古城監獄 2F 艾斯恩魔女</div></div>
           <div class="stat-box"><div class="label">職業經驗上限</div><div class="val" style="color:var(--cyan)">Job Cap 100</div><div class="sub">覺醒拳聖／悟靈衝 100 必刷</div></div>
@@ -397,11 +541,13 @@
           <li><strong>深淵湖噩夢難度</strong>：頭目會<strong>瞬移到仇恨最高者身邊</strong>、龍蛋一次孵 3 隻；隊員名牌與頭像外圈現在會以<strong>紅色標示仇恨目標</strong>，主坦務必開姿態吸穩！</li>
           <li><strong>位移技能自動施放開關</strong>：暗影步、背刺、衝鋒攻擊等 7 招位移技可關閉自動施放（<strong>電腦按 F 或點技能圖示，手機長按圖示</strong>），避免打王亂衝進吐息或太陽神光！</li>
         </ul>
-      </div>
+        </div>
+      </details>
 
-      <div class="card" style="border-color:rgba(56,189,248,.4)">
-        <h2>⚔️ T4 高難關卡 ＆ 百人世界王・Boss 必躲招式與門檻速查</h2>
-        <div class="table-wrap">
+      <details class="card guide-fold" style="border-color:rgba(56,189,248,.4)">
+        <summary><h2>⚔️ T4 高難關卡 ＆ 百人世界王・Boss 必躲招式與門檻速查</h2></summary>
+        <div class="fold-body">
+        <div class="table-wrap" role="region" aria-label="攻略表格，可水平捲動" tabindex="0">
           <table>
             <thead>
               <tr>
@@ -469,34 +615,36 @@
             </tbody>
           </table>
         </div>
-      </div>
+        </div>
+      </details>
     </section>
 
     <!-- ==================== TAB 2: VIRTUAL SQUAD ==================== -->
-    <section class="panel" id="panel-squad">
+    <section class="panel" id="panel-squad" role="tabpanel" aria-labelledby="tab-squad">
       <div class="card">
         <h2>🎛️ 互動配隊速查器（選你的職業、流派與人數）</h2>
         <div class="picker-row">
           <label for="jobSel" style="font-size:13px;color:var(--muted);font-weight:700;">你的職業：</label>
           <select id="jobSel"></select>
           <div class="chip-group" id="modeChips">
-            <button type="button" class="chip-btn active" data-m="clear">通關推圖</button>
-            <button type="button" class="chip-btn" data-m="boss">極限打王MVP</button>
-            <button type="button" class="chip-btn" data-m="raid">特殊副本（深淵湖地下洞穴）</button>
+            <button type="button" class="chip-btn active" aria-pressed="true" data-m="clear">通關推圖</button>
+            <button type="button" class="chip-btn" aria-pressed="false" data-m="boss">極限打王MVP</button>
+            <button type="button" class="chip-btn" aria-pressed="false" data-m="raid">特殊副本（深淵湖地下洞穴）</button>
           </div>
           <div class="chip-group" id="sizeChips">
-            <button type="button" class="chip-btn" data-n="2">2 人團</button>
-            <button type="button" class="chip-btn" data-n="3">3 人團</button>
-            <button type="button" class="chip-btn" data-n="4">4 人團</button>
-            <button type="button" class="chip-btn active" data-n="5">5 人團</button>
+            <button type="button" class="chip-btn" aria-pressed="false" data-n="2">2 人團</button>
+            <button type="button" class="chip-btn" aria-pressed="false" data-n="3">3 人團</button>
+            <button type="button" class="chip-btn" aria-pressed="false" data-n="4">4 人團</button>
+            <button type="button" class="chip-btn active" aria-pressed="true" data-n="5">5 人團</button>
           </div>
         </div>
-        <div class="result-box" id="pickerResult"></div>
+        <div class="result-box" id="pickerResult" aria-live="polite"></div>
       </div>
 
-      <div class="card">
-        <h2>📋 17 職業 × 3 大流派 1–5 人完整配隊表（依序取前 1–4 位即為 2–5 人團）</h2>
-        <div class="tbl-wrap">
+      <details class="card guide-fold">
+        <summary><h2>📋 17 職業 × 3 大流派 1–5 人完整配隊表（依序取前 1–4 位即為 2–5 人團）</h2></summary>
+        <div class="fold-body">
+        <div class="tbl-wrap" role="region" aria-label="攻略表格，可水平捲動" tabindex="0">
           <table>
             <thead>
               <tr>
@@ -518,11 +666,13 @@
           <span><span class="r r-wiz">巫</span> 超魔導師・主攻擊手</span>
           <span><span class="r r-sin">刺</span> 十字刺客・主攻擊手</span>
         </div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2>🛡️ 1–5 人大型遠征職責分工與團隊配合原則</h2>
-        <div class="tbl-wrap">
+      <details class="card guide-fold">
+        <summary><h2>🛡️ 1–5 人大型遠征職責分工與團隊配合原則</h2></summary>
+        <div class="fold-body">
+        <div class="tbl-wrap" role="region" aria-label="攻略表格，可水平捲動" tabindex="0">
           <table>
             <thead>
               <tr><th>團隊定位</th><th>推薦代表職業</th><th>核心職責與實戰要點</th></tr>
@@ -556,11 +706,12 @@
             </tbody>
           </table>
         </div>
-      </div>
+        </div>
+      </details>
     </section>
 
     <!-- ==================== TAB 3: EXP PENALTY ==================== -->
-    <section class="panel" id="panel-exp">
+    <section class="panel" id="panel-exp" role="tabpanel" aria-labelledby="tab-exp">
       <div class="card">
         <h2>📈 經驗等級懲罰機制（v2.17.1 引擎公式實測）</h2>
         <div class="grid-2">
@@ -579,11 +730,13 @@
           <strong>⚠️ 活動關卡經驗陷阱（洛陽元宵燈會／薑餅城聖誕慶典）：</strong>這兩張活動圖的引擎設定 <code>charExp = 0.02</code>，角色 Base/Job 經驗只有 <strong>2%</strong>，專門刷活動卡與扭蛋用，千萬別拿來練等！
         </div>
 
-        <h3>🗺️ 全關卡最佳練等區間＆經驗懲罰速查表（v2.17.1 完整對照）</h3>
+        <details class="sub-fold">
+          <summary><h3>🗺️ 全關卡最佳練等區間＆經驗懲罰速查表（v2.17.1 完整對照）</h3></summary>
+          <div class="fold-body">
         <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">
           💡 判讀方式：<strong>「Base 開始懲罰」</strong>列顯示「部分低等小怪開始折半」→「<strong>全小怪折半（該換圖）</strong>」的門檻。越級打高等圖（Base Lv 低於表列下限）完全 100% 滿額！
         </p>
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" aria-label="攻略表格，可水平捲動" tabindex="0">
           <table>
             <thead>
               <tr>
@@ -626,18 +779,25 @@
           </table>
         </div>
 
-        <h3>⚡ 效率練等 4 個實戰原則</h3>
+          </div>
+        </details>
+
+        <details class="sub-fold">
+          <summary><h3>⚡ 效率練等 4 個實戰原則</h3></summary>
+          <div class="fold-body">
         <ul class="clean">
           <li><strong>永遠挑「怪物最高等級 ≥ 你目前 Base Lv」的最高圖</strong>：越級打怪完全無懲罰！只要隊伍扛得住，直接跳級打<strong>深淵湖地下洞穴（無裝分門檻、3.65× 小怪經驗、敗北保留掉落）</strong>或<strong>夢羅克金字塔（全怪 Lv 44、2.25×）</strong>升級速度比同級圖快數十倍。</li>
           <li><strong>一轉 / 二轉衝 Job 50 別卡低階圖</strong>：一轉衝 Job 50 刷<strong>斐揚洞穴（Job Cap 49）</strong>；二轉衝 Job 50 刷<strong>古城（Job Cap 50）</strong>；進階二轉＆覺醒拳聖／悟靈士直接進任一 <strong>T4 圖或深淵湖（Job Cap 100）</strong>一路吃滿！</li>
           <li><strong>Base Lv 90–99 終局衝等路線（v2.16.0 更新）</strong>：<strong>Lv 90–95</strong> 首選<strong>冰之洞窟</strong>（小怪 Lv 90–94、<code>4.60×</code> 最高倍率＋單人 500% 怪海速刷）；<strong>Lv 95–99</strong> 可轉戰新大型遠征<strong>無名島修道院</strong>（小怪 Lv 95–98、MVP 貝雷傑 Lv 99、<code>5.00×</code> 且難度再乘 1.5–3× Base EXP、無裝分門檻），全程無全怪折半懲罰直衝 99 滿等光環！</li>
           <li><strong>多人組隊分工刷高等圖</strong>：主坦開坦克姿態拉怪、神官顧全隊血線、範圍職清怪＋遠程職打王，搭配 <a href="./guide.html?v=2.17.1#stages">關卡與掉落圖鑑 ↗</a> 即時查看各關最新等級與掉落。</li>
         </ul>
+          </div>
+        </details>
       </div>
     </section>
 
     <!-- ==================== TAB 4: FULL PET CATALOG ==================== -->
-    <section class="panel" id="panel-pets">
+    <section class="panel" id="panel-pets" role="tabpanel" aria-labelledby="tab-pets">
       <div class="card">
         <h2>🐾 全 37 隻寵物完整圖鑑（v2.17.1 引擎實算：忠誠 1.0× vs 飾品滿配 1.5×）</h2>
         <div class="callout green" style="margin-bottom:12px">
@@ -645,14 +805,14 @@
           所以<strong>哥布靈首領（+7.5% 傷）</strong>、<strong>土波利（+6% 傷）</strong>、<strong>波波利（-4.5% 受傷）</strong>戴上飾品後，單項數值反而贏過無飾品的 MVP 寵！
         </div>
         <div class="picker-row" style="margin-bottom:12px">
-          <input type="search" id="petSearch" placeholder="🔍 搜尋寵物名稱、效果（例：傷害、冷卻、護甲、HP、減傷）或掉落關卡" style="flex:1;min-width:220px;background:#0f172a;color:var(--txt);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:14px">
+          <input type="search" id="petSearch" aria-label="搜尋寵物" placeholder="🔍 搜尋寵物名稱、效果（例：傷害、冷卻、護甲、HP、減傷）或掉落關卡" style="flex:1;min-width:220px;background:#0f172a;color:var(--txt);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:14px">
           <div class="size-chips" id="petFilterChips">
-            <button class="chip-btn active" data-pf="all">全部 37 隻</button>
-            <button class="chip-btn" data-pf="acc">可戴飾品 1.5×</button>
-            <button class="chip-btn" data-pf="noacc">無飾品／進化／王寵</button>
+            <button type="button" class="chip-btn active" aria-pressed="true" data-pf="all">全部 37 隻</button>
+            <button type="button" class="chip-btn" aria-pressed="false" data-pf="acc">可戴飾品 1.5×</button>
+            <button type="button" class="chip-btn" aria-pressed="false" data-pf="noacc">無飾品／進化／王寵</button>
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" aria-label="攻略表格，可水平捲動" tabindex="0">
           <table>
             <thead>
               <tr>
@@ -670,7 +830,7 @@
     </section>
 
     <!-- ==================== TAB 5: COMBAT & BUILD TIPS ==================== -->
-    <section class="panel" id="panel-combat">
+    <section class="panel" id="panel-combat" role="tabpanel" aria-labelledby="tab-combat">
       <div class="card" style="border-color:rgba(56,189,248,.45)">
         <h2>🎯 三大流派實戰定位（v2.17.1 全 51 套實測配裝核心邏輯）</h2>
         <div class="grid-2">
@@ -699,8 +859,9 @@
         </div>
       </div>
 
-      <div class="card">
-        <h2>⚔️ RO 倖存者 v2.17.1 實戰通關 6 大核心心法</h2>
+      <details class="card guide-fold">
+        <summary><h2>⚔️ RO 倖存者 v2.17.1 實戰通關 6 大核心心法</h2></summary>
+        <div class="fold-body">
         <div class="grid-2">
           <div class="stat-box" style="border-color:rgba(245,196,81,.45)">
             <div class="label">心法 0 · 技能封印 ＋ 關卡專注 ＋ 大型遠征累積選卡</div>
@@ -747,11 +908,16 @@
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </details>
     </section>
   </main>
 
   <script>
+    const tipsRelated=document.querySelector(".tips-related"), tipsSmall=matchMedia("(max-width:720px)");
+    const resizeRelated=()=>tipsRelated.open=!tipsSmall.matches;
+    resizeRelated();tipsSmall.addEventListener("change",resizeRelated);
+    document.addEventListener("click",event=>{if(tipsSmall.matches&&tipsRelated.open&&!tipsRelated.contains(event.target))tipsRelated.open=false;});
     const BADGE = {
       "聖": '<span class="r r-tank" title="聖殿十字軍・坦克（開姿態）">聖</span>',
       "補": '<span class="r r-heal" title="神官・奶媽">補</span>',
@@ -795,12 +961,14 @@
 
     // Tabs (with URL hash support e.g. #exp)
     function activateTab(tabId) {
-      const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+      const btn = [...document.querySelectorAll(".tab-btn")].find(b => b.dataset.tab === tabId);
       const panel = document.getElementById("panel-" + tabId);
       if (!btn || !panel) return;
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        b.classList.remove("active"); b.setAttribute("aria-selected", "false"); b.tabIndex = -1;
+      });
       document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-      btn.classList.add("active");
+      btn.classList.add("active"); btn.setAttribute("aria-selected", "true"); btn.tabIndex = 0;
       panel.classList.add("active");
     }
     document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -808,6 +976,15 @@
         activateTab(btn.dataset.tab);
         history.replaceState(null, "", "#" + btn.dataset.tab);
       });
+    });
+    document.querySelector(".tabs").addEventListener("keydown", event => {
+      const tabs = [...document.querySelectorAll(".tab-btn")], i = tabs.indexOf(event.target);
+      if (i < 0) return;
+      const next = event.key === "ArrowRight" ? (i + 1) % tabs.length
+        : event.key === "ArrowLeft" ? (i + tabs.length - 1) % tabs.length
+        : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault(); tabs[next].focus(); tabs[next].click();
     });
     if (location.hash) activateTab(location.hash.slice(1));
     window.addEventListener("hashchange", () => { if (location.hash) activateTab(location.hash.slice(1)); });
@@ -851,16 +1028,16 @@
     sel.addEventListener("change", updatePicker);
     document.querySelectorAll("#modeChips .chip-btn").forEach(b => {
       b.addEventListener("click", () => {
-        document.querySelectorAll("#modeChips .chip-btn").forEach(x => x.classList.remove("active"));
-        b.classList.add("active");
+        document.querySelectorAll("#modeChips .chip-btn").forEach(x => { x.classList.remove("active"); x.setAttribute("aria-pressed","false"); });
+        b.classList.add("active"); b.setAttribute("aria-pressed","true");
         curM = b.dataset.m;
         updatePicker();
       });
     });
     document.querySelectorAll("#sizeChips .chip-btn").forEach(b => {
       b.addEventListener("click", () => {
-        document.querySelectorAll("#sizeChips .chip-btn").forEach(x => x.classList.remove("active"));
-        b.classList.add("active");
+        document.querySelectorAll("#sizeChips .chip-btn").forEach(x => { x.classList.remove("active"); x.setAttribute("aria-pressed","false"); });
+        b.classList.add("active"); b.setAttribute("aria-pressed","true");
         curN = Number(b.dataset.n);
         updatePicker();
       });
@@ -924,12 +1101,14 @@
         <td><strong style="color:var(--gold)">${p.max}</strong></td>
         <td style="font-size:13px;color:var(--muted)">${p.src}</td>
       </tr>`).join("") || '<tr><td colspan="5" style="text-align:center;color:var(--muted)">找不到符合的寵物</td></tr>';
+      const labels = [...petBody.closest("table").querySelectorAll("th")].map(th => th.textContent.trim());
+      petBody.querySelectorAll("tr").forEach(tr => [...tr.cells].forEach((td,i) => { if (td.colSpan === 1) td.dataset.label = labels[i] || ""; }));
     }
     if (petSearch) petSearch.addEventListener("input", renderPets);
     document.querySelectorAll("#petFilterChips .chip-btn").forEach(b => {
       b.addEventListener("click", () => {
-        document.querySelectorAll("#petFilterChips .chip-btn").forEach(x => x.classList.remove("active"));
-        b.classList.add("active");
+        document.querySelectorAll("#petFilterChips .chip-btn").forEach(x => { x.classList.remove("active"); x.setAttribute("aria-pressed","false"); });
+        b.classList.add("active"); b.setAttribute("aria-pressed","true");
         petFilter = b.dataset.pf;
         renderPets();
       });
