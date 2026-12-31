@@ -5,3 +5,6 @@
 - One personal victory draw uses upstream defaultLoot / worldBossLastHitItem odds; reward ID is selected for the actual chosen boss. Original participation egg / gear rule applies once. No rank reward, and no victory loot on timeout / death. Standard existing game collection / save path and custom loot filters, no new save schema or external API.
 - Online south-gate remains 900 game seconds and its server rules unchanged. Separate test-only synthetic characters exercise both maps, actual phase brains, rewards and existing settlement.
 - On upstream update, preserve the local MVP integration in build/main and standalone-world-boss.js; run local-mvp.test and local-mvp-browser plus upstream world boss / deployment checks. Add no copied boss data: the upstream registry is the single source of truth.
+
+- A successful local MVP boss kill awards a fixed 150,000 Base EXP once, without changing normal mob, Job EXP or online boss formulas.
+- The local MVP detail links to the existing shared virtual teammate roster. Choose 1–5 total (up to 4 virtual members). The existing actor AI, stats, survival and roles are reused, including actual damage to the personal boss; online hunts still prohibit virtual teammates. This does not increase boss health, duplicate rewards or add a new save format.
