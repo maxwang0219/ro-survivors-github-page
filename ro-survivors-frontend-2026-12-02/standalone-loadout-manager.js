@@ -3713,7 +3713,7 @@ export function finishLocalFlowLearning(game,hero,won,ctx){
     managed:()=>flow.managed&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
     manualChanged:()=>!flow.managed,
     choose:(h,_,samples,allowed)=>chooseLocalCardTrial({...ctx,session:game._m7Q},h,flow,samples,allowed),
-  },{enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});
+  },{storage:ctx.learningStorage,deferDone:!!ctx.learningStorage,enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});
 }
 function renderLocalLearning(host,id,node){
   const box=node(host,"details");

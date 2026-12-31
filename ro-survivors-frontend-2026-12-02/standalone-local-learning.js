@@ -199,10 +199,10 @@ function result(d,t,status){
 }
 // Called once from the ordinary game settlement, immediately before its existing
 // character/stash save. No extra save, cloud checkpoint, gear issue, craft or API.
-export function settleLocalLearning(game,hero,won,api,{storage,enabled=true}={}){
+export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,deferDone=false}={}){
   const run=runs.get(game);
   if(!run||run.id!==hero?.id||run.done||!game._m7Q)return null;
-  run.done=true;
+  if(!deferDone)run.done=true;
   const d=read(storage),r=sample(game,won);
   const obsolete=d.trials[hero.id];
   if(fixedRaidAccessoryTrial(obsolete)){

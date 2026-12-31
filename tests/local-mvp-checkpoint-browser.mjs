@@ -15,7 +15,7 @@ window.__auditMvp={
   async ordinary(){await Zi(this.hero()||this.make(),undefined,{...An,bank:1,pace:1},"prontera");return W},
   checkpoint:()=>Ts(true),saved:()=>Ah("mvp-checkpoint-fixture"),stash:()=>Pt(),
   finish:(win,quit)=>Pc(win,quit),progress(c){let exp=c.exp;for(let i=1;i<c.level;i++)exp+=Zr(i);return exp},
-  async resume(){const c=this.hero(),save=this.saved();await Zi(c,save,save.difficulty,save.stage);return W},flush:()=>ds.flush?.()
+  async resume(){const c=this.hero(),save=this.saved();await Zi(c,save,save.difficulty,save.stage);return W},flush:()=>outfitStorage.flush()
 };
 `;
 const browser=await chromium.launch({headless:true,...process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:"chrome"},args:["--enable-unsafe-swiftshader"]});
@@ -94,7 +94,12 @@ try{
     return {earned,first,repeatExp:t.progress(t.hero())-base-first.exp,repeatCard:(t.stash().cards[4121]||0)-account-first.card,reward:r.lastHitReward,over:r.over(),saved:!!t.saved()};
   });
   assert.deepEqual(victory,{earned:150000,first:{exp:150000,card:1},repeatExp:0,repeatCard:0,reward:4121,over:"defeated",saved:false});
-  console.log(JSON.stringify({mvpNoCheckpoint:result,ordinary,retreat,victory}));
+  const unrelatedPage=await open();
+  await unrelatedPage.evaluate(async()=>{const t=window.__auditMvp,w=await t.ordinary();await w.world3d.whenReady();w.state="playing";w.collect({kind:"card",ref:4115,quality:6},undefined,true);t.checkpoint();await t.flush();});
+  await unrelatedPage.reload({waitUntil:"domcontentloaded"});await ready(unrelatedPage);
+  const unrelated=await unrelatedPage.evaluate(async()=>{const t=window.__auditMvp,old=t.saved();await t.begin("phreeoni");const w=t.world();await w.world3d.whenReady();w.collect({kind:"card",ref:4115,quality:6},undefined,true);await t.finish(false,true);await t.flush();return {saved:JSON.stringify(old)===JSON.stringify(t.saved()),cards:t.stash().cards[4115]||0}});
+  assert.deepEqual(unrelated,{saved:true,cards:1});await unrelatedPage.context().close();
+  console.log(JSON.stringify({mvpNoCheckpoint:result,ordinary,retreat,victory,unrelated}));
 } finally{
   for(const ctx of contexts)await ctx.close().catch(()=>{});
   await browser.close();

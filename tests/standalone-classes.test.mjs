@@ -69,6 +69,8 @@ function fixture({ standalone = true } = {}) {
     YI() {}, hB() {}, SI() {}, wa: () => ({}), z_() {}, $o: (n) => n, hk: (n) => n,
     pt: {},
     W: null, Ht: null, Js: false, Ot: null, We: [], Ou: "mvp_arena",
+    pendingBattleSettlements:new WeakMap(),structuredClone,localMvpLayout:()=>({}),
+    async completeAtomicBattle(game,original,draft,data,saleExclusions){const result=context.applySettlementDraft(draft,data,saleExclusions);Object.assign(original,draft);writes.push(structuredClone(original));return result},
     td() {}, Wf() {}, Tw() {}, bT() {}, ID: () => null, DC() {},
     // These settle wins; the death-only Revive offer is covered in standalone-revive-perk.test.mjs.
     standaloneReviveOffer: () => false,
@@ -216,15 +218,15 @@ function endingRun(jobExp = 400) {
   };
 }
 
-test("the first castle promotion does not award the old run's Job EXP to the new job", () => {
+test("the first castle promotion does not award the old run's Job EXP to the new job", async () => {
   const { context } = fixture();
   context.Ht = hero();
   context.W = endingRun();
   context.pt.prt_castle = { story: true, bosses: [{ id: "castle-fixture" }] };
   let result;
-  const realRecordResult = context.Rw;
-  context.Rw = (character, data) => { result = data; return realRecordResult(character, data); };
-  context.Pc(true);
+  const complete=context.completeAtomicBattle;
+  context.completeAtomicBattle=(game,original,draft,data,...rest)=>{result=data;return complete(game,original,draft,data,...rest)};
+  await context.Pc(true);
   assert.equal(context.Ht.job, "knight");
   assert.equal(result.jobExp, 0);
   assert.equal(context.Ht.jobLevel, 1);
@@ -232,12 +234,12 @@ test("the first castle promotion does not award the old run's Job EXP to the new
   assert.equal(context.Ht.record.runs, 1);
 });
 
-test("subsequent runs still award Job EXP to the same promoted character", () => {
+test("subsequent runs still award Job EXP to the same promoted character", async () => {
   const { context } = fixture();
   context.Ht = context.BI(hero("swordsman", "knight"));
   context.W = endingRun(60);
   context.pt.prt_castle = { story: true, bosses: [{ id: "castle-fixture" }] };
-  context.Pc(true);
+  await context.Pc(true);
   assert.equal(context.Ht.job, "knight");
   assert.ok(context.Ht.jobLevel > 1);
   assert.equal(context.Ht.record.runs, 1);

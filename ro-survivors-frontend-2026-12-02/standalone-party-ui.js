@@ -388,9 +388,9 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     const back=()=>{confirming=false;if(destroyed)return;opened=true;render();};
     showDialog(uiText("放棄進度"),`<div class="standalone-party"><p>${uiText("確定放棄 ")}<strong>${escape(run.stage)}</strong>${uiText("（")}${clock(run.time)} · Lv ${escape(run.level)}${uiText("）這一局？")}</p><p class="party-note">${uiText("會立即結算當時獲得的經驗與掉落，這一局無法再繼續。")}</p></div>`,[
       {label:uiText("取消"),run:back},
-      {label:uiText("放棄並結算"),primary:true,run:()=>{
+      {label:uiText("放棄並結算"),primary:true,run:async()=>{
         let result=null;
-        try{result=abandonRun();}catch{error=uiText("無法放棄這一局，請稍後再試。");return back();}
+        try{result=await abandonRun();}catch{error=uiText("無法放棄這一局，請稍後再試。");return back();}
         error="";
         notice=result?uiText("已放棄並結算：Base EXP +{0}、Job EXP +{1}，掉落已存入角色。", result.exp, result.jobExp):uiText("已放棄未完成的戰鬥。");
         if(client&&room?.phase==="lobby")client.setProfile(profile(queueMode(),queueRules()));

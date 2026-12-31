@@ -1,5 +1,6 @@
 import {BAG, mergeBagChanges, readBagChanges, remainingBagChanges} from "./bag-changes.js";
 import {bindLegacySlot, slotPrefix} from "./save-slots.js";
+import {validateSettlementEffects,replaySettlementEffects} from "./settlement-effects.js";
 
 // Only portable progress moves. Auth, sync markers, preferences and session
 // data belong to other subsystems, even if they share an account prefix.
@@ -20,7 +21,10 @@ function prefixOf(key) {
 // Internal metadata shares the slot transaction and revision. Keep it out
 // of keys(), portable saves, cloud digests and legacy localStorage migration.
 const journalSuffix = ":bag-changes.v1";
+const settlementSuffix = ":settlement-effects.v1";
+export const settlementEffectsKey=accountKey=>accountKey+settlementSuffix;
 function writePrefix(key) {
+  if(key.endsWith(settlementSuffix)){const account=key.slice(0,-settlementSuffix.length),prefix=prefixOf(account);return prefix!==null&&account===prefix+BAG?prefix:null}
   return prefixOf(key.endsWith(journalSuffix) ? key.slice(0, -journalSuffix.length) : key);
 }
 
@@ -232,7 +236,8 @@ class ProgressStorage extends EventTarget {
   }
 
   // Changes the game already shows but the disk does not have yet.
-  get unsaved() { return this.#pending.size > 0 || this.#replacing; }
+  get hasSettlementEffects() { return [...this.#records.keys()].some(key=>key.endsWith(settlementSuffix)); }
+  get unsaved() { return this.#pending.size > 0 || this.#replacing || this.hasSettlementEffects; }
   get state() { return this.#state; }
 
   // This must be installed synchronously, before the first IDB callback.
@@ -283,6 +288,21 @@ class ProgressStorage extends EventTarget {
   // Reserve only the paired records during flush + strict IDB replacement.
   // Ordinary edits to other keys remain queued by replace().
   #outfitKeys;
+  #drainingEffects;
+  async drainSettlementEffects(){
+    if(this.#drainingEffects)return this.#drainingEffects;
+    if(!this.hasSettlementEffects)return;
+    const job=(async()=>{
+      for(const [key,value] of [...this.#records]){
+        if(!key.endsWith(settlementSuffix))continue;
+        const rows=validateSettlementEffects(JSON.parse(value));
+        replaySettlementEffects(rows,localStorage);
+        await this.commitLoadout(new Map([[key,null]]),()=>this.getItem(key)===value,[key]);
+      }
+    })();
+    this.#drainingEffects=job;
+    try{await job;if(!this.unsaved){this.#notice?.remove();this.#notice=null;this.#stateChanged("saved")}}catch(error){this.#notice??=warning(false);this.#stateChanged("failed");throw error}finally{if(this.#drainingEffects===job)this.#drainingEffects=null}
+  }
   async commitLoadout(changes, check, keys) {
     if (this.#outfitKeys || this.#replacing) throw new Error("另一筆存檔進行中");
     this.#outfitKeys = new Set(keys);
@@ -396,6 +416,8 @@ class ProgressStorage extends EventTarget {
   // Imports and cloud restores must not become visible until durable. Return
   // any transaction error to the existing backup and confirmation flow.
   async replace(changes, check) {
+    if(this.hasSettlementEffects&&[...changes].some(([key,value])=>!key.endsWith(settlementSuffix)||value!==null))
+      throw Error("Finish pending settlement effects before replacing progress");
     await this.flush();
     if (!check()) throw new Error("Local progress changed before restore");
     if (!changes.size) return;
@@ -404,8 +426,9 @@ class ProgressStorage extends EventTarget {
     // an import or restore, even when switching back to the same account.
     changes = new Map(changes);
     for (const key of [...changes.keys()]) {
-      const prefix = prefixOf(key);
+      const prefix = key.endsWith(settlementSuffix)?writePrefix(key):prefixOf(key);
       if (prefix === null) throw new Error("Invalid progress key");
+      if(key.endsWith(settlementSuffix)&&changes.get(key)!==null)validateSettlementEffects(JSON.parse(changes.get(key)));
       if (key === prefix + BAG) changes.set(key + journalSuffix, null);
     }
     this.#replacing = true;
@@ -423,7 +446,7 @@ class ProgressStorage extends EventTarget {
       this.#writing = null;
       this.#replacing = false;
       if (this.#pending.size) this.flush().catch(() => {});
-      else this.#stateChanged(applied ? "saved" : "idle");
+      else this.#stateChanged(applied ? (this.hasSettlementEffects?"saving":"saved") : "idle");
     }
   }
 }
@@ -450,7 +473,8 @@ async function initialize() {
       await restoreSplitBags(progress,split,decodeLocal,encodeLocal);
     }
     notice?.remove();
-    const flush = () => progress.flush().catch(() => {});
+    try{await progress.drainSettlementEffects()}catch(error){console.warn("Pending settlement effects",error)}
+    const flush = () => progress.drainSettlementEffects().then(()=>progress.flush()).catch(() => {});
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", flush);
     return progress;
@@ -479,7 +503,7 @@ export async function progressSaved(storage = progressStorage, limit = 10000) {
   let timer;
   try {
     return await Promise.race([
-      storage.flush().then(() => !storage.unsaved),
+      Promise.resolve(storage.drainSettlementEffects?.()).then(()=>storage.flush()).then(() => !storage.unsaved),
       new Promise(resolve => { timer = setTimeout(resolve, limit, false); }),
     ]);
   } catch {
