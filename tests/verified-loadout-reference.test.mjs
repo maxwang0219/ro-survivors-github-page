@@ -126,3 +126,38 @@ test("Lord Knight swords use 1138 and boss variants use two-handed 1477",()=>{
     if(key.startsWith("lord_knight/boss")){assert.ok(!row.gear.shield);assert.equal(row.direct,9);}
   }
 });
+
+test("all 48 raid defaults and alternatives exactly copy both clear accessory card sockets", async()=>{
+  const {copyClearRaidAccessories,canCopyRaidAccessories,hasCopiedRaidAccessories}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const all={...data,...globalThis.RO_VERIFIED_ALTERNATIVES};
+  const raids=Object.entries(all).filter(([key])=>key.includes("/raid/"));
+  assert.equal(raids.length,48);
+  for(const [key,row] of raids){
+    const job={id:key.split("/")[0]},clear=data[job.id+"/clear"].gear;
+    const prior={acc1:[4144,4384],acc2:[4225,4225],armor:[4386,4419]};
+    const expected=copyClearRaidAccessories(job,"raid",prior);
+    for(const slot of ["acc1","acc2"]){
+      assert.deepEqual(row.gear[slot].cards,clear[slot].cards,key);
+      assert.deepEqual(row.gear[slot].cardNames,clear[slot].cardNames,key);
+      assert.deepEqual(expected[slot],clear[slot].cards,key);
+      assert.notEqual(expected[slot],clear[slot].cards,key);
+    }
+    assert.deepEqual(expected.armor,prior.armor);
+    assert.equal(copyClearRaidAccessories(job,"boss",prior),prior);
+    const inv=[{uid:"one",cards:[null,null]},{uid:"two",cards:[null,null]}],hero={inventory:inv,equipped:{acc1:"one",acc2:"two"},cards:{}};
+    const registry={};for(const id of [...expected.acc1,...expected.acc2]){registry[id]={compound:"accessory"};hero.cards[id]=(hero.cards[id]||0)+1;}
+    const ctx={cardsRegistry:registry};
+    assert.equal(canCopyRaidAccessories(ctx,hero,expected),true,key);
+    hero.cards[expected.acc1[0]]--;
+    assert.equal(canCopyRaidAccessories(ctx,hero,expected),false,key+" missing stock");
+    hero.cards[expected.acc1[0]]++;
+    inv[0].locked=true;
+    assert.equal(canCopyRaidAccessories(ctx,hero,expected),false,key+" lock");
+    delete inv[0].locked;
+    inv[0].cards=expected.acc1.slice();inv[1].cards=expected.acc2.slice();hero.cards={};
+    assert.equal(canCopyRaidAccessories(ctx,hero,expected),true,key+" reuse existing");
+    assert.equal(hasCopiedRaidAccessories(hero,job),true,key);
+    inv[1].cards[0]=null;
+    assert.equal(hasCopiedRaidAccessories(hero,job),false,key);
+  }
+});

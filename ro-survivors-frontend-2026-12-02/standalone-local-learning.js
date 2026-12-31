@@ -89,13 +89,15 @@ export function localPartyConfigKey(config){
     (config?.members||[]).slice(0,Math.max(0,(config?.enabled?config.count:1)-1)).map(m=>[m.job,m.role,!!m.stance,m.kit??"auto",!!m.manualKit])]);
 }
 export function hasLocalPending(id,storage){return !!read(storage).trials[id]}
+// Raid accessory slots are governed by the class clear-card policy.
+const fixedRaidAccessoryTrial=t=>t?.mode==="raid"&&(t.slot==="acc1"||t.slot==="acc2");
 export function holdLocalTrial(hero,session,stage,diff,storage,config="",ruleset=""){
   if(!hero?.id||!session?.plan)return false;
   const d=read(storage),trial=d.trials[hero.id];
   // Only the exact same character, socket, configuration and encounter is held.
-  if(trial?.config===config&&trial.ruleset===ruleset&&!trial.blocked&&matches(hero,trial,session.plan,diff,stage))return true;
+  if(!fixedRaidAccessoryTrial(trial)&&trial?.config===config&&trial.ruleset===ruleset&&!trial.blocked&&matches(hero,trial,session.plan,diff,stage))return true;
   // Preserve a locally proven winner only for the same exact build/encounter.
-  const champion=d.results.find(r=>r.id===hero.id&&r.status==="accept"&&Date.now()-r.at<7*864e5&&
+  const champion=d.results.find(r=>!fixedRaidAccessoryTrial(r)&&r.id===hero.id&&r.status==="accept"&&Date.now()-r.at<7*864e5&&
     r.config===config&&r.ruleset===ruleset&&matches(hero,r,session.plan,diff,stage)&&currentCard(hero,r)===r.b);
   return !!d.settings[hero.id]&&!!champion;
 }
@@ -105,7 +107,7 @@ export function localAcceptedCard(hero,mode,stage,plan,config,storage,ruleset=""
   if(!hero?.id||!stage||!plan)return null;
   const d=read(storage);
   if(!d.settings[hero.id])return null;
-  return d.results.find(r=>r.id===hero.id&&r.status==="accept"&&r.mode===mode&&r.stage===stage&&
+  return d.results.find(r=>!fixedRaidAccessoryTrial(r)&&r.id===hero.id&&r.status==="accept"&&r.mode===mode&&r.stage===stage&&
     r.control===planKey(plan,{},stage)&&r.config===config&&r.ruleset===ruleset&&Date.now()-r.at<7*864e5&&
     heroKey(hero,r)===r.anchor&&currentCard(hero,r)===r.b)??null;
 }
@@ -198,6 +200,12 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true}={})
   if(!run||run.id!==hero?.id||run.done||!game._m7Q)return null;
   run.done=true;
   const d=read(storage),r=sample(game,won);
+  const obsolete=d.trials[hero.id];
+  if(fixedRaidAccessoryTrial(obsolete)){
+    // Do not restore a legacy socket into a newly fixed raid configuration.
+    // The ordinary managed loadout pass reconciles the cards from owned stock.
+    result(d,obsolete,"cancelled");delete d.trials[hero.id];write(d,storage);
+  }
   if(!r){
     const t=d.trials[hero.id];
     if(t&&run.trial===t.id&&run.variant==="B"&&matches(hero,t,game._m7Q.plan,game.difficulty,game.stageId)){

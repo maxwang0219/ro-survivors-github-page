@@ -22,6 +22,16 @@ import {
   syncSquadConfig,
 } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 
+function raidAccessoryFixture(job,inventory){
+  const gear=globalThis.RO_VERIFIED_LOADOUTS[job.id+"/clear"].gear;
+  const registry={4386:{compound:"armor"}};
+  for(const slot of ["acc1","acc2"]){
+    const item=inventory.find(x=>x.uid==="valid-"+slot);
+    item.cards=gear[slot].cards.slice();
+    for(const id of item.cards)registry[id]={compound:"accessory"};
+  }
+  return registry;
+}
 function matchingGear(job, mode) {
   const spec = job.modes[mode];
   const inventory = [];
@@ -398,7 +408,7 @@ test("applyBuiltInLoadout caps talents to jobLevel and preserves prerequisites f
     hero,
     isOwner: false,
     itemsRegistry: fixture.itemsRegistry,
-    cardsRegistry: {4386:{compound:"armor"}},
+    cardsRegistry: raidAccessoryFixture(ninja,fixture.inventory),
     talentsRegistry,
     equipItem: (h, uid, slot) => { h.equipped[slot] = uid; },
     unequipHolder: () => false,
@@ -651,7 +661,7 @@ test("all published skill slots, NPC gear and training resume use the same IDs",
       const item=fixture.inventory.find(candidate=>candidate.uid==="valid-weapon");
       item.jewels=["original"];
       const hero={id,job:job.baseJob,inventory:fixture.inventory,cards:{},talents:{},level:99,jobLevel:70};
-      const ctx={storage,hero,isOwner:true,...(job.id==="assassin_cross"&&mode==="raid"?{raidVariant:0,confirmedHands:0,raidWeapon:"katar"}:{}),itemsRegistry:fixture.itemsRegistry,cardsRegistry:mode==="raid"?{4386:{compound:"armor"}}:{},
+      const ctx={storage,hero,isOwner:true,...(job.id==="assassin_cross"&&mode==="raid"?{raidVariant:0,confirmedHands:0,raidWeapon:"katar"}:{}),itemsRegistry:fixture.itemsRegistry,cardsRegistry:mode==="raid"?raidAccessoryFixture(job,fixture.inventory):{},
         talentsRegistry:{},lineage:()=>[job.baseJob],specializationLimit:()=>2,talentSelection:()=>[],
         activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),unequipHolder:()=>null,
         equipItem:(h,k,s)=>h.equipped[s]=k,loadoutJeweler,readAccount:()=>({jewels:{},dust:100,kafra:1000}),saveCharacterWithStash(){},
@@ -982,7 +992,7 @@ test("Gunslinger raid resolves equally refined duplicate gear to Tracking withou
     if(!both)inventory.shift();
     inventory.unshift(backup);
     const hero={id:"gun",job:"gunslinger",inventory,cards:{},talents:{},level:99,jobLevel:100,equipped:{}};
-    const ctx={hero,itemsRegistry,cardsRegistry:{4386:{compound:"armor"}},talentsRegistry:{},lineage:()=>[job.baseJob],
+    const ctx={hero,itemsRegistry,cardsRegistry:raidAccessoryFixture(job,inventory),talentsRegistry:{},lineage:()=>[job.baseJob],
       specializationLimit:()=>2,talentSelection:()=>[],activeAdvancedTalents:()=>new Set(),
       validateTalents:()=>({}),unequipHolder:()=>null,equipItem:(h,k,s)=>h.equipped[s]=k,
       readAccount:()=>({jewels:{}}),saveCharacterWithStash(){},jewelHoles:()=>0,cardName:String};

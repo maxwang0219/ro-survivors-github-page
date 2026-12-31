@@ -1523,7 +1523,40 @@ export function balancedCooldown(before,after){
   return after.haste>before.haste && after.output>before.output*1.001 &&
     after.hit>=before.hit*.95 && after.life>=before.life*.95 && after.value>before.value;
 }
-function planCards(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
+// The user's raid policy uses the same four accessory cards as the
+// current clear reference, independently of raid skill, weapon or variant.
+export function copyClearRaidAccessories(job,mode,cards){
+  const gear=mode==="raid"&&VERIFIED_LOADOUTS[job?.id+"/clear"]?.gear;
+  if(!gear||!cards)return cards;
+  return {...cards,acc1:gear.acc1.cards.slice(),acc2:gear.acc2.cards.slice()};
+}
+export function hasCopiedRaidAccessories(target,job){
+  const desired=copyClearRaidAccessories(job,"raid",{});
+  return ["acc1","acc2"].every(slot=>JSON.stringify(target.inventory?.find(x=>x.uid===target.equipped?.[slot])?.cards)===JSON.stringify(desired[slot]));
+}
+export function canCopyRaidAccessories(ctx,target,desired,previous={}){
+  const pool={...target.cards}, seen=new Set(), slots=["acc1","acc2"];
+  for(const slot of slots){
+    const uid=target.equipped?.[slot],item=target.inventory?.find(x=>x.uid===uid);
+    if(!item||item.cards?.length!==desired[slot]?.length)return false;
+    if((item.locked||item.cardLocked||item.socketLocked)&&JSON.stringify(item.cards)!==JSON.stringify(desired[slot]))return false;
+    if(desired[slot].some(id=>ctx.cardsRegistry?.[id]?.compound!=="accessory"))return false;
+    for(const ref of [uid,previous[slot]]){
+      if(!ref||seen.has(ref))continue;
+      const old=target.inventory.find(x=>x.uid===ref);
+      if(!old||ref!==uid&&(old.locked||old.cardLocked||old.socketLocked||ctx.unequipHolder?.(target,ref)))continue;
+      seen.add(ref);
+      for(const id of old.cards||[])if(id)pool[id]=(pool[id]||0)+1;
+    }
+  }
+  for(const slot of slots)for(const id of desired[slot])if(!(pool[id]>0))return false;else pool[id]--;
+  return true;
+}
+function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly=false){
+  const planned=planCardsAdaptive(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
+  return copyClearRaidAccessories(job,mode,planned);
+}
+function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
   if(requireOsiris(ctx))spec={...spec,cards:fixedOsirisCards(spec.cards)};
   const timingKit=accessoryTiming(ctx,spec);
   if(!timingKit.cast)spec={...spec,cards:attackAccessories(spec.cards)};
@@ -3391,6 +3424,7 @@ export function chooseLocalCardTrial(ctx,hero,flow,samples,allowed=()=>true){
   if(!initial)return null;
   let best=initial.value+.01,proposal=null,checked=0;
   for(const slot of localReviewSlots){
+    if(mode==="raid"&&(slot==="acc1"||slot==="acc2"))continue;
     const uid=hero.equipped?.[slot],index=hero.inventory?.findIndex(x=>x.uid===uid),item=hero.inventory?.[index];
     if(!item||item.locked||item.cardLocked||item.socketLocked)continue;
     for(let i=0;i<(item.cards?.length||0);i++){
@@ -3910,6 +3944,17 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   if(requireOsiris(ctx)&&plan.acc1?.length){
     Object.assign(plan,fixedOsirisCards(plan));
   }
+  if(mode==="raid"&&VERIFIED_LOADOUTS[job.id+"/clear"]){
+    const required=copyClearRaidAccessories(job,mode,plan);
+    if(!canCopyRaidAccessories(ctx,draft,required)){
+      if(meta)meta.note="缺少通關推圖飾品卡片、卡槽不足或飾品已鎖定，保留原配裝";
+      return false;
+    }
+    for(const slot of ["acc1","acc2"]){
+      plan[slot]=required[slot];
+      if(JSON.stringify(items[slot].cards)!==JSON.stringify(plan[slot]))requiredAccessorySlots.add(slot);
+    }
+  }
   for(const [slot,item] of Object.entries(items)){
     if(!allowCards&&!requiredAccessorySlots.has(slot)&&!(mode==="raid"&&slot==="armor"&&item.cards[0]!==4386))continue;
     for(const [i,id] of (plan[slot]||[]).entries()){
@@ -3939,7 +3984,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     if(items.weapon?.cards.includes(4625))notes.push("時間支配者 ×1 · 魔法輸出");
     if(items.shield?.cards.some(id=>shieldPool.includes(id)))notes.push("盾卡依怪群、物理／魔法及 60% 減傷上限評估");
     if(mode==="clear"||mode==="raid")notes.push((ctx.raidTier===3?"噩夢攻擊優先 · ":"")+"頭飾六洞與橘寶石 · "+(history?.waveSlow?"清怪變慢，加強範圍":history?.style==="防禦"?"比較生存收益":"比較爆擊與施放頻率"));
-    if(mode!=="boss"&&items.acc1&&items.acc2)notes.push("飾品四洞 · "+(waveRanged(spec.skill,ctx.skillRegistry?.[spec.skill]?.tags)?"遠程物理":"爆擊與傷害")+" · "+(desired.acc2?.[0]?.includes(".area.")?"冷卻＋範圍":desired.acc1?.[0]?.startsWith("y.")?"主攻冷卻":"屬性寶石"));
+    if(mode!=="boss"&&items.acc1&&items.acc2)notes.push(mode==="raid"?"飾品四洞 · 沿用通關推圖": "飾品四洞 · "+(waveRanged(spec.skill,ctx.skillRegistry?.[spec.skill]?.tags)?"遠程物理":"爆擊與傷害")+" · "+(desired.acc2?.[0]?.includes(".area.")?"冷卻＋範圍":desired.acc1?.[0]?.startsWith("y.")?"主攻冷卻":"屬性寶石"));
     if(mode!=="boss"&&items.weapon)notes.push((spec.cards.shield?.length===4?"雙刀八洞":"武器四洞")+" · "+(history?.waveSlow?"加強清群":history?.rx?.[1]+history?.rx?.[2]>=2?"比較頭目壓力":"依主攻、範圍與爆擊評估"));
     if(notes.length)meta.note+=" · "+notes.join("、");
   }
@@ -4067,6 +4112,11 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       if(meta)meta.note=error.message;return false;
     }
     if(meta){meta.spec=final;const verifiedNote=describeVerifiedResult(draft,final,ctx.session?.plan);if(verifiedNote)meta.note+=" · "+verifiedNote;}
+  }
+  if(mode==="raid"&&VERIFIED_LOADOUTS[job.id+"/clear"]&&!hasCopiedRaidAccessories(draft,job)){
+    if(beforePlan&&ctx.session?.plan){Object.assign(ctx.session.plan,beforePlan);ctx.session.flowLast=beforeFlowLast}
+    if(meta)meta.note="通關推圖飾品卡片未完整套用，取消本次自動換裝";
+    return false;
   }
   if(requireOsiris(ctx)&&!hasFixedOsiris(draft)){
     if(beforePlan&&ctx.session?.plan){Object.assign(ctx.session.plan,beforePlan);ctx.session.flowLast=beforeFlowLast}
@@ -4347,6 +4397,9 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   };
 
   const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);
+  if(mode==="raid"&&VERIFIED_LOADOUTS[jobEntry.id+"/clear"]&&!ctx.preview&&
+     !canCopyRaidAccessories(ctx,target,planned,previous))
+    throw Error("缺少通關推圖飾品卡片、卡槽不足或飾品已鎖定，已保留原配裝。");
   if(mode==="raid"){
     const armor=target.inventory.find(item=>item.uid===target.equipped.armor);
     if((!ctx.preview||armor)&&(!armor?.cards?.length||ctx.cardsRegistry?.[4386]?.compound!=="armor"))throw Error("特殊副本護甲需要可用的迪塔勒泰晤勒斯卡槽，已取消換裝。");
@@ -4553,6 +4606,8 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   if(reviewedGear)cardNote+=" · "+reviewedGear;
   restoreVerifiedGemPlacement(ctx,target,jobEntry,mode,spec,history,stashJewels);
   if(mode==="raid"&&!ctx.preview&&!fixedRaidArmor(target))throw Error("特殊副本護甲第一孔需要迪塔勒泰晤勒斯卡片（#4386），已取消換裝。");
+  if(mode==="raid"&&!ctx.preview&&VERIFIED_LOADOUTS[jobEntry.id+"/clear"]&&!hasCopiedRaidAccessories(target,jobEntry))
+    throw Error("通關推圖飾品卡片未完整套用，已保留原配裝。");
   if(requireOsiris(ctx)&&!ctx.preview&&!hasFixedOsiris(target))throw Error("飾品1第一孔必備俄塞里斯卡片（#4144），未能裝上，已取消換裝。");
   if(linked&&!ctx.preview)verifyKit(ctx,target,spec);
   if(!ctx.preview)ctx.stagePet?.(target);
@@ -6497,6 +6552,7 @@ export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   let selected=c&&result?compatibleWaveKit(ctx,c,job.id,mode,result,actual):result;
   if(selected?.cards&&!accessoryTiming(ctx,selected).cast)selected={...selected,cards:attackAccessories(selected.cards)};
   if(selected&&requireOsiris(ctx))selected={...selected,cards:fixedOsirisCards(selected.cards)};
+  if(selected?.cards&&mode==="raid")selected={...selected,cards:copyClearRaidAccessories(job,mode,selected.cards)};
   return selected&&ctx.skillJewels?.lookup?alignFocusJewels(ctx,actual?c:null,selected,mode):selected;
 }
 

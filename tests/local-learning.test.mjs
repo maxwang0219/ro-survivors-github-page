@@ -146,3 +146,19 @@ test("real integration uses existing settlement save and does not expand cloud p
   assert.doesNotMatch(profile,/ro\.device\.ai-learning/);
   assert.doesNotMatch(local,/fetch\(|notifyCloudCheckpoint\(|saveCharacterWithStash\(/);
 });
+
+test("legacy raid accessory experiment no longer holds or overwrites the fixed policy",()=>{
+  const h=hero(),s=storage();setLocalTrialEnabled(h.id,true,s);
+  for(let n=1;n<=3;n++)exercise(h,s,{},api,n);
+  assert.equal(card(h),4419);
+  const raw=JSON.parse(s.getItem(LOCAL_LEARNING_KEY));
+  const trial=raw.trials[h.id];
+  trial.mode="raid";trial.slot="acc1";
+  s.setItem(LOCAL_LEARNING_KEY,JSON.stringify(raw));
+  assert.equal(holdLocalTrial(h,{plan},plan.stage,diff,s,party),false);
+  const snapshot=structuredClone(h);
+  exercise(h,s,{},api,4);
+  assert.deepEqual(h,snapshot);
+  assert.equal(localLearningSummary(h.id,s).trial,null);
+  assert.equal(localLearningSummary(h.id,s).results[0].status,"cancelled");
+});
