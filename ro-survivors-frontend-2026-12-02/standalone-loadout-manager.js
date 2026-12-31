@@ -398,7 +398,7 @@ export function waveBodyPolicy(mode,job,history,stage,party){
   if(!["clear","raid"].includes(mode)||job==="paladin")return null;
   const n=history?.n||0, trained=n>=3&&(!stage||!history.stage||history.stage===stage);
   const risk=trained&&(history.style==="防禦"||Math.max(history.deaths||0,history.revives||0)>=n*.5);
-  const stable=trained&&!risk&&!history.deaths&&!history.revives;
+  const stable=trained&&history.survivalEvidence!==false&&!risk&&!history.deaths&&!history.revives;
   const slow=trained&&!!history.waveSlow;
   const support=party?.members?.some(m=>["heal","tank","cover"].includes(m.role));
   return {risk,stable,slow,guard:risk?(stage==="abyss_03"?4099:4299):0,
@@ -1051,7 +1051,7 @@ export function scoringProfile(mode,config,history){
   const front=has("tank")||party.members.some(m=>m.stance);
   const mitigation=(front?.12:0)+(has("heal")?.11:has("reserve")?.055:0)+(has("cover")?.06:0);
   const team=1;
-  const defence=history?.style==="防禦",stable=history?.style==="攻擊";
+  const defence=history?.style==="防禦",stable=history?.style==="攻擊"&&history.survivalEvidence!==false;
   const risk=defence?Math.min(.75,.33+.25*(history.deaths||0)/Math.max(1,history.n||0)):0;
   const life=mode==='boss'?0:b.life*(1+team*((party.tank?.32:0)-mitigation))*(stable?.72:1)+risk;
   const area=b.area*(1+team*((front?.06:0)-(has("strike")?.05:0)));
@@ -1287,7 +1287,8 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
       group.revives=(group.revives||0)+(Number.isFinite(r.revives)?Math.max(0,r.revives):0);
       if(r.seconds>=30&&Number.isFinite(r.kills)&&r.kills>=0)(group.recent??=[]).push(r);
     }
-    if(group.n<5)group.stableFive=(group.stableFive??true)&&!!r.win&&r.deaths===0&&r.revives===0;
+    if(Number.isSafeInteger(r.shieldMiss)&&r.shieldMiss>=0)group.shieldMiss=(group.shieldMiss||0)+r.shieldMiss;
+    if(group.n<5)group.observedStableFive=(group.observedStableFive??true)&&!!r.win&&r.deaths===0&&r.revives===0&&r.shieldMiss===0;
     group.n++;group.deaths+=r.deaths;group.wins+=Number(!!r.win);
     if(Number.isFinite(r.seconds)&&r.seconds>0){
       for(const k of ["seconds","kills","control","meat"])if(Number.isFinite(r[k])&&r[k]>0)group[k]=(group[k]||0)+r[k];
@@ -1299,7 +1300,11 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
     }
   }
   return [...groups.values()].map(g=>{
-    g.stableFive=g.n>=5&&!!g.stableFive;
+    // Stage/party summaries span changing gear, skills and runtime versions.
+    // Retain observations, but only exact local A/B context proves survival.
+    g.observedStableFive=g.n>=5&&!!g.observedStableFive;
+    g.survivalEvidence=false;
+    g.stableFive=false;
     if(g.recent){
       const a=g.recent.slice(0,6);
       const median=rows=>rows.map(r=>r.seconds).sort((x,y)=>x-y)[1];
@@ -1307,8 +1312,8 @@ export function cardHistory(ctx, hero, job, mode, variant=raidHands(hero)??0) {
         a.every(r=>r.win)&&median(a.slice(0,3))>1.15*median(a.slice(3)));
       delete g.recent;
     }
-    const style=g.n<3?"均衡":g.deaths/g.n>=.5?"防禦":g.n>=5&&g.deaths/g.n<=.1&&g.wins===g.n?"攻擊":"均衡";
-    return {...g,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style+(g.rx?" · "+raidReason(g.rx):"")};
+    const style=g.n<3?"均衡":g.deaths/g.n>=.5||g.shieldMiss>0?"防禦":g.n>=5&&g.deaths/g.n<=.1&&g.wins===g.n?"攻擊":"均衡";
+    return {...g,style,label:g.title+" · "+g.n+" 場死亡 "+g.deaths+" 次 · "+style+" · 歷史樣本未核實同配置、不可據此減防"+(g.rx?" · "+raidReason(g.rx):"")};
   });
 }
 function selectedHistory(ctx,hero,job,mode){
@@ -1443,7 +1448,11 @@ export function martyrBase(focus,hp){
 }
 export function gunnerShoes(mode,history,worn,stock,refine,ranged){
   if(!Array.isArray(worn)||worn.length!==2||worn.some(id=>id!==4319&&id!==4160))return worn;
-  const safe=history?.n>=5&&(history.stableFive??(history.wins===history.n&&history.deaths===0&&history.revives===0));
+  const safe=history?.survivalEvidence===true&&history.n>=5&&history.stableFive===true&&
+    history.wins===history.n&&history.deaths===0&&history.revives===0&&history.shieldMiss===0;
+  // An unproven clean history cannot remove an HP card; likewise do not
+  // replace an already worn valid pair just because exact evidence is absent.
+  if(mode==="clear"&&history?.survivalEvidence!==true&&!(history?.n>=3&&(history.deaths>0||history.revives>0||history.shieldMiss>0)))return worn;
   const attack=mode==="clear"&&safe&&ranged&&refine>=9;
   const desired=attack?[4160,4319]:[4319,4319];
   if(attack&&worn.includes(4160)&&worn.includes(4319))return worn;
@@ -1455,7 +1464,7 @@ function gunnerPair(job,mode,spec){
   return job==="gunslinger"&&mode!=="boss"&&shoes?.length===2&&shoes.every(id=>id===4319);
 }
 export function amatsuPolicy(registry,focus,skills,mode,history,bossWeight){
-  const stable=history?.n>=5&&history.wins===history.n&&!history.deaths&&!history.revives;
+  const stable=history?.n>=5&&history.survivalEvidence!==false&&history.wins===history.n&&!history.deaths&&!history.revives;
   const risk=history?.n>=3&&(history.deaths>0||history.revives>0||history.style==="防禦");
   const known=new Set([focus,...(skills||[])]);
   const measured=history?.n>=3&&history.damage instanceof Map&&[...known].some(k=>history.damage.get(k)>0);
@@ -1835,7 +1844,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
   const ranged=mode!=="boss"&&tags.length?waveRanged(focus,tags):!magic&&!hybrid&&!tags.includes("melee")&&job.id!=="star_gladiator"&&
     (tags.includes("physical")||(!tags.length&&spec.primaryStats.includes("dex")));
   const power=(mode!=="boss"?spec.wavePower??skillPower(ctx,focus):skillPower(ctx,focus))??(hybrid?"powerHybrid":magic?"powerMagic":ranged?"powerRanged":"powerMelee");
-  const defend=mode!=="raid"&&history?.style==="防禦",attack=mode==="raid"||history?.style==="攻擊";
+  const defend=mode!=="raid"&&history?.style==="防禦",attack=mode==="raid"||history?.style==="攻擊"&&history.survivalEvidence!==false;
   const profile=waveHeadProfile(ctx,mode,spec,scoringProfile(mode,activeParty(target,mode,ctx),history),history);
   const abbey=abbeyContext(ctx,mode==="boss"&&!(history?.n>=3)?{...spec,skillIds:[focus]}:spec,mode,history,profile);
   const physicalShare=power==="powerHybrid"?.5:power==="powerMagic"?0:1;
@@ -2872,7 +2881,7 @@ function outfitRules(spec,mode,job,profile,history){
     ?[2678,2679,2616]:[2678,2679],"傷害、冷卻與有效爆擊");
   const risk=history?.style==="防禦"||history?.deaths>0;
   const support=profile.party?.members?.some(x=>["tank","heal","cover","reserve"].includes(x.role));
-  const safe=!risk&&(history?.style==="攻擊"||support);
+  const safe=!risk&&(history?.style==="攻擊"&&history.survivalEvidence!==false||support);
   if(mode!=="boss"){
     const reason=risk?"近期死亡，提高生存權重":safe?"隊伍支援或穩定通關":"依單人及隊伍生存需求";
     const fur=(mode==="raid"&&risk)||["lord_knight","paladin","high_priest"].includes(job);

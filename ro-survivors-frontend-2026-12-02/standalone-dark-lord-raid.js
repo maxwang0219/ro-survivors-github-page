@@ -47,6 +47,7 @@ export class DarkLordRaid {
     this.pending = 0;
     this.taunt = "";
     this.hitId = 0;
+    this.teamShieldMiss = 0; // telemetry also covers a solo Leiji run
     this.state = {
       time:0, target:0, forced:0, until:0, shout:0, heavy:8, wave:15, barrier:22,
       shield:0, expires:0, stun:0, cast:"", at:0, victim:0,
@@ -211,7 +212,7 @@ export class DarkLordRaid {
     }
   }
   finishShield(success) {
-    if(!success&&this.game?._m7Q&&this.game.soloSquad)this.teamShieldMiss=(this.teamShieldMiss||0)+1;
+    if(!success&&this.game?._m7Q)this.teamShieldMiss=(this.teamShieldMiss||0)+1;
     const s = this.state;
     s.shield = 0;
     s.stun = success ? s.time + 5 : 0;

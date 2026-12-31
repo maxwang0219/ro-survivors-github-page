@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {fileURLToPath} from "node:url";
 const repo=fileURLToPath(new URL("../",import.meta.url));
-const server=spawn("python3",["serve_local.py","--no-browser","--port","0"],{cwd:repo});
+const server=spawn(process.env.RO_MVP_PYTHON||"python3",["serve_local.py","--no-browser","--port","0"],{cwd:repo});
 const url=await new Promise((resolve,reject)=>{
   let buf="";const timer=setTimeout(()=>reject(Error("server unavailable")),15000);
   server.stdout.on("data",chunk=>{buf+=chunk;const m=buf.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(timer);resolve(m[0])}});
@@ -26,7 +26,8 @@ window.__localLearningTest={
     if(!st(id)){
       let c={...OI("assassin"),id,name:"本機學習測試",slot:0,job:"assassin",look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:99,jobLevel:100,stats:{str:99,agi:45,vit:50,int:20,dex:20,luk:30},inventory:[],cards:{4047:4,4419:3},equipped:{}};
       c.advancedJob=glastAdvancement(c)?.id;
-      io(c);c=st(id);c.cards={4047:4,4419:3};
+      // Synthetic stock covers native legal alternatives; the scorer chooses the candidate.
+      io(c);c=st(id);c.cards=Object.fromEntries(Object.entries(Zt).filter(([id,card])=>Number(id)!==4001&&card.compound==="armor"&&!card.uniquePerCharacter).map(([id])=>[id,4]));
       planTalents({talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE},j,"clear",c);
       // Real game items, legal equipped slots and card registry; all cards are already owned.
       for(const slot of ["weapon","shield","armor"]){
@@ -43,8 +44,9 @@ window.__localLearningTest={
     return {job:resolveLoadoutJobId(h),stats:h.stats,level:h.level,jobLevel:h.jobLevel,skills:ids,cards:h.inventory.find(i=>i.uid===h.equipped.armor).cards,stock:h.cards};
   },
   async start(round){
-    cl();Gt.hide();Es.ticker.stop();const h=st(this.id);
-    await Zi(h,undefined,this.diff,"prontera");
+    // Isolated test context owns the synthetic run; no remote account is used.
+    cl();Gt.hide();Es.ticker.stop();$uP0Q=true;const h=st(this.id);
+    await Zi(h,undefined,this.diff,"prontera");$uP0Q=true;
     $uP5Q(W,{id:this.id,round,plan:structuredClone(this.plan),difficulty:{...this.diff}});
     if(!W._m7Q)throw Error("no native Leiji session");
     W.state="playing";
@@ -71,7 +73,7 @@ window.__localLearningTest={
 `;
   const context=await browser.newContext({viewport:{width:390,height:844},locale:"zh-TW",isMobile:true,hasTouch:true,serviceWorkers:"block"});
   await context.addInitScript(()=>{window.__localWrites=[];const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.__localWrites.push(k);return original.call(this,k,v)};});
-  const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="warning"&&/本機校準/.test(m.text()))console.log("warning",m.text())});
+  const page=await context.newPage(); await page.route("**/*",r=>r.request().url().startsWith(url)?r.continue():r.abort());const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="warning"&&/本機校準/.test(m.text()))console.log("warning",m.text())});
   await page.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"text/javascript",body:main+hook}));
   await page.goto(url,{waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__localLearningTest&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
   const setup=await page.evaluate(()=>window.__localLearningTest.init());console.log("setup",JSON.stringify(setup));assert.equal(setup.job,"assassin_cross");

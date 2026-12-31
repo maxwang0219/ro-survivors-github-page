@@ -890,7 +890,7 @@ export function buildSignature(character){
   for(let i=0;i<payload.length;i++){hash^=payload.charCodeAt(i);hash=Math.imul(hash,16777619)}
   return (hash>>>0).toString(16).padStart(8,"0");
 }
-export function realRun(game,hero,win,api,points=0){
+export function realRun(game,hero,win,api,points){
   const sums=[];
   for(const [key,map] of game.dmgLog||[]){
     const value=[...map.values()].reduce((a,b)=>a+b,0);
@@ -930,18 +930,27 @@ export function realRun(game,hero,win,api,points=0){
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
   }
   if(row.auto&&row.mode==="raid"&&game.raidLosses&&trainingLearningEnabled())row.rx=game.raidLosses.slice(0,6);
+  if(row.auto){
+    // XP, sales and real battle duration are valid for solo and team runs.
+    // Missing measurements aren't zeros and mustn't distort efficiency.
+    const measuredCount=(field,value)=>{
+      if(Number.isFinite(value)&&value>=0&&Number.isSafeInteger(Math.round(value)))row[field]=Math.round(value);
+    };
+    measuredCount("baseXP",game.charExp?.base);
+    measuredCount("salePoints",points);
+    const elapsed=Number.isFinite(game.teamStarted)&&game.teamStarted>0?Date.now()-game.teamStarted:NaN;
+    if(elapsed>=0)measuredCount("elapsed",Math.max(1,elapsed/1000));
+    if(!game.raid)row.shieldMiss=0;
+    else if(Number.isSafeInteger(game.raid.teamShieldMiss)&&game.raid.teamShieldMiss>=0)row.shieldMiss=game.raid.teamShieldMiss;
+    if(!row.cardDifficulty)row.cardDifficulty=game.difficulty?.raid!=null?"副本等級 "+game.difficulty.raid:game.raid?"固定":game.difficulty?.easy===1?"簡單":"普通";
+  }
   if(row.auto&&game.soloSquad?.members?.length){
     const {job,mode}=teamFlow(hero),cfg=readPref("squad."+hero.id,null);
     if(job){row.job=job.id;row.mode=mode}
     row.teamMode=teamStrategy(cfg);
     row.kitLog=game.soloSquad.members.map(m=>[m.job,m.role,m.build?.kit||"auto",m.falls||0,Math.round(m.dealt||0),Math.round(m.healed||0),m.crits||0,m.avoided||0,m.resets||0]);
     row.allyDown=game.soloSquad.members.reduce((n,m)=>n+(m.falls||0),0);
-    row.shieldMiss=game.raid?.teamShieldMiss||0;
     row.mvpSeconds=Math.round(game.teamBossTime||0);
-    row.baseXP=Math.max(0,Math.round(game.charExp?.base||0));
-    row.salePoints=Math.max(0,Math.round(points||0));
-    if(game.teamStarted)row.elapsed=Math.max(1,Math.round((Date.now()-game.teamStarted)/1000));
-    if(!row.cardDifficulty)row.cardDifficulty=game.difficulty?.raid!=null?"副本等級 "+game.difficulty.raid:game.raid?"固定":game.difficulty?.easy===1?"簡單":"普通";
   }
   if(row.auto){
     const key=row.job+"/"+row.mode;
@@ -1032,7 +1041,7 @@ function analytics(hero,api){
   craftRow.append(craft,document.createTextNode(" 雷基缺石時自動製作傳說寶石（本機）"));
   craft.onchange=()=>{if(!writePref("autoLegendary",craft.checked))craft.checked=!craft.checked};
   note(body,"連戰時優先用庫存，缺石時按商人單價逐次扣粉塵與卡普拉點，直到傳說或材料不足，可能用盡材料。非傳說成品及舊石回背包，無法補齊則保留原石。");
-  note(body,"需開啟實戰校準並套用內建流派。同關卡、難度與隊伍人數累積 3 場後，常死亡偏防禦，至少 5 場全勝且很少死亡偏攻擊。卡片只用現有庫存。");
+  note(body,"需開啟實戰校準並套用內建流派。同關卡、難度與隊伍的歷史紀錄供分析；反覆死亡可提醒防禦，但不同配裝或規則的無死亡紀錄不能證明可減少防禦。只有本機同配置校準驗證後才試換防禦卡片。卡片只用現有庫存。");
   note(body,"校準用來比較各流派實際通關率、DPS 和速度，不會自動替換裝備或技能。每角色最多保留最近 30 場，合併到既有雲端自訂資料中。");
   btn(body,"清除這個角色的校準紀錄",()=>{
     if(!confirm("清除這個角色的實戰校準資料？原有實戰分析數值會保留。"))return;

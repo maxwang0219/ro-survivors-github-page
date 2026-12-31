@@ -136,14 +136,17 @@ function sample(game,won){
     Number.isInteger(session.reviveCount)?session.reviveCount:null;
   if(revives===null||revives<0||revives>100)return null; // unknown is not zero
   const deaths=Math.max(revives+Number(!!game.player?.dead),int(game.deaths??game.deathCount,100));
+  const shield=game.raid?game.raid.teamShieldMiss:0;
+  if(!Number.isSafeInteger(shield)||shield<0||shield>100)return null; // unknown is not zero
   return {win:Number(won),time:int(game.time,86400),dps:int(total/Math.max(1,game.time)),kills:int(game.kills),
-    deaths,revives,shield:int(game.raid?.teamShieldMiss,100),loss:(game.raidLosses||[]).slice(0,6).map(v=>int(v,100)),
+    deaths,revives,shield,loss:(game.raidLosses||[]).slice(0,6).map(v=>int(v,100)),
     top:sums.slice(0,4).map(([id,n])=>[id,total?Math.round(n/total*100):0])};
 }
 const avg=(a,k)=>a.reduce((n,r)=>n+num(r[k]),0)/Math.max(1,a.length);
 function median(rows,k){const values=rows.map(r=>num(r[k])).sort((a,b)=>a-b);return values.length?values[Math.floor(values.length/2)]:0}
 export function compareLocalTrials(a,b,mode){
   if(a.length<MIN_RUNS||b.length<MIN_RUNS)return "more";
+  if([...a,...b].some(r=>!Number.isSafeInteger(r.shield)||r.shield<0||r.shield>100))return "more";
   const win=avg(b,"win")-avg(a,"win"),death=avg(b,"deaths")-avg(a,"deaths"),revive=avg(b,"revives")-avg(a,"revives"),shield=avg(b,"shield")-avg(a,"shield");
   if(win<0||death>0||revive>0||shield>0)return "reject";
   if(win>0||death<0||revive<0||shield<0)return "accept";

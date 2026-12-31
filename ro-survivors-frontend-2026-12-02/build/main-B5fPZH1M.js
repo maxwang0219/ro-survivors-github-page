@@ -764,7 +764,7 @@ const flowEquipmentCatalog=()=>cachedFlowEquipment??=[...new Set(We.filter(t=>t.
   [...t.monsters,...t.minis.map(o=>o.id),t.mvp.id].flatMap(o=>(qi[o]??[]).map(i=>i.id))
 ))].filter(i=>Ae[i]?.slot&&!Ae[i].starter);
 const flowWeaponRules={
-  learningRuleset:()=>String(EV.commit||"")+"-equipment-focus-v1",
+  learningRuleset:()=>String(EV.commit||"")+"-equipment-focus-v2-shield-telemetry",
   canUseWeapon:Ao,twoHand:Vo,equipmentCatalog:flowEquipmentCatalog,
   weaponCatalog:()=>cachedFlowWeapons??=flowEquipmentCatalog().filter(i=>Ae[i]?.slot==="weapon")
 };

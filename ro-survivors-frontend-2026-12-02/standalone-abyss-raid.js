@@ -56,7 +56,7 @@ export class AbyssRaid extends DarkLordRaid {
     return super.damage(amount, id, source);
   }
   finishShield(success) {
-    if(!success&&this.game?._m7Q&&this.game.soloSquad)this.teamShieldMiss=(this.teamShieldMiss||0)+1;
+    if(!success&&this.game?._m7Q)this.teamShieldMiss=(this.teamShieldMiss||0)+1;
     const s = this.state;
     s.shield = 0;
     s.stun = success ? s.time + SHIELD.stun : 0;

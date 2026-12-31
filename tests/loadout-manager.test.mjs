@@ -2328,7 +2328,7 @@ test("Amatsu: attribute damage by native tags, observed shares and survival cons
 test("Phase two: melee hit sources, HP-scaled Martyr and single Firelock recovery",async()=>{
   const {amatsuShares,gunnerShoes,martyrBase,amatsuPolicy}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
   const reg={acid_terror:{tags:["melee","physical","projectile"]},call_homunculus:{tags:["orbit","melee","physical"]}};
-  const history={n:5,wins:5,deaths:0,revives:0,damage:new Map([["acid_terror",100],["call_homunculus",300]])};
+  const history={n:5,wins:5,deaths:0,revives:0,shieldMiss:0,survivalEvidence:true,stableFive:true,damage:new Map([["acid_terror",100],["call_homunculus",300]])};
   for(const skill of Object.keys(reg))assert.equal(amatsuShares(reg,skill),"melee");
   assert.equal(amatsuShares({acid_terror:{tags:["magic"]}},"acid_terror"),null);
   assert.equal(amatsuPolicy(reg,"acid_terror",Object.keys(reg),"boss",history,1).melee,1);
