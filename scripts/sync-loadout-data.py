@@ -551,8 +551,10 @@ def main():
                     "squad": squad_for(jid, "raid", builds_squad),
                 }
                 abbey = raid_abbey[jid]
-                if any(abbey.get(k) != rj.get(k) for k in ("base", "weapon", "shield", "head", "acc", "redJewelSkill", "yellowJewels", "skillGemPreset", "orangePreset", "blueDrCount")):
+                if any(abbey.get(k) != rj.get(k) for k in ("base", "weapon", "shield", "head", "acc", "redJewelSkill", "yellowJewels", "skillGemPreset", "orangePreset")):
                     raise ValueError(f"Review new Abbey gear/skill differences: {jid}")
+                if abbey.get("blueDrCount") != rj.get("blueDrCount") and abbey.get("blueDrCount") != 0:
+                    raise ValueError(f"Review new Abbey jewels: {jid}")
                 abbey_cards = cards_from_builds(jid, "raid", two_hand, abbey, card_names, card_map, cards_for(jid, "raid", two_hand))
                 if abbey_cards != entry["modes"][mode]["cards"] or gear_from_builds(abbey, fb_gear, two_hand) != entry["modes"][mode]["gear"]:
                     raise ValueError(f"Invalid Abbey cards or gear: {jid}")
@@ -697,13 +699,15 @@ def main():
                     spec.setdefault("testedJewels", {})[slot] = pair
             count = source_build.get("blueDrCount")
             if count is not None:
-                if count not in (1, 2, 3, 4):
+                if count not in (0, 1, 2, 3, 4):
                     raise ValueError(f"Invalid blue jewel count for {jid}/{mode}")
                 key = "recommendedJewels" if "recommendedJewels" in spec else "testedJewels"
                 blue = spec.setdefault(key, {})
-                blue["armor"] = ["b.dr.4", "b.dr.4" if count == 4 else "b.hp.4"]
-                blue["garment"] = ["b.hp.4" if count == 1 else "b.dr.4", "b.hp.4"]
+                blue["armor"] = ["b.dr.4" if count else "b.hp.4", "b.dr.4" if count == 4 else "b.hp.4"]
+                blue["garment"] = ["b.hp.4" if count <= 1 else "b.dr.4", "b.hp.4"]
                 blue["shoes"] = ["b.hp.4" if count <= 2 else "b.dr.4", "b.hp.4"]
+            if mode == "raid" and raid_abbey[jid].get("blueDrCount") == 0:
+                entry["raidStages"]["abbey_03"]["hpOnly"] = True
             orange = source_build.get("orangePreset")
             if orange is not None:
                 allowed = {"o.crit.4", "o.critDmg.4", "o.cd.4", "o.area.4"}
