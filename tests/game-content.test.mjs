@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdirSync,mkdtempSync,readdirSync,readFileSync,readlinkSync,symlinkSync,writeFileSync,rmSync} from "node:fs";
+import {mkdirSync,mkdtempSync,readdirSync,readFileSync,readlinkSync,linkSync,symlinkSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
@@ -151,7 +151,9 @@ test("the staged site holds exactly the files the content fingerprint covers",()
     const game=join(directory,GAME_DIRECTORY);
     for(const path of ["assets","backup-info","nested/backup-info"])mkdirSync(join(game,path),{recursive:true});
     for(const path of ["index.html",".nojekyll","assets/sprite.png","backup-info/old.html","nested/backup-info/kept.txt"])writeFileSync(join(game,path),path);
-    symlinkSync("index.html",join(game,"start.html"));
+    // Windows may deny file symlinks. Exercise content staging via an NTFS hard link there.
+    if(process.platform==="win32")linkSync(join(game,"index.html"),join(game,"start.html"));
+    else symlinkSync("index.html",join(game,"start.html"));
     const template="const SHELL = 'ro-shell-__SHELL__';\nconst ASSETS = 'ro-assets-__ASSETS__';\nconst PRECACHE = JSON.parse(atob('__PRECACHE__'));\nconst RELEASE = '__RELEASE__';\n";
     writeFileSync(join(game,"sw.js"),template);
     const staged=stagePages(join(directory,"pages"),{root:directory});
@@ -162,7 +164,8 @@ test("the staged site holds exactly the files the content fingerprint covers",()
     }};
     walk(staged);
     assert.deepEqual(files.sort(),[".nojekyll","assets/sprite.png","index.html","nested/backup-info/kept.txt","start.html","sw.js"]);
-    assert.equal(readlinkSync(join(staged,"start.html")),"index.html");
+    if(process.platform==="win32")assert.equal(readFileSync(join(staged,"start.html"),"utf8"),"index.html");
+    else assert.equal(readlinkSync(join(staged,"start.html")),"index.html");
     // Only the published copy gets cache versions; the source keeps its placeholders.
     const worker=readFileSync(join(staged,"sw.js"),"utf8");
     assert.match(worker,/const SHELL = 'ro-shell-[0-9a-f]{12}';/);

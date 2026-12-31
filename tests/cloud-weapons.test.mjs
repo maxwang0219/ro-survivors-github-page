@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profileChanges,withProfile,checkProfile,isProfileKey,rescueSettings} from '../ro-survivors-frontend-2026-12-02/cloud-profile.js';
+import {profileChanges,withProfile,checkProfile,isProfileKey,rescueSettings,FLOW_DUAL_WEAPON_IDS} from '../ro-survivors-frontend-2026-12-02/cloud-profile.js';
 import {encodeCloud,checkedCloud,fingerprint} from '../ro-survivors-frontend-2026-12-02/cloud-state.js';
 import {LOADOUT_JOBS} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js';
 function device(){
@@ -78,4 +78,18 @@ test("legacy cloud weapons retain boss and raid positions without importing reti
  assert.equal(dev.getItem(base+"clear"),"1265-1219");assert.equal(dev.getItem(base+"boss"),"1262");assert.equal(dev.getItem("ro-survivors.raid-weapon.v1.A"),"dual");
  assert.ok(!JSON.stringify(withProfile(save,dev)).includes("hybrid"));assert.equal(dev.getItem("ro.custom.tools.v1.flow.A"),null);
  await send(save,dev,device());
+});
+
+test("all current dual NPC weapon pairs fit the existing cloud row, preserving exact hands",async()=>{
+ const a=device(),b=device(),save=make({id:"A",job:"assassin"}),
+ key="ro-survivors.weapon.v1.A.assassin_cross.clear";
+ for(const left of FLOW_DUAL_WEAPON_IDS)for(const right of FLOW_DUAL_WEAPON_IDS){
+   const v=left+"-"+right,recovery=[];a.setItem(key,v);
+   const packed=withProfile(save,a,recovery);assert.equal(recovery.length,0);
+   assert.deepEqual(packed.customV1,[["weapons","A",[v,null,null]]]);
+   await send(save,a,b);assert.equal(b.getItem(key),v);
+ }
+ for(const v of ["1265-1222","1-2","1135-1228-1234","1135- 1219"]){
+   assert.throws(()=>checkProfile({...save,customV1:[["weapons","A",[v,null,null]]]}));
+ }
 });

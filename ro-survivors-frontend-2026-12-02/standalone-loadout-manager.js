@@ -132,6 +132,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
+import {FLOW_DUAL_WEAPON_IDS} from "./cloud-profile.js";
 import "./standalone-verified-loadouts.js";
 const VERIFIED_LOADOUTS=globalThis.RO_VERIFIED_LOADOUTS;
 const VERIFIED_ALTERNATIVES=globalThis.RO_VERIFIED_ALTERNATIVES||{};
@@ -727,7 +728,7 @@ function planGreen(ctx, target, holes, stock, mode, spec, history) {
   return plan;
 }
 
-const verifiedDualIds=new Set([1135,1214,1216,1219,1222,1228,1234,13046,13420]);
+const verifiedDualIds=new Set(FLOW_DUAL_WEAPON_IDS);
 const verifiedKatarIds=new Set([1250,1254,1256,1258,1261,1262,1265]);
 const venomSpec=spec=>spec?.skill==="venom_knife"&&verifiedDualIds.has(spec?.gear?.shield?.[0])||
   spec?.gearSkill==="venom_knife"&&verifiedDualIds.has(spec?.gear?.shield?.[0]);
@@ -874,7 +875,7 @@ function releaseSockets(ctx, target, previous, stash, desired) {
   for (const uid of new Set(SLOTS.map(slot => previous[slot]))) {
     if (!uid || active.has(uid)) continue;
     const retired = target.inventory.find(item => item.uid === uid);
-    if (retired && !ctx.unequipHolder(target,uid)) release(retired,[],[]);
+    if (retired && !retired.locked && !retired.cardLocked && !retired.socketLocked && !ctx.unequipHolder(target,uid)) release(retired,[],[]);
   }
   for (const slot of SLOTS) {
     const uid = target.equipped[slot];
@@ -1135,6 +1136,7 @@ const hasFixedOsiris=hero=>{
 };
 const fixedRaidArmor=hero=>hero.inventory.find(it=>it.uid===hero.equipped.armor)?.cards?.[0]===4386;
 export function raidArmor(cards=[]){
+  if(cards[0]===4386&&cards[1])return cards.slice(0,2);
   const other=cards.find(id=>id&&id!==4386);
   return other?[4386,other]:[4386];
 }
@@ -1314,8 +1316,8 @@ function selectedHistory(ctx,hero,job,mode){
 }
 
 // Frozen effect signatures from the pre-adaptation release. Never regenerate on sync.
-const originalEffects={"4001":"armor|false|10,0.03|7,0.02","4002":"armor|false|4,30","4003":"armor|false|4,40","4004":"accessory|false|13,0.06|1,0.03","4006":"garment|false|7,0.03|10,0.02","4007":"armor|false|6,0.03","4008":"armor|false|1,0.03|4,10","4009":"garment|false|3,0.05","4010":"headgear|false|2,0.05","4012":"armor|false|4,25|5,1","4014":"armor|false|4,40","4015":"accessory|false|10,0.05","4016":"armor|false|10,0.03","4017":"weapon|false|23,0.05","4019":"weapon|false|1,0.03|7,0.01","4020":"weapon|false|23,0.03","4021":"accessory|false|1,0.04","4022":"armor|false|5,2","4023":"weapon|false|2,0.03","4024":"weapon|false|23,0.04","4025":"weapon|false|1,0.04|23,0.02","4026":"weapon|false|7,0.02|1,0.02","4027":"accessory|false|36,2","4028":"accessory|false|35,2","4029":"weapon|false|1,0.03|7,0.02","4030":"weapon|false|1,0.05","4033":"headgear|false|16,0.5","4034":"accessory|false|39,2","4035":"weapon|false|1,0.05","4037":"weapon|false|7,0.03|1,0.02","4038":"armor|false|16,1","4040":"accessory|false|3,0.04|10,0.02","4041":"headgear|false|5,1|4,20","4044":"accessory|false|15,0.12|3,0.03","4047":"armor|false|10,0.12|16,-0.5","4048":"accessory|false|35,2","4049":"weapon|false|1,0.05","4052":"headgear|false|38,2","4054":"armor|false|4,60|5,2","4055":"weapon|false|23,0.05|1,0.02","4060":"weapon|false|1,0.08","4061":"armor|false|5,1|6,0.03","4064":"accessory|false|39,3","4066":"shield|false|6,0.08","4069":"weapon|false|1,0.05","4073":"accessory|false|21,0.15","4074":"shield|false|6,0.03","4075":"shield|false|5,1|6,0.02","4077":"accessory|false|2,0.04","4079":"accessory|false|35,3","4080":"weapon|false|1,0.05","4084":"accessory|false|11,0.05","4085":"weapon|false|18,0.12","4086":"weapon|false|7,0.05","4089":"armor|false|5,1|6,0.03","4090":"shield|false|5,2","4091":"weapon|false|7,0.05","4093":"accessory|false|4,25","4094":"weapon|false|7,0.02|9,0.05","4095":"garment|false|10,0.05","4098":"armor|false|10,0.04|3,0.02","4099":"armor|false|5,1|92,0.2","4100":"shoes|false|2,0.04|4,15","4102":"garment|false|10,0.08|6,-0.04","4103":"accessory|false|11,0.04","4104":"weapon|false|89,0.06","4109":"headgear|false|7,0.03|55,1","4110":"headgear|false|5,1|16,5","4111":"weapon|false|19,0.08","4112":"headgear|false|37,1|6,0.03","4113":"garment|false|10,0.03|62,1","4114":"armor|false|5,1|4,25","4115":"weapon|false|95,0.02","4117":"weapon|false|20,0.03","4118":"weapon|false|1,0.05","4120":"shield|false|6,0.04","4121":"weapon|false|1,0.1|39,5","4122":"headgear|false|35,1|63,0.5","4123":"shoes|false|3,0.12|5,2","4125":"weapon|false|1,0.06","4126":"weapon|false|35,1|91,0.15","4127":"headgear|false|36,1|64,0.5","4128":"shield|false|6,0.15","4129":"garment|false|36,3|7,0.01","4131":"shoes|false|3,0.08|17,0.6","4133":"garment|false|72,0.2","4136":"shield|false|94,0.3","4137":"weapon|false|19,0.15|1,0.05","4138":"shield|false|90,0.1","4140":"weapon|false|71,0.25","4142":"weapon|true|68,0.2","4143":"headgear|false|5,3|4,40","4144":"accessory|false|42,1","4146":"shield|false|98,0.1","4147":"weapon|false|11,0.2|1,0.1","4148":"headgear|false|39,3|2,0.06","4155":"weapon|false|1,0.08|7,0.03","4156":"weapon|false|7,0.02|9,0.1","4157":"weapon|false|7,0.02|9,0.1","4159":"garment|false|36,2|10,0.025","4166":"armor|false|65,0.06","4168":"shoes|false|43,0.1","4169":"headgear|false|76,0.2","4172":"weapon|false|9,0.2","4174":"garment|false|6,0.12","4178":"garment|false|3,0.04|36,2","4179":"garment|false|36,1|10,0.02","4183":"garment|false|35,1|1,0.04","4185":"headgear|false|38,1|45,1","4187":"accessory|false|39,2|73,0.05","4190":"accessory|false|32,0.2","4194":"armor|false|79,0.03","4195":"armor|false|6,0.05","4196":"weapon|false|52,0.05","4197":"accessory|false|10,0.06|7,0.03","4199":"accessory|false|16,0.6","4204":"shoes|false|66,0.2|67,0.1","4206":"garment|false|10,0.02|21,0.15","4210":"shoes|false|10,0.06|3,0.04","4211":"headgear|false|3,0.06|10,0.03","4212":"accessory|false|37,2","4216":"armor|false|37,2|4,60","4217":"headgear|false|16,1.2","4220":"armor|false|5,3|37,1","4221":"shoes|false|3,0.06|18,0.05","4222":"armor|false|80,0.03","4224":"accessory|false|96,0.1","4225":"accessory|false|1,0.05","4227":"accessory|false|33,0.5","4229":"headgear|false|38,3|41,0.05","4235":"headgear|false|37,1|51,0.05","4239":"weapon|false|14,0.08","4243":"shield|false|6,0.03|57,0.05","4244":"shoes|false|37,1|47,0.05","4246":"weapon|false|35,2|7,0.06","4251":"weapon|false|48,0.15","4253":"shield|false|74,0.4","4255":"weapon|false|70,0.3","4256":"accessory|false|69,0.1","4259":"armor|false|5,2|16,1","4266":"garment|false|4,50|5,1","4268":"weapon|false|78,0.08","4275":"shoes|false|81,0.1","4277":"shield|false|40,2|77,0.1","4283":"accessory|false|4,30|5,1","4287":"garment|false|6,0.04|4,30","4290":"shoes|false|4,50|16,0.5","4291":"weapon|false|1,0.08|7,0.03","4292":"weapon|false|7,0.02|9,0.1","4293":"shoes|false|3,0.05","4296":"headgear|false|21,0.12","4297":"accessory|false|54,0.08","4299":"armor|false|46,0.4","4301":"armor|false|97,0.1","4303":"garment|false|10,0.02|75,1","4305":"weapon|false|89,0.12","4306":"garment|false|10,0.05","4311":"headgear|false|5,2","4313":"garment|false|10,0.03|44,0.2","4314":"shield|false|6,0.06","4315":"armor|false|38,2|4,40","4318":"weapon|true|1,0.1|60,0.03","4319":"shoes|false|4,100","4322":"shield|false|5,1|93,0.05","4323":"weapon|false|53,0.25","4324":"accessory|true|27,0.04|3,0.05|61,1","4328":"garment|false|6,0.06|10,0.03","4329":"weapon|false|82,0.01","4330":"headgear|false|38,3|2,0.06","4331":"accessory|false|7,0.04","4372":"headgear|false|27,0.08|16,1","4375":"garment|false|10,0.02|72,0.1","4378":"shoes|false|27,0.08","4379":"headgear|false|2,0.03","4380":"weapon|false|86,0.08","4381":"shoes|false|37,1|27,0.05","4382":"armor|false|4,60|16,1","4383":"armor|false|87,0.05","4384":"accessory|false|85,0.08","4385":"accessory|false|88,0.1","4386":"armor|false|83,0.1|84,0.05","4415":"garment|false|27,0.08","4416":"accessory|false|38,3","4417":"armor|false|37,2|56,0.1","4418":"accessory|false|39,2|2,0.03","4419":"armor|false|38,4|2,0.06","4524":"headgear|false|35,2","4525":"garment|false|10,0.08|7,0.03","4625":"weapon|true|50,0.15","4626":"weapon|false|49,0.15","94147":"weapon|false|11,0.2|1,0.1","94148":"weapon|false","95061":"weapon|false|7,0.04|9,0.08","95062":"armor|false|4,30","95063":"shoes|false|3,0.05","95064":"shield|false|6,0.03","95065":"garment|false|10,0.03","95092":"headgear|false|2,0.05","95093":"accessory|false|1,0.05","95101":"shoes|false|36,2|58,0.05","95102":"shield|false|35,1|5,1|31,0.05|59,0.1","300297":"shoes|false|1,0.1"};
-const auditedCardEffects=Object.freeze({"4001":"armor|false|10,0.03|7,0.02","4002":"armor|false|4,30","4003":"armor|false|4,40","4004":"accessory|false|13,0.06|1,0.03","4006":"garment|false|7,0.03|10,0.02","4007":"armor|false|6,0.03","4008":"armor|false|1,0.03|4,10","4009":"garment|false|3,0.05","4010":"headgear|false|2,0.05","4012":"armor|false|4,25|5,1","4014":"armor|false|4,40","4015":"accessory|false|10,0.05","4016":"armor|false|10,0.03","4017":"weapon|false|23,0.05","4019":"weapon|false|1,0.03|7,0.01","4020":"weapon|false|23,0.03","4021":"accessory|false|1,0.04","4022":"armor|false|5,2","4023":"weapon|false|2,0.03","4024":"weapon|false|23,0.04","4025":"weapon|false|1,0.04|23,0.02","4026":"weapon|false|7,0.02|1,0.02","4027":"accessory|false|36,2","4028":"accessory|false|35,2","4029":"weapon|false|1,0.03|7,0.02","4030":"weapon|false|1,0.05","4033":"headgear|false|16,0.5","4034":"accessory|false|39,2","4035":"weapon|false|1,0.05","4037":"weapon|false|7,0.03|1,0.02","4038":"armor|false|16,1","4040":"accessory|false|3,0.04|10,0.02","4041":"headgear|false|5,1|4,20","4044":"accessory|false|15,0.12|3,0.03","4047":"armor|false|10,0.12|16,-0.5","4048":"accessory|false|35,2","4049":"weapon|false|1,0.05","4052":"headgear|false|38,2","4054":"armor|false|4,60|5,2","4055":"weapon|false|23,0.05|1,0.02","4060":"weapon|false|1,0.08","4061":"armor|false|5,1|6,0.03","4064":"accessory|false|39,3","4066":"shield|false|6,0.08","4069":"weapon|false|1,0.05","4073":"accessory|false|21,0.15","4074":"shield|false|6,0.03","4075":"shield|false|5,1|6,0.02","4077":"accessory|false|2,0.04","4079":"accessory|false|35,3","4080":"weapon|false|1,0.05","4084":"accessory|false|11,0.05","4085":"weapon|false|18,0.12","4086":"weapon|false|7,0.05","4089":"armor|false|5,1|6,0.03","4090":"shield|false|5,2","4091":"weapon|false|7,0.05","4093":"accessory|false|4,25","4094":"weapon|false|7,0.02|9,0.05","4095":"garment|false|10,0.05","4098":"armor|false|10,0.04|3,0.02","4099":"armor|false|5,1|92,0.2","4100":"shoes|false|2,0.04|4,15","4102":"garment|false|10,0.08|6,-0.04","4103":"accessory|false|11,0.04","4104":"weapon|false|89,0.06","4109":"headgear|false|7,0.03|55,1","4110":"headgear|false|5,1|16,5","4111":"weapon|false|19,0.08","4112":"headgear|false|37,1|6,0.03","4113":"garment|false|10,0.03|62,1","4114":"armor|false|5,1|4,25","4115":"weapon|false|100,0.02","4117":"weapon|false|20,0.03","4118":"weapon|false|1,0.05","4120":"shield|false|6,0.04","4121":"weapon|false|1,0.1|39,5","4122":"headgear|false|35,1|63,0.5","4123":"shoes|false|3,0.12|5,2","4125":"weapon|false|1,0.06","4126":"weapon|false|35,1|91,0.15","4127":"headgear|false|36,1|64,0.5","4128":"shield|false|6,0.15","4129":"garment|false|36,3|7,0.01","4131":"shoes|false|3,0.08|17,0.6","4133":"garment|false|72,0.2","4136":"shield|false|99,0.3","4137":"weapon|false|19,0.15|1,0.05","4138":"shield|false|90,0.1","4140":"weapon|false|71,0.25","4142":"weapon|true|68,0.2","4143":"headgear|false|5,3|4,40","4144":"accessory|false|42,1","4145":"accessory|false|41,0.15|2,0.05|93,0.05","4146":"shield|false|103,0.1","4147":"weapon|false|11,0.2|1,0.1","4148":"headgear|false|39,3|2,0.06","4155":"weapon|false|1,0.08|7,0.03","4156":"weapon|false|7,0.02|9,0.1","4157":"weapon|false|7,0.02|9,0.1","4159":"garment|false|36,2|10,0.025","4160":"shoes|false|66,0.08","4166":"armor|false|65,0.06","4168":"shoes|false|43,0.1","4169":"headgear|false|76,0.2","4172":"weapon|false|9,0.2","4174":"garment|false|6,0.12","4175":"accessory|false|64,0.08","4178":"garment|false|3,0.04|36,2","4179":"garment|false|36,1|10,0.02","4183":"garment|false|35,1|1,0.04","4185":"headgear|false|38,1|45,1","4187":"accessory|false|39,2|73,0.05","4190":"accessory|false|32,0.2","4194":"armor|false|79,0.03","4195":"armor|false|6,0.05","4196":"weapon|false|52,0.05","4197":"accessory|false|10,0.06|7,0.03","4199":"accessory|false|16,0.6","4204":"shoes|false|66,0.2|67,0.1","4206":"garment|false|10,0.02|21,0.15","4208":"shoes|false|38,3|67,0.06","4210":"shoes|false|10,0.06|3,0.04","4211":"headgear|false|3,0.06|10,0.03","4212":"accessory|false|37,2","4215":"accessory|false|65,0.05","4216":"armor|false|37,2|4,60","4217":"headgear|false|16,1.2","4220":"armor|false|5,3|37,1","4221":"shoes|false|3,0.06|18,0.05","4222":"armor|false|80,0.03","4224":"accessory|false|101,0.1","4225":"accessory|false|1,0.05","4227":"accessory|false|33,0.5","4229":"headgear|false|38,3|41,0.05","4230":"accessory|false|36,3|68,0.05","4231":"shield|false|63,0.05","4235":"headgear|false|37,1|51,0.05","4239":"weapon|false|14,0.08","4243":"shield|false|6,0.03|57,0.05","4244":"shoes|false|37,1|47,0.05","4246":"weapon|false|35,2|7,0.06","4251":"weapon|false|48,0.15","4253":"shield|false|74,0.4","4255":"weapon|false|70,0.3","4256":"accessory|false|69,0.1","4259":"armor|false|5,2|16,1","4263":"weapon|true|1,0.2|71,0.03","4266":"garment|false|4,50|5,1","4268":"weapon|false|78,0.08","4275":"shoes|false|81,0.1","4277":"shield|false|40,2|77,0.1","4282":"accessory|false|33,0.15|69,0.1","4283":"accessory|false|4,30|5,1","4286":"armor|false|5,1|62,1","4287":"garment|false|6,0.04|4,30","4290":"shoes|false|4,50|16,0.5","4291":"weapon|false|1,0.08|7,0.03","4292":"weapon|false|7,0.02|9,0.1","4293":"shoes|false|3,0.05","4296":"headgear|false|21,0.12","4297":"accessory|false|54,0.08","4299":"armor|false|46,0.4","4301":"armor|false|102,0.1","4303":"garment|false|10,0.02|75,1","4305":"weapon|false|89,0.12","4306":"garment|false|10,0.05","4311":"headgear|false|5,2","4313":"garment|false|10,0.03|44,0.2","4314":"shield|false|6,0.06","4315":"armor|false|38,2|4,40","4318":"weapon|true|1,0.1|60,0.03","4319":"shoes|false|4,100","4322":"shield|false|5,1|98,0.05","4323":"weapon|false|53,0.25","4324":"accessory|true|27,0.04|3,0.05|61,1","4328":"garment|false|6,0.06|10,0.03","4329":"weapon|false|82,0.01","4330":"headgear|false|38,3|2,0.06","4331":"accessory|false|7,0.04","4372":"headgear|false|27,0.08|16,1","4375":"garment|false|10,0.02|72,0.1","4378":"shoes|false|27,0.08","4379":"headgear|false|2,0.03","4380":"weapon|false|86,0.08","4381":"shoes|false|37,1|27,0.05","4382":"armor|false|4,60|16,1","4383":"armor|false|87,0.05","4384":"accessory|false|85,0.08","4385":"accessory|false|88,0.1","4386":"armor|false|83,0.1|84,0.05","4415":"garment|false|27,0.08","4416":"accessory|false|38,3","4417":"armor|false|37,2|56,0.1","4418":"accessory|false|39,2|2,0.03","4419":"armor|false|38,4|2,0.06","4431":"garment|true|10,0.03|70,0.08","4435":"shoes|false|94,0.03|95,3|27,0.03","4436":"accessory|false|94,0.05|7,0.03","4437":"accessory|false|7,0.02|33,0.2","4438":"headgear|false|96,0.15","4439":"shield|false|97,0.3","4440":"weapon|false|38,4|93,0.05","4441":"shoes|false|93,0.06","4524":"headgear|false|35,2","4525":"garment|false|10,0.08|7,0.03","4625":"weapon|true|50,0.15","4626":"weapon|false|49,0.15","95061":"weapon|false|7,0.04|9,0.08","95062":"armor|false|4,30","95063":"shoes|false|3,0.05","95064":"shield|false|6,0.03","95065":"garment|false|10,0.03","95092":"headgear|false|2,0.05","95093":"accessory|false|1,0.05","95101":"shoes|false|36,2|58,0.05","95102":"shield|false|35,1|5,1|31,0.05|59,0.1","95103":"headgear|false|40,3|4,30","300297":"shoes|false|1,0.1"});
+const originalEffects={"4001":"armor|false|10,0.03|7,0.02","4002":"armor|false|4,30","4003":"armor|false|4,40","4004":"accessory|false|13,0.06|1,0.03","4006":"garment|false|7,0.03|10,0.02","4007":"armor|false|6,0.03","4008":"armor|false|1,0.03|4,10","4009":"garment|false|3,0.05","4010":"headgear|false|2,0.05","4012":"armor|false|4,25|5,1","4014":"armor|false|4,40","4015":"accessory|false|10,0.05","4016":"armor|false|10,0.03","4017":"weapon|false|23,0.05","4019":"weapon|false|1,0.03|7,0.01","4020":"weapon|false|23,0.03","4021":"accessory|false|1,0.04","4022":"armor|false|5,2","4023":"weapon|false|2,0.03","4024":"weapon|false|23,0.04","4025":"weapon|false|1,0.04|23,0.02","4026":"weapon|false|7,0.02|1,0.02","4027":"accessory|false|36,2","4028":"accessory|false|35,2","4029":"weapon|false|1,0.03|7,0.02","4030":"weapon|false|1,0.05","4033":"headgear|false|16,0.5","4034":"accessory|false|39,2","4035":"weapon|false|1,0.05","4037":"weapon|false|7,0.03|1,0.02","4038":"armor|false|16,1","4040":"accessory|false|3,0.04|10,0.02","4041":"headgear|false|5,1|4,20","4044":"accessory|false|15,0.12|3,0.03","4047":"armor|false|10,0.12|16,-0.5","4048":"accessory|false|35,2","4049":"weapon|false|1,0.05","4052":"headgear|false|38,2","4054":"armor|false|4,60|5,2","4055":"weapon|false|23,0.05|1,0.02","4060":"weapon|false|1,0.08","4061":"armor|false|5,1|6,0.03","4064":"accessory|false|39,3","4066":"shield|false|6,0.08","4069":"weapon|false|1,0.05","4073":"accessory|false|21,0.15","4074":"shield|false|6,0.03","4075":"shield|false|5,1|6,0.02","4077":"accessory|false|2,0.04","4079":"accessory|false|35,3","4080":"weapon|false|1,0.05","4084":"accessory|false|11,0.05","4085":"weapon|false|18,0.12","4086":"weapon|false|7,0.05","4089":"armor|false|5,1|6,0.03","4090":"shield|false|5,2","4091":"weapon|false|7,0.05","4093":"accessory|false|4,25","4094":"weapon|false|7,0.02|9,0.05","4095":"garment|false|10,0.05","4098":"armor|false|10,0.04|3,0.02","4099":"armor|false|5,1|102,0.2","4100":"shoes|false|2,0.04|4,15","4102":"garment|false|10,0.08|6,-0.04","4103":"accessory|false|11,0.04","4104":"weapon|false|99,0.06","4109":"headgear|false|7,0.03|55,1","4110":"headgear|false|5,1|16,5","4111":"weapon|false|19,0.08","4112":"headgear|false|37,1|6,0.03","4113":"garment|false|10,0.03|72,1","4114":"armor|false|5,1|4,25","4115":"weapon|false|105,0.02","4117":"weapon|false|20,0.03","4118":"weapon|false|1,0.05","4120":"shield|false|6,0.04","4121":"weapon|false|1,0.1|39,5","4122":"headgear|false|35,1|73,0.5","4123":"shoes|false|3,0.12|5,2","4125":"weapon|false|1,0.06","4126":"weapon|false|35,1|101,0.15","4127":"headgear|false|36,1|74,0.5","4128":"shield|false|6,0.15","4129":"garment|false|36,3|7,0.01","4131":"shoes|false|3,0.08|17,0.6","4133":"garment|false|82,0.2","4136":"shield|false|104,0.3","4137":"weapon|false|19,0.15|1,0.05","4138":"shield|false|100,0.1","4140":"weapon|false|81,0.25","4142":"weapon|true|78,0.2","4143":"headgear|false|5,3|4,40","4144":"accessory|false|42,1","4146":"shield|false|108,0.1","4147":"weapon|false|11,0.2|1,0.1","4148":"headgear|false|39,3|2,0.06","4155":"weapon|false|1,0.08|7,0.03","4156":"weapon|false|7,0.02|9,0.1","4157":"weapon|false|7,0.02|9,0.1","4159":"garment|false|36,2|10,0.025","4166":"armor|false|75,0.06","4168":"shoes|false|43,0.1","4169":"headgear|false|86,0.2","4172":"weapon|false|9,0.2","4174":"garment|false|6,0.12","4178":"garment|false|3,0.04|36,2","4179":"garment|false|36,1|10,0.02","4183":"garment|false|35,1|1,0.04","4185":"headgear|false|38,1|45,1","4187":"accessory|false|39,2|83,0.05","4190":"accessory|false|32,0.2","4194":"armor|false|89,0.03","4195":"armor|false|6,0.05","4196":"weapon|false|52,0.05","4197":"accessory|false|10,0.06|7,0.03","4199":"accessory|false|16,0.6","4204":"shoes|false|76,0.2|77,0.1","4206":"garment|false|10,0.02|21,0.15","4210":"shoes|false|10,0.06|3,0.04","4211":"headgear|false|3,0.06|10,0.03","4212":"accessory|false|37,2","4216":"armor|false|37,2|4,60","4217":"headgear|false|16,1.2","4220":"armor|false|5,3|37,1","4221":"shoes|false|3,0.06|18,0.05","4222":"armor|false|90,0.03","4224":"accessory|false|106,0.1","4225":"accessory|false|1,0.05","4227":"accessory|false|33,0.5","4229":"headgear|false|38,3|41,0.05","4235":"headgear|false|37,1|51,0.05","4239":"weapon|false|14,0.08","4243":"shield|false|6,0.03|57,0.05","4244":"shoes|false|37,1|47,0.05","4246":"weapon|false|35,2|7,0.06","4251":"weapon|false|48,0.15","4253":"shield|false|84,0.4","4255":"weapon|false|80,0.3","4256":"accessory|false|79,0.1","4259":"armor|false|5,2|16,1","4266":"garment|false|4,50|5,1","4268":"weapon|false|88,0.08","4275":"shoes|false|91,0.1","4277":"shield|false|40,2|87,0.1","4283":"accessory|false|4,30|5,1","4287":"garment|false|6,0.04|4,30","4290":"shoes|false|4,50|16,0.5","4291":"weapon|false|1,0.08|7,0.03","4292":"weapon|false|7,0.02|9,0.1","4293":"shoes|false|3,0.05","4296":"headgear|false|21,0.12","4297":"accessory|false|54,0.08","4299":"armor|false|46,0.4","4301":"armor|false|107,0.1","4303":"garment|false|10,0.02|85,1","4305":"weapon|false|99,0.12","4306":"garment|false|10,0.05","4311":"headgear|false|5,2","4313":"garment|false|10,0.03|44,0.2","4314":"shield|false|6,0.06","4315":"armor|false|38,2|4,40","4318":"weapon|true|1,0.1|60,0.03","4319":"shoes|false|4,100","4322":"shield|false|5,1|103,0.05","4323":"weapon|false|53,0.25","4324":"accessory|true|27,0.04|3,0.05|61,1","4328":"garment|false|6,0.06|10,0.03","4329":"weapon|false|92,0.01","4330":"headgear|false|38,3|2,0.06","4331":"accessory|false|7,0.04","4372":"headgear|false|27,0.08|16,1","4375":"garment|false|10,0.02|82,0.1","4378":"shoes|false|27,0.08","4379":"headgear|false|2,0.03","4380":"weapon|false|96,0.08","4381":"shoes|false|37,1|27,0.05","4382":"armor|false|4,60|16,1","4383":"armor|false|97,0.05","4384":"accessory|false|95,0.08","4385":"accessory|false|98,0.1","4386":"armor|false|93,0.1|94,0.05","4415":"garment|false|27,0.08","4416":"accessory|false|38,3","4417":"armor|false|37,2|56,0.1","4418":"accessory|false|39,2|2,0.03","4419":"armor|false|38,4|2,0.06","4524":"headgear|false|35,2","4525":"garment|false|10,0.08|7,0.03","4625":"weapon|true|50,0.15","4626":"weapon|false|49,0.15","94147":"weapon|false|11,0.2|1,0.1","94148":"weapon|false","95061":"weapon|false|7,0.04|9,0.08","95062":"armor|false|4,30","95063":"shoes|false|3,0.05","95064":"shield|false|6,0.03","95065":"garment|false|10,0.03","95092":"headgear|false|2,0.05","95093":"accessory|false|1,0.05","95101":"shoes|false|36,2|58,0.05","95102":"shield|false|35,1|5,1|31,0.05|59,0.1","300297":"shoes|false|1,0.1"};
+const auditedCardEffects=Object.freeze({"4001":"armor|false|10,0.03|7,0.02","4002":"armor|false|4,30","4003":"armor|false|4,40","4004":"accessory|false|13,0.06|1,0.03","4006":"garment|false|7,0.03|10,0.02","4007":"armor|false|6,0.03","4008":"armor|false|1,0.03|4,10","4009":"garment|false|3,0.05","4010":"headgear|false|2,0.05","4012":"armor|false|4,25|5,1","4014":"armor|false|4,40","4015":"accessory|false|10,0.05","4016":"armor|false|10,0.03","4017":"weapon|false|23,0.05","4019":"weapon|false|1,0.03|7,0.01","4020":"weapon|false|23,0.03","4021":"accessory|false|1,0.04","4022":"armor|false|5,2","4023":"weapon|false|2,0.03","4024":"weapon|false|23,0.04","4025":"weapon|false|1,0.04|23,0.02","4026":"weapon|false|7,0.02|1,0.02","4027":"accessory|false|36,2","4028":"accessory|false|35,2","4029":"weapon|false|1,0.03|7,0.02","4030":"weapon|false|1,0.05","4033":"headgear|false|16,0.5","4034":"accessory|false|39,2","4035":"weapon|false|1,0.05","4037":"weapon|false|7,0.03|1,0.02","4038":"armor|false|16,1","4040":"accessory|false|3,0.04|10,0.02","4041":"headgear|false|5,1|4,20","4044":"accessory|false|15,0.12|3,0.03","4047":"armor|false|10,0.12|16,-0.5","4048":"accessory|false|35,2","4049":"weapon|false|1,0.05","4052":"headgear|false|38,2","4054":"armor|false|4,60|5,2","4055":"weapon|false|23,0.05|1,0.02","4060":"weapon|false|1,0.08","4061":"armor|false|5,1|6,0.03","4064":"accessory|false|39,3","4066":"shield|false|6,0.08","4069":"weapon|false|1,0.05","4073":"accessory|false|21,0.15","4074":"shield|false|6,0.03","4075":"shield|false|5,1|6,0.02","4077":"accessory|false|2,0.04","4079":"accessory|false|35,3","4080":"weapon|false|1,0.05","4084":"accessory|false|11,0.05","4085":"weapon|false|18,0.12","4086":"weapon|false|7,0.05","4089":"armor|false|5,1|6,0.03","4090":"shield|false|5,2","4091":"weapon|false|7,0.05","4093":"accessory|false|4,25","4094":"weapon|false|7,0.02|9,0.05","4095":"garment|false|10,0.05","4098":"armor|false|10,0.04|3,0.02","4099":"armor|false|5,1|102,0.2","4100":"shoes|false|2,0.04|4,15","4102":"garment|false|10,0.08|6,-0.04","4103":"accessory|false|11,0.04","4104":"weapon|false|99,0.06","4109":"headgear|false|7,0.03|55,1","4110":"headgear|false|5,1|16,5","4111":"weapon|false|19,0.08","4112":"headgear|false|37,1|6,0.03","4113":"garment|false|10,0.03|72,1","4114":"armor|false|5,1|4,25","4115":"weapon|false|110,0.02","4117":"weapon|false|20,0.03","4118":"weapon|false|1,0.05","4120":"shield|false|6,0.04","4121":"weapon|false|1,0.1|39,5","4122":"headgear|false|35,1|73,0.5","4123":"shoes|false|3,0.12|5,2","4125":"weapon|false|1,0.06","4126":"weapon|false|35,1|101,0.15","4127":"headgear|false|36,1|74,0.5","4128":"shield|false|6,0.15","4129":"garment|false|36,3|7,0.01","4131":"shoes|false|3,0.08|17,0.6","4133":"garment|false|82,0.2","4136":"shield|false|109,0.3","4137":"weapon|false|19,0.15|1,0.05","4138":"shield|false|100,0.1","4140":"weapon|false|81,0.25","4142":"weapon|true|78,0.2","4143":"headgear|false|5,3|4,40","4144":"accessory|false|42,1","4145":"accessory|false|41,0.15|2,0.05|103,0.05","4146":"shield|false|113,0.1","4147":"weapon|false|11,0.2|1,0.1","4148":"headgear|false|39,3|2,0.06","4155":"weapon|false|1,0.08|7,0.03","4156":"weapon|false|7,0.02|9,0.1","4157":"weapon|false|7,0.02|9,0.1","4159":"garment|false|36,2|10,0.025","4160":"shoes|false|66,0.08","4166":"armor|false|75,0.06","4168":"shoes|false|43,0.1","4169":"headgear|false|86,0.2","4172":"weapon|false|9,0.2","4174":"garment|false|6,0.12","4175":"accessory|false|64,0.08","4178":"garment|false|3,0.04|36,2","4179":"garment|false|36,1|10,0.02","4183":"garment|false|35,1|1,0.04","4185":"headgear|false|38,1|45,1","4187":"accessory|false|39,2|83,0.05","4190":"accessory|false|32,0.2","4194":"armor|false|89,0.03","4195":"armor|false|6,0.05","4196":"weapon|false|52,0.05","4197":"accessory|false|10,0.06|7,0.03","4199":"accessory|false|16,0.6","4204":"shoes|false|76,0.2|77,0.1","4206":"garment|false|10,0.02|21,0.15","4208":"shoes|false|38,3|67,0.06","4210":"shoes|false|10,0.06|3,0.04","4211":"headgear|false|3,0.06|10,0.03","4212":"accessory|false|37,2","4215":"accessory|false|65,0.05","4216":"armor|false|37,2|4,60","4217":"headgear|false|16,1.2","4220":"armor|false|5,3|37,1","4221":"shoes|false|3,0.06|18,0.05","4222":"armor|false|90,0.03","4224":"accessory|false|111,0.1","4225":"accessory|false|1,0.05","4227":"accessory|false|33,0.5","4229":"headgear|false|38,3|41,0.05","4230":"accessory|false|36,3|68,0.05","4231":"shield|false|63,0.05","4235":"headgear|false|37,1|51,0.05","4239":"weapon|false|14,0.08","4243":"shield|false|6,0.03|57,0.05","4244":"shoes|false|37,1|47,0.05","4246":"weapon|false|35,2|7,0.06","4251":"weapon|false|48,0.15","4253":"shield|false|84,0.4","4255":"weapon|false|80,0.3","4256":"accessory|false|79,0.1","4259":"armor|false|5,2|16,1","4263":"weapon|true|1,0.2|71,0.03","4266":"garment|false|4,50|5,1","4268":"weapon|false|88,0.08","4275":"shoes|false|91,0.1","4277":"shield|false|40,2|87,0.1","4282":"accessory|false|33,0.15|69,0.1","4283":"accessory|false|4,30|5,1","4286":"armor|false|5,1|62,1","4287":"garment|false|6,0.04|4,30","4290":"shoes|false|4,50|16,0.5","4291":"weapon|false|1,0.08|7,0.03","4292":"weapon|false|7,0.02|9,0.1","4293":"shoes|false|3,0.05","4296":"headgear|false|21,0.12","4297":"accessory|false|54,0.08","4299":"armor|false|46,0.4","4301":"armor|false|112,0.1","4303":"garment|false|10,0.02|85,1","4305":"weapon|false|99,0.12","4306":"garment|false|10,0.05","4311":"headgear|false|5,2","4313":"garment|false|10,0.03|44,0.2","4314":"shield|false|6,0.06","4315":"armor|false|38,2|4,40","4318":"weapon|true|1,0.1|60,0.03","4319":"shoes|false|4,100","4322":"shield|false|5,1|108,0.05","4323":"weapon|false|53,0.25","4324":"accessory|true|27,0.04|3,0.05|61,1","4328":"garment|false|6,0.06|10,0.03","4329":"weapon|false|92,0.01","4330":"headgear|false|38,3|2,0.06","4331":"accessory|false|7,0.04","4372":"headgear|false|27,0.08|16,1","4375":"garment|false|10,0.02|82,0.1","4378":"shoes|false|27,0.08","4379":"headgear|false|2,0.03","4380":"weapon|false|96,0.08","4381":"shoes|false|37,1|27,0.05","4382":"armor|false|4,60|16,1","4383":"armor|false|97,0.05","4384":"accessory|false|95,0.08","4385":"accessory|false|98,0.1","4386":"armor|false|93,0.1|94,0.05","4415":"garment|false|27,0.08","4416":"accessory|false|38,3","4417":"armor|false|37,2|56,0.1","4418":"accessory|false|39,2|2,0.03","4419":"armor|false|38,4|2,0.06","4431":"garment|true|10,0.03|70,0.08","4435":"shoes|false|104,0.03|105,3|27,0.03","4436":"accessory|false|104,0.05|7,0.03","4437":"accessory|false|7,0.02|33,0.2","4438":"headgear|false|106,0.15","4439":"shield|false|107,0.3","4440":"weapon|false|38,4|103,0.05","4441":"shoes|false|103,0.06","4524":"headgear|false|35,2","4525":"garment|false|10,0.08|7,0.03","4625":"weapon|true|50,0.15","4626":"weapon|false|49,0.15","95061":"weapon|false|7,0.04|9,0.08","95062":"armor|false|4,30","95063":"shoes|false|3,0.05","95064":"shield|false|6,0.03","95065":"garment|false|10,0.03","95092":"headgear|false|2,0.05","95093":"accessory|false|1,0.05","95101":"shoes|false|36,2|58,0.05","95102":"shield|false|35,1|5,1|31,0.05|59,0.1","95103":"headgear|false|40,3|4,30","300297":"shoes|false|1,0.1"});
 const cardIndexes=new WeakMap();
 function effectSignature(card){
   return [card.compound,!!card.uniquePerCharacter,...(card.bonuses||[]).map(b=>[b.group?.id,b.group?.value])].join("|");
@@ -1323,10 +1325,10 @@ function effectSignature(card){
 // Abbey extension effects are not interchangeable with arbitrary new effect groups.
 // Re-review the card if upstream changes its socket, unique flag or bonus signature.
 const abbeyEffects=new Map([
-  [4145,"accessory|false|41,0.15|2,0.05|93,0.05"],[4441,"shoes|false|93,0.06"],
-  [4440,"weapon|false|38,4|93,0.05"],[4435,"shoes|false|94,0.03|95,3|27,0.03"],
-  [4436,"accessory|false|94,0.05|7,0.03"],[4437,"accessory|false|7,0.02|33,0.2"],
-  [4438,"headgear|false|96,0.15"],[4439,"shield|false|97,0.3"]
+  [4145,"accessory|false|41,0.15|2,0.05|103,0.05"],[4441,"shoes|false|103,0.06"],
+  [4440,"weapon|false|38,4|103,0.05"],[4435,"shoes|false|104,0.03|105,3|27,0.03"],
+  [4436,"accessory|false|104,0.05|7,0.03"],[4437,"accessory|false|7,0.02|33,0.2"],
+  [4438,"headgear|false|106,0.15"],[4439,"shield|false|107,0.3"]
 ]);
 const soulSpells=new Set(["advanced_napalm_vulcan","soul_strike","napalm"]);
 const spellTimes=new WeakMap();
@@ -1420,7 +1422,7 @@ function abbeyOptions(original,slot,mode,info,history){
   return [];
 }
 
-const measuredGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,90]);
+const measuredGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,100]);
 function measurable(card){
   if(abbeyEffects.has(card?.id))return effectSignature(card)===abbeyEffects.get(card.id);
   return card && !card.uniquePerCharacter && card.bonuses?.length>0 &&
@@ -1552,8 +1554,38 @@ export function canCopyRaidAccessories(ctx,target,desired,previous={}){
   for(const slot of slots)for(const id of desired[slot])if(!(pool[id]>0))return false;else pool[id]--;
   return true;
 }
+// The draft may only draw loose cards and cards that releaseSockets can recover.
+export function verifyCardStock(ctx,hero,plan,previous,spec){
+  const pool={...hero.cards},need=new Map(),used=new Set(),slots=new Map();
+  for(const [slot,uid] of Object.entries(hero.equipped))if(uid)slots.set(uid,slot);
+  const retired=new Set(Object.values(previous)),occupied={};
+  for(const item of hero.inventory){
+    const slot=slots.get(item.uid),locked=item.locked||item.cardLocked||item.socketLocked;
+    if(slot&&plan[slot]?.some((id,i)=>id&&i>=(item.cards?.length||0)))throw Error((SLOT_LABELS[slot]||slot)+"卡槽不足，保留原配裝。");
+    if(slot&&locked&&plan[slot]&&JSON.stringify(item.cards)!==JSON.stringify(plan[slot]))
+      throw Error((SLOT_LABELS[slot]||slot)+"卡槽已鎖定，保留原配裝。");
+    const recover=slot||retired.has(item.uid)&&!locked&&!ctx.unequipHolder?.(hero,item.uid);
+    const bag=recover?pool:occupied;
+    for(const id of item.cards||[])if(id)bag[id]=(bag[id]||0)+1;
+    if(slot)used.add(slot);
+  }
+  for(const slot of used){
+    const ids=plan[slot]||[],required=spec.cards[slot]||[];
+    for(let i=0;i<Math.max(required.length,ids.length);i++){
+      const id=ids[i]||required[i];if(!id)continue;
+      const entry=need.get(id)||{slot,count:0};entry.count++;need.set(id,entry);
+    }
+  }
+  const missing=[];
+  for(const [id,{slot,count}] of need){
+    const available=pool[id]||0;
+    if(count>available)missing.push((SLOT_LABELS[slot]||slot)+" "+(ctx.cardName?.(id)||"卡片")+" #"+id+" 需要 "+count+" 張，可用 "+available+" 張，缺 "+(count-available)+" 張"+(occupied[id]?"（另有 "+occupied[id]+" 張在其他裝備）":""));
+  }
+  if(missing.length)throw Error("缺少卡片，保留原配裝。"+missing.join("、"));
+}
 function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly=false){
-  const planned=planCardsAdaptive(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
+  const planned=planCardsAdaptive(spec.verifiedGear?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
+  if(mode==="raid"&&spec.cards.armor?.[0]===4386&&spec.cards.armor[1]===4386)planned.armor=[4386,4386];
   return copyClearRaidAccessories(job,mode,planned);
 }
 function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previous, history, accessoriesOnly=false) {
@@ -1572,7 +1604,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
   const old=new Set(Object.values(previous));
   for (const item of target.inventory) {
     const slot=active.get(item.uid);
-    if (!slot && (!old.has(item.uid) || ctx.unequipHolder?.(target,item.uid))) continue;
+    if (!slot && (!old.has(item.uid) || item.locked || item.cardLocked || item.socketLocked || ctx.unequipHolder?.(target,item.uid))) continue;
     for (const cid of item.cards||[]) if(cid) free[cid]=(free[cid]||0)+1;
     for (const key of item.jewels||[]) if(key) stock[key]=(stock[key]||0)+1;
     if (!slot) continue;
@@ -1598,7 +1630,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
   for(const [slot,row] of Object.entries(cards))for(const [i,id] of row.entries()){
     const worn=current[slot][i];
     if(requireOsiris(ctx)&&slot==="acc1"&&i===0){row[i]=4144;free[4144]=(free[4144]||0)-1;continue}
-    if(mode==="raid"&&slot==="armor"&&i===0){row[i]=4386;continue}
+    if(mode==="raid"&&slot==="armor"&&(i===0||spec.cards.armor?.[i]===4386)){row[i]=4386;free[4386]=(free[4386]||0)-1;continue}
     if(worn && scan.changes.has(worn) && !measurable(ctx.cardsRegistry[worn]))row[i]=worn;
     if(!ctx.isOwner && !(free[row[i]]>0)){
       if((stalkerBoss||venomSpec(spec)) && (slot==="acc1"||slot==="acc2") && row[i]===4331 && !worn && free[4225]>0)row[i]=4225;
@@ -1954,7 +1986,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
   // Every candidate must match its reviewed upstream signature; prize cards are excluded.
   if(fullAuditRegistry){
     const protectedIds=new Set([4144,4384,4386,4115,4318,4625,4109,4166,4168,4299,4136,4146,4190]);
-    const simpleGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,90]);
+    const simpleGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,100]);
     const verified=id=>!!auditedCardEffects[id]&&ctx.cardsRegistry[id]&&effectSignature(ctx.cardsRegistry[id])===auditedCardEffects[id];
     const candidates=(compound)=>{
       const result=[];
@@ -3384,7 +3416,7 @@ export function startLocalFlowLearning(game,hero,storage,environment,stageTitle,
 }
 const localProtectedCards=new Set([4144,4384,4386,4109,4115,4318,4625,4166,4168,4299,4136,4146,4190]);
 const localReviewSlots=new Set(["armor","garment","shoes","acc1","acc2"]);
-const localCardGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,90]);
+const localCardGroups=new Set([1,2,3,4,5,6,7,9,10,11,16,18,19,27,35,36,37,38,39,40,100]);
 function localCardVerified(ctx,id){
   const c=ctx.cardsRegistry?.[id];
   return !!c&&!!auditedCardEffects[id]&&effectSignature(c)===auditedCardEffects[id];
@@ -3910,7 +3942,12 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       plan.armor=allowCards?(spec.verifiedGear&&next[0]===4386?next:raidArmor(next)).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
+  if(mode==="raid"&&spec.cards.armor?.[1]===4386&&spec.cards.armor[0]===4386){
+    plan.armor=[4386,4386];
+    if(!items.armor||items.armor.cards.length<2){if(meta)meta.note="鎧甲卡槽不足，保留原配裝";return false}
+  }
   const requiredAccessorySlots=new Set();
+  if(mode==="raid"&&plan.armor?.[1]===4386)requiredAccessorySlots.add("armor");
   if(requireOsiris(ctx)&&!hasFixedOsiris(draft)){
     if(!items.acc1?.cards?.length||items.acc1.locked||
       (!draft.cards[4144]&&!["acc1","acc2"].some(s=>items[s]?.cards?.includes(4144)))||
@@ -3955,6 +3992,18 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       if(JSON.stringify(items[slot].cards)!==JSON.stringify(plan[slot]))requiredAccessorySlots.add(slot);
     }
   }
+  // Reserve unchanged sockets too, so a retained card cannot fund another slot.
+  if(spec.verifiedGear){
+    const effective={};
+    for(const [slot,item] of Object.entries(items)){
+      const edit=allowCards||requiredAccessorySlots.has(slot)||mode==="raid"&&slot==="armor"&&item.cards[0]!==4386;
+      if(!edit)delete plan[slot];
+      effective[slot]=item.cards.map((prior,i)=>plan[slot]?.[i]||(!plan[slot]||prior!==4144?prior:null));
+      if(plan[slot]?.some((id,i)=>id&&i>=item.cards.length)){if(meta)meta.note="卡槽不足，保留原配裝";return false}
+    }
+    try{verifyCardStock(ctx,draft,effective,{},{cards:effective})}
+    catch(error){if(meta)meta.note=error.message;return false}
+  }
   for(const [slot,item] of Object.entries(items)){
     if(!allowCards&&!requiredAccessorySlots.has(slot)&&!(mode==="raid"&&slot==="armor"&&item.cards[0]!==4386))continue;
     for(const [i,id] of (plan[slot]||[]).entries()){
@@ -3978,6 +4027,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     }
   }
   if(mode==="raid"&&items.armor&&items.armor.cards[0]!==4386)return false;
+  if(spec.verifiedGear&&Object.entries(plan).some(([slot,ids])=>ids?.some((id,i)=>id&&items[slot]?.cards?.[i]!==id)))return false;
   if(meta&&compareFlow){
     const notes=[];
     if(Object.values(items).some(item=>item?.cards?.some(id=>abbeyEffects.has(id))))notes.push("無名島卡片 · "+(history?.n>=3?"同關卡輸出與生存紀錄":"依技能及隊伍預估"));
@@ -4218,12 +4268,13 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       ? {id:2288,name:"整人面具"} : venomSpec(spec)&&slot==="shield" ? {id:spec.gear.shield[0],name:ctx.gearName?.(spec.gear.shield[0])||"長柄短劍"}
       : slot === "weapon" && (selection.choice||fixedLoadoutWeapon(jobEntry, mode,handChoice)));
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
+    const locked=spec.verifiedGear&&target.inventory.find(x=>x.uid===target.equipped[slot]&&x.locked);
     const candidates = target.inventory.filter(item => {
       if (reserve && (reserve.blocked.has(item.uid)||item.unid||item.owner&&item.owner!==target.id))return false;
       if (fixed && item.itemId !== fixed.id) return false;
       if (usedUids.has(item.uid)) return false;
       if(spec.verifiedGear){
-        const locked=target.inventory.find(x=>x.uid===target.equipped[slot]&&x.locked);
+
         if(locked&&locked.uid!==item.uid||item.locked&&target.equipped[slot]!==item.uid)return false;
       }
       if(jobEntry.id==="sniper"&&slot==="weapon"&&!sniperBow(ctx,item.itemId))return false;
@@ -4283,8 +4334,10 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       continue;
     }
 
+    const rankCache=new Map();
     compatibleCandidates.sort((a, b) => {
       const score = item => {
+        if(rankCache.has(item))return rankCache.get(item);
         let s = (item.tier ?? 0) * 20 + (item.quality ?? 0) * 5 + (item.refine ?? 0);
         const prefIdx = preferredIds.indexOf(item.itemId);
         if (prefIdx !== -1) s += 1000 - prefIdx * 50;
@@ -4303,7 +4356,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
           else if (secondaryStats.includes(stat)) s += 60 + (af.value ?? 0) * 5;
           else if (STAT_AFFIXES.has(stat)) s -= 40;
         }
-        return s;
+        rankCache.set(item,s);return s;
       };
       const priority = item => {const index=allowed.indexOf(affixId(match(item)));return index<0?allowed.length:index};
       const preferred = spec.verifiedGear?preferredIds[0]:(slot==="head_top"&&preferredIds[0]===5013 || slot==="shield"&&preferredIds[0]===2110 ||
@@ -4397,6 +4450,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   };
 
   const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);
+  if(spec.verifiedGear)verifyCardStock(ctx,target,planned,previous,spec);
   if(mode==="raid"&&VERIFIED_LOADOUTS[jobEntry.id+"/clear"]&&!ctx.preview&&
      !canCopyRaidAccessories(ctx,target,planned,previous))
     throw Error("缺少通關推圖飾品卡片、卡槽不足或飾品已鎖定，已保留原配裝。");
@@ -4901,7 +4955,7 @@ export function syncTraining(storage,id,settings,squad){
   }
   const changes=[[key,JSON.stringify(plan)]];
   if(squad)changes.push([squadKey,JSON.stringify(syncSquadConfig(JSON.parse(storage.getItem(squadKey)||"null"),squad))]);
-  changes.push([current,JSON.stringify({...rec,synced:prefs})]);
+  changes.push([current,JSON.stringify({...rec,synced:{...prefs,raidStage:raidStage||null}})]);
   const original=changes.map(([k])=>storage.getItem(k));
   let i=0;
   try{for(;i<changes.length;i++)storage.setItem(...changes[i])}
@@ -5102,7 +5156,8 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   const power=spec.wavePower??(job.id==="assassin_cross"&&venomSpec(spec)?"powerMelee":tags.includes("hybrid")?"powerHybrid":tags.includes("magic")||(!tags.length&&pri.includes("int"))?"powerMagic":
     tags.includes("ranged")||pri.includes("dex")&&!tags.includes("melee")?"powerRanged":"powerMelee");
   const mastery=job.id==="assassin_cross"&&mode==="raid"?spec.skillIds.includes("advanced_katar_mastery"):usesMastery(ctx,spec);
-  const projected={...hero};
+  const wornIds=new Set(Object.values(hero.equipped||{}));
+  const projected={...hero,inventory:hero.inventory?.filter(it=>wornIds.has(it.uid))};
   if (ctx.applyPet && ctx.readPets) {
     const rec=recommendedPetsForMode(job,mode,ctx.petCatalog,ctx.readPets()?.pets||{},ctx.petName,ctx.petEffects,ctx.petScore);
     const pet=[...rec.pets,...rec.budgetPets].find(p=>p.owned);
@@ -5249,7 +5304,7 @@ export function previewOutfit(ctx,job,target,mode,preset){
     const oldItem=itemByUid(target,oldUid),newItem=itemByUid(copy,newUid);
     const oldCards=oldItem?.cards??[],newCards=newItem?.cards??[];
     const changedCards=[];
-    for(let i=0;i<Math.max(oldCards.length,newCards.length);i++)if(oldCards[i]!==newCards[i])changedCards.push(`${ctx.cardName?.(oldCards[i])||oldCards[i]||"空"} → ${ctx.cardName?.(newCards[i])||newCards[i]||"空"}`);
+    for(let i=0;i<Math.max(oldCards.length,newCards.length);i++)if(oldCards[i]!==newCards[i])changedCards.push(`${oldCards[i]&&(ctx.cardName?.(oldCards[i])||oldCards[i])||"空"} → ${newCards[i]&&(ctx.cardName?.(newCards[i])||newCards[i])||"空"}`);
     if(changedCards.length)lines.push((SLOT_LABELS[slot]||slot)+" 卡片："+changedCards.join("、"));
     const oldJewels=oldItem?.jewels??[],newJewels=newItem?.jewels??[];
     const changedJewels=[];

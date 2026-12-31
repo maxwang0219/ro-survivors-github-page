@@ -172,6 +172,10 @@
       <link rel="stylesheet" href="./standalone-party.css">
     </template>
     <template id="phone-styles"><link rel="stylesheet" href="./standalone-phone.css"></template>
+    <link rel="stylesheet" href="./equipment-guide.css">
+    <link rel="stylesheet" href="./skill-guide.css">
+    <link rel="stylesheet" href="./plaza-controls.css">
+    <link rel="stylesheet" href="./character-tabs.css">
     <link data-startup-module rel="modulepreload" crossorigin href="./bag-changes.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./bag-sale.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-checkpoint.js" />
@@ -179,8 +183,8 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-full-transport.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-play.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-profile.js" />
-    <link data-startup-module rel="modulepreload" crossorigin href="./cloud-save-sync.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-save.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./custom-kafra-storage.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./device-frames.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./equipment-guide.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./extensions/builtins.js" />
@@ -215,6 +219,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-asset-timeout.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-audio.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-awakening.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./standalone-battle-controls.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-battle-effects.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-battle-entry.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-battle-pace.js" />
@@ -282,6 +287,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-skill-jewels.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-skill-test.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-skill-toggle.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./standalone-solo-pace.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-sphinx.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-startup-assets.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-stealth.js" />
@@ -303,10 +309,6 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./tower-storage.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./ui-session.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./vendor/fflate-0.8.2/esm/browser.js" />
-    <link rel="stylesheet" href="./equipment-guide.css">
-    <link rel="stylesheet" href="./skill-guide.css">
-    <link rel="stylesheet" href="./plaza-controls.css">
-    <link rel="stylesheet" href="./character-tabs.css">
     <link data-startup-pack rel="preload" as="fetch" fetchpriority="low" crossorigin href="./assets/packs/startup-2419f84cf7a7b672.bin" />
     <link data-startup-pack rel="preload" as="fetch" fetchpriority="low" crossorigin href="./assets/packs/startup-3b96f27ddc6bea40.bin" />
     <link data-startup-pack rel="preload" as="fetch" fetchpriority="low" crossorigin href="./assets/packs/startup-0d86eeda729662fb.bin" />
@@ -723,8 +725,7 @@
           <div id="cp-tab-cards" class="tab hidden">
             <div class="browse-layout">
               <div class="inv-box">
-                <div class="box-title">Cartas <button type="button" class="inv-chip" id="pt-guide">卡片建議 · 圖鑑</button></div>
-                <div id="cp-card-summary"></div>
+                <div class="box-title">Cartas <button type="button" class="inv-chip" id="pt-guide">卡片建議 · 圖鑑</button></div><div id="cp-card-summary"></div>
                 <div id="cp-card-filters" class="inv-filters"></div>
                 <div id="cp-card-tools" class="cg-filters"></div>
                 <div id="cp-cards" class="item-grid"></div>

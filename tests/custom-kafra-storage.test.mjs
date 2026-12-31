@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {planKafraGearMove,mergeNativeWarehouseData,ACCOUNT,NATIVE_WAREHOUSE,NATIVE_RESERVE} from "../ro-survivors-frontend-2026-12-02/custom-kafra-storage.js";
+const item=i=>({uid:"gear"+i,itemId:1219,quality:5,tier:4,refine:10,cards:[4144,4331,null,null],jewels:["g.str.4","g.str.4"],affixes:[{stat:"skill",skill:"venom_knife",value:.2}],safe:i%2===0,locked:i%3===0});
+test("custom warehouse keeps >10k gear objects, cards, gems, materials, and per-character location indices",()=>{
+ const inventory=Array.from({length:10025},(_,i)=>item(i));
+ const stash={inventory,cards:{4144:55},jewels:{"g.str.4":100},materials:{1:500},kafra:1000,kafraBag:{byHero:{h1:["gear2"],h2:["gear5"]},cards:{4144:2}}};
+ const copy=structuredClone(stash);
+ const ids=inventory.slice(100,7000).map(x=>x.uid),move=planKafraGearMove(stash,"h1",ids,true,{worn:new Set(["gear0"])});
+ assert.equal(move.inventory,inventory);assert.deepEqual(move.kafraBag.byHero.h2,["gear5"]);assert.deepEqual(move.kafraBag.cards,{4144:2});
+ assert.equal(move.kafraBag.byHero.h1.length,ids.length+1);assert.deepEqual(stash,copy);
+ const back=planKafraGearMove(move,"h1",ids,false);assert.deepEqual(back,stash);
+ assert.equal(planKafraGearMove(stash,"h1",["gear0"],true,{worn:new Set(["gear0"])}),null);
+ assert.equal(planKafraGearMove(stash,"h1",["gear4","missing"],true),null);
+ assert.equal(planKafraGearMove(stash,"h1",["gear4","gear4"],true),null);
+ assert.equal(planKafraGearMove(stash,"h1",["gear5"],true,{eligible:()=>false}),null);
+ assert.equal(planKafraGearMove(stash,"h1",["gear2"],true),null);
+ assert.deepEqual(stash,copy);
+});
+test("native v2.17 deposit and reserve import is lossless, no capacity sale or mutation",()=>{
+ const inventory=Array.from({length:1000},(_,i)=>item(i));
+ const warehouse=Array.from({length:5000},(_,i)=>item(i+1000));
+ const reserve=Array.from({length:4000},(_,i)=>item(i+6000));
+ const data={[ACCOUNT]:{inventory,cards:{4144:7},kafra:300,kafraBag:{byHero:{hero:["gear2"]}}},[NATIVE_WAREHOUSE]:warehouse,[NATIVE_RESERVE]:reserve};
+ const before=structuredClone(data),merged=mergeNativeWarehouseData(data);
+ assert.equal(merged[ACCOUNT].inventory.length,10000);assert.deepEqual(merged[ACCOUNT].inventory,[...inventory,...warehouse,...reserve]);
+ assert.deepEqual(merged[ACCOUNT].kafraBag,data[ACCOUNT].kafraBag);assert.equal(merged[ACCOUNT].kafra,300);
+ assert.equal(Object.hasOwn(merged,NATIVE_WAREHOUSE),false);assert.equal(Object.hasOwn(merged,NATIVE_RESERVE),false);
+ assert.deepEqual(data,before);assert.equal(mergeNativeWarehouseData(merged),merged);
+ assert.throws(()=>mergeNativeWarehouseData({...data,[NATIVE_RESERVE]:[inventory[0]]}),/UID/);
+ assert.deepEqual(data,before);
+});

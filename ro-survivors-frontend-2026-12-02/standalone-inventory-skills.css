@@ -359,6 +359,7 @@
 #jeweler.jw-direct .smith-detail {width:100%;max-width:none;box-sizing:border-box}
 #jeweler.jw-direct #jw-close {min-height:44px;flex:1}
 #jeweler.jw-direct .btn-row .spacer {display:none}
+#smith-parts[hidden], #smith-batch[hidden] { display: none; }
 #smith-parts[hidden], #smith-batch[hidden], #smith-modes[hidden] { display: none; }
 #smith-modes {
   flex: none;

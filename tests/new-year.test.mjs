@@ -261,6 +261,17 @@ test("a festival's charm is paid for with its own fragments and spent only when 
   assert.equal(controls.use(), true); assert.equal(controls.use(), true); assert.equal(controls.use(), false);
   assert.equal(controls.lit(), false);
   assert.equal(stash.materials[6499], 0);
+  // Leiji offers are explicit per-stage. They must not change the manual switch.
+  stash.materials[6499] = 2;
+  assert.equal(controls.use(true), true);
+  assert.equal(controls.lit(), false);
+  controls.light(true);
+  assert.equal(controls.use(false), false);
+  assert.equal(controls.lit(), true);
+  assert.equal(stash.materials[6499], 1);
+  assert.equal(controls.use(true), true);
+  assert.equal(controls.use(true), false);
+
   // In a festival without a rare boss there is nothing to craft or use.
   stash = { materials: { 12311: 45, 6499: 1 } };
   const plain = festivalControls({ ...NEW_YEAR, charm: undefined }, { stash: () => stash, save: next => { stash = next; }, info: () => ({}), roll() {}, fragments, text: text => text });

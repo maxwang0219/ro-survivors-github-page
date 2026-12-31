@@ -439,6 +439,16 @@ async function initialize() {
     // An interrupted browser session can leave a transaction stalled.
     timer = setTimeout(() => { notice = warning(true); }, 15000);
     const progress = new ProgressStorage(db, await loadProgress(db, storage));
+    const split = new Set();
+    for (const key of progress.keys()) {
+      const prefix = prefixOf(key);
+      if (key === prefix+"ro-survivors.warehouse.v1" || key === prefix+"ro-survivors.reserve.v1") split.add(prefix);
+    }
+    if (split.size) {
+      const {restoreSplitBags} = await import("./custom-kafra-storage.js");
+      const {decodeLocal,encodeLocal} = await import("./tower-storage.js");
+      await restoreSplitBags(progress,split,decodeLocal,encodeLocal);
+    }
     notice?.remove();
     const flush = () => progress.flush().catch(() => {});
     window.addEventListener("pagehide", flush);

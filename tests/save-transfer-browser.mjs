@@ -40,6 +40,11 @@ try {
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({contentType: "text/javascript", body: main + `
     import {progressStorage as fixtureStorage} from "../save-storage.js";
     window.testProgress = fixtureStorage;
+    window.nativeStoragePiece=uid=>{
+      const item={...Lh(1105,ig(1105,5)),uid,quality:5,tier:4,refine:10,safe:true,affixes:[{stat:"skill",skill:"bash",value:.2}]};
+      item.cards[0]=4115;
+      return item;
+    };
     window.makeSaveFixture = () => {
       io({...OI('swordsman'),id:'history-1',name:'劍士菲爾',job:'swordsman',slot:0,
         look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:12,jobLevel:8});
@@ -99,7 +104,7 @@ try {
   await page.evaluate(key => window.testProgress.setItem(key, JSON.stringify({welcome:"read",festival:"deleted"})), mail);
   await page.evaluate(([warehouse,reserve]) => {
     for (const key of [warehouse,reserve]) {
-      window.testProgress.setItem(key,JSON.stringify([{uid:key,itemId:1105,cards:[4115],safe:true}]));
+      window.testProgress.setItem(key,JSON.stringify([window.nativeStoragePiece(key)]));
     }
   },[warehouse,reserve]);
   await checkTitleButtons();
@@ -167,7 +172,12 @@ try {
   await click(".save-panel button.primary");
   await page.locator("#npc-options .primary").waitFor();
   await confirmImport(15);
-  assert.deepEqual(await page.evaluate(key => JSON.parse(window.testProgress.getItem(key)),warehouse),original.data[warehouse]);
+  const restoredGear = await page.evaluate(([account, warehouse, reserve]) => ({
+    gear:JSON.parse(window.testProgress.getItem(account)).inventory,
+    warehouse:window.testProgress.getItem(warehouse),reserve:window.testProgress.getItem(reserve)
+  }),[account,warehouse,reserve]);
+  assert.deepEqual(restoredGear.gear,[...original.data[account].inventory,...original.data[warehouse],...original.data[reserve]]);
+  assert.equal(restoredGear.warehouse,null);assert.equal(restoredGear.reserve,null);
   assert.equal(await current(), 12);
   assert.deepEqual(await page.evaluate(key => JSON.parse(window.testProgress.getItem(key)), mail), original.data[mail]);
   assert.match((await history())[0], /匯入前.*Lv.15/);
@@ -347,7 +357,7 @@ try {
   await page.evaluate(() => window.resetWrites());
   const [roster, stash, oldSeen] = await readEntries();
   assert.equal(JSON.parse(roster)[0].level, 12);
-  assert.deepEqual(JSON.parse(stash), custom.data[account]);
+  assert.deepEqual(JSON.parse(stash), {...custom.data[account],inventory:[...custom.data[account].inventory,...(custom.data[warehouse]||[]),...(custom.data[reserve]||[])]});
   assert.equal(oldSeen, null);
   assert.equal(await page.evaluate(() => window.replacements), 1);
   await close();

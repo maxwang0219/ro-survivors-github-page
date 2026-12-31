@@ -193,3 +193,25 @@ test("raid learns net health cost, unique targets, boss immunity and party cover
  assert.equal(run("professor",{},boss,{}).skill,"advanced_soul_burn");
  assert.match(run("ninja",{},boss,{}).calibration.skillReason,/分身/);
 });
+
+test("raid duplicate card reservations use real stock, never owner entitlement",async()=>{
+ const {raidArmor,verifyCardStock}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+ const cards={armor:raidArmor([4386,4386])};
+ assert.deepEqual(cards.armor,[4386,4386]);
+ const arm={uid:"a",cards:[4386,4054]},other={uid:"b",cards:[4386,null]};
+ const hero={equipped:{armor:"a"},inventory:[arm,other],cards:{}};
+ const check=(old={},holder=null)=>verifyCardStock({isOwner:true,unequipHolder:()=>holder},hero,cards,old,{cards});
+ const snapshot=structuredClone(hero);
+ assert.throws(()=>check(),/#4386.*缺 1 張.*其他裝備/);
+ assert.throws(()=>check({armor:"b"},"foreign"),/#4386/);
+ assert.deepEqual(hero,snapshot);
+ check({armor:"b"});
+ other.locked=true;
+ assert.throws(()=>check({armor:"b"}),/#4386/);
+ hero.cards[4386]=1;
+ check();
+ arm.cardLocked=true;
+ assert.throws(()=>check(),/鎖定/);
+ arm.cards=[4386];
+ assert.throws(()=>check(),/卡槽不足/);
+});

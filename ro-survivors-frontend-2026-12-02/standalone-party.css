@@ -829,3 +829,8 @@ body:has(#npc-dialog:not(.hidden) .raid-lobby) #town-party-window { visibility:h
   #npc-dialog:has(.raid-lobby) #npc-options .party-row { display:contents }
   #npc-dialog:has(.raid-lobby) #npc-options .party-action { min-height:42px; margin:0 }
 }
+/* The custom HUD's centered timer is wider than the native timer. Keep
+   compact drop notices out of its footprint on non-phone landscape layouts. */
+@media (min-width: 721px) and (min-height: 501px) {
+  html:not(.phone-ui) #hud:has([data-battle-control="compact"]) #party-loot-feed { top: calc(var(--col-t, 12px) + 125px); }
+}

@@ -155,7 +155,9 @@ test("mistakes name the file instead of publishing a broken game",()=>{
     ["sprites/poring.json",sheet("none.png"),/sprites\/none\.png/],
   ])fixture(({custom,apply})=>{custom(file,body);assert.throws(apply,message,file);});
   fixture(({root,custom,apply})=>{
-    custom("cards/4001.png",png("x"));symlinkSync("4001.png",join(root,"custom-assets/cards/link.png"));
+    custom("cards/4001.png",png("x"));
+    if(process.platform==="win32")symlinkSync(join(root,"custom-assets/cards"),join(root,"custom-assets/linked-cards"),"junction");
+    else symlinkSync("4001.png",join(root,"custom-assets/cards/link.png"));
     assert.throws(apply,/符號連結/);
   });
 });

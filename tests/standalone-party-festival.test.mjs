@@ -24,7 +24,7 @@ vm.runInContext(`class FestivalWorld {
   ${extract("payKill(e){","replicaDeath(")}
   ${extract("replicaDeath(e){","damageMultiplier(")}
   ${extract("seasonBall(enemy){","\ndropPickup(e,t")}
-  ${extract("killEnemy(e,t=!1){","if(e.netPaid=!0,this.t3Revenge")}}
+  ${extract("killEnemy(e,t=!1,squadKiller=null){","if(e.netPaid=!0,this.t3Revenge")}}
 };globalThis.FestivalWorld=FestivalWorld;`,native);
 
 function fixture(){

@@ -70,9 +70,9 @@ export function festivalControls(festival, kit) {
     lit: () => lit,
     light: enabled => { lit = !!enabled; },
     // Uses one charm if it is on. A charm that ran out turns itself off.
-    use() {
+    use(enabled) {
       const stash = kit.stash(), left = charm ? stash.materials[charm.item] ?? 0 : 0;
-      if (!lit || !(left > 0)) { lit = false; return false; }
+      if (!(enabled ?? lit) || !(left > 0)) { if (enabled === undefined) lit = false; return false; }
       kit.save({ ...stash, materials: { ...stash.materials, [charm.item]: left - 1 } });
       return true;
     },

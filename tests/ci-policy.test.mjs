@@ -84,12 +84,13 @@ function withShallowPR(change,verify){
 }
 
 test("a depth-two PR checkout detects earlier documentation commits, renames and deletions without base-only changes",()=>{
+  const renamed=process.platform==="win32"?"docs/guide with 空格.md":"docs/guide with\na newline.md";
   withShallowPR(({git,write})=>{
     write("README.md","Updated README\n");git("add",".");git("commit","-m","Earlier README update");
-    git("mv","docs/old.md","docs/guide with\na newline.md");git("add",".");git("commit","-m","Rename guide");
+    git("mv","docs/old.md",renamed);git("add",".");git("commit","-m","Rename guide");
   },checkout=>{
     const changedFiles=pullRequestFiles(checkout);
-    assert.deepEqual(changedFiles,["README.md","docs/guide with\na newline.md","docs/old.md"]);
+    assert.deepEqual(changedFiles,["README.md",renamed,"docs/old.md"]);
     const output=join(checkout,"outputs");
     const result=runScript("ci-validate.mjs",{cwd:checkout,output,eventName:"pull_request",ref:"refs/pull/12/merge",baseRef:"dev"});
     assert.equal(result.status,0,result.stderr);

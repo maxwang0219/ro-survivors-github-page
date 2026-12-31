@@ -21,7 +21,7 @@ test("every file the battle service imports is copied into its image", () => {
     assert.ok(included(file), `${file} is not in server/Dockerfile`);
     assert.ok(sent(file), `${file} is hidden by .dockerignore`);
     for (const [, from] of readFileSync(join(root, file), "utf8").matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) {
-      const next = normalize(join(dirname(file), from));
+      const next = normalize(join(dirname(file), from)).replaceAll("\\", "/");
       if (existsSync(join(root, next))) queue.push(next);
     }
   }

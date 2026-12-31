@@ -440,11 +440,11 @@ test("weapon focus follows the live basic attack outside occupied slots", () => 
 
 test("training events follow the festival hosts' score limits and stay separate from expeditions", async () => {
   const { z16: events } = await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
-  const stages = ["prontera","louyang","xmas","other"].map(id => ({
+  const stages = ["prontera","louyang","xmas","newyear","other"].map(id => ({
     id, map:id, season:id!=="prontera", gsMin:id==="louyang"?300:0
   }));
-  assert.deepEqual(events(stages,299,"xmas").map(x=>x.id),["xmas"]);
-  assert.deepEqual(events(stages,300,"xmas").map(x=>x.id),["louyang","xmas"]);
+  assert.deepEqual(events(stages,299,"xmas").map(x=>x.id),["xmas","newyear"]);
+  assert.deepEqual(events(stages,300,"xmas").map(x=>x.id),["louyang","xmas","newyear"]);
   assert.ok(events(stages,300,"xmas").every(x=>x.event));
   assert.equal(events([],500,"xmas").length,0);
   assert.equal(stages[1].event,undefined);
@@ -1101,4 +1101,43 @@ test("settled card rows are always flat; MVP stays gold-classed and receipt effe
   assert.ok(receipt.children.every(n=>n.tagName==="div"&&n.children.length===4));
   assert.match(receipt.children[0].children[3].textContent,/冷卻縮減/);
   assert.match(receipt.children[0].children[2].textContent,/11.1%/);
+});
+
+test("a newer single-raid NPC sync does not overwrite another raid on resume", async()=>{
+  const {resumeSkills}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const {syncTraining}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const abyss={skills:["old_abyss"],focus:"old_abyss",deity:"old_abyss",focusCap:21};
+  const abbey={skills:["old_abbey"],focus:"old_abbey",deity:"old_abbey",focusCap:32};
+  const plan={...abbey,stage:"abbey_03",loadoutAt:1,byStage:{abyss_03:abyss,abbey_03:abbey}};
+  const record={jobId:"champion",mode:"raid",raidStage:"abyss_03",manualPick:true,at:2};
+  const values=new Map([["leiji.loadout.v1.test",JSON.stringify(record)],["leiji.plan.v1.test",JSON.stringify({stage:"abbey_03",profiles:{abyss_03:abyss,abbey_03:abbey}})]]);
+  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  const update={skills:["advanced_palm_strike"],focus:"advanced_palm_strike",deity:"advanced_palm_strike",strategy:"boss",raidStage:"abyss_03"};
+  syncTraining(storage,"test",update);
+  const rec=JSON.parse(storage.getItem("leiji.loadout.v1.test"));
+  assert.equal(rec.synced.raidStage,"abyss_03");
+  const next=resumeSkills({plan},rec).plan;
+  assert.equal(next.focus,"old_abbey");
+  assert.equal(next.deity,"old_abbey");
+  assert.deepEqual(next.byStage.abbey_03,abbey);
+  assert.equal(next.byStage.abyss_03.focus,update.focus);
+  assert.equal(next.byStage.abyss_03.focusCap,21);
+  assert.equal(next.loadoutAt,2);
+  const current=resumeSkills({plan:{...plan,...abyss,stage:"abyss_03"}},rec).plan;
+  assert.equal(current.focus,update.focus);
+  assert.equal(current.focusCap,21);
+  assert.deepEqual(current.byStage.abbey_03,abbey);
+  const {raidStage:scope,...legacySync}=rec.synced;
+  const legacy=resumeSkills({plan},{...record,synced:legacySync}).plan;
+  assert.equal(legacy.focus,"old_abbey");
+  assert.equal(legacy.byStage.abyss_03.focus,update.focus);
+  const legacyAuto=resumeSkills({plan},{...record,manualPick:false,synced:legacySync}).plan;
+  assert.equal(legacyAuto.focus,update.focus);
+  assert.equal(legacyAuto.byStage.abbey_03.focus,update.focus);
+  // A new global auto raid sync must not inherit its outer inferred stage.
+  storage.setItem("leiji.loadout.v1.test",JSON.stringify({...record,manualPick:false}));
+  syncTraining(storage,"test",{...update,raidStage:undefined});
+  const globalRec=JSON.parse(storage.getItem("leiji.loadout.v1.test"));
+  assert.equal(globalRec.synced.raidStage,null);
+  assert.equal(resumeSkills({plan},globalRec).plan.focus,update.focus);
 });

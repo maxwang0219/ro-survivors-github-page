@@ -58,7 +58,7 @@ test("large JSON is measured as UTF-8 bytes including cloud metadata",async()=>{
   await assert.rejects(encodeCloud(save,JSON.parse,"iPad"),/16 MiB/);
 });
 
-import {withProfile,profileChanges,checkProfile,runPreferences} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
+import {withProfile,profileChanges,reconcileLoadoutChanges,checkProfile,runPreferences} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
 const prefix="ro.custom.tools.v1.", name="\u006c\u0065\u0069\u006a\u0069", plan=name+".plan.v1.A";
 const store=values=>({getItem:key=>Object.hasOwn(values,key)?JSON.stringify(values[key]):null});
 test("only saved heroes and allowed settings affect cloud sync, never credentials or display controls",async()=>{
@@ -113,7 +113,7 @@ test("settlements never upload and late selector acknowledgements retain newer l
   local.data[roster][0].record.runs+=5;
   const data=new Map(),events={},storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
   const base=revision=>JSON.stringify({owner:"me",revision,hash:"old",progress:progress(remote)});
-  let select=false,tick,button,requests=0,opened=0,applied=0;
+  let select=false,tick,button,requests=0,opened=0,applied=0,durable=true;
   const bind=(k,f)=>{events[k]=f};
   const globals={window:{addEventListener:bind},document:{hidden:false,addEventListener:bind,createElement:()=>({setAttribute(){}}),
     getElementById:()=>null,querySelector:()=>({classList:{contains:()=>true}})},navigator:{onLine:true},
@@ -126,7 +126,7 @@ test("settlements never upload and late selector acknowledgements retain newer l
   data.set(key,base(422));data.set(key+".interval","1");data.set(key+".pending","50");
   let response=()=>({data:{revision:424,payload:JSON.stringify(remote)}});
   await installCloud({url,publishableKey:"sb_publishable_demo"},{actions:{append:b=>button=b},isSelecting:()=>select,read:()=>local,
-    checkedSave:JSON.parse,openPanel(){opened++},apply(){applied++}},()=>({
+    checkedSave:JSON.parse,ensureSaved:async()=>durable,openPanel(){opened++},apply(){applied++}},()=>({
       auth:{onAuthStateChange(){},getSession:async()=>({data:{session:{user:{id:"me"}}}})},
       rpc:async(_,args)=>{requests++;return response(args)}
     }));
@@ -141,13 +141,17 @@ test("settlements never upload and late selector acknowledgements retain newer l
     select=false;
     return {data:{revision:426}};
   };
-  await tick();
-  assert.equal(requests,3);
+  durable=false;await tick();
+  assert.equal(requests,2,"failed IndexedDB commit must never upload");
+  assert.equal(JSON.parse(data.get(key)).revision,425);
+  assert.equal(button.textContent,"請比對");
+  durable=true;await tick();
+  assert.equal(requests,4);
   assert.equal(JSON.parse(data.get(key)).revision,426);
   assert.equal(JSON.parse(data.get(key)).hash,uploaded);
   assert.equal(button.textContent,"待同步");
   local.data[roster][0].record.runs++;
-  await tick();assert.equal(requests,3);
+  await tick();assert.equal(requests,4);
   select=true;
   response=args=>{
     if(!args.upload)return {data:{revision:426}};
@@ -155,7 +159,7 @@ test("settlements never upload and late selector acknowledgements retain newer l
     return {data:{revision:427}};
   };
   await tick();
-  assert.equal(requests,5);
+  assert.equal(requests,6);
   assert.equal(data.get(key),base(428));
   assert.equal(opened,0);assert.equal(applied,0);
 });
@@ -205,4 +209,34 @@ test("Leiji focus stop level syncs per-stage and rejects malformed thresholds",a
     assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{focusCap}]]}));
     assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{profiles:{lake:{focusCap}}}]]}));
   }
+});
+
+test("restore exact verified same-mode variants locally, no new cloud field",async()=>{
+  await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
+  const rows=globalThis.RO_VERIFIED_LOADOUTS,alts=globalThis.RO_VERIFIED_ALTERNATIVES;
+  const flow=prefix+"flow.A",rec=name+".loadout.v1.A";
+  const row=alts["champion/raid/abyss_03/tiger"],main=rows["champion/raid/abyss_03"];
+  const source=sample(),hero=source.data[roster][0];
+  hero.job="monk";hero.advancedJob="champion";hero.stats=row.attributes;hero.equipped={weapon:"f"};
+  source.data[stash].inventory[0].itemId=row.gear.weapon.id;
+  if(row.gear.shield){hero.equipped.shield="s";source.data[stash].inventory.push({uid:"s",itemId:row.gear.shield.id})}
+  const synced={stage:"abyss_03",profiles:{abyss_03:{skills:row.skills,focus:row.focus,deity:row.deity,slots5:row.skills.map(id=>row.skillNames[id])}},skills:main.skills,focus:main.focus,deity:main.deity};
+  const sourceValues={[flow]:{jobId:"champion",mode:"raid"},[plan]:synced,[rec]:{jobId:"champion",mode:"raid",skill:row.focus}};
+  const saved=withProfile(source,store(sourceValues));
+  assert.deepEqual(saved.customV1.map(r=>r[0]).sort(),["flow","plan"]);
+  const hash=await fingerprint(saved);
+  const target={[rec]:{jobId:"champion",mode:"raid",raidStage:"abyss_03",gearSkill:main.gear.weapon.affix,
+    manualPick:false,skills:main.skills,skill:main.focus,deity:main.deity,autoStats:{last:row.attributes,limits:{str:99}}},[plan]:{viewMode:1}};
+  const changes=reconcileLoadoutChanges(saved,store(target),profileChanges(saved,store(target)),rows,alts),restored=JSON.parse(new Map(changes).get(rec));
+  assert.equal(restored.skill,row.focus);assert.equal(restored.gearSkill,row.gear.weapon.affix);
+  assert.equal(restored.raidStage,"abyss_03");assert.equal(restored.manualPick,true);assert.deepEqual(restored.skills,row.skills);
+  assert.equal(restored.autoStats,undefined);
+  assert.equal(JSON.parse(new Map(changes).get(plan)).viewMode,1);
+  for(const [k,v] of changes)target[k]=JSON.parse(v);
+  assert.equal(await fingerprint(withProfile(source,store(target))),hash);
+  const direct=withProfile(source,store({...sourceValues,[plan]:{...synced,profiles:{} ,skills:["manual"],focus:"manual",deity:"manual"}}));
+  const guarded=JSON.parse(new Map(reconcileLoadoutChanges(direct,store(target),profileChanges(direct,store(target)),rows,alts)).get(rec));
+  assert.equal(guarded.gearSkill,null);assert.equal(guarded.manualPick,true);assert.equal(guarded.skill,"manual");
+  const partial=withProfile(source,store({[flow]:sourceValues[flow]}));
+  assert.equal(new Map(reconcileLoadoutChanges(partial,store(target),profileChanges(partial,store(target)),rows,alts)).has(rec),false);
 });

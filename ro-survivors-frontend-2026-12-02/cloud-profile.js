@@ -61,10 +61,19 @@ function weaponKeys(hero){
   return weaponModes.map(mode=>job==="assassin_cross"&&mode==="raid"?handPrefix+hero.id:
     weaponPrefix+hero.id+"."+job+"."+mode);
 }
+// Shared with the NPC's dual-wield menu; every offered legal pair must be
+// representable in the existing cloud weapons row.
+export const FLOW_DUAL_WEAPON_IDS=Object.freeze([1135,1214,1216,1219,1222,1228,1234,13046,13420]);
+const flowDualIds=new Set(FLOW_DUAL_WEAPON_IDS.map(String));
 function validWeapon(key,v){
   if(v==="auto")return true;
   if(key.startsWith(handPrefix))return v==="katar"||v==="dual";
-  if(/\.assassin_cross\.(clear|hybrid)$/.test(key))return ["1265-1219","1265-1265","1219-1219"].includes(v);
+  if(/\.assassin_cross\.(clear|hybrid)$/.test(key)){
+    if(typeof v!=="string")return false;
+    const pair=v.split("-");
+    return pair.length===2&&pair.every(id=>flowDualIds.has(id))||
+      ["1265-1219","1265-1265"].includes(v); // Historical backups; NPC still checks actual legality.
+  }
   return typeof v==="string"&&/^[1-9][0-9]{2,5}$/.test(v);
 }
 function entries(save){
@@ -218,6 +227,64 @@ export function profileChanges(save,storage){
     }
     return [[key,type==="last"?value:JSON.stringify(value)]];
   });
+}
+
+
+// Derive the local-only NPC record from the existing portable flow, effective
+// stage plan and worn weapon. Never add a customV1 record type: older clients
+// must still read every backup. An unrecognized/manual plan is a guard rather
+// than permission to replace it with the default verified build.
+export function reconcileLoadoutChanges(save,storage,changes,verified,alternatives={}){
+  const applied=new Map(changes),allItems=save.data["ro-survivors.account.v1"]?.inventory??[];
+  const itemMap=new Map(allItems.map(item=>[item.uid,item]));
+  const result=[],attrs=["str","agi","vit","int","dex","luk"];
+  const same=(plan,row)=>plan?.focus===row?.focus&&plan?.deity===row?.deity&&
+    Array.isArray(plan?.skills)&&Array.isArray(row?.skills)&&plan.skills.length===row.skills.length&&
+    new Set(plan.skills).size===plan.skills.length&&row.skills.every(id=>plan.skills.includes(id));
+  const read=(key,where)=>{try{return JSON.parse(where.get(key)??"null")}catch{return null}};
+  for(const hero of save.data["ro-survivors.characters.v1"]??[]){
+    const id=hero.id,flowKey=names.flow+id,planKey=names.plan+id;
+    if(!applied.has(flowKey)||!applied.has(planKey))continue;
+    const flow=read(flowKey,applied),plan=read(planKey,applied);
+    if(!flow||!plan||!valid("flow",flow))continue;
+    const actualJob=hero.job==="bard"?(hero.look?.gender==="f"?"gypsy":"clown"):
+      weaponJobs.has(hero.advancedJob)?hero.advancedJob:weaponClasses.get(hero.job)??hero.job;
+    if(actualJob!==flow.jobId)continue;
+    const key=session+".loadout.v1."+id,old=read(key,{get:k=>storage.getItem(k)});
+    const stage=plan.stage,raidStage=["abyss_03","abbey_03"].includes(stage)?stage:null;
+    const effective={...plan,...(plan.profiles?.[stage]??{})};
+    const path=flow.jobId+"/"+flow.mode+(flow.mode==="raid"&&raidStage?"/"+raidStage:"");
+    const weapon=itemMap.get(hero.equipped?.weapon)?.itemId;
+    const shield=itemMap.get(hero.equipped?.shield)?.itemId;
+    const matchesWeapon=row=>!!row?.gear?.weapon&&row.gear.weapon.id===weapon&&
+      (row.gear.shield?.id??null)===(shield??null);
+    const candidates=(flow.mode==="raid"&&!raidStage)?[]:[
+      ...(verified[path]?[{row:verified[path],manual:false}]:[]),
+      ...(flow.jobId==="assassin_cross"&&flow.mode==="raid"&&verified[path+"/dual"]?
+        [{row:verified[path+"/dual"],manual:false}]:[]),
+      ...Object.entries(alternatives).filter(([name])=>name.startsWith(path+"/")&&name.split("/").length===path.split("/").length+1)
+        .map(([,row])=>({row,manual:true}))
+    ].filter(({row})=>same(effective,row)&&matchesWeapon(row));
+    const match=candidates.length===1?candidates[0]:null;
+    const row=match?.row,gearSkill=row?.gear?.weapon?.affix??null;
+    const current={jobId:flow.jobId,mode:flow.mode,manualPick:match?match.manual:true,
+      ...(raidStage&&flow.mode==="raid"?{raidStage}:{}),
+      skill:effective.focus??null,deity:effective.deity??null,
+      gearSkill:typeof gearSkill==="string"&&gearSkill?gearSkill:null,
+      skills:Array.isArray(effective.skills)?effective.skills.slice():[],
+      slots5:Array.isArray(effective.slots5)?effective.slots5.slice():[],
+      label:row?.focusName?("雲端恢復 · "+row.focusName):"雲端恢復 · 保留手動技能",
+      ...(row&&!row.gear.shield?{twoHand:true}:{})};
+    // The original confirmation's limits were never portable. Do not invent
+    // automatic stat permission; preserve an exact matching local opt-in only.
+    if(match&&old?.jobId===flow.jobId&&old.mode===flow.mode&&!!old.manualPick===current.manualPick&&
+        old.raidStage===current.raidStage&&old.gearSkill===current.gearSkill&&
+        same({...old,focus:old.skill},row)&&old.autoStats?.last&&
+        attrs.every(k=>Number.isInteger(hero.stats?.[k])&&hero.stats[k]===old.autoStats.last[k]))
+      current.autoStats=old.autoStats;
+    result.push([key,JSON.stringify(current)]);
+  }
+  return [...changes,...result];
 }
 
 // Suspended runs already carry a plan. Its display controls belong to this device.

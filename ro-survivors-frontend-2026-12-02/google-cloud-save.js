@@ -251,8 +251,16 @@ export async function installCloud(config, game, makeClient = createClient) {
     return () => token === generation && before === localStorage.getItem(key) &&
       (manual ? shown() : idle()) && (stamp?matchesStamp(stamp):!local||original === content(game.read()));
   }
+  // The IndexedDB adapter displays queued writes before their transaction
+  // commits. Do not send an undurable snapshot to the cloud or acknowledge it.
+  async function requireLocalSave(safe){
+    if(game.ensureSaved&&!await game.ensureSaved())
+      throw invalid("本機存檔尚未完整寫入，已暫停上傳。請先保留備份並重新比對。");
+    if(!safe())throw conflict();
+  }
   async function upload(user, local, revision, safe) {
     if(blocked()||!characters(local).length)throw invalid("本機進度不完整，暫停上傳。");
+    await requireLocalSave(safe);
     const {payload,hash}=await prepare(local);
     if(!safe()||blocked()||(await session())?.id!==user.id||!safe())throw conflict();
     const epoch=generation,before=localStorage.getItem(key);
@@ -571,6 +579,7 @@ export async function installCloud(config, game, makeClient = createClient) {
           if(!confirm("確認還原歷史版本？會先在本機封存目前雙方進度，再取代雲端與本機。"))return;
           await protectPair()
         }
+        await requireLocalSave(safe);
         const {payload}=await prepare(save);
         if(!safe()||(await session())?.id!==user.id||!safe())throw conflict();
         const result = await rpc(user,{known:remote.revision,upload:payload});

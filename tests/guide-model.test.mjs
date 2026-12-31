@@ -143,7 +143,13 @@ test("the key file must be private and the endpoint secure", async t => {
   const folder = await mkdtemp(join(tmpdir(), "guide-key-")), file = join(folder, "key");
   t.after(() => rm(folder, { recursive: true }));
   await writeFile(file, "test-key\n", { mode: 0o600 });
-  assert.equal(await readGuideModelKey({ file }), "test-key");
+  if (process.platform === "win32") {
+    // Windows ignores POSIX mode 0600. A file with unverifiable privacy must be rejected.
+    await assert.rejects(readGuideModelKey({ file }), /private/);
+    assert.equal(await readGuideModelKey({ inline: "test-key" }), "test-key");
+  } else {
+    assert.equal(await readGuideModelKey({ file }), "test-key");
+  }
   await chmod(file, 0o644);
   await assert.rejects(readGuideModelKey({ file }), /private/);
   for (const endpoint of ["http://model.example/", "https://user:pass@model.example/"]) assert.throws(() => createGuideModel({ endpoint, model: "x" }));

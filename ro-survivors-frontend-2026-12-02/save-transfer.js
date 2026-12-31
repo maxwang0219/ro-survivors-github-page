@@ -1,13 +1,14 @@
-import {STORAGE_KEYS, WAREHOUSE, WAREHOUSE_LIMIT, RESERVE} from "./kafra-storage.js";
 import {registerUpgrade,version as localVersion} from "./local-archive.js";
-import {runPreferences,isProfileKey,withProfile,profileChanges,rescueSettings} from "./cloud-profile.js";
+import {runPreferences,isProfileKey,withProfile,profileChanges,reconcileLoadoutChanges,rescueSettings} from "./cloud-profile.js";
 import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
+import {STORAGE_KEYS, WAREHOUSE, WAREHOUSE_LIMIT, RESERVE} from "./kafra-storage.js";
+import {mergeNativeWarehouseData} from "./custom-kafra-storage.js";
 import {saveHistory} from "./save-history.js";
 import {officialExport} from "./official-export.js";
 import {encodeLocal, decodeLocal} from "./tower-storage.js";
 import {guestPrefix, savePrefix, writeSaveJSON} from "./save-slots.js";
-import {isProgressKey, mailKey, validMailState, progressStorage} from "./save-storage.js";
+import {isProgressKey, mailKey, validMailState, progressStorage, progressSaved} from "./save-storage.js";
 
 import {installCloudSave} from "./cloud-save.js";
 import {installSaveStatus} from "./save-status.js";
@@ -141,6 +142,7 @@ function readSave(text, rules) {
       throw new Error("Invalid stage history");
     }
   }
+  mergeNativeWarehouseData(data); // preflight cross-list UID validation, without changing the preview.
   return save;
 }
 
@@ -199,8 +201,17 @@ function replaceProgress(storage, previous, data, check) {
   }
 }
 
+// Only load the verified reference when restoring matching portable profiles;
+// this is local derivation, not new cloud data or a startup dependency.
+async function restoredProfileChanges(save){
+  if(!save.customV1?.some(row=>row[0]==="flow")||!save.customV1.some(row=>row[0]==="plan"))return profileChanges(save,localStorage);
+  await import("./standalone-verified-loadouts.js");
+  const changes=profileChanges(save,localStorage);
+  return reconcileLoadoutChanges(save,localStorage,changes,globalThis.RO_VERIFIED_LOADOUTS,globalThis.RO_VERIFIED_ALTERNATIVES);
+}
 // Keep device preferences in localStorage. Restore them only after the progress commit succeeds.
 async function replaceCustom(previous, data, check, extras) {
+  data=mergeNativeWarehouseData(data);
   const original = new Map(extras.map(([key])=>[key,localStorage.getItem(key)]));
   if(!check())throw Error("進度已變更，請重新比對。");
   await replaceProgress(progressStorage, previous, data, check);
@@ -294,7 +305,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     return summary;
   }
 
-  function applySave(save, previous, record, isCurrent, offerBackup) {
+  async function applySave(save, previous, record, isCurrent, offerBackup) {
     const prefix = savePrefix();
     const check = () => isCurrent() && prefix === savePrefix() && sameProgress(readProgress(progressStorage), previous);
     if (!check()) {
@@ -306,7 +317,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       backupUrl = file.url;
       offerBackup(file.link);
     }
-    return replaceCustom(previous, save.data, check,(record.reason==="restore"||record.reason==="import"&&save.cloudHash)&&save.customV1?profileChanges(save,localStorage):[]);
+    return replaceCustom(previous, save.data, check,(record.reason==="restore"||record.reason==="import"&&save.cloudHash)&&save.customV1?await restoredProfileChanges(save):[]);
   }
 
   function openPanel(title) {
@@ -375,6 +386,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   if (cloudConfig.url && cloudConfig.publishableKey) {
     import("./google-cloud-save.js").then(({installCloud}) => installCloud(cloudConfig, {
       actions, openPanel, isSelecting, checkedSave, backupIssue,
+      ensureSaved:progressSaved,
       officialFile,
       stamp: () => [...readProgress(progressStorage), ...Object.keys(localStorage).filter(isProfileKey)
         .map(key => [key, localStorage.getItem(key)])].sort(([a],[b])=>a.localeCompare(b)),
@@ -386,7 +398,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
           const previous = readProgress(progressStorage);
           await saveHistory(snapshot(previous, "restore"));
           if (!isSelecting() || !unchanged()) throw Error("進度已變更，請重新比對。");
-          await replaceCustom(previous, runPreferences(save,localStorage).data, () => isSelecting() && unchanged() && sameProgress(readProgress(progressStorage), previous), profileChanges(save,localStorage));
+          await replaceCustom(previous, runPreferences(save,localStorage).data, () => isSelecting() && unchanged() && sameProgress(readProgress(progressStorage), previous), await restoredProfileChanges(save));
           window.dispatchEvent(new Event("ro-prefs-applied"));
           refresh();
         } finally {

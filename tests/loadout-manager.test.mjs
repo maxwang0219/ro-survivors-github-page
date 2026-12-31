@@ -1945,13 +1945,13 @@ test("Audited accessory defaults cover relevant profiles and keep revival and ra
 test("New Beelzebub and Necromancer signatures are measurable; old/future revisions require review",async()=>{
   const {indexCardUpdates,waveWeaponPlans}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
   const make=(id,compound,pairs)=>({id,compound,bonuses:pairs.map(([id,value])=>({group:{id,value}}))});
-  const registry={4145:make(4145,"accessory",[[41,.15],[2,.05],[93,.05]]),4440:make(4440,"weapon",[[38,4],[93,.05]])};
+  const registry={4145:make(4145,"accessory",[[41,.15],[2,.05],[103,.05]]),4440:make(4440,"weapon",[[38,4],[103,.05]])};
   const scan=indexCardUpdates(registry);
   assert.deepEqual(scan.review,[]);
   for(const slots of scan.profiles.values()){
     assert(slots.acc1.includes(4145));assert(slots.acc2.includes(4145));assert(slots.weapon.includes(4440));
   }
-  const old=indexCardUpdates({4145:make(4145,"accessory",[[41,.15],[93,.05]]),4440:make(4440,"weapon",[[38,1],[93,.05]])});
+  const old=indexCardUpdates({4145:make(4145,"accessory",[[41,.15],[103,.05]]),4440:make(4440,"weapon",[[38,1],[103,.05]])});
   assert.deepEqual(old.review,[4145,4440]);
   const wave={physicalShare:0,ranged:false,raid:true,pressure:false,slow:false};
   assert(waveWeaponPlans(4,{...wave,necromancer:true}).some(row=>row.filter(id=>id===4440).length===3&&row.includes(4147)));

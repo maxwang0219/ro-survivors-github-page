@@ -216,7 +216,7 @@ test("the chat relay image contains every module it imports", () => {
     assert.ok(sent.some(rule => rule === file || matchesGlob(file, rule)), `${file} is hidden by .dockerignore`);
     const code = readFileSync(new URL(file, repo), "utf8");
     for (const [, path] of code.matchAll(/^(?:import|export)[^;]*?from\s*["'](\.[^"']+)["']/gm)) {
-      pending.push(normalize(join(dirname(file), path)));
+      pending.push(normalize(join(dirname(file), path)).replaceAll("\\", "/"));
     }
   }
   assert.ok(seen.size > 2);
