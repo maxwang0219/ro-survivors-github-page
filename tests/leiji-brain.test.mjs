@@ -92,7 +92,9 @@ test("honestly labelled native panel nominates one reversible trial, never prove
   assert.equal(decide({candidates:[p("powerMelee",.20,{hp:0,ehp:-.1,dr:0})]}).action,"hold");
   assert.equal(decide({candidates:[p("powerMelee",.2,{hp:0,ehp:0})]}).action,"hold");
   assert.equal(decide({candidates:[p("actualDps",.5)]}).action,"hold");
-  assert.equal(decide({baseline:group(context,"build-A",{deaths:1}),candidates:[p()]}).action,"hold");
+  assert.equal(decide({baseline:group(context,"build-A",{deaths:1}),candidates:[p()]}).action,"propose");
+  assert.equal(decide({baseline:group(context,"build-A",{deaths:1}),candidates:[p("powerMelee",.2,{hp:-.001,ehp:0,dr:0})]}).action,"hold");
+  assert.equal(decide({baseline:group(context,"build-A",{deaths:1}),candidates:[{...p(),id:"offense"},{...p("panelEhp",.1,{hp:.08,ehp:.1,dr:0}),id:"survival"}]}).candidate.id,"survival");
   assert.equal(decide({baseline:group(context,"build-A",{deaths:1}),candidates:[p("panelEhp",.10,{hp:.08,ehp:.1,dr:0})]}).action,"propose");
   assert.equal(compare({trial:trialGroup({deaths:1},1)}).action,"rollback");
   assert.equal(compare({trial:trialGroup({dps:120},4)}).action,"hold");
@@ -119,7 +121,7 @@ test("team-only risk may test safe output; the five-plus-five gate still rejects
  const p=candidate({model:{provenance:"native-panel",ruleset:context.ruleset,context:context.context,panel:{axis:"powerMelee",gain:.08,safety:{hp:0,ehp:0,dr:0}}}});
  assert.deepEqual(diagnoseLeijiBattlefield({context,baseline:base}).issues,["team-survival"]);
  assert.equal(decide({baseline:base,candidates:[p]}).action,"propose");
- assert.equal(decide({baseline:group(context,"build-A",{allyDown:3,deaths:1}),candidates:[p]}).action,"hold");
+ assert.equal(decide({baseline:group(context,"build-A",{allyDown:3,deaths:1}),candidates:[p]}).action,"propose");
  assert.equal(compare({baseline:base,trial:trialGroup({allyDown:2,dps:120})}).action,"accept");
  assert.equal(compare({baseline:base,trial:trialGroup({allyDown:4,dps:120})}).action,"rollback");
  assert.equal(compare({baseline:base,trial:trialGroup({allyDown:2,dps:120,shield:1})}).action,"rollback");

@@ -148,3 +148,15 @@ test("NPC learned recommendation mounts the exact owned kit only, without mintin
  edited.inventory.find(i=>i.uid==="b").safe=true;assert.equal(learnedLeijiOutfit(ctx,edited,row),null);
  edited.inventory.find(i=>i.uid==="b").safe=false;edited.inventory.find(i=>i.uid==="a").jewels=["o.area.4"];assert.equal(learnedLeijiOutfit(ctx,edited,row),null);
 });
+
+test("two five-run memory blocks survive the decision boundary, evict oldest block at runs 11 and 16",()=>{
+ const h=hero(),device=storage(),q=inspect(h);
+ const list=()=>localBrainEvidence(h,q,device)[0].samples.map(r=>r.dps);
+ for(let n=1;n<=10;n++)settle(h,device,100+n);
+ assert.deepEqual(list(),Array.from({length:10},(_,i)=>101+i));
+ settle(h,device,111);assert.deepEqual(list(),[106,107,108,109,110,111]);
+ for(let n=12;n<=15;n++)settle(h,device,100+n);
+ assert.deepEqual(list(),Array.from({length:10},(_,i)=>106+i));
+ settle(h,device,116);assert.deepEqual(list(),[111,112,113,114,115,116]);
+ assert.ok(new TextEncoder().encode(device.getItem(LOCAL_LEARNING_KEY)).length<=96*1024);
+});

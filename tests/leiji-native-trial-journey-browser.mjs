@@ -37,7 +37,7 @@ window.__nativeTrialJourney={
    ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:row.skills,gearSkill:row.focus,manualPick:${manualPick},synced:{skills:row.skills,focus:row.focus,deity:row.deity}}));
    const native=flowSkills(st(this.id)),selected=${manualSkills}?row.skills.filter(id=>native.has(id)):row.skills.slice();
    if(${manualSkills})for(const id of ["endure","hp_recovery","advanced_concentration","auto_counter"])if(selected.length<5&&native.has(id)&&!selected.includes(id))selected.push(id);
-   this.plan={stage:${JSON.stringify(realBattle?"abbey_03":"prontera")},${realBattle?"raidChoice:{raid:3,pace:5},":""}rounds:20,skills:selected,focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
+   this.plan={stage:${JSON.stringify(realBattle?"abbey_03":"prontera")},${realBattle?"raidChoice:{raid:3,pace:5},":""}rounds:${realBattle?30:20},skills:selected,focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
    this.session={id:this.id,round:1,plan:structuredClone(this.plan),difficulty:{...An,pace:1}};
    this.initialStock=this.stock();
    $uP0Q=true;verifiedTrainingUser="isolated-owner";
@@ -54,7 +54,7 @@ window.__nativeTrialJourney={
    const snap=W?trainingTrialSnapshot(W,Ht):null;
    return {round:W?._m7Q?.round??null,phase:auth.phase,mode:auth.mode,state:W?.state,generation:task?.generation??null,weapon:h?.equipped.weapon,base:this.baseUid,better:this.betterUid,receipt:d.autonomousTrials?.[this.id]?{status:d.autonomousTrials[this.id].status,samples:d.autonomousTrials[this.id].samples.length,confirmations:d.autonomousTrials[this.id].confirmations?.length??0,before:d.autonomousTrials[this.id].before.build,after:d.autonomousTrials[this.id].after.build}:null,
    proof:d.gemGroups?.filter(x=>x.id===this.id).map(x=>({context:x.context,build:x.build,n:x.samples.length,invalid:!!x.invalid,scoped:x.samples.filter(y=>y.accountScope&&y.commonScope).length,common:x.samples.at(-1)?.commonScope,metrics:x.samples.at(-1)&&{win:x.samples.at(-1).win,deaths:x.samples.at(-1).deaths,loot:x.samples.at(-1).loot,elapsed:x.samples.at(-1).elapsed}}))??[],
-   recommendations:(d.recommendations??[]).map(r=>({mode:r.mode,stage:r.stage,build:r.build,focus:r.focus,runs:r.confirmed.runs,wins:r.confirmed.wins,gear:r.gear.map(g=>[g.slot,g.uid,g.refine])})),rollbackReserved:currentRollbackReservations().gear?.includes(this.baseUid)===true,planFails:W?._m7Q?.plan?.fails??null,snapshot:snap&&{build:snap.build,context:snap.context,common:snap.common,account:snap.account,manual:snap.manualOverride,locked:snap.locked,flowLocked:!!snap.flowLocked},analysis:report&&{completed:report.completed,status:report.status,reason:report.reason,n:report.diagnosis?.metrics?.n??0,top:report.top?.slice(0,1)},raw:raw&&{gain:raw.gain,uid:raw.row?.uid,slot:raw.row?.slot,metric:raw.metric},dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,300),stockSame:JSON.stringify(this.initialStock&&Object.fromEntries(Object.entries(this.initialStock).filter(([k])=>k!=="equipped")))===JSON.stringify(Object.fromEntries(Object.entries(this.stock()).filter(([k])=>k!=="equipped")))};
+   combat:readPref("combat."+this.id,[])[0]??null,team:readPref("squad."+this.id,null),recommendations:(d.recommendations??[]).map(r=>({mode:r.mode,stage:r.stage,build:r.build,focus:r.focus,runs:r.confirmed.runs,wins:r.confirmed.wins,gear:r.gear.map(g=>[g.slot,g.uid,g.refine])})),rollbackReserved:currentRollbackReservations().gear?.includes(this.baseUid)===true,planFails:W?._m7Q?.plan?.fails??null,snapshot:snap&&{build:snap.build,context:snap.context,common:snap.common,account:snap.account,manual:snap.manualOverride,locked:snap.locked,flowLocked:!!snap.flowLocked},analysis:report&&{completed:report.completed,status:report.status,reason:report.reason,n:report.diagnosis?.metrics?.n??0,top:report.top?.slice(0,1)},raw:raw&&{gain:raw.gain,uid:raw.row?.uid,slot:raw.row?.slot,metric:raw.metric},dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,300),stockSame:JSON.stringify(this.initialStock&&Object.fromEntries(Object.entries(this.initialStock).filter(([k])=>k!=="equipped")))===JSON.stringify(Object.fromEntries(Object.entries(this.stock()).filter(([k])=>k!=="equipped")))};
  },
  async playChunk(){
    const g=W;Es.ticker.stop();if(!g?._m7Q)return {round:null,state:null};
@@ -110,7 +110,8 @@ try{
  let s=setup;
  if(realBattle){
    // Real engine smoke/decision journey, not a synthetic outcome fixture.
-   for(let n=1;n<=6;n++){
+   const actual=[];let sawTrial=false,sawFeedback=false;
+   for(let n=1;n<=20;n++){
      const started=Date.now();let last=null,stalls=0;
      while(Date.now()-started<240000){
        const r=await call("playChunk");
@@ -120,12 +121,14 @@ try{
        if(!r.ticks)await page.waitForTimeout(30);
        last=r;
      }
-     const before=await call("status");console.log("NATIVE_ACTUAL",n,JSON.stringify({proof:before.proof,receipt:before.receipt,analysis:before.analysis,snapshot:before.snapshot,weapon:before.weapon,recommendations:before.recommendations}));
-     s=await waitRound(n+1);
+     const before=await call("status");actual.push(before.combat);console.log("NATIVE_ACTUAL",n,JSON.stringify({combat:before.combat,team:before.team,proof:before.proof,receipt:before.receipt,analysis:before.analysis,snapshot:before.snapshot,weapon:before.weapon,recommendations:before.recommendations}));
+     s=await waitRound(n+1);if(s.receipt)sawTrial=true;if(s.recommendations.length)sawFeedback=true;
    }
-   assert.ok(s.proof.some(g=>g.scoped>0),"actual combat must produce durable scoped observations");
+   assert.ok(s.proof.some(g=>g.scoped>=5),"actual combat must produce five comparable durable scoped observations");
+   assert.equal(actual.filter(Boolean).length,20);assert.equal(new Set(actual.map(r=>r.at)).size,20);assert.ok(sawTrial,"actual battle learner must stage at least one eligible native reversible trial");
+   console.log("NATIVE_ACTUAL_SUMMARY",JSON.stringify({runs:actual.length,wins:actual.filter(r=>r?.win).length,deaths:actual.reduce((n,r)=>n+(r?.deaths??0),0),teamDown:actual.reduce((n,r)=>n+(r?.allyDown??0),0),sawTrial,sawFeedback,finalTeam:s.team,finalReceipt:s.receipt}));
    assert.deepEqual(errors,[]);
-   console.log("PASS actual engine six complete battles, no outcome injection");
+   console.log("PASS actual engine twenty complete battles, includes a real reversible trial, no outcome injection");
  }else{
  for(let n=1;n<=5;n++){
   const a=n===5?await waitAnalysis():await call("status");assert.equal(a.weapon,setup.base);assert.equal(a.snapshot.common,setup.snapshot.common);

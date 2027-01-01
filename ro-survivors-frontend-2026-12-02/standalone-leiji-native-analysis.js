@@ -27,7 +27,9 @@ export function nativeLeijiPanelProjection(before,after,{diagnosis,focusPower}={
   // Do not invent a weighted DPS/clear-rate or compare physical/magic powers.
   const survival=diagnosis?.issues?.some(x=>['player-survival','clear-failure'].includes(x));
   const axisOrder=[focusPower,'focusMod:dmg','focusMod:cd','haste','castHaste','focusMod:area','area','damageMult'].filter(Boolean);
-  const metric=survival&&number(metrics.panelEhp)?'panelEhp':axisOrder.filter(k=>number(metrics[k])).sort((a,b)=>metrics[b]-metrics[a])[0]??null;
+  // A safer offensive kit can shorten dangerous exposure even when EHP is unchanged.
+  // Prefer measurable EHP gains; permit no-survival-loss offense as a trial, never as a claimed win.
+  const metric=survival&&number(metrics.panelEhp)&&metrics.panelEhp>=.03?'panelEhp':axisOrder.filter(k=>number(metrics[k])).sort((a,b)=>metrics[b]-metrics[a])[0]??null;
   const safety={hp:gain(before?.maxHp,after?.maxHp),ehp:gain(before?.panelEhp,after?.panelEhp),dr:number(before?.damageReduction)&&number(after?.damageReduction)?after.damageReduction-before.damageReduction:null};
   const value=metric?metrics[metric]:null;
   const trialEligible=number(value)&&value>=.03&&Object.values(safety).every(v=>number(v)&&v>=-1e-9);

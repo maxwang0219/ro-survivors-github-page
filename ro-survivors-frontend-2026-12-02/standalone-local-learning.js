@@ -4,7 +4,10 @@ import {BOSSES,WORLD_BOSS_PACE} from "./standalone-world-boss-protocol.js";
 import {LEIJI_TRIAL_MAX,validLeijiTrialReceipt,validLeijiSnapshot,sameLeijiSnapshot,prepareLeijiTrialReceipt,matchLeijiTrialRun,recordLeijiTrialProof,compareLeijiTrialReceipt,validLeijiRestoration} from "./standalone-leiji-trial.js";
 export const LOCAL_LEARNING_KEY="ro.device.ai-learning.v1";
 export const LOCAL_LEARNING_MAX=96*1024;
-const VERSION=1,MAX_GROUPS=120,MAX_SAMPLES=6,MAX_RESULTS=36,MIN_RUNS=3;
+const VERSION=1,MAX_GROUPS=120,MAX_SAMPLES=6,MAX_MEMORY_SAMPLES=10,MAX_RESULTS=36,MIN_RUNS=3;
+// Retain two five-run windows. On the eleventh observation drop only the
+// oldest completed five-run block, keeping the last baseline intact.
+const memoryBlocks=rows=>{while(rows.length>MAX_MEMORY_SAMPLES)rows=rows.slice(5);return rows};
 const runs=new WeakMap();
 let runSequence=0;
 const ordinaryRunToken=(hero,stage)=>hash(["ordinary",hero.id,stage,Date.now(),++runSequence,Math.random()]);
@@ -52,9 +55,9 @@ function write(d,storage){
     d.results=d.results.filter(obj).sort((a,b)=>b.at-a.at).slice(0,MAX_RESULTS);
     d.autonomousHistory=(d.autonomousHistory??[]).filter(knownAutonomousHistory).sort((a,b)=>b.at-a.at).slice(0,36);
     d.recommendations=(d.recommendations??[]).filter(knownLeijiRecommendation).sort((a,b)=>b.at-a.at).slice(0,8);
-    for(const g of d.groups)g.samples=g.samples.slice(-MAX_SAMPLES);
+    for(const g of d.groups){g.samples=memoryBlocks(g.samples);if(Number.isInteger(g.gemCount))g.gemCount=Math.min(g.gemCount,g.samples.length)};
     d.gemGroups=(d.gemGroups||[]).filter(g=>obj(g)&&Array.isArray(g.samples)).sort((a,b)=>b.at-a.at).slice(0,MAX_GROUPS);
-    for(const g of d.gemGroups)g.samples=g.samples.slice(-MAX_SAMPLES);
+    for(const g of d.gemGroups)g.samples=memoryBlocks(g.samples);
     let value=JSON.stringify(d);
     while(size(value)>LOCAL_LEARNING_MAX&&(d.groups.length||d.gemGroups.length)){
       if(!d.groups.length||d.gemGroups.length&&d.gemGroups.at(-1).at<d.groups.at(-1).at)d.gemGroups.pop();else d.groups.pop();
@@ -248,7 +251,7 @@ function attachGemProof(group,run,r,game){
   const ally=rangeAllyDown(game);
   if(!r||ally===null){group.gemCount=0;group.gemInvalid=true;return}delete group.gemInvalid;
   r.allyDown=ally;
-  group.gemCount=Math.min(MAX_SAMPLES,(group.gemCount||0)+1);
+  group.gemCount=Math.min(MAX_MEMORY_SAMPLES,(group.gemCount||0)+1);
 }
 // No cloud or portable fields: these are existing device-only groups, still
 // below the same hard 96 KiB budget. Legacy samples cannot authorize a trial.
@@ -395,7 +398,7 @@ function gemGroup(d,run,hero,r,game,observedEnvironment,nativeOutcome,deferDone)
     ...(run.gemToken?{trial:run.gemToken}:{})}:null;
   if(tagged)g.ruleset=run.ruleset;
   if(!validGemSample(sample)){g.samples=[];g.invalid=true;if(run.autoToken)rememberAutonomousProof(d,run.id,run.autoToken,run.autoBegun,observed,v.build,v.context,null);return}
-  delete g.invalid;g.samples.push(sample);g.samples=g.samples.slice(-MAX_SAMPLES);
+  delete g.invalid;g.samples.push(sample);g.samples=memoryBlocks(g.samples);
   if(run.autoToken)rememberAutonomousProof(d,run.id,run.autoToken,run.autoBegun,observed,v.build,v.context,tagged?sample:null);
 }
 // Native optional outcomes must come from the atomic settlement callback,
@@ -568,7 +571,7 @@ export function localGemEvidence(hero,{mode,stage,focus,deity,context}={},storag
   if(bossKey&&(mode!=="boss"||localMvpEvidenceStage(bossKey)!==stage))return [];
   return read(storage).gemGroups.filter(g=>g.id===hero.id&&g.mode===mode&&g.stage===stage&&g.build===build&&
     g.context===context&&recentAt(g.at)&&(!bossKey||g.localMvp===true&&g.bossKey===bossKey&&g.samples.every(r=>validLocalMvpSample(r,bossKey))))
-    .sort((a,b)=>b.at-a.at).map(g=>({context:g.context,at:g.at,invalid:g.invalid===true,samples:g.samples.slice(-MAX_SAMPLES)}));
+    .sort((a,b)=>b.at-a.at).map(g=>({context:g.context,at:g.at,invalid:g.invalid===true,samples:g.samples.slice(-MAX_MEMORY_SAMPLES)}));
 }
 function gemItem(hero,t){
   const uid=hero.equipped?.[t.slot],item=hero.inventory?.find(i=>i.uid===uid);
@@ -757,7 +760,7 @@ export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environme
   const sample=current?localMvpOutcome(game,t,won,plan):null;
   if(sample&&deferDone===true)Object.assign(sample,nativeTrialScope(t.autoBegun,autonomousTrial));
   if(!sample){g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null}
-  delete g.invalid;g.samples.push(sample);g.samples=g.samples.slice(-MAX_SAMPLES);
+  delete g.invalid;g.samples.push(sample);g.samples=memoryBlocks(g.samples);
   if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,deferDone===true?sample:null);
   return write(d,storage)?sample:null;
 }
@@ -765,7 +768,7 @@ export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environme
 function remember(d,run,r,game){
   let g=d.groups.find(g=>g.key===run.key);
   if(!g){g={key:run.key,id:run.id,job:run.flow.job,mode:run.flow.mode,stage:run.stage,stageTitle:run.stageTitle,samples:[],at:0};d.groups.push(g)}
-  g.lastRun=run.runToken;g.at=Date.now();attachGemProof(g,run,r,game);g.samples.push(r);g.samples=g.samples.slice(-MAX_SAMPLES);
+  g.lastRun=run.runToken;g.at=Date.now();attachGemProof(g,run,r,game);g.samples.push(r);g.samples=memoryBlocks(g.samples);if(Number.isInteger(g.gemCount))g.gemCount=Math.min(g.gemCount,g.samples.length);
   return g;
 }
 function swapDraft(hero,trial,id,api){

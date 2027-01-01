@@ -61,7 +61,7 @@ export function makeNativeLeijiFlow(native){
       if(typeof priorPower!=='string'||priorPower!==nextPower||!['powerMelee','powerMagic','powerRanged','powerHybrid','powerKick'].includes(priorPower))return null;
       const projection=nativeLeijiPanelProjection(panel(original,plan.focus),panel(draft,nextPlan.focus),{diagnosis,focusPower:priorPower});
       const survival=diagnosis?.issues?.some(k=>['player-survival','clear-failure'].includes(k));
-      const axis=survival?'panelEhp':plan.focus===nextPlan.focus?projection.metric:priorPower,gain=projection.metrics[axis],safety=projection.safety;
+      const axis=survival&&projection.metric==='panelEhp'?'panelEhp':plan.focus===nextPlan.focus?projection.metric:priorPower,gain=projection.metrics[axis],safety=projection.safety;
       if(!number(gain)||gain<.03||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
       const restoreRef={kind:'flow',stage:snapshot.stage,stats:clone(original.stats),talents:clone(original.talents),prior,next:capturePlan(nextPlan,snapshot.stage)};
       if(new TextEncoder().encode(JSON.stringify(restoreRef)).length>4096)return null;

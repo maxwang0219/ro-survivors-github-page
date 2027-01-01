@@ -96,9 +96,9 @@ function rankedPanel(c,m,mode){
   if(c.type==="stats"&&(p.statVerified!==true||!["hp","ehp","dr","flee","regen","crit"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
   // Team downs (or shield misses) alone are not evidence of the player\u0027s own survival deficit. Test a safety-preserving offensive hypothesis; actual trial comparison still rejects worse team or shield outcomes.
   const survival=m.deaths>0||m.revives>0||m.failures>0;
-  if(survival&&p.axis!=="panelEhp")return null;
+  if(survival&&p.axis!=="panelEhp"&&(!nativePanelAxes.has(p.axis)||!["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
   if(!survival&&!nativePanelAxes.has(p.axis))return null;
-  return {priority:[Math.min(1,p.gain)],score:0};
+  return {priority:survival?[Number(p.axis==="panelEhp"),Math.min(1,p.gain)]:[Math.min(1,p.gain)],score:0};
 }
 function ranked(c,m,mode){
   if(c.model.provenance==="native-panel")return rankedPanel(c,m,mode);

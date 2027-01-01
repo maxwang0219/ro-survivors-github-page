@@ -1830,7 +1830,7 @@ function restoreSaferTeam(cfg,job,mode,batch,history){
   }
   const candidates=[...groups.values()].filter(a=>a.length>=5).map(a=>a.slice(0,5)).filter(a=>{
     const b=teamSafety(a);
-    if(!(b[0]===0&&b.every((n,i)=>n<=risk[i])&&b[4]+3<=risk[4]&&b[4]<=risk[4]*.8))return false;
+    if(!(b[0]===0&&b.every((n,i)=>n<=risk[i])&&(b.slice(0,4).some((n,i)=>n<risk[i])||b[4]+3<=risk[4]&&b[4]<=risk[4]*.8)))return false;
     // Survival gains must not merely come from making an already safe
     // player fight much longer; allow a rescue from failed/dead runs.
     const e=teamEfficiency(a),rescues=b.slice(0,4).some((n,i)=>n<risk[i]);
@@ -1879,7 +1879,11 @@ export function planTeam(config,job,mode,options={}){
   const {raid=false,blocked=false,rows=[],stage,difficulty,learning=true,safetyOnly=false}=options;
   const strategy=teamStrategy(config),count=blocked?1:teamCount(config);
   const cfg={...config,enabled:count>1,count,strategy,members:(config?.members||[]).map(m=>({...m}))};
-  const done=reason=>({config:cfg,reason,summary:teamModes[strategy]+" · "+count+"人 · "+reason+" · "+teamLabel(cfg)});
+  const originalTeam=scoreParty(config).key+"|"+currentTeamKitKey(config??{},mode);
+  const done=reason=>{
+    if(safetyOnly&&originalTeam!==scoreParty(cfg).key+"|"+currentTeamKitKey(cfg,mode))cfg.playerCheckBeforeNextTeam=true;
+    return {config:cfg,reason,summary:teamModes[strategy]+" · "+count+"人 · "+reason+" · "+teamLabel(cfg)};
+  };
   if(blocked){cfg.stance=false;return done("討伐不帶虛擬隊友")}
   if(strategy==="manual"||!job?.modes[mode])return done("保留手動配置");
   if(count===1){cfg.stance=false;return done("單人出戰")}
@@ -1898,9 +1902,13 @@ export function planTeam(config,job,mode,options={}){
   const recent=history.filter(r=>matchesCurrent(r)&&r.at>(cfg.reviewed||0));
   if(same&&(!learning||cfg.adapt===false||recent.length<5))
     return done(!learning||cfg.adapt===false?"連戰調整已關閉":"沿用隊伍，樣本 "+recent.length+"/5");
+  // The previous team change reset exact player evidence. Once the new team
+  // has five comparable runs, give native character adaptation one boundary
+  // before considering another team change. Active trials already hold teams.
+  const deferPlayer=!!(safetyOnly&&same&&learning&&cfg.adapt!==false&&recent.length>=5&&cfg.playerCheckBeforeNextTeam);
   if(stage){
     cfg.context=context;
-    cfg.reviewed=history[0]?.at||0;
+    if(!deferPlayer)cfg.reviewed=history[0]?.at||0;
   }else{delete cfg.context;delete cfg.reviewed}
   const batch=(same?recent:history.filter(matchesCurrent)).slice(0,5);
   // Reassess safety between runs; avoid speculative changes to a stable team
@@ -1908,10 +1916,12 @@ export function planTeam(config,job,mode,options={}){
   if(safetyOnly){
     if(!learning||cfg.adapt===false||batch.length!==5||!batch.every(completeTeamSafety))return done("保持隊伍，等待完整同隊實戰證據");
     const risk=teamSafety(batch);
-    if(risk[0]<2&&risk[1]<2&&risk[2]<2&&risk[3]===0&&risk[4]<3)return done("隊伍安全穩定，保留配置供角色試配");
+    if(risk[0]<2&&risk[1]<2&&risk[2]<2&&risk[3]===0&&risk[4]<3){delete cfg.playerCheckBeforeNextTeam;cfg.reviewed=history[0]?.at||0;return done("隊伍安全穩定，保留配置供角色試配");}
   }
-  if(stage&&learning&&cfg.adapt!==false&&batch.length===5&&restoreSaferTeam(cfg,job,mode,batch,stageHistory.filter(r=>r.teamMode!=="manual"&&Object.hasOwn(teamModes,r.teamMode))))
-    return done("近期隊伍安全惡化，回復同關卡較安全的歷史隊伍及個人配裝，重新驗證");
+  if(stage&&learning&&cfg.adapt!==false&&batch.length===5&&restoreSaferTeam(cfg,job,mode,batch,stageHistory.filter(r=>r.teamMode!=="manual"&&Object.hasOwn(teamModes,r.teamMode)))){
+    cfg.reviewed=history[0]?.at||0;return done("近期隊伍安全惡化，回復同關卡較安全的歷史隊伍及個人配裝，重新驗證");
+  }
+  if(deferPlayer){delete cfg.playerCheckBeforeNextTeam;return done("隊伍已累積五場，先讓雷基試配角色");}
   const sum=k=>batch.reduce((v,r)=>v+(r[k]||0),0);
   if(learning&&cfg.adapt!==false&&batch.length===5){
     const old=history.filter(r=>r.at<batch[4].at).slice(0,5);
@@ -2116,7 +2126,7 @@ export function squadPanel(parent,hero,jobs,build){
   };
   function refresh(){
     const {job,mode}=teamFlow(hero);
-    delete config.context;delete config.reviewed;
+    delete config.context;delete config.reviewed;delete config.playerCheckBeforeNextTeam;
     Object.assign(config,planTeam(config,job,mode).config);
     draw();save();
   }

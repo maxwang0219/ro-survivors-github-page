@@ -610,3 +610,11 @@ test("historical team efficiency is not attributed to a different player build",
  assert.doesNotMatch(planTeam(cfg,teamCreator,"raid",teamOptions([...now,...old])).reason,/較安全的歷史隊伍/);
  assert.match(planTeam(cfg,teamCreator,"raid",teamOptions([...now,...old.map(r=>({...r,build:"player-build-a"}))])).reason,/較安全的歷史隊伍/);
 });
+
+test("after changing an unsafe team, one native player trial opportunity occurs before another team change",()=>{
+ const cfg=teamConfig(),first=planTeam(cfg,teamCreator,"raid",teamOptions([...badBatch,...goodBatch]));
+ assert.equal(first.config.playerCheckBeforeNextTeam,true);
+ const fresh=Array.from({length:5},(_,i)=>telemetry(shelteredTeam,40-i,{deaths:1,allyDown:20}));
+ const second=planTeam(first.config,teamCreator,"raid",teamOptions([...fresh,...badBatch,...goodBatch]));
+ assert.match(second.reason,/先讓雷基試配角色/);assert.deepEqual(second.config.members,first.config.members);assert.equal(second.config.playerCheckBeforeNextTeam,undefined);assert.equal(second.config.reviewed,first.config.reviewed);
+});

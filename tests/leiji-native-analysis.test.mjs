@@ -8,5 +8,6 @@ test("team-only knockdowns nominate safe damage rather than require personal EHP
  const b=nativeLeijiPanel({powerMagic:108,maxHp:1000,damageReduction:.2},{},'acid_terror');
  const args={focusPower:'powerMagic',diagnosis:{issues:['team-survival']}};
  const g=nativeLeijiPanelProjection(a,b,args);assert.equal(g.metric,'powerMagic');assert.equal(g.trialEligible,true);
- assert.equal(nativeLeijiPanelProjection(a,b,{...args,diagnosis:{issues:['player-survival','team-survival']}}).trialEligible,false);
+ const personal=nativeLeijiPanelProjection(a,b,{...args,diagnosis:{issues:['player-survival','team-survival']}});assert.equal(personal.metric,'powerMagic');assert.equal(personal.trialEligible,true);
+ const protection=nativeLeijiPanel({powerMagic:110,maxHp:1100,damageReduction:.2},{},'acid_terror');assert.equal(nativeLeijiPanelProjection(a,protection,{...args,diagnosis:{issues:['player-survival']}}).metric,'panelEhp');
 });
