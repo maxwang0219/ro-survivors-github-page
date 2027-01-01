@@ -16499,10 +16499,11 @@ const initialFlow=isStandaloneGame()&&!en()&&!ce&&(JSON.parse(ds.getItem("leiji.
 const preservePlan=initialFlow?.manualPick===true&&(initialFlow.gearSkill===null||
   initialFlow.mode==="raid"&&initialFlow.raidStage&&initialFlow.raidStage!==n);
 const trialTask=trainingAuthorityFor(e,"preflight",n),genericHold=!!trialTask&&!!localLeijiTrial(t,{account:localLeijiHash(["account-v1",trialTask.context.accountId,trialTask.keys])},localStorage);
-const localTrialHold=genericHold||preservePlan||isStandaloneGame()&&!en()&&!ce&&holdLocalFlowTrial(t,e,n,diff,flowWeaponRules.learningRuleset());
+const legacyTrialHold=!genericHold&&!preservePlan&&isStandaloneGame()&&!en()&&!ce&&holdLocalFlowTrial(t,e,n,diff,flowWeaponRules.learningRuleset());
+const localTrialHold=genericHold||preservePlan||legacyTrialHold;
 let teamReport="";
-if(!localTrialHold&&(!between||trialTask?.stageChanged)&&isStandaloneGame()&&!en()&&!ce){
-  try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed())}
+if(!genericHold&&!legacyTrialHold&&isStandaloneGame()&&!en()&&!ce){
+  try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed(),between&&!trialTask?.stageChanged)}
   catch(error){console.warn("配團保留原設定",error)}
 }
 const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:jt,jewelName:k=>na(k)?Yn(na(k)):k},t,e,Th(n),between);
