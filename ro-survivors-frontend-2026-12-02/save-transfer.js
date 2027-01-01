@@ -417,9 +417,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   async function backupBeforeRestore(previous, automatic) {
-    let timer;
+    let timer,record;
     try {
-      const record = snapshot(previous, "restore");
+      record = snapshot(previous, "restore");
       const saved = saveHistory(record);
       if (automatic) {
         // IndexedDB can stall without firing an error. The captured snapshot
@@ -431,7 +431,11 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       return record;
     } catch (error) {
       // Manual restores and guest transfers still require a durable backup.
-      if (!automatic) throw error;
+      // Automatic reconciliation may continue if history storage is full,
+      // but applySave still needs the captured record's provenance. Never
+      // continue if even the in-memory recovery snapshot could not be made.
+      if (!automatic || !record) throw error;
+      return record;
     } finally {
       clearTimeout(timer);
     }
