@@ -115,11 +115,16 @@ try{
  const ctx=await browser.newContext({locale:"zh-TW",viewport:{width:1000,height:750},serviceWorkers:"block"});
  const page=await ctx.newPage(),errors=[];
  page.on("pageerror",e=>{errors.push(e.message);console.error("PAGE",e.message)});
- page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|Session unavailable|Resolved gem|Battle settlement|配裝|出發/.test(m.text()))console.error("WARN",m.text())});
+ page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|Session unavailable|Resolved gem|Battle settlement|配裝|出發|NPC_VALIDATION_FAILED/.test(m.text()))console.error("WARN",m.text())});
  await ctx.route("**/*",async r=>{
   if(!r.request().url().startsWith(origin))return r.abort();
   const f=decodeURIComponent(new URL(r.request().url()).pathname.slice(1))||"index.html";
   if(f==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});
+  if(npcFeedback&&f==="standalone-loadout-manager.js"){
+    const source=fs.readFileSync(path.join(root,f),"utf8"),start=source.indexOf("export function learnedLeijiOutfit"),end=source.indexOf("export function captureCustomLoadout",start);let i=0;
+    const diagnostic=source.slice(start,end).replace(/return null/g,()=> "return (console.warn('NPC_VALIDATION_FAILED "+(++i)+"'),null)");
+    return r.fulfill({contentType:"application/javascript",body:source.slice(0,start)+diagnostic+source.slice(end)});
+  }
   const full=path.resolve(root,f),rel=path.relative(root,full);
   if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(full)||!fs.statSync(full).isFile())return r.fulfill({status:404,body:""});
   return r.fulfill({path:full});
@@ -194,7 +199,7 @@ try{
      const primary=page.locator('.lm-dialog [data-act="apply-learned"][data-mode="clear"]');await primary.waitFor({timeout:20000});
      const before=await call("manualMount");assert.equal(before.auth,"manual");
      page.on("dialog",d=>d.accept());await primary.click();
-     await page.waitForFunction(()=>window.__nativeTrialJourney.manualMount().weapon==="better-native-weapon",undefined,{timeout:30000});
+     try{await page.waitForFunction(()=>window.__nativeTrialJourney.manualMount().weapon==="better-native-weapon",undefined,{timeout:10000})}catch(e){console.error("NPC APPLY DEBUG",JSON.stringify({ui:await page.locator(".lm-dialog").innerText().catch(()=>""),snapshot:await call("manualMount")}));throw e;}
      const applied=await call("manualMount");assert.deepEqual({...before.stock,equipped:applied.stock.equipped},applied.stock);assert.equal(applied.plan.focus,s.recommendations[0].focus);assert.equal(applied.auth,"manual");
      console.log("PASS manual native NPC presents and applies confirmed exact gear without stock spending");
    }
