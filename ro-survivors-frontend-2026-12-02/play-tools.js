@@ -1808,13 +1808,17 @@ function teamSafety(rows){
   const sum=k=>rows.reduce((n,r)=>n+r[k],0);
   return [rows.filter(r=>!r.win).length,sum("deaths"),sum("revives"),sum("shieldMiss"),sum("allyDown")];
 }
+function teamEfficiency(rows){
+  const mean=k=>rows.every(r=>Number.isFinite(r[k])&&r[k]>0)?rows.reduce((n,r)=>n+r[k],0)/rows.length:null;
+  return {time:mean("seconds"),boss:mean("mvpSeconds"),dps:mean("dps")};
+}
 function restoreSaferTeam(cfg,job,mode,batch,history){
   if(batch.length!==5||!batch.every(r=>completeTeamSafety(r)&&teamKitKey(r.kitLog)===currentTeamKitKey(cfg,mode))||cfg.autoJob===false||cfg.autoRole===false||cfg.autoTank===false||
     cfg.members.slice(0,cfg.count-1).some((m,i)=>cfg.locks?.[i]||m.manualKit))return false;
   const skills=r=>Array.isArray(r.activeSkills)&&r.activeSkills.length?[...r.activeSkills].sort().join(","):"";
   const control=skills(batch[0]),distance=batch[0].distance;
   if(!control||!batch.every(r=>skills(r)===control&&r.distance===distance))return false;
-  const current=scoreParty(cfg).key+"|"+currentTeamKitKey(cfg,mode),risk=teamSafety(batch),groups=new Map();
+  const current=scoreParty(cfg).key+"|"+currentTeamKitKey(cfg,mode),risk=teamSafety(batch),eff=teamEfficiency(batch),groups=new Map();
   for(const r of history){
     if(!completeTeamSafety(r)||skills(r)!==control||r.distance!==distance||!Array.isArray(r.kitLog)||r.kitLog.length!==cfg.count-1||
       r.kitLog.some(a=>!Array.isArray(a)||!teamJobs.has(a[0])||!Object.hasOwn(squadRoles,a[1])||!Object.hasOwn(kitModes,a[2])||a[2]==="auto")||
@@ -1826,8 +1830,18 @@ function restoreSaferTeam(cfg,job,mode,batch,history){
   }
   const candidates=[...groups.values()].filter(a=>a.length>=5).map(a=>a.slice(0,5)).filter(a=>{
     const b=teamSafety(a);
-    return b[0]===0&&b.every((n,i)=>n<=risk[i])&&b[4]+3<=risk[4]&&b[4]<=risk[4]*.8;
-  }).sort((a,b)=>{const x=teamSafety(a),y=teamSafety(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return b[0].at-a[0].at});
+    if(!(b[0]===0&&b.every((n,i)=>n<=risk[i])&&b[4]+3<=risk[4]&&b[4]<=risk[4]*.8))return false;
+    // Survival gains must not merely come from making an already safe
+    // player fight much longer; allow a rescue from failed/dead runs.
+    const e=teamEfficiency(a),rescues=b.slice(0,4).some((n,i)=>n<risk[i]);
+    return rescues||(e.time<=eff.time*1.05&&(e.boss==null||eff.boss==null||e.boss<=eff.boss*1.05));
+  }).sort((a,b)=>{
+    const x=teamSafety(a),y=teamSafety(b);
+    for(let i=0;i<4;i++)if(x[i]!==y[i])return x[i]-y[i];
+    const u=teamEfficiency(a),v=teamEfficiency(b);
+    const speed=(u.boss??u.time)-(v.boss??v.time);
+    return speed||u.time-v.time||x[4]-y[4]||(v.dps??0)-(u.dps??0)||b[0].at-a[0].at;
+  });
   for(const a of candidates){
     const r=a[0],party=r.party.replace(/^T:/,"").split(",").map(x=>x.split("/"));
     if(party.length!==cfg.count-1||party.some(x=>x.length!==3||!["0","1"].includes(x[2])))continue;
@@ -1849,8 +1863,8 @@ function tuneMembers(cfg,batch,mode,raid,signal){
     const downs=personal.reduce((s,a)=>s+a[3],0);
     const pressure=personal.filter(a=>a[7]>0&&a[3]>0).length;
     if(personal.length===5&&(downs>=2||pressure&&signal==="danger"))next="safe";
-    else if(signal==="danger")next="safe";
-    else if(m.role==="strike"&&signal==="burst")next="boss";
+    else if(signal==="danger"&&m.role!=="strike")next="safe";
+    else if(m.role==="strike"&&(signal==="burst"||signal==="danger"&&raid&&batch.length===5&&batch.every(r=>Number.isFinite(r.mvpSeconds)&&r.mvpSeconds>0)&&batch.reduce((n,r)=>n+r.mvpSeconds,0)/5>30))next="boss";
     else if(m.role==="strike"&&signal==="wave")next="clear";
     else if(m.role==="strike"&&signal==="stable"&&baseline!=="safe"&&baseline!=="boss")next=raid?"raid":"clear";
     else if(m.role==="strike"&&baseline==="raid"&&teamSlot(m)==="burst")next="boss";
