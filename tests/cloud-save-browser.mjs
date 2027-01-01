@@ -1448,6 +1448,11 @@ async function verifyProtectedSync(base) {
   await dropResponse("CheckpointThree");
   await dropResponse("BeforeReload");
   await setName(page, "AfterReload");
+  // This fixture injects a raw local edit without the native awaited save.
+  // Confirm durable IDB storage before navigation; the cloud acknowledgement
+  // remains deliberately lost and the new local edit has not been uploaded.
+  await page.evaluate(async()=>{const {progressStorage}=await import("./save-storage.js");await progressStorage.flush();});
+  assert.equal(await storedName(page),"AfterReload");
   await page.reload({waitUntil: "domcontentloaded"});
   await page.locator("#charselect:not(.hidden)").waitFor();
   assert.equal(await storedName(page), "AfterReload");
