@@ -879,11 +879,32 @@ async function verifyWarehouse(base) {
   assert.equal(row.save.data[stash].inventory.length, 2000);
   assert.ok(!row.save.data[vault]);
   deferGear = false;
-  const migrated = page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_commit") &&
-    r.request().postDataJSON().p_save.data[vault]?.count === 1000, {timeout: 10000});
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForFunction(() => !window.gearQueue.pending());
   await page.evaluate(() => { window.gearQueue.roster(); });
+  // The custom version uses one shared account inventory and separate
+  // location indexes. Opening the roster must not physically split it,
+  // even once the official legacy migration gate has opened.
+  const shared = await page.evaluate(async key => {
+    const {progressStorage}=await import("./save-storage.js");
+    const {sharedStorageCounts}=await import("./smart-warehouse.js");
+    const account=JSON.parse(progressStorage.getItem(key));
+    return {count:account.inventory.length,unique:new Set(account.inventory.map(i=>i.uid)).size,location:sharedStorageCounts(account,new Set())};
+  },accountKey(base,stash));
+  assert.equal(shared.count,2000);assert.equal(shared.unique,2000);assert.equal(shared.location.total,2000);
+  assert.ok(!row.save.data[vault]);
+  // Explicitly exercise the older official separate-warehouse wire format
+  // as well. It remains supported for cross-version save interchange, but
+  // is no longer created by browsing the custom character roster.
+  const migrated = page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_commit") &&
+    r.request().postDataJSON().p_save.data[vault]?.count === 1000, {timeout: 15000});
+  await page.evaluate(async prefix => {
+    const {progressStorage}=await import("./save-storage.js");
+    const {BAG,storeExcess}=await import("./kafra-storage.js");
+    const account=JSON.parse(progressStorage.getItem(prefix+BAG));
+    storeExcess(progressStorage,key=>prefix+key,account,new Set(),null,true);
+    window.dispatchEvent(new Event("ro-save-important"));
+  },accountKey(base,""));
   await migrated;
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await page.locator("#charselect .cloud-sync-status").filter({hasText:synced}).waitFor();
