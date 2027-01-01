@@ -6200,11 +6200,13 @@ export function openLoadoutManager(ctx) {
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
   const recommendationFor=(target,mode)=>{
     let p;try{p=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
-    const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;if(!stage)return null;
+    const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;
     const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
     const difficulty=mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
     const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
-    return localLeijiRecommendation(target,{account:ctx.learningAccount,mode,stage,ruleset:ctx.learningRuleset,difficulty,teamConfig},globalThis.localStorage);
+    const q={account:ctx.learningAccount,mode,stage,ruleset:ctx.learningRuleset,difficulty,teamConfig};
+    // Other flows remain visible when the last LeiJi plan refers to a different stage.
+    return localLeijiRecommendation(target,q,globalThis.localStorage)??localLeijiRecommendation(target,{...q,stage:null,difficulty:null},globalThis.localStorage);
   };
   const recommendationPanel=(row,target)=>{
     if(!row)return "";
