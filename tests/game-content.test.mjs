@@ -195,7 +195,22 @@ test("directory modules bypass a cached game shell without sharing storage",()=>
     assert.match(readonly,/^\.\/directory-guide-readonly\.js\?v=[a-f0-9]{12}$/);
     for(const key of ["./save-storage.js","./save-slots.js","./vendor/cloud-supabase.js"])
       assert.equal(imports[key],readonly);
-    assert.match(readFileSync(join(dir,readonly.split("?")[0]),"utf8"),/export const mailKey/);
+    const readonlySource=readFileSync(join(dir,readonly.split("?")[0]),"utf8");
+    assert.match(readonlySource,/export const mailKey/);
+    assert.match(readonlySource,/\bsettlementEffectsKey\b/);
+    const readonlyExports=new Set();
+    for(const match of readonlySource.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g))readonlyExports.add(match[1]);
+    for(const match of readonlySource.matchAll(/export\s+(?:const|let|var)\s+([^;\n]+)/g))
+      for(const part of match[1].split(",")){const name=part.trim().match(/^([A-Za-z_$][\w$]*)\s*=/);if(name)readonlyExports.add(name[1]);}
+    for(const key of [main,"build/"+core,"equipment-guide.js","skill-guide.js","stage-guide.js","card-guide.js"]){
+      const moduleSource=readFileSync(join(source,key),"utf8");
+      for(const match of moduleSource.matchAll(/import\s*\{([^}]+)\}\s*from\s*["'](?:\.\.\/|\.\/)(?:save-storage|save-slots|vendor\/cloud-supabase)\.js["']/g)){
+        for(const spec of match[1].split(",")){
+          const imported=spec.trim().split(/\s+as\s+/)[0]?.trim();
+          if(imported)assert.ok(readonlyExports.has(imported),`guide-readonly.js missing export ${imported} imported by ${key}`);
+        }
+      }
+    }
     for(const key of [main,"build/"+core,"equipment-guide.js","skill-guide.js","stage-guide.js","card-guide.js"]){
       const url=imports["./"+key];
       assert.match(url,/\/directory-.*\?v=[a-f0-9]{12}$/);
