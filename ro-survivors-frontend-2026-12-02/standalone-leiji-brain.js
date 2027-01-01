@@ -92,13 +92,14 @@ const nativePanelAxes=new Set(["statSkillProxy","powerMelee","powerMagic","power
 function rankedPanel(c,m,mode){
   const p=c.model.panel,q=p?.safety,finite=v=>typeof v==="number"&&Number.isFinite(v);
   const skillExploration=c.type==="flow"&&p?.crossFocus===true&&p?.skillExploration===true&&m.failures===0&&m.deaths===0&&m.revives===0&&m.shield===0;
-  if(c.type==="flow"&&!(c.completeFlow===true&&p?.sameFamily===true)||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(skillExploration?0:c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
+  const crossFamilySafe=skillExploration&&c.completeFlow===true&&p?.crossFamilySafe===true&&p?.sameFamily===false&&p.axis==="skillExploration"&&p.gain===0;
+  if(c.type==="flow"&&!(c.completeFlow===true&&(p?.sameFamily===true||crossFamilySafe))||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(skillExploration?0:c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
   if(c.type==="pet"&&p.petVerified!==true)return null;
   if(c.type==="stats"&&(p.statVerified!==true||!["hp","ehp","dr","flee","regen","crit"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
   // Team downs (or shield misses) alone are not evidence of the player\u0027s own survival deficit. Test a safety-preserving offensive hypothesis; actual trial comparison still rejects worse team or shield outcomes.
   const survival=m.deaths>0||m.revives>0||m.failures>0;
   if(survival&&p.axis!=="panelEhp"&&(!nativePanelAxes.has(p.axis)||!["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
-  if(!survival&&!nativePanelAxes.has(p.axis))return null;
+  if(!survival&&!nativePanelAxes.has(p.axis)&&!crossFamilySafe)return null;
   return {priority:survival?[Number(p.axis==="panelEhp"),Math.min(1,p.gain)]:[Math.min(1,p.gain)],score:0};
 }
 function ranked(c,m,mode){

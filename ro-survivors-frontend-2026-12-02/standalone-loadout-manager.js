@@ -6218,7 +6218,7 @@ export function openLoadoutManager(ctx) {
       (current?'目前已穿戴此驗證配置':'保留目前設定，不會自動覆蓋；可交雷基重新驗證')+
       '</div><div>專注 '+esc(names(row.focus))+' · 神祈 '+esc(names(row.deity))+' · '+row.confirmed.runs+' 場確認，'+row.confirmed.wins+' 場通關，死亡 '+row.confirmed.deaths+'</div>'+
       '<details><summary>實戰驗證裝備、技能、卡片、寶石與天賦</summary><p>'+esc(row.skills.map(names).join("、"))+'</p><p>'+esc(Object.entries(row.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" / "))+'</p>'+
-      row.gear.map(g=>'<p>'+esc((SLOT_LABELS[g.slot]||g.slot)+"：+"+(g.refine||0)+" "+(ctx.gearName?.(g.itemId)||g.itemId)+" · "+g.cards.filter(Boolean).map(id=>ctx.cardName?.(id)||id).join("、")+" · "+g.jewels.filter(Boolean).map(id=>ctx.jewelName?.(id)||id).join("、"))+'</p>').join("")+
+      row.gear.map(g=>'<p>'+esc((SLOT_LABELS[g.slot]||g.slot)+"：+"+(g.refine||0)+" "+(ctx.gearName?.(g.itemId)||g.itemId)+" · 詞條 "+g.affixes.map(x=>(x.skill?names(x.skill):x.stat)+" "+(x.stat==="skill"?Math.round(x.value*100)+"%":x.value)).join("、")+" · 卡片 "+g.cards.filter(Boolean).map(id=>ctx.cardName?.(id)||id).join("、")+" · 寶石 "+g.jewels.filter(Boolean).map(id=>ctx.jewelName?.(id)||id).join("、"))+'</p>').join("")+
       '<p>'+esc(Object.entries(row.talents).map(([id,n])=>id+" "+n).join("、"))+'</p><p>驗證時隊伍：'+esc(row.team.map(m=>m.job+"/"+m.role+"/"+(m.kit||"")).join("、")||"單人")+'</p></details>'+
       '<small>原始預設僅供手動選用，未經相同實戰條件驗證的配置不會自動取代此結果。</small></div>';
   };
@@ -7517,12 +7517,89 @@ function skillChoiceMenu(ctx,key,m){
 // distinguishes a legal skill focus from an immediately executable complete
 // owned build. No NPC preset is a mandatory candidate, no inventory is minted,
 // and an unavailable talent/weapon/socket must be rebuilt before execution.
+// Prepare another native specialization/skill on an isolated draft. Never
+// rely on the static NPC list to decide what may be learned.
+export function unlockLeijiFocus(ctx,hero,focus,mode,locked=false){
+  if(ctx.flowSkills(hero).get(focus)?.deity)return hero;
+  if(locked||!ctx.talentsRegistry||!ctx.specializationLimit||!ctx.canRankTalent)return null;
+  const reg=ctx.talentsRegistry,nodes=Object.values(reg),lineage=ctx.lineage(hero.job),current=[hero.spec,hero.secondarySpec].filter(Number.isInteger);
+  const targets=nodes.filter(t=>lineage.includes(t.job)&&(t.learn===focus||t.start?.skill===focus||t.advanced&&t.mod?.skill===focus));
+  for(const target of targets){
+    const draft={...hero,talents:{...hero.talents}};
+    const specs=target.job===hero.job&&!current.includes(target.branch)?[target.branch,...current].slice(0,ctx.specializationLimit(hero)):current;
+    if(target.job===hero.job&&!specs.includes(target.branch))continue;
+    delete draft.spec;delete draft.secondarySpec;if(specs.length)draft.spec=specs[0];if(specs.length>1)draft.secondarySpec=specs[1];
+    const desired=attackPathMode(mode)?rightAttackPathRanks(reg,hero.talents):{...hero.talents};
+    // Strip the target job only; reconstruct it with native prerequisites.
+    // Other job trees, progression and all gear remain untouched.
+    const filtered=Object.entries(desired).filter(([id])=>reg[id]?.job!==target.job);
+    const sel=ctx.talentSelection(draft,specs),advanced=ctx.activeAdvancedTalents(draft,specs);
+    if(target.advanced&&!advanced.has(target))continue;
+    let ranks=ctx.validateTalents(filtered,draft.job,draft.jobLevel,sel);
+    const allowed=t=>t.job===target.job&&(!t.advanced||advanced.has(t))&&
+      (!attackPathMode(mode)||!leftAttackPath(reg,t))&&(!t.learn||t.learn===focus||compatibleWaveSkill(ctx,focus,t.learn))&&(!t.start?.skill||compatibleWaveSkill(ctx,focus,t.start.skill));
+    const options=nodes.filter(t=>allowed(t)&&t.branch===target.branch&&t.row<=target.row);
+    const required=new Set();const add=t=>{if(!t||required.has(t.id))return;required.add(t.id);add(reg[t.req]);add(reg[t.req2]);};add(target);
+    for(let n=0;n<150;n++){
+      draft.talents=ranks;
+      if(ctx.flowSkills(draft).get(focus)?.deity)break;
+      const legal=t=>(ranks[t.id]??0)<t.maxRank&&ctx.canRankTalent(t,draft.job,draft.jobLevel,ranks,sel);
+      const take=[target,...options.filter(t=>required.has(t.id)).sort((a,b)=>a.row-b.row),...options.filter(t=>!required.has(t.id)).sort((a,b)=>a.row-b.row||Number(!!desired[b.id])-Number(!!desired[a.id])||a.col-b.col)].find(legal);
+      if(!take)break;ranks={...ranks,[take.id]:(ranks[take.id]??0)+1};
+    }
+    draft.talents=ranks;
+    if(!ctx.flowSkills(draft).get(focus)?.deity)continue;
+    // Refill remaining legal points, preferring selected skill modifiers and
+    // the original allocation; never invent points or lower the native cap.
+    const preferred=nodes.filter(allowed).sort((a,b)=>Number(b.mod?.skill===focus)-Number(a.mod?.skill===focus)||Number(!!desired[b.id])-Number(!!desired[a.id])||a.row-b.row||a.col-b.col);
+    for(let n=0;n<150;n++){
+      const eligible=t=>(ranks[t.id]??0)<t.maxRank&&ctx.canRankTalent(t,draft.job,draft.jobLevel,ranks,sel);
+      const take=preferred.find(t=>(ranks[t.id]??0)<(desired[t.id]??0)&&eligible(t))??preferred.find(eligible);
+      if(!take)break;ranks={...ranks,[take.id]:(ranks[take.id]??0)+1};
+    }
+    const checked=ctx.validateTalents(Object.entries(ranks),draft.job,draft.jobLevel,sel);
+    draft.talents=checked;
+    if(talentSignature(checked)===talentSignature(ranks)&&ctx.flowSkills(draft).get(focus)?.deity)return draft;
+  }
+  return null;
+}
+function leijiItemMatches(ctx,hero,item,selected){
+  for(const x of item.affixes??[])if(x.stat==="skill"&&(!selected.includes(affixId(x))||!nativeAffixPool(ctx,item.itemId,hero.job,item.tier).includes(affixId(x))))return false;
+  for(const key of item.jewels??[]){if(!key)continue;const gem=ctx.parseJewel?.(key),skill=gem&&["r","y"].includes(gem.color)?ctx.skillJewels?.lookup(gem.what)?.skill??gem.what:null;if(skill&&!selected.includes(skill))return false;}
+  return true;
+}
+// Complete owned kit, with the same slot and hand layout. Prefer an already
+// socketed/refined compatible alternative; never issue, craft, consume or
+// move a locked item just to make a candidate eligible.
+export function leijiOwnedFlowKit(ctx,hero,draft,selected,focus,allowRebuild=true){
+  const items=new Map((hero.inventory??[]).map(i=>[i.uid,i])),equipped={...draft.equipped},used=new Set(Object.values(equipped));
+  const locked=i=>!i||i.safe||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.unid||i.owner&&i.owner!==hero.id||ctx.gearProtected?.(hero,i);
+  const chosen=[];
+  for(const [slot,uid] of Object.entries(equipped)){
+    const old=items.get(uid),def=ctx.itemsRegistry?.[old?.itemId];if(!old||!def)return null;
+    const matches=leijiItemMatches(ctx,draft,old,selected);
+    const score=i=>(i.affixes??[]).filter(x=>x.stat==="skill"&&affixId(x)===focus).reduce((n,x)=>n+x.value*100,0)+(i.refine??0);
+    if(!allowRebuild||!ctx.equipItem||locked(old)){if(!matches)return null;chosen.push(old);continue}
+    const alternatives=(hero.inventory??[]).filter(i=>{
+      const d=ctx.itemsRegistry?.[i.itemId];
+      return !used.has(i.uid)&&!locked(i)&&d?.slot===def.slot&&d.wtype===def.wtype&&i.tier>=old.tier&&i.quality>=old.quality&&(i.refine??0)>=(old.refine??0)&&
+        (i.cards??[]).filter(Boolean).length>=(old.cards??[]).filter(Boolean).length&&(i.jewels??[]).filter(Boolean).length>=(old.jewels??[]).filter(Boolean).length&&leijiItemMatches(ctx,draft,i,selected)&&(!matches||score(i)>score(old));
+    }).sort((a,b)=>score(b)-score(a)||a.uid.localeCompare(b.uid));
+    let next;
+    for(const item of alternatives){
+      const probe={...draft,inventory:[...Object.values(equipped).map(k=>items.get(k)).filter(Boolean),item],equipped:{...equipped}};delete probe.equipped[slot];
+      if(ctx.equipItem(probe,item.uid,slot)===false||probe.equipped[slot]!==item.uid||Object.keys(equipped).some(k=>k!==slot&&probe.equipped[k]!==equipped[k]))continue;
+      next=item;break;
+    }
+    if(!next){if(!matches)return null;chosen.push(old);continue}used.delete(uid);used.add(next.uid);equipped[slot]=next.uid;chosen.push(next);
+  }
+  return {equipped,inventory:chosen.map(i=>structuredClone(i))};
+}
 export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
   const jobId=resolveLoadoutJobId(hero),job=LOADOUT_JOBS.find(j=>j.id===jobId);
   if(!job||!["clear","raid","boss"].includes(mode)||!ctx.flowSkills||!ctx.skillRegistry)return;
-  const active=ctx.flowSkills(hero),known=new Set([...active.keys(),...(ctx.inventorySkillsFor?.(hero)??[]),...(ctx.possibleSkills?.(hero)??[])]);
-  const mandatory=[...active].filter(([,row])=>row.starting).map(([id])=>id);
-  const focusIds=[...known].filter(id=>ctx.skillRegistry[id]?.kind==="weapon"||active.get(id)?.deity);
+  const initial=ctx.flowSkills(hero),known=new Set([...initial.keys(),...(ctx.inventorySkillsFor?.(hero)??[]),...(ctx.possibleSkills?.(hero)??[])]);
+  const focusIds=[...known].filter(id=>ctx.skillRegistry[id]?.kind==="weapon"||initial.get(id)?.deity);
   const slotDefs=Object.entries(hero.equipped??{}).map(([slot,uid])=>({slot,item:hero.inventory?.find(i=>i.uid===uid)})).filter(x=>x.item);
   const isAttack=id=>!!skillPower(ctx,id),report=(id,reason,extra={})=>({focus:id,mode,ready:false,reason,...extra});
   for(const focus of focusIds){
@@ -7530,8 +7607,10 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
     if(jobId==="sniper"&&slotDefs.some(({slot,item})=>slot==="weapon"&&!sniperBow(ctx,item.itemId))){
       yield report(focus,"player-bow-only");continue;
     }
-    if(!active.get(focus)?.deity){yield report(focus,"native-unlock-or-weapon-required");continue}
     if(!isAttack(focus)){yield report(focus,"native-attack-family-unresolved");continue}
+    const source=unlockLeijiFocus(ctx,hero,focus,mode,locks.talents===true||locks.flow===true);
+    if(!source){yield report(focus,"native-unlock-or-weapon-required");continue}
+    const active=ctx.flowSkills(source),mandatory=[...active].filter(([,v])=>v.starting).map(([id])=>id);
     const compatible=id=>active.has(id)&&compatibleWaveSkill(ctx,focus,id);
     if(mandatory.some(id=>!compatible(id))){yield report(focus,"mandatory-skill-family-conflict");continue}
     const selected=[...new Set([focus,...mandatory])];
@@ -7553,8 +7632,8 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
     }
     const deity=locks.flow?plan.deity:focus;
     const next={...plan,skills:selected,focus,deity,mode};
-    const {inventory,cards,...character}=hero;
-    const draft={...structuredClone(character),inventory:slotDefs.map(x=>structuredClone(x.item)),cards:{...cards},talents:{...hero.talents}};
+    const {inventory,cards,...character}=source;
+    const draft={...structuredClone(character),inventory:slotDefs.map(x=>structuredClone(x.item)),cards:{...cards},talents:{...source.talents}};
     const base={...job.modes[mode],skill:focus,deity,skillIds:selected.slice(),verifiedAttributes:null,verifiedAttributes70:null,verifiedTalents:null,verifiedGear:null,verifiedDefault:false,verifiedVitFloor:null};
     const spec=waveAttributes(ctx,jobId,mode,base);
     try{
@@ -7574,23 +7653,19 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       const native=ctx.flowSkills(draft),valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
       if(talentSignature(valid)!==talentSignature(draft.talents)||selected.some(id=>!native.has(id))||!native.get(focus)?.deity)throw Error("native-tree-or-skills");
       if(attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("right-attack-path");
+      const kit=leijiOwnedFlowKit(ctx,hero,draft,selected,focus,!locks.flow);
+      if(!kit){yield report(focus,"owned-kit-rebuild-required",{skills:selected});continue}
+      draft.equipped=kit.equipped;draft.inventory=kit.inventory;
       if(locks.flow){draft.stats={...hero.stats};}
       else if(ctx.statRules&&ctx.stats){
         const stats=planDynamicStats(ctx,draft,{...job,modes:{...job.modes,[mode]:spec}},mode,locks.stats??{});
         draft.stats=stats.result.stats;
       }else {yield report(focus,"native-attribute-model-unavailable",{skills:selected,talents:draft.talents});continue}
-      const unmatched=[];
-      for(const {slot,item} of slotDefs){
-        for(const affix of item.affixes??[])if(affix.stat==="skill"&&affix.value>=.2&&(!selected.includes(affixId(affix))||!nativeAffixPool(ctx,item.itemId,draft.job,item.tier).includes(affixId(affix))))unmatched.push(slot+":affix");
-        for(const key of item.jewels??[]){
-          const gem=ctx.parseJewel?.(key),skill=gem&&["r","y"].includes(gem.color)?ctx.skillJewels?.lookup(gem.what)?.skill??gem.what:null;
-          if(skill&&!selected.includes(skill))unmatched.push(slot+":jewel");
-        }
-      }
       const model=equipmentFocusValue(ctx,ctx.stats(draft),spec,mode,scoringProfile(mode,activeParty(draft,mode,ctx),ctx.waveHistory),jobId);
-      const unchanged=focus===plan.focus&&deity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats);
-      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,primary:spec.primaryStats,secondary:spec.secondaryStats,
-        ready:!unmatched.length&&!!model,reason:unmatched.length?"owned-kit-rebuild-required":model?null:"native-model-unavailable",unmatched:[...new Set(unmatched)],unchanged,model,
+      const specs=[draft.spec,draft.secondarySpec].filter(Number.isInteger);
+      const unchanged=focus===plan.focus&&deity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats)&&JSON.stringify(specs)===JSON.stringify([hero.spec,hero.secondarySpec].filter(Number.isInteger))&&JSON.stringify(draft.equipped)===JSON.stringify(hero.equipped);
+      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,specs,equipped:draft.equipped,completeOwnedKit:true,primary:spec.primaryStats,secondary:spec.secondaryStats,
+        ready:!!model,reason:model?null:"native-model-unavailable",unmatched:[],unchanged,model,
         proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
     }catch(error){yield report(focus,"native-complete-flow-unverified",{skills:selected});}
   }

@@ -1,6 +1,6 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { autonomousFlowCandidates, fitSkillTree, waveAttributes, prepareSkillPlan, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import { autonomousFlowCandidates, fitSkillTree, rightAttackPathRanks, waveAttributes, prepareSkillPlan, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
 import {createLeijiAuthority} from "../standalone-leiji-authority.js";
 import {createNativeLeijiAnalysis} from "../standalone-leiji-native-analysis.js";
 import {makeNativeLeijiFlow} from "../standalone-leiji-native-flow.js";
@@ -15842,7 +15842,7 @@ function trainingLeijiTrialProvider(){return nativeLeijiAnalysis??=createNativeL
   focusPower:(h,focus)=>waveAttributes({skillRegistry:we},resolveLoadoutJobId(h),"clear",{skill:focus})?.wavePower,
   batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))
 })}
-function nativeLeijiFlowContext(game){return {...flowWeaponRules,itemsRegistry:Ae,cardsRegistry:Zt,skillRegistry:we,skillJewels,gearRules,parseJewel:na,flowSkills,inventorySkillsFor,stats:K5,stageCatalog:We,mobTraits:jr,raidStage:game.stageId,flowStage:game.stageId,
+function nativeLeijiFlowContext(game){let protectedUids;return {...flowWeaponRules,itemsRegistry:Ae,cardsRegistry:Zt,skillRegistry:we,skillJewels,gearRules,parseJewel:na,flowSkills,inventorySkillsFor,equipItem:X5,gearProtected:(h,i)=>{if(!protectedUids){protectedUids=bagBlocked(h);for(const [id,uids] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(uids))for(const uid of uids)protectedUids.add(uid);for(const uid of currentRollbackReservations(h.id).gear)protectedUids.add(uid)}return protectedUids.has(i.uid)},stats:K5,stageCatalog:We,mobTraits:jr,raidStage:game.stageId,flowStage:game.stageId,
     statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE}}
 const trainingPlanFields=["skills","focus","deity","slots5"];
 function trainingPlanEffect(hero,prior,next){
@@ -15865,10 +15865,18 @@ function nativeLeijiFlowProvider(game){
   const source=nativeLeijiFlowContext(game),skills=h=>flowSkills(h);
   return makeNativeLeijiFlow({candidates:(h,mode,plan,locks)=>autonomousFlowCandidates(source,h,mode,plan,locks),flowSkills:skills,stats:K5,mods:h=>yg(h).mods,
     focusPower:(h,id)=>waveAttributes({skillRegistry:we},resolveLoadoutJobId(h),"clear",{skill:id})?.wavePower,skillName:id=>we[id]?.name?d(we[id].name):id,
+    validateEquipment:h=>{try{
+      const copy={...h,equipped:{}};
+      const slots=Object.keys(h.equipped).sort((a,b)=>a==="weapon"?-1:b==="weapon"?1:a==="shield"?-1:b==="shield"?1:a.localeCompare(b));
+      for(const slot of slots)if(X5(copy,h.equipped[slot],slot)===false||copy.equipped[slot]!==h.equipped[slot])return false;
+      return slots.every(slot=>copy.equipped[slot]===h.equipped[slot])&&Object.keys(copy.equipped).length===slots.length;
+    }catch{return false}},
     validate:(h,p,m)=>{try{
       if(p.skills.some(id=>(h.sealedSkills??[]).includes(id))||_r(h.level,h.stats)<0)return false;
-      const clone={...h,talents:{...h.talents}},expected=JSON.stringify(Object.entries(h.talents??{}).sort());
-      fitSkillTree(source,clone,{...p,mode:m});return expected===JSON.stringify(Object.entries(clone.talents??{}).sort());
+      const specs=[h.spec,h.secondarySpec].filter(Number.isInteger),expected=JSON.stringify(Object.entries(h.talents??{}).sort());
+      if(specs.length>specializationLimit(h)||new Set(specs).size!==specs.length)return false;
+      const legal=PE(Object.entries(h.talents??{}),h.job,h.jobLevel,Mv(h,specs));
+      return expected===JSON.stringify(Object.entries(legal).sort())&&(!["clear","raid"].includes(m)||expected===JSON.stringify(Object.entries(rightAttackPathRanks(It,legal)).sort()));
     }catch{return false}}
   });
 }

@@ -151,3 +151,10 @@ test("same-family skill exploration may test equal safe native power only with f
   assert.equal(decide({candidates:[{...c,model:{...c.model,panel:{...c.model.panel,gain:-.001}}}]}).action,"hold");
   assert.equal(compare().reason,"no-measurable-gain");
 });
+
+test("complete cross-family exploration earns no invented power gain and needs stable native evidence",()=>{
+ const c=candidate({type:"flow",changes:4,completeFlow:true,model:{provenance:"native-panel",ruleset:context.ruleset,context:context.context,panel:{axis:"skillExploration",gain:0,sameFamily:false,crossFocus:true,skillExploration:true,crossFamilySafe:true,safety:{hp:0,ehp:0,dr:0}}}});
+ assert.equal(decide({candidates:[c]}).action,"propose");
+ assert.equal(decide({candidates:[c],baseline:group(context,"build-A",{deaths:1})}).action,"hold");
+ assert.equal(decide({candidates:[{...c,model:{...c.model,panel:{...c.model.panel,crossFamilySafe:false}}}]}).action,"hold");
+});
