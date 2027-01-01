@@ -5,7 +5,7 @@ import path from "node:path";
 import { PNG } from "pngjs";
 import { poseGroup } from "../ro-survivors-frontend-2026-12-02/standalone-character-previews.js";
 
-function compactPart(info, image, palette, idle) {
+export function compactPart(info, image, palette, idle) {
   if (palette.width !== 256) throw Error("Unexpected character palette width");
   const frames = [], actions = {}, seen = new Map(), colors = new Map();
   function crop(id) {

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "manifestHash": "62af3488679e3c78a53d3145bc33635b236e70519e60a834a38840d6d16c1d71",
+  "manifestHash": "e6495a3d01d8e7b833767618e937eee77d6fa553f70f3923662b767544f8a4f1",
   "silentMaps": [
     "prt_fild08",
     "prontera",
@@ -1551,8 +1551,8 @@
     },
     "selection": {
       "roster": {
-        "file": "packs/entry-roster-956ac397299148b0.bin",
-        "sha256": "956ac397299148b0dcfe64748a98e8096626de2648a620d57dca6d1294bdefdf",
+        "file": "packs/entry-roster-da72c55027f04937.bin",
+        "sha256": "da72c55027f04937ee46264afba4a04f0bc66d3cff7eeb0ecd2671b4fda2df53",
         "keys": [
           "parts"
         ]
@@ -1874,15 +1874,15 @@
           ]
         },
         "head_f": {
-          "file": "packs/entry-pose-855833258c5a1fee.bin",
-          "sha256": "855833258c5a1fee620f9d486da29a9445755f0498de8f89e9bf800d64fee9df",
+          "file": "packs/entry-pose-e998cf59d447cd81.bin",
+          "sha256": "e998cf59d447cd8141726a122d4f91361cb84214a544c879e730ca5b11ca4f1b",
           "keys": [
             "parts"
           ]
         },
         "head_m": {
-          "file": "packs/entry-pose-b287e8af3defc68c.bin",
-          "sha256": "b287e8af3defc68cbb44d8d724f12eb0f4db57a7a0627aa477290045bf9765e8",
+          "file": "packs/entry-pose-37800ccf5171aed9.bin",
+          "sha256": "37800ccf5171aed996a99146ba839283e3108d6dc8b7c13e1f050958175092bb",
           "keys": [
             "parts"
           ]
