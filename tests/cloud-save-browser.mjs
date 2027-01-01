@@ -960,18 +960,25 @@ async function verifyWarehouse(base) {
   assert.deepEqual(bagParts[0],[0,997]);
   assert.deepEqual(bagParts.slice(1).map(piece => piece.uid),taken);
   assert.deepEqual(row.save.data[stash].inventory.slice(-3).map(piece => piece.uid),taken);
+  const expectedLegacyVault=structuredClone(versions.get(row.save.data[vault].digest));
+  const expectedLegacyBag=structuredClone(row.save.data[stash].inventory);
   await page.context().close();
   const second = await startDevice(base,{width:390,height:740},null,true,protection);
   await passwordLogin(second,resetPassword);
   const items = await second.evaluate(async key => JSON.parse((await import("./save-storage.js"))
     .progressStorage.getItem(key)),accountKey(base,vault));
-  assert.deepEqual(items,versions.get(row.save.data[vault].digest));
+  // Custom restore intentionally merges the legacy physical vault into the
+  // shared account inventory, in one transaction and without losing UIDs.
+  assert.equal(items,null);
   assert.equal(protection.partReads,1);
-  assert.equal(items[0].uid,"item-1001");
-  assert.ok(!items.some(item => taken.includes(item.uid)));
+  assert.equal(expectedLegacyVault[0].uid,"item-1001");
+  assert.ok(!expectedLegacyVault.some(item=>taken.includes(item.uid)));
   const bag = await second.evaluate(async key => JSON.parse((await import("./save-storage.js"))
     .progressStorage.getItem(key)),accountKey(base,stash));
-  assert.deepEqual(bag.inventory.slice(-3).map(piece => piece.uid),taken);
+  const expected=[...expectedLegacyBag,...expectedLegacyVault];
+  assert.deepEqual(bag.inventory,expected);
+  assert.equal(new Set(bag.inventory.map(i=>i.uid)).size,expected.length);
+  assert.deepEqual(bag.inventory.slice(expectedLegacyBag.length-3,expectedLegacyBag.length).map(piece=>piece.uid),taken);
   assert.equal(await storedName(second),"ChangedHero");
   await second.context().close();
 }
