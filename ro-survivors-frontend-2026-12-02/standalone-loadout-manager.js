@@ -84,7 +84,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
   else delete target.secondarySpec;
 
   const proof=jobEntry.modes[mode]?.verifiedTalents;
-  if(proof&&!appendOnly){
+  if(proof&&(!appendOnly||jobEntry.modes[mode]?.talentRevision)){
     for(const k of Object.keys(rawTalents))delete rawTalents[k];
     Object.assign(rawTalents,proof);
   }
@@ -110,6 +110,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
     const preferred = filteredEntries.map(([id])=>ctx.talentsRegistry[id])
       .filter(t=>t.job===target.job).sort((a,b)=>a.row-b.row);
     const alternatives = allNodes.filter(t=>t.job===target.job && !t.advanced &&
+      (!jobEntry.modes[mode]?.talentRevision||desired[t.id])&&
       (!chosenSpecs.length || chosenSpecs.includes(t.branch))&&(!attackPathMode(mode)||!leftAttackPath(ctx.talentsRegistry,t)))
       .sort((a,b)=>Number(!!desired[b.id])-Number(!!desired[a.id]) ||
         b.row-a.row || a.col-b.col);
@@ -135,7 +136,7 @@ import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
 import {FLOW_DUAL_WEAPON_IDS} from "./cloud-profile.js";
 import "./standalone-verified-loadouts.js";
 const VERIFIED_LOADOUTS=globalThis.RO_VERIFIED_LOADOUTS;
-const VERIFIED_ALTERNATIVES=globalThis.RO_VERIFIED_ALTERNATIVES||{};
+const VERIFIED_ALTERNATIVES={...globalThis.RO_VERIFIED_ALTERNATIVES,...globalThis.RO_KNIGHT_VARIANTS};
 const bossOptions=new Map();
 for(const [path,row] of Object.entries(VERIFIED_ALTERNATIVES)){
   const [id,mode,value,extra]=path.split("/");
@@ -146,6 +147,7 @@ for(const [path,row] of Object.entries(VERIFIED_ALTERNATIVES)){
 }
 function professorAbyss(key,stage){return key==="professor/raid"&&(stage||"abyss_03")==="abyss_03"}
 function measuredChoices(key,stage){
+  if(key==="lord_knight/clear"&&VERIFIED_ALTERNATIVES[key+"/spear"])return [{value:"spear",row:VERIFIED_ALTERNATIVES[key+"/spear"]}];
   if(key.endsWith("/boss"))return bossOptions.get(key)||[];
   if(!key.endsWith("/raid")||key==="assassin_cross/raid")return [];
   const path=key+"/"+(stage||"abyss_03"),main=VERIFIED_LOADOUTS[path],clear=VERIFIED_LOADOUTS[key.split("/")[0]+"/clear"];
@@ -154,7 +156,7 @@ function measuredChoices(key,stage){
     if(!p.startsWith(path+"/")||p.split("/").length!==4||!row?.gear?.armor?.cards?.includes(4386)||row.focus!==row.deity||row.focus===main.focus)return [];
     const value=p.split("/")[3];
     if(value==="clear-kit"&&row.focus!==clear?.focus)return [];
-    if(value!=="clear-kit"&&!(key==="champion/raid"&&value==="tiger"&&row.focus==="advanced_palm_strike")&&!(professorAbyss(key,stage)&&value==="advanced-original"&&row.focus==="advanced_soul_burn"))return [];
+    if(value!=="clear-kit"&&!(key==="lord_knight/raid"&&value==="spear"&&row.weaponPlan==="spear")&&!(key==="champion/raid"&&value==="tiger"&&row.focus==="advanced_palm_strike")&&!(professorAbyss(key,stage)&&value==="advanced-original"&&row.focus==="advanced_soul_burn"))return [];
     return [{value,row}];
   });
 }
@@ -2943,7 +2945,7 @@ function applySkillPolicy(ctx,hero,job,mode,spec,history){
     if(job.id==="champion")replace("advanced_zen","advanced_steel_body","金剛不壞（進階·分支2）");
     if(job.id==="paladin")replace("spear_quicken","advanced_defender","光之盾（進階·分支0）");
   }
-  if(job.id==="lord_knight"){
+  if(job.id==="lord_knight"&&slots.includes("advanced_spiral")&&slots.includes("bowling_bash")){
     const equipped=Object.values(hero.equipped||{}).filter(Boolean).map(uid=>hero.inventory?.find(it=>it.uid===uid)).filter(Boolean);
     const affinity=id=>{
       let weight=0;
@@ -4391,6 +4393,9 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     if(meta)meta.note="保留舊有深淵湖技能與裝備；需重新選擇配裝方案才套用新版偏好。";return false;
   }
   if(chosenVerifiedOption){
+    if(chosenVerifiedOption.row.weaponPlan&&hero.inventory?.find(it=>it.uid===hero.equipped?.weapon)?.itemId!==chosenVerifiedOption.row.gear.weapon.id){
+      if(meta)meta.note="主武器已變更，保留目前配裝。";return false;
+    }
     if((mode==="raid"&&((rec.raidStage||"abyss_03")!==stage||optionalPlan?.stage&&optionalPlan.stage!==stage))||
       !sameSkills(optionalPlan,chosenVerifiedOption.row)||ctx.session?.manualSkills||optionalPlan.editedSkills){
       if(meta)meta.note="關卡或手動技能已變更，保留目前配裝，請至配裝 NPC 確認。";
@@ -6405,10 +6410,14 @@ export function openLoadoutManager(ctx) {
         const previewHero=previewKit?{...target,talents:{...target.talents}}:target;
         if(previewKit)planTalents(ctx,shown,useClearTree(ctx,shown,mode)?"clear":mode,previewHero);
         const m=rankedFlow(ctx,previewHero,shown,mode,options.spec);
-        const selectedRow=measuredSelection(ctx,job.id+"/"+mode)?.row;
+        const selectedRow=measuredSelection(ctx,job.id+"/"+mode)?.row||
+          (m.talentRevision?verifiedRow(ctx,shown,mode,m):null);
         if(previewKit)try{Object.assign(m,waveYellow(ctx,previewHero,bindKit(ctx,previewHero,m,job.id,mode),mode,selectedHistory(ctx,target,job.id,mode)))}catch(e){m.calibration.skillReason=e.message}
         const picker=options.options.length>1?'<label class="lm-meta">流派武器<select data-flow-weapon="'+esc(options.key)+'" style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white"><option value="auto">AI 自動 · '+esc(ctx.gearName?.(shown.modes[mode].gear.weapon[0])||"流派預設")+'</option>'+options.options.map(x=>'<option value="'+x.key+'" '+(options.choice?.key===x.key?'selected':'')+'>固定 · '+esc(x.name)+'</option>').join("")+'</select></label><div class="lm-meta">一鍵套用後生效 · 雷基連戰沿用此選擇</div>':"";
-        const raidInfo=mode==="raid"&&raids.length?(shown.raidStages?.[ctx.raidStage]?.spec||((raidTitle()||"深淵湖地下洞穴")+" · 依所選關卡校準")):null;
+        const raidInfo=selectedRow?.talentRevision?
+          (job.id==="lord_knight"?(selectedRow.gear.shield?"劍盾":"雙手槍")+" · ":"")+
+          selectedRow.gear.weapon.name+" · 分支 "+[...new Set(selectedRow.talentPositions.filter(t=>t.job===selectedRow.baseJob).map(t=>t.branch))].sort().join("＋"):
+          mode==="raid"&&raids.length?(shown.raidStages?.[ctx.raidStage]?.spec||((raidTitle()||"深淵湖地下洞穴")+" · 依所選關卡校準")):null;
         const isEquipped = activeKey === mode && (hands==null||raidHands(target)===hands);
         const cardNames = [...new Set(Object.values(m.cards).flat())].slice(0, 6).map(id => ctx.cardName(id)).join("、");
         const focusName = m.verifiedSkillNames?.[m.skill] || ctx.skillName?.(m.skill) || SKILL_ZH[m.skill] || m.skill || "無";
@@ -6444,7 +6453,7 @@ export function openLoadoutManager(ctx) {
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
             <details class="lm-recommendation">
               <summary>技能與配裝詳情</summary>
-              ${selectedRow?'<div class="lm-meta"><b>完整備選 · Lv99</b> '+esc(Object.entries(selectedRow.attributes).map(([k,n])=>k.toUpperCase()+" "+n).join(" / "))+
+              ${selectedRow?'<div class="lm-meta"><b>完整方案 · Lv99</b> '+esc(Object.entries(selectedRow.attributes).map(([k,n])=>k.toUpperCase()+" "+n).join(" / "))+
                 Object.values(selectedRow.gear).map(g=>'<p>'+esc(g.name+" #"+g.id+" · "+(selectedRow.skillNames?.[g.affix]||ctx.skillName?.(g.affix)||g.affix)+" +20% · "+g.cardNames.join("、")+" · "+g.jewels.map(k=>ctx.parseJewel?.(k)?.name||k).join("、"))+'</p>').join("")+
                 '<details><summary>完整天賦配點</summary>'+esc(Object.entries(selectedRow.talents).map(([id,n])=>(selectedRow.talentNames?.[id]||id)+" "+n).join("、"))+'</details></div>':""}
             <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).map((label,i) => { const name = ctx.skillRegistry?.[m.skillIds[i]]?.name; return name && !label.startsWith(name) ? name + "〔攻略：" + label + "〕" : label; }).join("、"))}</div>
@@ -6654,7 +6663,17 @@ export function openLoadoutManager(ctx) {
         const copy=structuredClone(target);
         const hands=job.id==="assassin_cross"&&btn.dataset.mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;
         if(hands!=null&&hands!==raidHands(copy))throw Error("所選武器與身上不同。請用一鍵套用切換武器與天賦，勾選六大屬性可一起重新配點。");
-        const {before,after}=planTalents(ctx,hands==null?job:raidVariant(job,hands),useClearTree(ctx,job,btn.dataset.mode)?"clear":btn.dataset.mode,copy,true);
+        const mode=btn.dataset.mode;
+        const original=hands==null?job:raidVariant(job,hands);
+        const ref=verifiedReference(ctx,original,mode,original.modes[mode]);
+        let selected=original;
+        if(ref?.talentRevision){
+          selected=fullVerifiedEntry(ctx,stageBuild(original,mode,ctx.raidStage),mode,copy);
+          const item=copy.inventory.find(it=>it.uid===copy.equipped.weapon);
+          if(!selected.modes[mode]?.verifiedTalents||item?.itemId!==ref.gear.weapon.id)
+            throw Error("武器與所選天賦不同。請先確認武器鎖定，再用一鍵套用切換完整方案。");
+        }
+        const {before,after}=planTalents(ctx,selected,useClearTree(ctx,selected,mode)?"clear":mode,copy,true);
         if(after===before){
           showStatus(after===target.jobLevel ? "目前職業的天賦點數已用完。" : "目前專精沒有可補的節點。",after!==target.jobLevel);
           return;
@@ -7053,7 +7072,10 @@ function raidKit(ctx,c,job,base,actual){
     const support=job.id==="professor"?"advanced_memorize":"kaizel";
     second.splice(1,0,second.splice(second.indexOf(support),1)[0]);
   }
-  const clearCtx={...ctx,skillChoices:ctx.skillChoices||{}};
+  // A raid must not inherit the separate two-handed clear selection.
+  const clearCtx=job.id==="lord_knight"&&ctx.skillChoices?.["lord_knight/clear"]==="spear"
+    ?{...ctx,skillChoices:{...ctx.skillChoices,"lord_knight/clear":""}}
+    :{...ctx,skillChoices:ctx.skillChoices||{}};
   const copied=pick==="clear-kit"&&ctx.gearRules&&ctx.storage?learnFlow(clearCtx,c,job,"clear",selectedHistory(clearCtx,c,job.id,"clear")):job.modes.clear;
   const clear=rankedFlow(clearCtx,c,job,"clear",copied,actual&&pick==="clear-kit");
   const available=ctx.flowSkills(c);
@@ -7092,6 +7114,18 @@ function raidMenuHtml(ctx,key,m,name){
   const choices=measuredChoices(key,ctx.raidStage||ctx.flowStage);
   const title=row=>row.focusName?esc(row.focusName):name(row.focus);
   const items=m.bossKit&&choices.length?[["",title(VERIFIED_LOADOUTS[key])+"（預設）"],...choices.map(x=>[x.value,title(x.row)+"（可選方案）"]),["custom","自訂五招"]]:m.bossKit?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+(m.alternatives[i]?name(m.alternatives[i]):"無其他單王傷害紀錄")]),["custom","自訂五招"]]:key.endsWith("/clear")?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+name(m.alternatives[i]||clear)+(m.alternatives[i]?"":key.startsWith("assassin_cross")?(i===1?" · 暗影步＋偽裝":" · 暗影步＋隱匿"):" · 支援優先")]),["custom","自訂五招"]]:[["","AI ① · "+name(m.alternatives[0])],...(choices.some(x=>x.value==="tiger")?[]:[["second","AI ② · "+name(other)+(sub?" ＋ "+name(sub):other===m.alternatives[0]?" · 支援與冷卻":"")]]),...(key==="assassin_cross/raid"?[]:choices.length?choices.map(x=>[x.value,(x.value==="clear-kit"?"沿用通關推圖 · ":"備選 · ")+title(x.row)+"（本關完整方案）"]):[["clear-kit","沿用通關五招 · "+name(clear)]]),["custom","自訂五招"]];
+  if(key.startsWith("lord_knight/")){
+    const alt=choices.find(x=>x.row.weaponPlan);
+    if(alt&&!items.some(([value])=>value===alt.value))items.splice(1,0,[alt.value,title(alt.row)]);
+    for(const item of items){
+      const row=choices.find(x=>x.value===item[0])?.row;
+      if(!item[0]||row){
+        const sword=row?!!row.gear.shield:!m.bossKit;
+        const main=VERIFIED_LOADOUTS[key+(key.endsWith("/raid")?"/"+(ctx.raidStage||ctx.flowStage||"abyss_03"):"")];
+        item[1]=(!item[0]?"⭐ 主要方案 · ":"備選 · ")+(sword?"劍盾 · 妖劍 弒光":"雙手槍 · 妖怪的槍")+" · "+(row?title(row):main?title(main):item[1])+(item[0]==="clear-kit"?"（沿用通關）":"");
+      }
+    }
+  }
   return '<div class="lm-meta"><label>'+label+select('data-skill-choice="'+esc(key)+'"',items.map(([v,t],i)=>m.bossKit&&!choices.length&&v!=="custom"&&i<3&&!m.alternatives[i]?'<option disabled>'+t+'</option>':option(v,t,pick)).join(""))+'</label>'+
     (pick==="custom"?m.skillIds.map((id,i)=>'<label>'+(i?"副技能 "+i:m.bossKit?"單王主攻":"範圍主攻")+select('data-raid-slot="'+i+'" data-kit="'+esc(key)+'"',(i?pool.filter(x=>x!==m.skill):m.alternatives).map(x=>option(x,name(x),id)).join(""))+'</label>').join(""):"")+
     esc(m.calibration.skillReason)+' · 一鍵套用後生效</div>';
@@ -7245,6 +7279,7 @@ function exactVerifiedBuild(hero,spec,plan){
 function describeVerifiedResult(hero,spec,plan){
   if(!spec.verifiedGear)return "";
   const exact=exactVerifiedBuild(hero,spec,plan);
+  if(exact&&spec.talentRevision)return "天賦修訂版已套用，尚未實戰";
   spec.verifiedExact=exact;
   if(exact&&spec.verifiedSummary?.startsWith("配石調整前"))return "已套用新版寶石，調整前戰績僅供參考";
   if(exact&&Object.values(spec.verifiedGear).some(g=>g.cards.some(id=>id===4175||id===4160)))return "已套用天津跨年祭換卡配置，原戰績為換卡前資料";
@@ -7278,7 +7313,7 @@ function fullVerifiedEntry(ctx,job,mode,hero){
     gearSkill:affixes.weapon[0],gearSkills:affixes.armor,weaponSkills:affixes.weapon,
     slotAffixes:affixes,inactiveAffixes:Object.entries(row.gear).filter(([,it])=>it.inactive).map(([slot])=>slot),
     twoHand:!row.gear.shield,primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
-    requiredAffixes:[],verifiedDefault:true,verifiedFocus:row.focus,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
+    requiredAffixes:[],verifiedDefault:true,talentRevision:row.talentRevision,verifiedFocus:row.focus,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
     verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedSpear:!!row.metrics?.beforeSpear,verifiedSword:!!row.metrics?.beforeSword,verifiedHammerShield:!!row.metrics?.beforeHammerShield,verifiedGladius:!!row.metrics?.beforeGladius,verifiedAccessoryChange:!!row.metrics?.beforeAccessoryChange,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
   return {...job,trees:{...job.trees,[mode]:main,[mode+"_first"]:initial},
     modes:{...job.modes,[mode]:next}};
@@ -7333,17 +7368,17 @@ function verifiedRankedFlow(ctx,c,job,mode,spec,actual){
   const alternatives=options?[VERIFIED_LOADOUTS[optionKey].focus,...options.map(x=>x.row.focus)]:[row.focus,...(old.alternatives||[]).slice(1)];
   const pool=[...new Set([...(old.raidMenu?.pool||[]),...row.skills,...(available?[...available.keys()]:[])])];
   const raidMenu={...old.raidMenu,pick:choice?.value||"",pool,clear:old.raidMenu?.clear||job.modes.clear.skill,other:old.raidMenu?.other||alternatives[1]||row.focus};
-  return {...old,gear,cards,testedJewels,skill:row.focus,deity:row.focus,skillIds:row.skills.slice(),
+  return {...old,talentRevision:row.talentRevision,gear,cards,testedJewels,skill:row.focus,deity:row.focus,skillIds:row.skills.slice(),
     slots5:row.skills.map(names),primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
     alternatives,raidMenu,verifiedDefault:true,verifiedSummary:row.summary,verifiedSkillNames:row.skillNames,verifiedVitFloor:row.vitFloor||0,manualPick:selectedOption,
     ...(mode==="boss"?{bossKit:true,cooldownOnly:true}:{}),
     calibration:{...spec.calibration,samples:0,tuned:{},top:row.focus,
-      skillReason:"完整配裝實戰參考（非目前裝備成績） · "+names(row.focus)+" · "+row.summary}};
+      skillReason:(row.talentRevision?"天賦修訂版 · ":"完整配裝實戰參考（非目前裝備成績） · ")+names(row.focus)+" · "+row.summary}};
 }
 export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const verified=verifiedRankedFlow(ctx,c,job,mode,spec,actual);
   const key=job?.id+"/"+mode;
-  if(!verified&&measuredSelection(ctx,key))throw Error("完整實測備選需要相容武器，請恢復自動武器或確認配裝。");
+  if(!verified&&!ctx.legacyRanking&&measuredSelection(ctx,key))throw Error("完整實測備選需要相容武器，請恢復自動武器或確認配裝。");
   const result=verified||rawRankedFlow(ctx,c,job,mode,spec,actual);
   let selected=c&&result?compatibleWaveKit(ctx,c,job.id,mode,result,actual):result;
   if(selected?.cards&&!accessoryTiming(ctx,selected).cast)selected={...selected,cards:attackAccessories(selected.cards)};
@@ -7405,7 +7440,14 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
         // already legal; do not repair them behind the player's back.
         const valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
         if(talentSignature(valid)!==talentSignature(draft.talents)||attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("locked-tree");
-      }else fitSkillTree(ctx,draft,next);
+      }else {
+        const key=jobId+"/"+mode;
+        const stage=plan.stage||ctx.raidStage||ctx.flowStage||"abyss_03";
+        const main=VERIFIED_LOADOUTS[key+(mode==="raid"?"/"+stage:"")];
+        const preserve=[main,...measuredChoices(key,stage).map(x=>x.row)].some(row=>
+          row?.talentRevision&&sameSkills(next,row)&&talentSignature(draft.talents)===talentSignature(row.talents));
+        if(!preserve)fitSkillTree(ctx,draft,next);
+      }
       const native=ctx.flowSkills(draft),valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
       if(talentSignature(valid)!==talentSignature(draft.talents)||selected.some(id=>!native.has(id))||!native.get(focus)?.deity)throw Error("native-tree-or-skills");
       if(attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("right-attack-path");
