@@ -456,13 +456,25 @@ function mergeRecommendations(rows){
 // never rolling combat observations or an outstanding rollback transaction.
 export const LEIJI_ADVICE_WIRE_MAX=240*1024;
 const wireAccount="0000000000000000";
+const adviceFields=["hero","build","common","mode","stage","ruleset","at","type","level","jobLevel","spec","secondarySpec","focus","deity","pet","difficulty","teamConfig"];
+const adviceScalar=v=>v===null||typeof v==="string"||Number.isFinite(v);
+const pickAdvice=(row,keys)=>obj(row)?Object.fromEntries(keys.filter(k=>Object.hasOwn(row,k)&&adviceScalar(row[k])).map(k=>[k,row[k]])):{};
+function wireAdviceRow(row){
+  if(!row.gear.every(g=>g.cards.every(v=>v===null||Number.isSafeInteger(v))&&g.jewels.every(v=>v===null||typeof v==="string")&&g.affixes.every(obj))||!row.team.every(obj))return null;
+  return {...pickAdvice(row,adviceFields),account:wireAccount,skills:row.skills.slice(),stats:pickAdvice(row.stats,["str","agi","vit","int","dex","luk"]),
+    talents:Object.fromEntries(Object.entries(row.talents).filter(([k,n])=>/^[A-Za-z0-9_.-]{1,100}$/.test(k)&&Number.isSafeInteger(n)&&n>=0&&n<=100)),
+    gear:row.gear.map(g=>({...pickAdvice(g,["slot","uid","itemId","tier","quality","refine"]),affixes:g.affixes.map(a=>pickAdvice(a,["stat","skill","value"])),cards:g.cards.slice(),jewels:g.jewels.slice()})),
+    team:row.team.map(m=>pickAdvice(m,["job","role","kit"])),
+    baseline:pickAdvice(row.baseline,["runs","wins","deaths","down","shield","dps","time"]),
+    confirmed:pickAdvice(row.confirmed,["runs","wins","deaths","down","shield","dps","time"])};
+}
 export function portableLeijiRecommendations(scope,heroes,storage){
   if(!hash16(scope)||!Array.isArray(heroes))return [];
   const ids=new Set(heroes.filter(safeId)),rows=[];let bytes=2;
   for(const row of mergeRecommendations([...readRecommendationArchive(storage),...read(storage).recommendations])){
     if(row.account!==scope||!ids.has(row.hero))continue;
-    const next={...row,account:wireAccount},extra=size(JSON.stringify(next))+(rows.length?1:0);
-    if(bytes+extra<=LEIJI_ADVICE_WIRE_MAX){rows.push(next);bytes+=extra;}
+    const next=wireAdviceRow(row);if(!next)continue;const extra=size(JSON.stringify(next))+(rows.length?1:0);
+    if(knownLeijiRecommendation(next)&&bytes+extra<=LEIJI_ADVICE_WIRE_MAX){rows.push(next);bytes+=extra;}
   }
   return rows;
 }
@@ -471,7 +483,8 @@ export function importLeijiRecommendations(scope,heroes,rows,storage){
     size(JSON.stringify(rows))>LOCAL_RECOMMENDATION_MAX||
     rows.some(r=>!knownLeijiRecommendation(r)||r.account!==wireAccount))return false;
   const ids=new Set(heroes.filter(safeId)),local=readRecommendationArchive(storage);
-  const imported=rows.filter(r=>ids.has(r.hero)).map(r=>({...r,account:scope}));
+  const clean=rows.map(wireAdviceRow);if(clean.some(r=>!r||!knownLeijiRecommendation(r)))return false;
+  const imported=clean.filter(r=>ids.has(r.hero)).map(r=>({...r,account:scope}));
   if(!imported.length)return true;
   const merged=mergeRecommendations([...local,...read(storage).recommendations,...imported]);
   let value=JSON.stringify({v:1,rows:merged});
