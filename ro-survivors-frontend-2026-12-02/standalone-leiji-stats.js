@@ -61,7 +61,7 @@ function modelValue(origin,p,weights){
   }
   return Math.exp(total);
 }
-const cleanGroup=g=>g?.provenance==="native-exact"&&g.invalid===false&&g.samples?.slice(-5).length===5&&g.samples.slice(-5).every(r=>r.win===1||r.win===true)&&g.samples.slice(-5).every(r=>[r.deaths,r.revives,r.shield,r.allyDown].every(n=>n===0));
+const cleanGroup=g=>g?.provenance==="native-exact"&&g.invalid===false&&g.samples?.slice(-5).length===5&&g.samples.slice(-5).every(r=>(r.win===1||r.win===true)&&r.deaths===0&&r.revives===0&&[r.shield,r.allyDown].every(n=>Number.isSafeInteger(n)&&n>=0));
 /** Derive actual attack stat sensitivities at a common low allocation.
  * This probes runtime hit power rather than class labels; hypothetical
  * probe allocations are not persisted or candidates.
