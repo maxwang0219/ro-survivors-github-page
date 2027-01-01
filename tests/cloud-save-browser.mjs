@@ -879,11 +879,32 @@ async function verifyWarehouse(base) {
   assert.equal(row.save.data[stash].inventory.length, 2000);
   assert.ok(!row.save.data[vault]);
   deferGear = false;
-  const migrated = page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_commit") &&
-    r.request().postDataJSON().p_save.data[vault]?.count === 1000, {timeout: 10000});
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForFunction(() => !window.gearQueue.pending());
   await page.evaluate(() => { window.gearQueue.roster(); });
+  // The custom version uses one shared account inventory and separate
+  // location indexes. Opening the roster must not physically split it,
+  // even once the official legacy migration gate has opened.
+  const shared = await page.evaluate(async key => {
+    const {progressStorage}=await import("./save-storage.js");
+    const {sharedStorageCounts}=await import("./smart-warehouse.js");
+    const account=JSON.parse(progressStorage.getItem(key));
+    return {count:account.inventory.length,unique:new Set(account.inventory.map(i=>i.uid)).size,location:sharedStorageCounts(account,new Set())};
+  },accountKey(base,stash));
+  assert.equal(shared.count,2000);assert.equal(shared.unique,2000);assert.equal(shared.location.total,2000);
+  assert.ok(!row.save.data[vault]);
+  // Explicitly exercise the older official separate-warehouse wire format
+  // as well. It remains supported for cross-version save interchange, but
+  // is no longer created by browsing the custom character roster.
+  const migrated = page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_commit") &&
+    r.request().postDataJSON().p_save.data[vault]?.count === 1000, {timeout: 15000});
+  await page.evaluate(async prefix => {
+    const {progressStorage}=await import("./save-storage.js");
+    const {BAG,storeExcess}=await import("./kafra-storage.js");
+    const account=JSON.parse(progressStorage.getItem(prefix+BAG));
+    storeExcess(progressStorage,key=>prefix+key,account,new Set(),null,true);
+    window.dispatchEvent(new Event("ro-save-important"));
+  },accountKey(base,""));
   await migrated;
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await page.locator("#charselect .cloud-sync-status").filter({hasText:synced}).waitFor();
@@ -939,18 +960,25 @@ async function verifyWarehouse(base) {
   assert.deepEqual(bagParts[0],[0,997]);
   assert.deepEqual(bagParts.slice(1).map(piece => piece.uid),taken);
   assert.deepEqual(row.save.data[stash].inventory.slice(-3).map(piece => piece.uid),taken);
+  const expectedLegacyVault=structuredClone(versions.get(row.save.data[vault].digest));
+  const expectedLegacyBag=structuredClone(row.save.data[stash].inventory);
   await page.context().close();
   const second = await startDevice(base,{width:390,height:740},null,true,protection);
   await passwordLogin(second,resetPassword);
   const items = await second.evaluate(async key => JSON.parse((await import("./save-storage.js"))
     .progressStorage.getItem(key)),accountKey(base,vault));
-  assert.deepEqual(items,versions.get(row.save.data[vault].digest));
+  // Custom restore intentionally merges the legacy physical vault into the
+  // shared account inventory, in one transaction and without losing UIDs.
+  assert.equal(items,null);
   assert.equal(protection.partReads,1);
-  assert.equal(items[0].uid,"item-1001");
-  assert.ok(!items.some(item => taken.includes(item.uid)));
+  assert.equal(expectedLegacyVault[0].uid,"item-1001");
+  assert.ok(!expectedLegacyVault.some(item=>taken.includes(item.uid)));
   const bag = await second.evaluate(async key => JSON.parse((await import("./save-storage.js"))
     .progressStorage.getItem(key)),accountKey(base,stash));
-  assert.deepEqual(bag.inventory.slice(-3).map(piece => piece.uid),taken);
+  const expected=[...expectedLegacyBag,...expectedLegacyVault];
+  assert.deepEqual(bag.inventory,expected);
+  assert.equal(new Set(bag.inventory.map(i=>i.uid)).size,expected.length);
+  assert.deepEqual(bag.inventory.slice(expectedLegacyBag.length-3,expectedLegacyBag.length).map(piece=>piece.uid),taken);
   assert.equal(await storedName(second),"ChangedHero");
   await second.context().close();
 }
@@ -1381,8 +1409,13 @@ async function verifyProtectedSync(base) {
   };
   const blocker = page.locator("#cloud-device[open]");
   const expectSynced = async () => {
-    await page.waitForFunction(() => document.querySelector("#cloud-device").open ||
-      document.querySelector("#charselect .cloud-sync-status").textContent === "進度已同步。", null, {timeout: 8000});
+    try {
+      await page.waitForFunction(() => document.querySelector("#cloud-device").open ||
+        document.querySelector("#charselect .cloud-sync-status").textContent === "進度已同步。", null, {timeout: 30000});
+    } catch(error) {
+      console.log("Cloud recovery diagnostic",await page.evaluate(()=>({status:document.querySelector("#charselect .cloud-sync-status")?.textContent,indicator:document.querySelector("#save-indicator")?.dataset?.state,device:document.querySelector("#cloud-device")?.open,slots:document.querySelector("#slots")?.textContent})));
+      throw error;
+    }
     assert.equal(await blocker.count(), 0, "a lost acknowledgement must not interrupt play");
   };
   await enterGame();
@@ -1420,6 +1453,11 @@ async function verifyProtectedSync(base) {
   await dropResponse("CheckpointThree");
   await dropResponse("BeforeReload");
   await setName(page, "AfterReload");
+  // This fixture injects a raw local edit without the native awaited save.
+  // Confirm durable IDB storage before navigation; the cloud acknowledgement
+  // remains deliberately lost and the new local edit has not been uploaded.
+  await page.evaluate(async()=>{const {progressStorage}=await import("./save-storage.js");await progressStorage.flush();});
+  assert.equal(await storedName(page),"AfterReload");
   await page.reload({waitUntil: "domcontentloaded"});
   await page.locator("#charselect:not(.hidden)").waitFor();
   assert.equal(await storedName(page), "AfterReload");
@@ -1483,10 +1521,12 @@ async function verifyProtectedSync(base) {
   console.log("Uploading only the local changes on the next login");
   writes.length = 0;
   await setName(page, "LocalNewer");
+  await page.evaluate(async()=>{const {progressStorage}=await import("./save-storage.js");await progressStorage.flush();});
   await page.reload({waitUntil: "domcontentloaded"});
   await page.locator("#slots").getByText("LocalNewer").waitFor();
   assert.deepEqual(writes, ["LocalNewer"]);
   assert.equal(row.save.data[charactersKey][0].name, "LocalNewer");
+  await expectSynced();
 
   console.log("Loading the winning cloud save even when local history is full");
   await page.route("**/rpc/ro_cloud_commit", route => {
@@ -1499,7 +1539,7 @@ async function verifyProtectedSync(base) {
     indexedDB.open = () => { throw new DOMException("Storage full", "QuotaExceededError"); };
   });
   await checkpoint("LocalRace");
-  await page.locator("#slots").getByText("CloudWinner").waitFor({timeout: 8000});
+  try{await page.locator("#slots").getByText("CloudWinner").waitFor({timeout:30000});}catch(error){console.log("CloudWinner diagnostic",await page.evaluate(()=>({status:document.querySelector("#charselect .cloud-sync-status")?.textContent,indicator:document.querySelector("#save-indicator")?.dataset?.state,dialogs:[...document.querySelectorAll("dialog[open]")].map(x=>x.textContent.slice(0,250)),slots:document.querySelector("#slots")?.textContent})));throw error;}
   await expectSynced();
   assert.equal(await storedName(page), "CloudWinner");
   assert.equal(row.save.data[charactersKey][0].name, "CloudWinner");

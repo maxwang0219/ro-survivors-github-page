@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX,localBrainEvidence,localPartyConfigKey,gemEvidenceContext,leijiCommonEncounterContext,localLeijiHash,exactGemBuild,beginLocalLearning,settleLocalLearning,beginLocalLeijiTrial,localLeijiTrial,localLeijiRejected,localLeijiHistory,recordLocalLeijiTrialOutcome,compareLocalLeijiTrial,clearLocalLeijiTrial,hasLocalPending,localLearningEvidence,recordGemDecision} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
+import {LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX,localBrainEvidence,localPartyConfigKey,gemEvidenceContext,leijiCommonEncounterContext,localLeijiHash,exactGemBuild,beginLocalLearning,settleLocalLearning,beginLocalLeijiTrial,localLeijiTrial,localLeijiRejected,localLeijiHistory,localLeijiRecommendation,recordLocalLeijiTrialOutcome,compareLocalLeijiTrial,clearLocalLeijiTrial,hasLocalPending,localLearningEvidence,recordGemDecision} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}};
 const account="1111111111111111",beforeAnchor="3333333333333333",afterAnchor="4444444444444444";
 const stage="abbey_03",mode="raid",ruleset="native-trial",config=localPartyConfigKey(null),environment='["no-artifact",{},"no-pet"]';
@@ -174,4 +174,19 @@ test("pet treatment has exact context but a shared encounter; unrelated environm
  assert.equal(leijiCommonEncounterContext(g,args(a)),leijiCommonEncounterContext(g,args(b)));
  assert.notEqual(leijiCommonEncounterContext(g,args(a)),leijiCommonEncounterContext(g,args(JSON.stringify([null,{revive:2},"garm",{intimacy:1000,acc:false},[]]))));
  assert.notEqual(exactGemBuild(hero(),plan(hero()).focus,plan(hero()).deity),exactGemBuild({...hero(),pet:"garm"},plan(hero()).focus,plan(hero()).deity));
+});
+
+test("NPC challenger loses five real-path settlements; original player's kit confirms five more and becomes the NPC winner",()=>{
+ const h=hero(),s=storage();for(let i=0;i<5;i++)run(h,s,{dps:120});
+ const ref={choice:0,kind:"flow",stage,stats:h.stats,talents:h.talents,prior:{top:plan(h)},next:{top:plan(candidate(h))},comparison:{baselineSource:"player",candidateSource:"npc",candidateNpcExact:true}};
+ const a={...adapter,prepare:x=>draftProof(candidate(x),ref)};
+ const started=beginLocalLeijiTrial(h,proposal(h),opts(s,{adapter:a}));assert(started);let c=started.draft;
+ for(let i=0;i<5;i++)run(c,s,{dps:70});
+ assert.equal(compareLocalLeijiTrial(c,inspect(c),s).action,"rollback");
+ const restored=clearLocalLeijiTrial(c,opts(s,{adapter:a}));assert.equal(restored.decision.action,"rollback");c=restored.draft;assert.equal(c.choice,0);
+ const pending=localLeijiTrial(c,{account},s);assert.equal(pending.status,"accepted");assert.equal(pending.restoreRef.comparison.reverse,true);assert.equal(pending.restoreRef.comparison.baselineSource,"npc");
+ for(let i=0;i<5;i++)run(c,s,{dps:120});
+ const result=clearLocalLeijiTrial(c,opts(s,{adapter:a,feedback:{plan:plan(c),difficulty:{raid:3},config}}));assert.equal(result?.decision.action,"finalize");
+ const row=localLeijiRecommendation(c,{account,mode,stage,ruleset,difficulty:3,teamConfig:config},s);
+ assert.equal(row?.focus,"finger_offensive");assert.equal(row?.baseline.source,"npc");assert.equal(row?.baseline.npcExact,"yes");assert.equal(row?.confirmed.runs,10);
 });

@@ -47,7 +47,7 @@ function read(storage){
     d.gemTrials=Object.fromEntries(Object.entries(obj(d.gemTrials)?d.gemTrials:{})
       .filter(([id,t])=>safeId(id)&&obj(t)&&gemSlots.has(t.slot)&&typeof t.uid==="string"&&t.uid.length<=80&&Number.isSafeInteger(t.itemId)&&Number.isSafeInteger(t.index)&&t.index>=0&&t.index<8&&gemKey(t.base)&&gemKey(t.key)&&t.base!==t.key&&hash16(t.context)&&hash16(t.build)&&hash16(t.anchor)&&hash16(t.token)&&["trial","accepted"].includes(t.status)&&["clear","raid","boss"].includes(t.mode)&&typeof t.stage==="string"&&typeof t.focus==="string"&&typeof t.deity==="string"&&Number.isFinite(t.startedAt)).slice(0,32));
     d.autonomousTrials=Object.fromEntries(Object.entries(obj(d.autonomousTrials)?d.autonomousTrials:{}).filter(([id,t])=>safeId(id)&&validLeijiTrialReceipt(t)&&t.after.hero===id));
-    d.autonomousHistory=(Array.isArray(d.autonomousHistory)?d.autonomousHistory:[]).filter(knownAutonomousHistory).slice(0,36);
+    d.autonomousHistory=(Array.isArray(d.autonomousHistory)?d.autonomousHistory:[]).filter(knownAutonomousHistory).slice(0,128);
     d.recommendations=(Array.isArray(d.recommendations)?d.recommendations:[]).filter(knownLeijiRecommendation).slice(0,8);
     return d;
   }catch{return blank()}
@@ -56,7 +56,7 @@ function write(d,storage){
   try{
     d.groups=d.groups.filter(g=>obj(g)&&Array.isArray(g.samples)).sort((a,b)=>b.at-a.at).slice(0,MAX_GROUPS);
     d.results=d.results.filter(obj).sort((a,b)=>b.at-a.at).slice(0,MAX_RESULTS);
-    d.autonomousHistory=(d.autonomousHistory??[]).filter(knownAutonomousHistory).sort((a,b)=>b.at-a.at).slice(0,36);
+    d.autonomousHistory=(d.autonomousHistory??[]).filter(knownAutonomousHistory).sort((a,b)=>b.at-a.at).slice(0,128);
     d.recommendations=(d.recommendations??[]).filter(knownLeijiRecommendation).sort((a,b)=>b.at-a.at).slice(0,8);
     for(const g of d.groups){g.samples=memoryBlocks(g.samples);if(Number.isInteger(g.gemCount))g.gemCount=Math.min(g.gemCount,g.samples.length)};
     d.gemGroups=(d.gemGroups||[]).filter(g=>obj(g)&&Array.isArray(g.samples)).sort((a,b)=>b.at-a.at).slice(0,MAX_GROUPS);
@@ -465,8 +465,8 @@ function wireAdviceRow(row){
     talents:Object.fromEntries(Object.entries(row.talents).filter(([k,n])=>/^[A-Za-z0-9_.-]{1,100}$/.test(k)&&Number.isSafeInteger(n)&&n>=0&&n<=100)),
     gear:row.gear.map(g=>({...pickAdvice(g,["slot","uid","itemId","tier","quality","refine"]),affixes:g.affixes.map(a=>pickAdvice(a,["stat","skill","value"])),cards:g.cards.slice(),jewels:g.jewels.slice()})),
     team:row.team.map(m=>pickAdvice(m,["job","role","kit"])),
-    baseline:pickAdvice(row.baseline,["runs","wins","deaths","down","shield","dps","time"]),
-    confirmed:pickAdvice(row.confirmed,["runs","wins","deaths","down","shield","dps","time"])};
+    baseline:pickAdvice(row.baseline,["runs","wins","deaths","down","shield","dps","time","source","focus","deity","module","npcExact","referenceId"]),
+    confirmed:pickAdvice(row.confirmed,["runs","wins","deaths","down","shield","dps","time","source"])};
 }
 export function portableLeijiRecommendations(scope,heroes,storage){
   if(!hash16(scope)||!Array.isArray(heroes))return [];
@@ -511,6 +511,11 @@ function rememberLeijiRecommendation(d,t,hero,feedback,storage){
     const metric=rows=>({runs:rows.length,wins:rows.filter(r=>r.win).length,deaths:rows.reduce((n,r)=>n+r.deaths,0),down:rows.reduce((n,r)=>n+r.allyDown,0),shield:rows.reduce((n,r)=>n+r.shield,0),dps:median(rows,"dps"),time:median(rows,"time")});
     const row={hero:hero.id,account:t.after.account,build:t.after.build,common:t.after.common,mode:t.after.mode,stage:t.after.stage,ruleset:t.after.ruleset,at:Date.now(),type:t.type,level:hero.level,jobLevel:hero.jobLevel,spec:hero.spec,secondarySpec:hero.secondarySpec,skills:p.skills.slice(),focus:p.focus,deity:p.deity,stats:{...hero.stats},talents:{...hero.talents},gear,pet:typeof hero.pet==="string"?hero.pet:null,
       difficulty:feedback.difficulty?.raid??feedback.difficulty?.easy??0,teamConfig:feedback.config??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
+    const comparison=t.restoreRef?.comparison,prior=t.restoreRef?.prior?.top;
+    if(comparison&&prior?.skills?.length){
+      row.baseline={...row.baseline,source:comparison.baselineSource,focus:prior.focus,deity:prior.deity,module:JSON.stringify(prior.skills),npcExact:comparison.baselineNpcExact===true?"yes":"no",referenceId:comparison.referenceId??null};
+      row.confirmed={...row.confirmed,source:comparison.candidateSource};
+    }
     // The confirmation record must be exact for the selected skill set as well.
     if(knownLeijiRecommendation(row)){
       rememberRecommendationArchive(row,d.recommendations??[],storage);
@@ -530,13 +535,13 @@ export function localLeijiRecommendation(hero,{account,mode,stage,ruleset,diffic
   return old?{...old,matchedContext:false,staleReason:old.ruleset!==ruleset?"ruleset":!recentAt(old.at)?"age":"context"}:null;
 }
 function rememberAutonomousHistory(d,t,outcome,reason){
-  const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,candidate:t.candidateId,type:t.type,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};
-  if(knownAutonomousHistory(row))d.autonomousHistory=[row,...(d.autonomousHistory??[]).filter(r=>!(r.account===row.account&&r.hero===row.hero&&r.common===row.common&&r.candidate===row.candidate))].slice(0,36);
+  const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,beforeContext:t.before.context,afterContext:t.after.context,candidate:t.candidateId,type:t.type,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};
+  if(knownAutonomousHistory(row))d.autonomousHistory=[row,...(d.autonomousHistory??[]).filter(r=>!(r.account===row.account&&r.hero===row.hero&&r.common===row.common&&r.candidate===row.candidate))].slice(0,128);
 }
 function rejectedProposal(d,snapshot,proposal){
   return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&(
-      r.outcome==="rejected"&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild)||
-      r.outcome==="accepted"&&r.after===snapshot.build&&r.before===proposal.afterBuild));
+      r.outcome==="rejected"&&(r.candidate===proposal.id||r.after===proposal.afterBuild&&(!proposal.afterContext||!r.afterContext||r.afterContext===proposal.afterContext)&&(r.type==="flow"||r.before===snapshot.build))||
+      r.outcome==="accepted"&&r.after===snapshot.build&&(!r.afterContext||r.afterContext===snapshot.context)&&r.before===proposal.afterBuild&&(!proposal.afterContext||!r.beforeContext||r.beforeContext===proposal.afterContext)));
 }
 export function localLeijiRejected(hero,snapshot,proposal,storage){return hero?.id===snapshot?.hero&&rejectedProposal(read(storage),snapshot,proposal)}
 export function localLeijiHistory(hero,account,storage,scope=null){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account&&(!scope||r.common===scope.common&&r.ruleset===scope.ruleset)).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
@@ -592,6 +597,21 @@ export function compareLocalLeijiTrial(hero,current,storage){
 // Recompute the decision from the mounted actual hero. Only an atomic native
 // rollback draft can clear a rollback receipt, and manual release never
 // changes gear. Acceptance keeps the receipt to handle later encounter drift.
+// When the NPC module is the challenger and loses after five complete
+// rounds, compare the original baseline against that same NPC sample set.
+// Keep the restored user kit for five quality-confirmation rounds; only a
+// genuinely better, sustained baseline becomes the new NPC recommendation.
+function reverseNpcComparison(t,hero,snapshot){
+  try{
+    const ref=t.restoreRef,c=ref?.comparison;
+    if(t.type!=="flow"||c?.candidateSource!=="npc"||c.baselineSource==="npc"||t.samples.length!==5||t.baseline.length!==5)return null;
+    const token=hash(["npc-lost",t.token,snapshot.anchor]),noTrial=r=>{const {trial,...rest}=r;return rest};
+    const reverse={token,candidateId:hash(["npc-lost",t.candidateId,snapshot.context]),type:"flow",status:"trial",before:t.after,after:snapshot,startedAt:Date.now(),
+      baseline:t.samples.map(noTrial),samples:t.baseline.map(r=>({...noTrial(r),trial:token})),restoreRef:{...ref,stats:{...hero.stats},talents:{...hero.talents},prior:ref.next,next:ref.prior,comparison:{baselineSource:"npc",candidateSource:c.baselineSource,baselineNpcExact:c.candidateNpcExact===true,candidateNpcExact:c.baselineNpcExact===true,referenceId:c.referenceId??null,reverse:true},...(ref.specs?{specs:{prior:ref.specs.next,next:ref.specs.prior}}:{}),...(ref.changes?{changes:ref.changes.map(r=>({...r,prior:r.next,next:r.prior}))}:{})}};
+    if(!validLeijiTrialReceipt(reverse)||compareLeijiTrialReceipt(reverse,snapshot).action!=="accept")return null;
+    return {...reverse,status:"accepted",acceptedAt:Date.now(),confirmations:[]};
+  }catch{return null}
+}
 export function clearLocalLeijiTrial(hero,options={}){
   const {storage,adapter,permission}=options;
   if(!trialStorageOK(options)||!safeId(hero?.id)||typeof adapter?.inspect!=="function")return null;
@@ -612,12 +632,14 @@ export function clearLocalLeijiTrial(hero,options={}){
     }
     if(decision.action==="finalize"){if(options.feedback&&!rememberLeijiRecommendation(d,t,hero,options.feedback,storage))return null;rememberAutonomousHistory(d,t,"accepted",decision.reason);delete d.autonomousTrials[hero.id];return write(d,storage)?{decision,draft:null}:null}
     if(decision.action!=="rollback"||typeof adapter.restore!=="function")return null;
+    if(t.restoreRef?.comparison?.reverse===true){rememberAutonomousHistory(d,t,"released","npc-comparison-not-sustained");delete d.autonomousTrials[hero.id];return write(d,storage)?{decision:{action:"release",reason:"npc-comparison-not-sustained"},draft:null}:null}
     const restored=adapter.restore(structuredClone(hero),structuredClone(t.restoreRef));
     if(!adapterDraftOK(restored)||restored.draft.id!==hero.id)return null;
     const snapshot=adapter.inspect(structuredClone(restored.draft));
     if(!sameLeijiSnapshot(snapshot,restored.snapshot)||!validLeijiRestoration(t,current,snapshot))return null;
     if(!["context-drift","candidate-invalid","baseline-lost","receipt-unverified"].includes(decision.reason))rememberAutonomousHistory(d,t,"rejected",decision.reason);
-    delete d.autonomousTrials[hero.id];
+    const reverse=reverseNpcComparison(t,hero,snapshot);
+    if(reverse)d.autonomousTrials[hero.id]=reverse;else delete d.autonomousTrials[hero.id];
     return write(d,storage)?{decision,draft:restored.draft}:null;
   }catch{return null}
 }

@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {unlockLeijiFocus,leijiOwnedFlowKit} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
+import {unlockLeijiFocus,leijiOwnedFlowKit,leijiNamedSkillModules} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
 import {makeNativeLeijiFlow} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-native-flow.js';
 import {localLeijiHash} from '../ro-survivors-frontend-2026-12-02/standalone-local-learning.js';
 const stats={str:40,agi:20,vit:40,int:1,dex:20,luk:1},hero={id:'h',job:'knight',level:99,jobLevel:100,stats,talents:{rightA:5},equipped:{weapon:'w'},inventory:[{uid:'w'}]},account={inventory:hero.inventory,cards:{1:1},jewels:{},kafra:12};
@@ -65,4 +65,111 @@ test("cross-main-attribute exploration requires complete owned kit and stable ev
  const r=await flow.pick(h,stock,plan,opts),c=r.candidate;assert(c);assert.equal(c.proposal.model.panel.crossFamilySafe,true);assert.equal(c.proposal.model.panel.gain,0);assert.equal(c.draft.hero.spec,1);assert.equal(c.draft.hero.equipped.weapon,"w2");assert.deepEqual(c.draft.account,stock);
  const back=flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect:inspectFull});assert.equal(back.draft.hero.spec,0);assert.equal(back.draft.hero.equipped.weapon,"w");assert.deepEqual(back.draft.plan,plan);
  assert.equal((await flow.pick(h,stock,plan,{...opts,diagnosis:{...diagnosis,metrics:{...diagnosis.metrics,deaths:1}}})).candidate,null);
+});
+
+test("same-focus support skill modules are a distinct reversible native experiment",async()=>{
+ const {native,flow}=fixture();
+ native.flowSkills=()=>new Map([["a",{deity:true}],["buff",{starting:true}],["other",{}]]);
+ const support={...row,focus:"a",deity:"a",skills:["a","buff","other"],stats:{...stats},talents:{...hero.talents},completeOwnedKit:true,source:"player"};
+ native.candidates=function*(){yield support};
+ const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+ const result=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,diagnosis});
+ const c=result.candidate;assert(c);assert.equal(c.proposal.beforeBuild,c.proposal.afterBuild);assert.notEqual(c.proposal.beforeContext,c.proposal.afterContext);
+ assert.deepEqual(c.draft.plan.skills,support.skills);assert.equal(c.proposal.model.panel.crossModule,true);assert.equal(c.source,"player");
+ assert.deepEqual(flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect}).draft.plan,plan);
+});
+test("NPC and player recommendations remain distinct named source modules",()=>{
+ const h={job:"knight",level:99,jobLevel:100,spec:1,secondarySpec:2,talents:{}},p={stage:"prontera",playerRecommendations:{prontera:{skills:["bash","endure"],focus:"bash",deity:"bash"}}};
+ const rows=leijiNamedSkillModules({},h,"clear",p);
+ assert.ok(rows.some(x=>x.source==="npc"));assert.ok(rows.some(x=>x.source==="player"&&x.focus==="bash"));
+ assert.deepEqual(p.playerRecommendations.prontera.skills,["bash","endure"]);
+});
+test("named NPC and player candidates get a turn before generated panel leaders",async()=>{
+ const {native,flow}=fixture();
+ native.flowSkills=()=>new Map([["a",{deity:true}],["b",{deity:true}],["buff",{starting:true}],["c",{deity:true}]]);
+ native.candidates=function*(){yield {...row,source:"generated",stats:{...stats,str:90}};yield {...row,source:"npc",focus:"c",deity:"c",skills:["c","buff"],stats:{...stats,str:45},completeOwnedKit:true}};
+ const r=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true});
+ assert.equal(r.candidate?.source,"npc");assert.equal(r.candidate?.draft.plan.focus,"c");
+ const next=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,allowedProposal:p=>p.afterContext!==r.candidate.proposal.afterContext});
+ assert.equal(next.candidate?.source,"generated");
+});
+
+test("same five skills and focus but different trees are not merged as one named recommendation",()=>{
+ const h={job:"knight",level:99,jobLevel:100,spec:1,secondarySpec:2,talents:{}};
+ const npc=leijiNamedSkillModules({},h,"clear",{stage:"prontera"}).find(x=>x.source==="npc");
+ const p={stage:"prontera",playerRecommendations:{prontera:{skills:npc.skills.slice(),focus:npc.focus,deity:npc.deity,talents:{different:1},specs:[0,1]}}};
+ const named=leijiNamedSkillModules({},h,"clear",p);
+ assert.ok(named.some(x=>x.source==="npc"));assert.ok(named.some(x=>x.source==="player"&&x.talents.different===1&&x.specs[0]===0));
+});
+
+test("same skills with two different named talent treatments can be experimentally compared even at panel parity",async()=>{
+ const {native,flow}=fixture();native.stats=()=>({powerMelee:400,maxHp:1000,damageReduction:.2});
+ native.candidates=function*(){yield {...row,focus:"a",deity:"a",skills:["a","buff"],stats:{...stats},talents:{rightB:5},completeOwnedKit:true,source:"player"}};
+ const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+ const r=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,diagnosis});
+ assert(r.candidate);assert.equal(r.candidate.proposal.model.panel.namedComparison,true);assert.equal(r.candidate.proposal.model.panel.gain,0);
+});
+
+import {prepareLeijiCandidate} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-preparation.js';
+import {leijiPreparationDemand} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
+import {createLeijiAuthority} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-authority.js';
+function prepFixture(){
+  const a={inventory:[{uid:"w",itemId:10,tier:4,quality:5,refine:10,affixes:[{stat:"skill",skill:"old",value:.2},{stat:"cd",value:.04}],cards:[1,1],jewels:["r.old.4","r.old.4"]},{uid:"spare",itemId:10,tier:4,quality:5,refine:8,affixes:[{stat:"skill",skill:"ordinary",value:.2},{stat:"cd",value:.04}],cards:[3,null],jewels:["r.old.4",null]}],cards:{1:1},jewels:{"r.advanced_new.4":1},materials:{ore:20},kafra:500,dust:100,unlocks:["unchanged"]};
+  const state={hero:{id:"h",equipped:{weapon:"w",shield:"w2"}},account:a,characters:[],rollback:{cards:{1:1},jewels:{},gear:[]}};
+  const slots=[{slot:"weapon",id:10,affix:"ordinary",cards:[1,1],gems:["r.advanced_new.4","r.advanced_new.4"],uid:"spare"},{slot:"shield",id:10,affix:"ordinary",cards:[1,1],gems:["r.advanced_new.4","r.advanced_new.4"],uid:null}];
+  const request={focus:"advanced_new",skills:["ordinary","advanced_new"],slots};
+  let calls=0;
+  const adapter={valid:()=>true,slotLegal:(s,r)=>r.affix==="ordinary",itemLegal:()=>true,protected:()=>false,refinable:()=>true,cardLegal:()=>true,cardUnique:()=>false,gemLegal:()=>true,issue:()=>({uid:"issued"+(++calls),itemId:10,tier:4,quality:5,refine:0,affixes:[{stat:"skill",skill:"ordinary",value:.2},{stat:"cd",value:.04}],cards:[null,null]}),
+  refine:(d,i,n)=>{if(d.account.materials.ore<=0)return false;d.account.materials.ore--;i.refine=n;return true},
+  cardSet:(d,i,j,id)=>{if(i.cards[j])d.account.cards[i.cards[j]]=(d.account.cards[i.cards[j]]??0)+1;if(id){if(!d.account.cards[id])return false;d.account.cards[id]--;}i.cards[j]=id;return true},
+  craft:(d,key)=>{if(d.account.dust<1||d.account.kafra<5)return false;d.account.dust--;d.account.kafra-=5;d.account.jewels[key]=(d.account.jewels[key]??0)+1;return true}};
+  return {state,request,adapter};
+}
+test("owner candidate preparation consumes only native costs, supplies shortage, uses distinct dual hands, and conserves worn kit and released jewels",()=>{
+ const {state,request,adapter}=prepFixture(),before=structuredClone(state),r=prepareLeijiCandidate(state,request,adapter);
+ assert.equal(r.ok,true,r.reason);assert.deepEqual(state,before);assert.equal(r.report.gear,1);assert.equal(r.report.refined,12);assert.equal(r.report.cards,4);assert.equal(r.report.crafts,3);assert.equal(r.draft.account.cards[1],1);assert.equal(r.draft.account.cards[3],1);assert.equal(r.draft.account.jewels["r.old.4"],1);assert.equal(r.costs.dust,3);assert.equal(r.costs.kafra,15);assert.equal(r.costs["material:ore"],12);assert.deepEqual(r.draft.account.inventory[0],state.account.inventory[0]);assert.deepEqual(r.draft.hero,state.hero);assert.equal(new Set(r.chosen).size,2);
+ const again=prepareLeijiCandidate(r.draft,request,adapter);assert.equal(again.ok,true,again.reason);assert.equal(again.report.gear,0);assert.equal(again.report.cards,0);assert.equal(again.report.crafts,0);assert.equal(again.report.refined,0);
+});
+test("candidate prep is atomic on material shortage, illegal affix, full account or revoked authority",()=>{
+ for(const change of [f=>{f.state.account.materials.ore=0},f=>{f.state.account.dust=0},f=>{f.request.slots[0].affix="illegal"},f=>{f.adapter.storageCount=()=>6000},f=>{f.adapter.valid=()=>false}]){
+   const f=prepFixture();change(f);const before=structuredClone(f.state);assert.equal(prepareLeijiCandidate(f.state,f.request,f.adapter).ok,false);assert.deepEqual(f.state,before);
+ }
+});
+test("advanced candidate can demand only compatible ordinary +20% affix; complete matching dual equipment selected exactly twice",()=>{
+ const {state,request}=prepFixture(),h={...state.hero,job:"assassin",inventory:state.account.inventory};h.inventory=[...h.inventory,{...h.inventory[0],uid:"w2"}];h.equipped={weapon:"w",shield:"w2"}; // two slots require distinct stock
+ const ctx={itemsRegistry:{10:{slot:"weapon",wtype:"dagger"}},gearRules:{pool:()=>["ordinary"]},skillRegistry:{ordinary:{tags:["physical"]},advanced_new:{tags:["physical"]}},cardsRegistry:{},preparationRefinable:()=>true,preparationCardHoles:()=>2,preparationGemLegal:()=>true,preparationItemLegal:()=>true,skillJewels:{lookup:()=>({dmg:true})}};
+ const spec={skill:"advanced_new",skillIds:request.skills,primaryStats:["str"],secondaryStats:["vit"]};
+ const r=leijiPreparationDemand(ctx,h,h,request.skills,request.focus,spec,"clear",{gear:{weapon:{id:10,cards:[1,1],jewels:["r.advanced_new.4","r.advanced_new.4"]},shield:{id:10,cards:[1,1],jewels:["r.advanced_new.4","r.advanced_new.4"]}}});
+ assert(r.preparation);assert(r.preparation.slots.every(s=>s.affix==="ordinary"));assert.equal(r.preparation.slots.filter(s=>s.uid==="spare").length,1);
+ assert.equal(leijiPreparationDemand(ctx,h,h,["advanced_new"],request.focus,spec,"clear").reason,"candidate-no-legal-20-percent-affix");
+});
+test("separate preparation authorization is owner opt in, safe boundary only, virtual budget checked",()=>{
+ const c={accountId:"a",heroId:"h",stageId:"s",runEpoch:1},action={kind:"prepare",operation:"candidate-kit",quantity:1},guard=()=>({nativeLegal:true,safeBoundary:true,unlocked:true,owned:true,stockAvailable:true,protected:false,cash:false,budgetVerified:true,irreversible:true,units:1,costs:{dust:2},balances:{dust:3}});
+ const a=createLeijiAuthority();assert(a.start("leiji",c));assert.equal(a.issue(c,action,guard),null);a.takeover();
+ assert(a.start("leiji",c,{maintenance:{prepare:{enabled:true,operations:["candidate-kit"],maxActions:1,allowIrreversible:true,budget:{dust:3},reserve:{dust:0}}}}));
+ const token=a.issue(c,action,guard);assert(token);assert(a.consume(token,c,action,guard));assert(a.validate(token,c,action,guard));a.retire(token);assert.equal(a.issue(c,action,guard),null);assert(a.advance("battle",c));assert.equal(a.issue(c,action,guard),null);
+});
+
+test("same-affix worn equipment acquires only loose legendary gems and cards, never another copy",()=>{
+ const f=prepFixture(),w=f.state.account.inventory[0];w.affixes[0].skill="ordinary";f.state.hero.equipped={weapon:"w"};f.request.slots=[{...f.request.slots[0],uid:"w",reuseWorn:true}];f.adapter.canReuseWorn=()=>true;
+ const before=structuredClone(f.state),r=prepareLeijiCandidate(f.state,f.request,f.adapter);assert.equal(r.ok,true,r.reason);assert.equal(r.report.gear,0);assert.equal(r.report.cards,0);assert.equal(r.report.refined,0);assert.equal(r.report.crafts,1);assert.deepEqual(r.draft.account.inventory,before.account.inventory);assert.equal(r.draft.account.jewels["r.advanced_new.4"],2);assert.deepEqual(f.state,before);
+});
+test("full flow socket swap keeps same affix gear UID and restores exact card/gem inventory",async()=>{
+ const f=fixture(),h={...hero,inventory:[{uid:"w",cards:[1],jewels:["r.a.4"]}],cards:{2:1}},stock={...account,inventory:h.inventory,cards:h.cards,jewels:{"r.b.4":1}};
+ const inspect=(h,p)=>({...fSnapshot(h,p),build:localLeijiHash([h.stats,h.talents,p.focus,h.inventory]),anchor:localLeijiHash([h.stats,h.talents,p.focus,h.inventory])}),fSnapshot=(h,p)=>({account:"aaaaaaaaaaaaaaaa",hero:h.id,build:"aaaaaaaaaaaaaaaa",anchor:"aaaaaaaaaaaaaaaa",context:localLeijiHash([p.skills,p.focus,p.deity]),common:"bbbbbbbbbbbbbbbb",generation:"session",mode:"clear",stage:p.stage,ruleset:"v1",manualOverride:false,locked:false});
+ f.native.candidates=function*(){yield {...row,completeOwnedKit:true,equipped:{weapon:"w"},socketChanges:[{kind:"card",uid:"w",index:0,prior:1,next:2},{kind:"gem",uid:"w",index:0,prior:"r.a.4",next:"r.b.4"}]}};
+ f.native.validateSocket=()=>true;f.native.validateEquipment=()=>true;
+ const before=structuredClone(stock),r=await f.flow.pick(h,stock,plan,{snapshot:inspect(h,plan),inspect,valid:()=>true});const c=r.candidate;assert(c);assert.equal(c.draft.hero.equipped.weapon,"w");assert.deepEqual(c.draft.hero.inventory[0].cards,[2]);assert.deepEqual(c.draft.account.cards,{1:1});assert.deepEqual(c.draft.account.jewels,{"r.a.4":1});
+ const back=f.flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect});assert(back);assert.deepEqual(back.draft.account,before);assert.deepEqual(back.draft.hero.inventory,h.inventory);assert.deepEqual(stock,before);
+});
+
+test("queued skill preparation has precedence over team and ordinary maintenance",async()=>{const fs=await import("node:fs/promises");const main=await fs.readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");assert(main.includes("const teamTrialHold=genericHold||!!trialTask?.prepareCandidate"));assert(main.includes("preparedThisRound?{ok:true}:await runNativeLeijiMaintenance"));assert(main.includes("skipLegacy:!!existing||changed||!!task.prepareCandidate"));});
+
+test("whole candidate kit returns eligible spare sockets before dispatch or craft and never consumes protected stock",()=>{
+ const f=prepFixture(),base=f.state.account.inventory[1],aff=[{stat:"skill",skill:"ordinary",value:.2},{stat:"cd",value:.04}];
+ const make=(uid,card,gem)=>({uid,itemId:10,tier:4,quality:5,refine:10,affixes:structuredClone(aff),cards:[card,5],jewels:[gem,"g.str.4"]});
+ const left=make("left",1,"r.x.4"),right=make("right",2,"r.y.4"),worn=make("w",9,"r.z.4"),protectedGear=make("locked",8,"r.q.4");
+ f.state.hero.equipped={weapon:"w"};f.state.account={...f.state.account,inventory:[worn,left,right,protectedGear],cards:{},jewels:{},materials:{},dust:0,kafra:0};f.state.rollback={cards:{},jewels:{},gear:["locked"]};f.adapter.protected=(s,i)=>i.uid==="locked";
+ f.request.slots=[{slot:"weapon",id:10,affix:"ordinary",uid:"left",cards:[2,5],gems:["r.y.4","g.str.4"]},{slot:"shield",id:10,affix:"ordinary",uid:"right",cards:[1,5],gems:["r.x.4","g.str.4"]}];
+ const before=structuredClone(f.state),r=prepareLeijiCandidate(f.state,f.request,f.adapter);assert(r.ok,r.reason);assert.equal(r.report.gear,0);assert.equal(r.report.cards,0);assert.equal(r.report.crafts,0);assert.equal(r.costs.dust,0);assert.equal(r.costs.kafra,0);assert.deepEqual(r.draft.account.inventory[0],worn);assert.deepEqual(r.draft.account.inventory[3],protectedGear);assert.deepEqual(r.draft.account.inventory[1].cards,[2,5]);assert.deepEqual(r.draft.account.inventory[1].jewels,["r.y.4","g.str.4"]);assert.deepEqual(r.draft.account.inventory[2].cards,[1,5]);assert.deepEqual(r.draft.account.inventory[2].jewels,["r.x.4","g.str.4"]);assert.deepEqual(f.state,before);
 });
