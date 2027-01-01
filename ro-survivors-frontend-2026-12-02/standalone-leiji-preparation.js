@@ -7,7 +7,7 @@ export function prepareLeijiCandidate(state,request,adapter){
   if(adapter.valid()!==true||!request?.slots?.length||request.slots.length>10||new Set(request.slots.map(s=>s.slot)).size!==request.slots.length)return fail("candidate-preparation-invalid");
   const draft=structuredClone(state),h=draft.hero,a=draft.account;
   a.cards??={};a.jewels??={};
-  const worn=new Set(Object.values(h.equipped??{})),used=new Set(),unique=new Set(),report={gear:0,cards:0,refined:0,crafts:0,legendary:0},changed=new Set();
+  const worn=new Set(Object.values(h.equipped??{})),used=new Set(),unique=new Set(),looseNeed={cards:{},jewels:{}},report={gear:0,cards:0,refined:0,crafts:0,legendary:0},changed=new Set();
   const all=()=>a.inventory,counts=(obj,k)=>obj[k]??0;
   try{
     for(const s of request.slots){
@@ -15,6 +15,14 @@ export function prepareLeijiCandidate(state,request,adapter){
       const matches=i=>i?.itemId===s.id&&i.tier===4&&i.quality===5&&i.affixes?.some(x=>x.stat==="cd"&&x.value>=.04)&&i.affixes?.some(x=>x.stat==="skill"&&x.skill===s.affix&&x.value>=.20)&&adapter.itemLegal(draft,i,s,request);
       const full=i=>matches(i)&&(!adapter.refinable(s.id)||i.refine===10)&&eq(i.cards??[],s.cards)&&eq(i.jewels??[],s.gems);
       let item=s.uid&&all().find(i=>i.uid===s.uid);
+      if(s.reuseWorn){
+        if(!item||h.equipped[s.slot]!==item.uid||!matches(item)||used.has(item.uid)||adapter.canReuseWorn?.(state,item)!==true||adapter.refinable(s.id)&&item.refine!==10||item.cards?.length!==s.cards.length||item.jewels?.length!==2)return fail("candidate-worn-reuse-invalid");
+        used.add(item.uid);
+        for(const id of s.cards){if(!id)continue;if(!adapter.cardLegal(s.id,id)||adapter.cardUnique(id)&&unique.has(id))return fail("candidate-card-illegal");unique.add(id);}
+        if(s.gems.some(k=>!adapter.gemLegal(draft,s.id,k,request)))return fail("candidate-gem-illegal");
+        for(const [field,want] of [["cards",s.cards],["jewels",s.gems]])for(let i=0;i<want.length;i++)if(want[i]&&want[i]!==item[field][i])looseNeed[field][want[i]]=(looseNeed[field][want[i]]??0)+1;
+        continue;
+      }
       if(item&&(!matches(item)||used.has(item.uid)||adapter.protected(state,item)&&!(worn.has(item.uid)&&h.equipped[s.slot]===item.uid&&full(item)&&adapter.canReuseWorn?.(state,item)===true)||worn.has(item.uid)&&(!full(item)||h.equipped[s.slot]!==item.uid)))item=null;
       // Inventory may have changed between planning and preparation. Recheck
       // shortages before dispatch, picking an existing legal unmounted UID.
@@ -53,6 +61,9 @@ export function prepareLeijiCandidate(state,request,adapter){
       if(!full(item))return fail("candidate-not-complete");
       changed.add(item.uid);
     }
+    // Supply only loose deficits needed to swap matching worn kit later.
+    for(const [id,n] of Object.entries(looseNeed.cards)){const reserve=state.rollback?.cards?.[id]??0;if(counts(a.cards,id)<reserve)return fail("candidate-card-reserve-corrupt");const shortage=Math.max(0,n+reserve-counts(a.cards,id));if(shortage){a.cards[id]=counts(a.cards,id)+shortage;report.cards+=shortage;}}
+    for(const [key,n] of Object.entries(looseNeed.jewels)){const reserve=state.rollback?.jewels?.[key]??0;while(counts(a.jewels,key)<n+reserve){if(!adapter.valid()||report.crafts>=256)return fail("candidate-craft-retry-later");const before=counts(a.jewels,key);if(!adapter.craft(draft,key,request))return fail("candidate-gem-material-shortage");report.crafts++;report.legendary+=counts(a.jewels,key)-before;}}
     if(!eq(state.hero,draft.hero)||state.account.inventory.some(i=>!all().some(j=>j.uid===i.uid))||new Set(all().map(i=>i.uid)).size!==all().length)return fail("candidate-conservation");
     const original=new Map(state.account.inventory.map(i=>[i.uid,i]));
     if(all().some(i=>original.has(i.uid)&&!changed.has(i.uid)&&!eq(i,original.get(i.uid))))return fail("candidate-unrelated-gear-changed");

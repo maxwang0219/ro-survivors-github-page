@@ -149,3 +149,16 @@ test("separate preparation authorization is owner opt in, safe boundary only, vi
  assert(a.start("leiji",c,{maintenance:{prepare:{enabled:true,operations:["candidate-kit"],maxActions:1,allowIrreversible:true,budget:{dust:3},reserve:{dust:0}}}}));
  const token=a.issue(c,action,guard);assert(token);assert(a.consume(token,c,action,guard));assert(a.validate(token,c,action,guard));a.retire(token);assert.equal(a.issue(c,action,guard),null);assert(a.advance("battle",c));assert.equal(a.issue(c,action,guard),null);
 });
+
+test("same-affix worn equipment acquires only loose legendary gems and cards, never another copy",()=>{
+ const f=prepFixture(),w=f.state.account.inventory[0];w.affixes[0].skill="ordinary";f.state.hero.equipped={weapon:"w"};f.request.slots=[{...f.request.slots[0],uid:"w",reuseWorn:true}];f.adapter.canReuseWorn=()=>true;
+ const before=structuredClone(f.state),r=prepareLeijiCandidate(f.state,f.request,f.adapter);assert.equal(r.ok,true,r.reason);assert.equal(r.report.gear,0);assert.equal(r.report.cards,0);assert.equal(r.report.refined,0);assert.equal(r.report.crafts,1);assert.deepEqual(r.draft.account.inventory,before.account.inventory);assert.equal(r.draft.account.jewels["r.advanced_new.4"],2);assert.deepEqual(f.state,before);
+});
+test("full flow socket swap keeps same affix gear UID and restores exact card/gem inventory",async()=>{
+ const f=fixture(),h={...hero,inventory:[{uid:"w",cards:[1],jewels:["r.a.4"]}],cards:{2:1}},stock={...account,inventory:h.inventory,cards:h.cards,jewels:{"r.b.4":1}};
+ const inspect=(h,p)=>({...fSnapshot(h,p),build:localLeijiHash([h.stats,h.talents,p.focus,h.inventory]),anchor:localLeijiHash([h.stats,h.talents,p.focus,h.inventory])}),fSnapshot=(h,p)=>({account:"aaaaaaaaaaaaaaaa",hero:h.id,build:"aaaaaaaaaaaaaaaa",anchor:"aaaaaaaaaaaaaaaa",context:localLeijiHash([p.skills,p.focus,p.deity]),common:"bbbbbbbbbbbbbbbb",generation:"session",mode:"clear",stage:p.stage,ruleset:"v1",manualOverride:false,locked:false});
+ f.native.candidates=function*(){yield {...row,completeOwnedKit:true,equipped:{weapon:"w"},socketChanges:[{kind:"card",uid:"w",index:0,prior:1,next:2},{kind:"gem",uid:"w",index:0,prior:"r.a.4",next:"r.b.4"}]}};
+ f.native.validateSocket=()=>true;f.native.validateEquipment=()=>true;
+ const before=structuredClone(stock),r=await f.flow.pick(h,stock,plan,{snapshot:inspect(h,plan),inspect,valid:()=>true});const c=r.candidate;assert(c);assert.equal(c.draft.hero.equipped.weapon,"w");assert.deepEqual(c.draft.hero.inventory[0].cards,[2]);assert.deepEqual(c.draft.account.cards,{1:1});assert.deepEqual(c.draft.account.jewels,{"r.a.4":1});
+ const back=f.flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect});assert(back);assert.deepEqual(back.draft.account,before);assert.deepEqual(back.draft.hero.inventory,h.inventory);assert.deepEqual(stock,before);
+});

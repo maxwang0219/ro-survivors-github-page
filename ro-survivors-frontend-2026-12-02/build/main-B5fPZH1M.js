@@ -15844,10 +15844,10 @@ function trainingLeijiTrialProvider(){return nativeLeijiAnalysis??=createNativeL
   batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))
 })}
 function nativeLeijiFlowContext(game){let protectedUids;return {...flowWeaponRules,itemsRegistry:Ae,cardsRegistry:Zt,skillRegistry:we,skillJewels,gearRules,parseJewel:na,flowSkills,inventorySkillsFor,equipItem:X5,
-    ownerPreparation:$wQ0Z(),preparationItemLegal:(h,id,slot)=>!!Ae[id]&&!Ae[id].starter&&!Du(id)&&Ao(h,Ae[id])&&uI(Ae[id],h.job).includes(slot),
+    ownerPreparation:$wQ0Z(),preparationStocks:{cards:Pt().cards,jewels:Pt().jewels??{},reserved:currentRollbackReservations()},preparationItemLegal:(h,id,slot)=>!!Ae[id]&&!Ae[id].starter&&!Du(id)&&Ao(h,Ae[id])&&uI(Ae[id],h.job).includes(slot),
     preparationRefinable:id=>!!au(Ae[id]),preparationCardHoles:id=>ig(id,5),preparationCardLegal:(id,card)=>!!Zt[card]&&card!==94147&&card!==94148&&Zt[card].compound===LE(Ae[id]?.slot),
     preparationGemLegal:(h,id,key)=>{const g=na(key);return !!g&&!!Ae[id]&&tx(g.color,Ae[id].slot)&&skillJewels.official?.canUse(h,g)===true&&skillJewels.official?.canCraft(h,g)===true},
-    gearProtected:(h,i)=>{if(!protectedUids){protectedUids=bagBlocked(h);for(const [id,uids] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(uids))for(const uid of uids)protectedUids.add(uid);for(const uid of currentRollbackReservations(h.id).gear)protectedUids.add(uid)}return protectedUids.has(i.uid)},stats:K5,stageCatalog:We,mobTraits:jr,raidStage:game.stageId,flowStage:game.stageId,
+    gearProtected:(h,i)=>{if(!protectedUids){protectedUids=bagBlocked(h);for(const [id,uids] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(uids))for(const uid of uids)protectedUids.add(uid);for(const uid of currentRollbackReservations(h.id).gear)protectedUids.add(uid)}return protectedUids.has(i.uid)||!Object.values(h.equipped??{}).includes(i.uid)&&(warehouseFavorite(i.uid)||explicitLoadoutProtected(i))},stats:K5,stageCatalog:We,mobTraits:jr,raidStage:game.stageId,flowStage:game.stageId,
     statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE}}
 const trainingPlanFields=["skills","focus","deity","slots5"];
 function trainingPlanEffect(hero,prior,next){
@@ -15876,6 +15876,7 @@ function nativeLeijiFlowProvider(game){
     if(row?.matchedContext)source.learnedModule=row;
   }catch{}
   return makeNativeLeijiFlow({candidates:(h,mode,plan,locks)=>autonomousFlowCandidates(source,h,mode,plan,locks),flowSkills:skills,stats:K5,mods:h=>yg(h).mods,
+    validateSocket:(h,i,c)=>{if(c.next==null)return true;const d=Ae[i.itemId];if(!d)return false;if(c.kind==="card")return !!Zt[c.next]&&c.next!==94147&&c.next!==94148&&Zt[c.next].compound===LE(d.slot);const g=na(c.next);return !!g&&tx(g.color,d.slot)&&skillJewels.official?.canUse(h,g)===true;},
     focusPower:(h,id)=>waveAttributes({skillRegistry:we},resolveLoadoutJobId(h),"clear",{skill:id})?.wavePower,skillName:id=>we[id]?.name?d(we[id].name):id,
     validateEquipment:h=>{try{
       const copy={...h,equipped:{}};
@@ -16157,7 +16158,7 @@ async function runNativeLeijiPreparation(session,task,active){
   const known=flowSkills(candidate),legal=PE(Object.entries(candidate.talents),candidate.job,candidate.jobLevel,Mv(candidate,request.specs));
   if(JSON.stringify(Object.entries(legal).sort())!==JSON.stringify(Object.entries(candidate.talents).sort())||request.skills.some(id=>!known.has(id))||!request.skills.includes(request.focus)||request.slots.length!==Object.keys(original.equipped??{}).length)return {ok:false,reason:"candidate-native-tree-changed"};
   const spec=waveAttributes({skillRegistry:we},resolveLoadoutJobId(candidate),request.mode,{skill:request.focus,skillIds:request.skills,primaryStats:[],secondaryStats:[]});
-  const protectedItem=(s,i)=>trainingNativeGearProtected(s,i,"warehouse");
+  const protectedItem=(s,i)=>trainingNativeGearProtected(s,i,"equip")||warehouseFavorite(i.uid)||explicitLoadoutProtected(i);
   const stats=[...new Set([...(spec.primaryStats??[]),...(spec.secondaryStats??[]),"vit","dex"])].filter(x=>["str","agi","vit","int","dex","luk"].includes(x)).slice(0,2);
   const slotLegal=(s,row)=>{
     const d=Ae[row.id],prior=s.account.inventory.find(i=>i.uid===s.hero.equipped?.[row.slot]),old=Ae[prior?.itemId];
@@ -16179,7 +16180,7 @@ async function runNativeLeijiPreparation(session,task,active){
     }};
   const result=prepareLeijiCandidate(state,request,adapter);
   if(!result.ok)return result;
-  if(!result.changed.length)return {ok:true,reason:"candidate-already-stocked",report:result.report};
+  if(!result.changed.length&&!result.report.cards&&!result.report.crafts)return {ok:true,reason:"candidate-already-stocked",report:result.report};
   const action={kind:"prepare",operation:"candidate-kit",heroId:session.id,quantity:1,runEpoch:task.context.runEpoch,requestId:request.key};
   const balances={kafra:state.account.kafra??0,dust:state.account.dust??0,...Object.fromEntries(Object.entries(state.account.materials??{}).filter(([id])=>Object.hasOwn(leijiAuthority.snapshot().maintenance.prepare?.remainingBudget??{},"material:"+id)).map(([id,n])=>["material:"+id,n]))};
   const guard=()=>({nativeLegal:valid()&&revisionHeroMatch(original,st(session.id)),safeBoundary:true,unlocked:true,owned:true,stockAvailable:true,protected:false,cash:false,budgetVerified:true,irreversible:true,units:1,costs:result.costs,balances});
