@@ -12,7 +12,7 @@ import {prepareLeijiTrialReceipt} from "../standalone-leiji-trial.js";
 import {makeNativeLeijiMaintenance} from "../standalone-leiji-native-maintenance.js";
 import {leijiRollbackReservations} from "../standalone-leiji-reservations.js";
 import {nativeLeijiProtection,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../standalone-leiji-native-trial.js";
-import {localLeijiHash,localLeijiTrial,localLeijiRejected,localLeijiHistory,localBrainEvidence,gemEvidenceContext,localPartyConfigKey,localMvpEvidenceStage,localMvpGemContext,beginLocalMvpLearning,settleLocalMvpLearning,recordLocalMvpDamage} from "../standalone-local-learning.js";
+import {hasLocalPending,localLeijiHash,localLeijiTrial,localLeijiRejected,localLeijiHistory,localBrainEvidence,gemEvidenceContext,localPartyConfigKey,localMvpEvidenceStage,localMvpGemContext,beginLocalMvpLearning,settleLocalMvpLearning,recordLocalMvpDamage} from "../standalone-local-learning.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -16501,8 +16501,11 @@ const preservePlan=initialFlow?.manualPick===true&&(initialFlow.gearSkill===null
 const trialTask=trainingAuthorityFor(e,"preflight",n),genericHold=!!trialTask&&!!localLeijiTrial(t,{account:localLeijiHash(["account-v1",trialTask.context.accountId,trialTask.keys])},localStorage);
 const legacyTrialHold=!genericHold&&!preservePlan&&isStandaloneGame()&&!en()&&!ce&&holdLocalFlowTrial(t,e,n,diff,flowWeaponRules.learningRuleset());
 const localTrialHold=genericHold||preservePlan||legacyTrialHold;
+// A completed local card winner is not an active trial. Preserve all pending
+// reversible receipts, but do not let an accepted card freeze team safety.
+const teamTrialHold=genericHold||isStandaloneGame()&&!en()&&!ce&&hasLocalPending(t.id,localStorage);
 let teamReport="";
-if(!genericHold&&!legacyTrialHold&&isStandaloneGame()&&!en()&&!ce){
+if(!teamTrialHold&&isStandaloneGame()&&!en()&&!ce){
   try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed(),between&&!trialTask?.stageChanged)}
   catch(error){console.warn("配團保留原設定",error)}
 }
