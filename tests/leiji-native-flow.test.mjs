@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {unlockLeijiFocus,leijiOwnedFlowKit} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
 import {makeNativeLeijiFlow} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-native-flow.js';
 import {localLeijiHash} from '../ro-survivors-frontend-2026-12-02/standalone-local-learning.js';
 const stats={str:40,agi:20,vit:40,int:1,dex:20,luk:1},hero={id:'h',job:'knight',level:99,jobLevel:100,stats,talents:{rightA:5},equipped:{weapon:'w'},inventory:[{uid:'w'}]},account={inventory:hero.inventory,cards:{1:1},jewels:{},kafra:12};
@@ -21,4 +22,47 @@ test('manual selected skills do not forbid a talent-only candidate; the original
  assert.ok(c);assert.deepEqual(c.draft.plan,lockedPlan);assert.deepEqual(c.draft.hero.stats,stats);assert.deepEqual(c.draft.hero.talents,{rightA:10});
  const old=f.flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect:lockedInspect});
  assert.deepEqual(old.draft.hero.talents,hero.talents);assert.deepEqual(old.draft.plan,lockedPlan);
+});
+
+test("new focus with equal native power may start a safe trial on a stable baseline",async()=>{
+ const {native,flow}=fixture();
+ native.candidates=function*(){yield {...row,stats:{...stats},talents:{rightB:5}}};
+ const opts={snapshot:inspect(hero,plan),inspect,valid:()=>true};
+ assert.equal((await flow.pick(hero,account,plan,opts)).candidate,null);
+ const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+ const r=await flow.pick(hero,account,plan,{...opts,diagnosis});
+ assert.equal(r.candidate?.proposal.model.panel.skillExploration,true);
+ assert.equal(r.candidate?.proposal.model.panel.gain,0);
+ assert.equal(r.candidate?.draft.plan.focus,"b");
+ assert.equal((await flow.pick(hero,account,plan,{...opts,diagnosis:{...diagnosis,metrics:{...diagnosis.metrics,deaths:1}}})).candidate,null);
+});
+
+test("native talent unlock holds player lock, uses native prerequisites, and leaves source tree untouched",()=>{
+ const h={job:"knight",jobLevel:5,spec:0,talents:{old:2},inventory:[]};
+ const reg={old:{id:"old",job:"knight",branch:0,row:0,col:0,maxRank:2},base:{id:"base",job:"knight",branch:1,row:0,col:0,maxRank:2},learn:{id:"learn",job:"knight",branch:1,row:1,col:0,maxRank:1,learn:"bash",req:"base"}};
+ const allowed=(t,job,level,ranks,sel)=>sel.includes(t.branch)&&(ranks[t.id]||0)<t.maxRank&&(!t.req||(ranks[t.req]||0)===reg[t.req].maxRank);
+ const ctx={talentsRegistry:reg,skillRegistry:{bash:{kind:"weapon",tags:["physical","melee"]}},lineage:()=>["knight"],specializationLimit:()=>1,talentSelection:(d,s)=>s,activeAdvancedTalents:()=>new Set(),canRankTalent:allowed,validateTalents:(entries,job,level,sel)=>Object.fromEntries(entries.filter(([id])=>sel.includes(reg[id].branch))),flowSkills:h=>new Map(h.talents.learn?[["bash",{deity:true}]]:[])};
+ assert.equal(unlockLeijiFocus(ctx,h,"bash","clear",true),null);
+ const result=unlockLeijiFocus(ctx,h,"bash","clear");
+ assert.equal(result?.spec,1);assert.equal(result?.talents.learn,1);assert.equal(result?.talents.base,2);
+ assert.deepEqual(h.talents,{old:2});assert.equal(h.spec,0);
+});
+test("complete owned skill kit replaces incompatible affixes and preserves protected and foreign gear",()=>{
+ const item=(uid,skill)=>({uid,itemId:1,tier:4,quality:5,refine:10,affixes:[{stat:"skill",skill,value:.2}],cards:[1],jewels:[]});
+ const old=item("old","bash"),alt=item("alt","bowling_bash"),h={id:"h",job:"knight",equipped:{weapon:"old"},inventory:[old,alt]};
+ const ctx={itemsRegistry:{1:{slot:"weapon",wtype:"sword"}},gearRules:{pool:()=>["bash","bowling_bash"]},equipItem:(d,u,k)=>{d.equipped[k]=u;return true}};
+ const out=leijiOwnedFlowKit(ctx,h,h,["bowling_bash"],"bowling_bash");assert.equal(out?.equipped.weapon,"alt");assert.equal(h.equipped.weapon,"old");
+ assert.equal(leijiOwnedFlowKit({...ctx,gearProtected:(h,i)=>i.uid==="alt"},h,h,["bowling_bash"],"bowling_bash"),null);
+ assert.equal(leijiOwnedFlowKit(ctx,{...h,inventory:[{...old,safe:true},alt]},h,["bowling_bash"],"bowling_bash"),null);
+});
+test("cross-main-attribute exploration requires complete owned kit and stable evidence, with exact tree and gear rollback",async()=>{
+ const {native,flow}=fixture(),h={...hero,spec:0,inventory:[{uid:"w"},{uid:"w2"}]},stock={...account,inventory:h.inventory};
+ const inspectFull=(h,p)=>({...inspect(h,p),build:localLeijiHash([h.stats,h.talents,h.spec,h.secondarySpec,h.equipped,p.focus,p.deity]),anchor:localLeijiHash([h.stats,h.talents,h.spec,h.secondarySpec,h.equipped,p.skills,p.slots5,p.focus,p.deity])});
+ native.focusPower=(h,id)=>id==="a"?"powerMelee":"powerMagic";native.validateEquipment=h=>Object.values(h.equipped).every(uid=>h.inventory.some(i=>i.uid===uid));
+ native.candidates=function*(){yield {...row,specs:[1],equipped:{weapon:"w2"},completeOwnedKit:true}};
+ const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+ const opts={snapshot:inspectFull(h,plan),inspect:inspectFull,valid:()=>true,diagnosis};
+ const r=await flow.pick(h,stock,plan,opts),c=r.candidate;assert(c);assert.equal(c.proposal.model.panel.crossFamilySafe,true);assert.equal(c.proposal.model.panel.gain,0);assert.equal(c.draft.hero.spec,1);assert.equal(c.draft.hero.equipped.weapon,"w2");assert.deepEqual(c.draft.account,stock);
+ const back=flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect:inspectFull});assert.equal(back.draft.hero.spec,0);assert.equal(back.draft.hero.equipped.weapon,"w");assert.deepEqual(back.draft.plan,plan);
+ assert.equal((await flow.pick(h,stock,plan,{...opts,diagnosis:{...diagnosis,metrics:{...diagnosis.metrics,deaths:1}}})).candidate,null);
 });

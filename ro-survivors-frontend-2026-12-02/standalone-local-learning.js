@@ -502,7 +502,7 @@ function rememberRecommendationArchive(row,legacy,storage){
 }
 function rememberLeijiRecommendation(d,t,hero,feedback,storage){
   try{
-    const p=feedback?.plan;if(!p||t.status!=="accepted"||t.confirmations?.length!==5||exactGemBuild(hero,p.focus,p.deity)!==t.after.build)return;
+    const p=feedback?.plan;if(!p||t.status!=="accepted"||t.confirmations?.length!==5||exactGemBuild(hero,p.focus,p.deity)!==t.after.build)return false;
     const items=new Map(hero.inventory.map(i=>[i.uid,i]));
     const gear=Object.entries(hero.equipped).filter(([,uid])=>uid).map(([slot,uid])=>{
       const i=items.get(uid);if(!i)throw Error("missing gear");
@@ -515,9 +515,10 @@ function rememberLeijiRecommendation(d,t,hero,feedback,storage){
     if(knownLeijiRecommendation(row)){
       rememberRecommendationArchive(row,d.recommendations??[],storage);
       // The archive is authoritative; keep only the newest compatibility row in rolling memory.
-      d.recommendations=[row];
+      d.recommendations=[row];return true;
     }
-  }catch{}
+    return false;
+  }catch{return false}
 }
 export function localLeijiRecommendation(hero,{account,mode,stage,ruleset,difficulty,teamConfig}={},storage){
   if(!safeId(hero?.id)||!hash16(account)||!["clear","raid","boss"].includes(mode)||!ruleset)return null;
@@ -533,10 +534,12 @@ function rememberAutonomousHistory(d,t,outcome,reason){
   if(knownAutonomousHistory(row))d.autonomousHistory=[row,...(d.autonomousHistory??[]).filter(r=>!(r.account===row.account&&r.hero===row.hero&&r.common===row.common&&r.candidate===row.candidate))].slice(0,36);
 }
 function rejectedProposal(d,snapshot,proposal){
-  return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.outcome==="rejected"&&r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild));
+  return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&(
+      r.outcome==="rejected"&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild)||
+      r.outcome==="accepted"&&r.after===snapshot.build&&r.before===proposal.afterBuild));
 }
 export function localLeijiRejected(hero,snapshot,proposal,storage){return hero?.id===snapshot?.hero&&rejectedProposal(read(storage),snapshot,proposal)}
-export function localLeijiHistory(hero,account,storage){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
+export function localLeijiHistory(hero,account,storage,scope=null){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account&&(!scope||r.common===scope.common&&r.ruleset===scope.ruleset)).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
 export function localLeijiTrial(hero,{account}={},storage){
   if(!safeId(hero?.id)||!hash16(account))return null;
   const t=read(storage).autonomousTrials[hero.id];
@@ -607,7 +610,7 @@ export function clearLocalLeijiTrial(hero,options={}){
       d.autonomousTrials[hero.id]={...t,status:"accepted",acceptedAt:Date.now(),confirmations:[]};
       return write(d,storage)?{decision,draft:null}:null;
     }
-    if(decision.action==="finalize"){rememberAutonomousHistory(d,t,"accepted",decision.reason);rememberLeijiRecommendation(d,t,hero,options.feedback,storage);delete d.autonomousTrials[hero.id];return write(d,storage)?{decision,draft:null}:null}
+    if(decision.action==="finalize"){if(options.feedback&&!rememberLeijiRecommendation(d,t,hero,options.feedback,storage))return null;rememberAutonomousHistory(d,t,"accepted",decision.reason);delete d.autonomousTrials[hero.id];return write(d,storage)?{decision,draft:null}:null}
     if(decision.action!=="rollback"||typeof adapter.restore!=="function")return null;
     const restored=adapter.restore(structuredClone(hero),structuredClone(t.restoreRef));
     if(!adapterDraftOK(restored)||restored.draft.id!==hero.id)return null;
