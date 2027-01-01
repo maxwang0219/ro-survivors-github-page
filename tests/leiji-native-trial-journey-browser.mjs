@@ -102,7 +102,7 @@ window.__nativeTrialJourney={
  async manualNpc(){
    W?._m7Q?.button?.click();if(leijiAuthority.snapshot().mode!=="manual")throw Error("manual handoff failed");
    const h=st(this.id),prior=structuredClone(h),ok=X5(prior,this.baseUid,"weapon");if(!ok)throw Error("manual native equip failed");
-   prior.dev=true;saveCharacterWithStash(prior,Pt());await outfitStorage.flush();
+   saveCharacterWithStash(prior,Pt());await outfitStorage.flush();
    const archive=JSON.parse(localStorage.getItem("ro.device.ai-recommendations.v1")||"{}");
    const key=localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]);
    const {localLeijiRecommendation}=await import("../standalone-local-learning.js");
