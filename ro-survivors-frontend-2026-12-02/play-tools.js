@@ -1793,17 +1793,63 @@ export function memberKit(member,config,hero){
   const {mode}=teamFlow(hero);
   return defaultKit(teamStrategy(config),mode,false);
 }
+// Match actual job/role/kit, not array index: members may have been reordered.
+function teamKitKey(rows){
+  if(!Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r)||r.length<3))return "";
+  return rows.map(r=>[r[0],r[1],r[2]].join("/")).sort().join(",");
+}
+function currentTeamKitKey(cfg,mode){
+  return teamKitKey(scoreParty(cfg).members.map(m=>[m.job,m.role,m.kit&&m.kit!=="auto"?m.kit:defaultKit(cfg.strategy,mode,false)]));
+}
+function completeTeamSafety(row){
+  return typeof row.win==="boolean"&&["deaths","revives","shieldMiss","allyDown"].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0);
+}
+function teamSafety(rows){
+  const sum=k=>rows.reduce((n,r)=>n+r[k],0);
+  return [rows.filter(r=>!r.win).length,sum("deaths"),sum("revives"),sum("shieldMiss"),sum("allyDown")];
+}
+function restoreSaferTeam(cfg,job,mode,batch,history){
+  if(batch.length!==5||!batch.every(completeTeamSafety)||cfg.autoJob===false||cfg.autoRole===false||cfg.autoTank===false||
+    cfg.members.slice(0,cfg.count-1).some((m,i)=>cfg.locks?.[i]||m.manualKit))return false;
+  const skills=r=>Array.isArray(r.activeSkills)&&r.activeSkills.length?[...r.activeSkills].sort().join(","):"";
+  const control=skills(batch[0]),distance=batch[0].distance;
+  if(!control||!batch.every(r=>skills(r)===control&&r.distance===distance))return false;
+  const current=scoreParty(cfg).key+"|"+currentTeamKitKey(cfg,mode),risk=teamSafety(batch),groups=new Map();
+  for(const r of history){
+    if(!completeTeamSafety(r)||skills(r)!==control||r.distance!==distance||!Array.isArray(r.kitLog)||r.kitLog.length!==cfg.count-1||
+      r.kitLog.some(a=>!Array.isArray(a)||!teamJobs.has(a[0])||!Object.hasOwn(squadRoles,a[1])||!Object.hasOwn(kitModes,a[2])||a[2]==="auto")||
+      new Set(r.kitLog.map(a=>a[0])).size!==cfg.count-1||r.kitLog.some(a=>a[0]===job.id))continue;
+    const k=r.party+"|"+teamKitKey(r.kitLog);
+    if(k===current)continue;
+    if(!groups.has(k))groups.set(k,[]);
+    groups.get(k).push(r);
+  }
+  const candidates=[...groups.values()].filter(a=>a.length>=5).map(a=>a.slice(0,5)).filter(a=>{
+    const b=teamSafety(a);
+    return b[0]===0&&b.every((n,i)=>n<=risk[i])&&b[4]+3<=risk[4]&&b[4]<=risk[4]*.8;
+  }).sort((a,b)=>{const x=teamSafety(a),y=teamSafety(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return b[0].at-a[0].at});
+  for(const a of candidates){
+    const r=a[0],party=r.party.replace(/^T:/,"").split(",").map(x=>x.split("/"));
+    if(party.length!==cfg.count-1||party.some(x=>x.length!==3||!["0","1"].includes(x[2])))continue;
+    const rows=r.kitLog.map(([job,role,kit])=>({job,role,kit,stance:party.some(x=>x[0]===job&&x[1]===role&&x[2]==="1")}));
+    const trial={...cfg,stance:r.party.startsWith("T:"),members:[...rows,...cfg.members.slice(cfg.count-1)]};
+    if(scoreParty(trial).key!==r.party||trial.stance&&rows.some(m=>m.stance)||rows.filter(m=>m.stance).length>1)continue;
+    cfg.stance=trial.stance;cfg.members=trial.members;
+    return true;
+  }
+  return false;
+}
 function tuneMembers(cfg,batch,mode,raid,signal){
   for(let i=0;i<cfg.count-1;i++){
     const m=cfg.members[i];
     if(!m||cfg.locks?.[i]||m.manualKit)continue;
     const baseline=defaultKit(cfg.strategy,mode,raid);
     let next=baseline;
-    const personal=batch.map(r=>r.kitLog?.[i]).filter(a=>a?.[0]===m.job&&a[1]===m.role);
+    const personal=batch.map(r=>r.kitLog?.find(a=>a?.[0]===m.job&&a[1]===m.role)).filter(Boolean);
     const downs=personal.reduce((s,a)=>s+a[3],0);
     const pressure=personal.filter(a=>a[7]>0&&a[3]>0).length;
     if(personal.length===5&&(downs>=2||pressure&&signal==="danger"))next="safe";
-    else if(signal==="danger"&&m.role!=="strike")next="safe";
+    else if(signal==="danger")next="safe";
     else if(m.role==="strike"&&signal==="burst")next="boss";
     else if(m.role==="strike"&&signal==="wave")next="clear";
     else if(m.role==="strike"&&signal==="stable"&&baseline!=="safe"&&baseline!=="boss")next=raid?"raid":"clear";
@@ -1816,7 +1862,7 @@ export function kitSummary(members){
   return members.map(m=>squadRoles[m.role]+" "+(teamJobs.get(m.job)?.name||m.job)+"·"+kitModes[m.kit||"auto"]+(m.manualKit?"（指定）":"")).join("、");
 }
 export function planTeam(config,job,mode,options={}){
-  const {raid=false,blocked=false,rows=[],stage,difficulty,learning=true}=options;
+  const {raid=false,blocked=false,rows=[],stage,difficulty,learning=true,safetyOnly=false}=options;
   const strategy=teamStrategy(config),count=blocked?1:teamCount(config);
   const cfg={...config,enabled:count>1,count,strategy,members:(config?.members||[]).map(m=>({...m}))};
   const done=reason=>({config:cfg,reason,summary:teamModes[strategy]+" · "+count+"人 · "+reason+" · "+teamLabel(cfg)});
@@ -1829,17 +1875,29 @@ export function planTeam(config,job,mode,options={}){
   let signal="",intent=policy,reason="依流派及職業互補",priority=[];
   const same=stage&&context===cfg.context;
   if(!Array.isArray(rows))return done("紀錄無法讀取，保留原隊伍");
-  const history=rows.filter(r=>r?.auto&&r.stage===stage&&r.mode===mode&&r.job===job.id&&r.squad===count&&
-    r.cardDifficulty===difficulty&&r.teamMode===strategy&&r.seconds>0&&typeof r.party==="string"&&r.party);
+  const stageHistory=rows.filter(r=>r?.auto&&r.stage===stage&&r.mode===mode&&r.job===job.id&&r.squad===count&&
+    r.cardDifficulty===difficulty&&r.seconds>0&&typeof r.party==="string"&&r.party);
+  const history=stageHistory.filter(r=>r.teamMode===strategy);
   const current=scoreParty(cfg).key;
-  const recent=history.filter(r=>r.party===current&&r.at>(cfg.reviewed||0));
+  const currentKit=currentTeamKitKey(cfg,mode);
+  const matchesCurrent=r=>r.party===current&&(!safetyOnly||teamKitKey(r.kitLog)===currentKit);
+  const recent=history.filter(r=>matchesCurrent(r)&&r.at>(cfg.reviewed||0));
   if(same&&(!learning||cfg.adapt===false||recent.length<5))
     return done(!learning||cfg.adapt===false?"連戰調整已關閉":"沿用隊伍，樣本 "+recent.length+"/5");
   if(stage){
     cfg.context=context;
     cfg.reviewed=history[0]?.at||0;
   }else{delete cfg.context;delete cfg.reviewed}
-  const batch=(same?recent:history.filter(r=>r.party===current)).slice(0,5);
+  const batch=(same?recent:history.filter(matchesCurrent)).slice(0,5);
+  // Reassess safety between runs; avoid speculative changes to a stable team
+  // so the character learner can collect five exact same-context observations.
+  if(safetyOnly){
+    if(!learning||cfg.adapt===false||batch.length!==5||!batch.every(completeTeamSafety))return done("保持隊伍，等待完整同隊實戰證據");
+    const risk=teamSafety(batch);
+    if(risk[0]<2&&risk[1]<2&&risk[2]<2&&risk[3]===0&&risk[4]<3)return done("隊伍安全穩定，保留配置供角色試配");
+  }
+  if(stage&&learning&&cfg.adapt!==false&&batch.length===5&&restoreSaferTeam(cfg,job,mode,batch,stageHistory.filter(r=>r.teamMode!=="manual"&&Object.hasOwn(teamModes,r.teamMode))))
+    return done("近期隊伍安全惡化，回復同關卡較安全的歷史隊伍及個人配裝，重新驗證");
   const sum=k=>batch.reduce((v,r)=>v+(r[k]||0),0);
   if(learning&&cfg.adapt!==false&&batch.length===5){
     const old=history.filter(r=>r.at<batch[4].at).slice(0,5);
@@ -1933,12 +1991,12 @@ export function planTeam(config,job,mode,options={}){
   if(cfg.members.some((m,i)=>i<count-1&&m.kit==="safe"&&batch.filter(r=>r.kitLog?.[i]?.[0]===m.job&&r.kitLog[i][3]>0).length>=2))reason+="，個別倒地偏多改生存裝";
   return done(reason);
 }
-export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false){
+export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false,safetyOnly=false){
   const key="squad."+hero.id,saved=readPref(key,null);
   if(!saved||blocked)return "";
   const {job,mode}=teamFlow(hero);
   const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
-  const result=planTeam(saved,job,mode,{stage,difficulty,raid,rows:readPref("combat."+hero.id,[]),learning:trainingLearningEnabled()});
+  const result=planTeam(saved,job,mode,{stage,difficulty,raid,rows:readPref("combat."+hero.id,[]),learning:trainingLearningEnabled(),safetyOnly});
   if(JSON.stringify(saved)!==JSON.stringify(result.config)&&!writePref(key,result.config))return "隊伍未儲存，保留現有設定";
   if(raid)diff.raidTank=result.config.stance===true;
   return teamLabel(saved)===teamLabel(result.config)&&scoreParty(saved).key===scoreParty(result.config).key?result.summary:"原隊伍 "+teamLabel(saved)+" → "+result.summary;
