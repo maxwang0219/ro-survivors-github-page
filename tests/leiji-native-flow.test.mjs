@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {unlockLeijiFocus,leijiOwnedFlowKit} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
+import {unlockLeijiFocus,leijiOwnedFlowKit,leijiNamedSkillModules} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
 import {makeNativeLeijiFlow} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-native-flow.js';
 import {localLeijiHash} from '../ro-survivors-frontend-2026-12-02/standalone-local-learning.js';
 const stats={str:40,agi:20,vit:40,int:1,dex:20,luk:1},hero={id:'h',job:'knight',level:99,jobLevel:100,stats,talents:{rightA:5},equipped:{weapon:'w'},inventory:[{uid:'w'}]},account={inventory:hero.inventory,cards:{1:1},jewels:{},kafra:12};
@@ -65,4 +65,31 @@ test("cross-main-attribute exploration requires complete owned kit and stable ev
  const r=await flow.pick(h,stock,plan,opts),c=r.candidate;assert(c);assert.equal(c.proposal.model.panel.crossFamilySafe,true);assert.equal(c.proposal.model.panel.gain,0);assert.equal(c.draft.hero.spec,1);assert.equal(c.draft.hero.equipped.weapon,"w2");assert.deepEqual(c.draft.account,stock);
  const back=flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect:inspectFull});assert.equal(back.draft.hero.spec,0);assert.equal(back.draft.hero.equipped.weapon,"w");assert.deepEqual(back.draft.plan,plan);
  assert.equal((await flow.pick(h,stock,plan,{...opts,diagnosis:{...diagnosis,metrics:{...diagnosis.metrics,deaths:1}}})).candidate,null);
+});
+
+test("same-focus support skill modules are a distinct reversible native experiment",async()=>{
+ const {native,flow}=fixture();
+ native.flowSkills=()=>new Map([["a",{deity:true}],["buff",{starting:true}],["other",{}]]);
+ const support={...row,focus:"a",deity:"a",skills:["a","buff","other"],stats:{...stats},talents:{...hero.talents},completeOwnedKit:true,source:"player"};
+ native.candidates=function*(){yield support};
+ const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+ const result=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,diagnosis});
+ const c=result.candidate;assert(c);assert.equal(c.proposal.beforeBuild,c.proposal.afterBuild);assert.notEqual(c.proposal.beforeContext,c.proposal.afterContext);
+ assert.deepEqual(c.draft.plan.skills,support.skills);assert.equal(c.proposal.model.panel.crossModule,true);assert.equal(c.source,"player");
+ assert.deepEqual(flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect}).draft.plan,plan);
+});
+test("NPC and player recommendations remain distinct named source modules",()=>{
+ const h={job:"knight",level:99,jobLevel:100,spec:1,secondarySpec:2,talents:{}},p={stage:"prontera",playerRecommendations:{prontera:{skills:["bash","endure"],focus:"bash",deity:"bash"}}};
+ const rows=leijiNamedSkillModules({},h,"clear",p);
+ assert.ok(rows.some(x=>x.source==="npc"));assert.ok(rows.some(x=>x.source==="player"&&x.focus==="bash"));
+ assert.deepEqual(p.playerRecommendations.prontera.skills,["bash","endure"]);
+});
+test("named NPC and player candidates get a turn before generated panel leaders",async()=>{
+ const {native,flow}=fixture();
+ native.flowSkills=()=>new Map([["a",{deity:true}],["b",{deity:true}],["buff",{starting:true}],["c",{deity:true}]]);
+ native.candidates=function*(){yield {...row,source:"generated",stats:{...stats,str:90}};yield {...row,source:"npc",focus:"c",deity:"c",skills:["c","buff"],stats:{...stats,str:45},completeOwnedKit:true}};
+ const r=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true});
+ assert.equal(r.candidate?.source,"npc");assert.equal(r.candidate?.draft.plan.focus,"c");
+ const next=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,allowedProposal:p=>p.afterContext!==r.candidate.proposal.afterContext});
+ assert.equal(next.candidate?.source,"generated");
 });
