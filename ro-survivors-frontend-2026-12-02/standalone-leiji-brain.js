@@ -192,16 +192,16 @@ export function decideLeijiTrial({context,baseline,candidates=[],activeTrial=nul
   return {...result("propose","one-candidate"),candidate:c,diagnosis,permitted:authorised(permission,current)};
 }
 
-/** Prioritize the big levers first. Never displace a pending trial, and let an
- * untested minor family run after major families have each had a turn. */
+/** Resolve viable major changes first. Fine-tuning is deferred until no
+ * eligible major candidate remains; completed receipts prevent retest loops. */
 export function selectLeijiTrialFamily(options,recent=[],metrics){
   const priority=["equipment","flow","card","gem","stats","pet"];
   const major=type=>type==="equipment"||type==="flow";
   const lastMajor=recent.findIndex(r=>major(r.type)&&r.outcome==="accepted");
   const age=p=>{const type=p?.proposal?.type,history=!major(type)&&lastMajor>=0?recent.slice(0,lastMajor):recent;const i=history.findIndex(r=>r.type===type&&r.outcome!=="released");return i<0?999:i};
   const eligible=(options??[]).filter(p=>priority.includes(p?.proposal?.type));
-  const primary=eligible.filter(p=>["equipment","flow"].includes(p.proposal.type)&&age(p)===999);
-  const secondary=eligible.filter(p=>["card","gem"].includes(p.proposal.type)&&age(p)===999);
+  const primary=eligible.filter(p=>major(p.proposal.type));
+  const secondary=eligible.filter(p=>["card","gem"].includes(p.proposal.type));
   const risk=metrics&&(metrics.failures>0||metrics.deaths>0||metrics.revives>0);
   const pool=primary.length?primary:secondary.length?secondary:eligible;
   // Major families must not be indefinitely starved by easier defensive

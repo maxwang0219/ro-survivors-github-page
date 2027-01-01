@@ -533,7 +533,9 @@ function rememberAutonomousHistory(d,t,outcome,reason){
   if(knownAutonomousHistory(row))d.autonomousHistory=[row,...(d.autonomousHistory??[]).filter(r=>!(r.account===row.account&&r.hero===row.hero&&r.common===row.common&&r.candidate===row.candidate))].slice(0,36);
 }
 function rejectedProposal(d,snapshot,proposal){
-  return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.outcome==="rejected"&&r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild));
+  return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&(
+      r.outcome==="rejected"&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild)||
+      r.outcome==="accepted"&&r.after===snapshot.build&&r.before===proposal.afterBuild));
 }
 export function localLeijiRejected(hero,snapshot,proposal,storage){return hero?.id===snapshot?.hero&&rejectedProposal(read(storage),snapshot,proposal)}
 export function localLeijiHistory(hero,account,storage,scope=null){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account&&(!scope||r.common===scope.common&&r.ruleset===scope.ruleset)).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
