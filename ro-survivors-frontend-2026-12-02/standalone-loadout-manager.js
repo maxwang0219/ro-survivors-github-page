@@ -2016,6 +2016,12 @@ export function reviewGemPlan(ctx,hero,mode,spec,history,stock,rows=reviewRuns.g
   }
   return pick;
 }
+// NPC contexts carry a resolved version string, while native training
+// adapters supply a getter. Both must refer to the same evidence ruleset.
+export function resolveLearningRuleset(ctx){
+  const value=typeof ctx?.learningRuleset==="function"?ctx.learningRuleset():ctx?.learningRuleset;
+  return typeof value==="string"?value:"";
+}
 export function reviewCardPlan(ctx,hero,job,mode,spec,plan,history,rows=reviewRuns.get(history)||[]){
   const stage=(mode==="raid"?ctx.raidStage:null)||ctx.flowStage||history?.stage;
   const rule=reviewRule(job,mode,spec,stage);
@@ -2597,7 +2603,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
     const p=planForAudit(ctx,target),stage=ctx.flowStage||ctx.raidStage||p?.stage;
     const sameSkills=Array.isArray(p?.skills)&&Array.isArray(spec.skillIds)&&p.skills.length===spec.skillIds.length&&p.skills.every(id=>spec.skillIds.includes(id));
     const champion=sameSkills&&p.focus===spec.skill&&p.deity===spec.deity?
-      localAcceptedCard(target,mode,stage,p,localPartyConfigKey(readPref("squad."+target.id,null)),undefined,ctx.learningRuleset?.()||""):null;
+      localAcceptedCard(target,mode,stage,p,localPartyConfigKey(readPref("squad."+target.id,null)),undefined,resolveLearningRuleset(ctx)):null;
     if(champion&&!(champion.index===0&&(champion.slot==="acc1"||mode==="raid"&&champion.slot==="armor"))&&current[champion.slot]?.[champion.index]===champion.b&&
        cards[champion.slot]?.length>champion.index&&localCardVerified(ctx,champion.b)){
       const row=cards[champion.slot],i=champion.index,prior=row[i];
@@ -6205,7 +6211,7 @@ export function openLoadoutManager(ctx) {
     const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
     const difficulty=mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
     const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
-    const q={account:ctx.learningAccount,mode,stage,ruleset:ctx.learningRuleset,difficulty,teamConfig};
+    const q={account:ctx.learningAccount,mode,stage,ruleset:resolveLearningRuleset(ctx),difficulty,teamConfig};
     // Other flows remain visible when the last LeiJi plan refers to a different stage.
     return localLeijiRecommendation(target,q,globalThis.localStorage)??localLeijiRecommendation(target,{...q,stage:null,difficulty:null},globalThis.localStorage);
   };

@@ -2647,3 +2647,16 @@ test("optional local MVP preflight uses native boss proof and touches one owned 
  const restored=structuredClone(hero),item=restored.inventory.find(it=>it.uid===restored.equipped[receipt.slot]);item.jewels[receipt.index]=receipt.base;assert.deepEqual(restored,before);assert.equal(account.jewels[receipt.base],1);assert.equal(account.jewels[receipt.key],undefined);
  record(hero,90,true);assert.equal(await M.adjustResolvedGem(ctx,hero,stage,difficulty),true);assert.equal(commits,2);assert.deepEqual(hero,before);assert.deepEqual(account,beforeAccount);assert.deepEqual(plan,beforePlan);assert.equal(L.localGemTrial(hero,{focus,deity:plan.deity},storage),null);
 });
+
+test("all 51 NPC flows accept both resolved and callable learning rulesets without discarding evidence",async()=>{
+  const {resolveLearningRuleset}=await import("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js");
+  const key="7e733d390-equipment-focus-v2-shield-telemetry";
+  let count=0;
+  for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes)){
+    const ctx={job:job.id,mode,learningRuleset:key};
+    assert.equal(resolveLearningRuleset(ctx),key);assert.equal(resolveLearningRuleset({...ctx,learningRuleset:()=>key}),key);count++;
+  }
+  assert.equal(count,51);assert.equal(resolveLearningRuleset({}),"");assert.equal(resolveLearningRuleset({learningRuleset:null}),"");
+  const source=fs.readFileSync(new URL("../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js",import.meta.url),"utf8");
+  assert(!source.includes("ctx.learningRuleset?.()"));assert(source.includes('ruleset:resolveLearningRuleset(ctx),difficulty'));
+});
