@@ -43,11 +43,13 @@ export function makeNativeLeijiFlow(native){
   }
   function stage(hero,account,plan,row,{snapshot,inspect,diagnosis,locks={}}={}){
     try{
-      if(!safeSnapshot(snapshot)||typeof inspect!=='function'||!validRow(row)||locks.flow||locks.talents||row.mode!==snapshot.mode||plan.stage!==snapshot.stage)return null;
+      if(!safeSnapshot(snapshot)||typeof inspect!=='function'||!validRow(row)||locks.talents||row.mode!==snapshot.mode||plan.stage!==snapshot.stage)return null;
       const original={...clone(hero),inventory:clone(account.inventory)};
       const old=inspect(original,plan);if(!safeSnapshot(old)||!sameLeijiEncounter(snapshot,old)||old.build!==snapshot.build||old.anchor!==snapshot.anchor)return null;
+      const lockedFlow=locks.flow===true||snapshot.flowLocked===true;
+      if(lockedFlow&&(!eq(row.skills,plan.skills)||row.focus!==plan.focus||row.deity!==plan.deity||!eq(row.stats,original.stats)))return null;
       const next={skills:row.skills.slice(),focus:row.focus,deity:row.deity,slots5:row.skills.map(k=>String(native.skillName?.(k)??k))};
-      const prior=capturePlan(plan,snapshot.stage),target={top:next,profile:prior.profile===null?null:next},nextPlan=mountPlan(plan,snapshot.stage,target);
+      const prior=capturePlan(plan,snapshot.stage),target=lockedFlow?prior:{top:next,profile:prior.profile===null?null:next},nextPlan=mountPlan(plan,snapshot.stage,target);
       if(!nextPlan||!unchangedNonTreatment(plan,nextPlan,snapshot.stage))return null;
       const draft={...clone(original),stats:clone(row.stats),talents:clone(row.talents)};
       if(!sameInventory(original,draft)||!validate(draft,nextPlan,snapshot.mode))return null;
@@ -59,7 +61,7 @@ export function makeNativeLeijiFlow(native){
       if(typeof priorPower!=='string'||priorPower!==nextPower||!['powerMelee','powerMagic','powerRanged','powerHybrid','powerKick'].includes(priorPower))return null;
       const projection=nativeLeijiPanelProjection(panel(original,plan.focus),panel(draft,nextPlan.focus),{diagnosis,focusPower:priorPower});
       const survival=diagnosis?.issues?.some(k=>['player-survival','clear-failure'].includes(k));
-      const axis=survival?'panelEhp':priorPower,gain=projection.metrics[axis],safety=projection.safety;
+      const axis=survival&&projection.metric==='panelEhp'?'panelEhp':plan.focus===nextPlan.focus?projection.metric:priorPower,gain=projection.metrics[axis],safety=projection.safety;
       if(!number(gain)||gain<.03||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
       const restoreRef={kind:'flow',stage:snapshot.stage,stats:clone(original.stats),talents:clone(original.talents),prior,next:capturePlan(nextPlan,snapshot.stage)};
       if(new TextEncoder().encode(JSON.stringify(restoreRef)).length>4096)return null;

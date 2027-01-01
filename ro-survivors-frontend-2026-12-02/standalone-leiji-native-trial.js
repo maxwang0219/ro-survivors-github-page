@@ -18,15 +18,20 @@ export function nativeLeijiProtection(hero,reserved=new Set()){
   }
   return {locked,protection:slots.length?localLeijiHash(["protected-slots-v1",slots]):null,protectedCount:slots.length};
 }
-export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked,protection=null}={}){
+// Picking or editing a starting plan is not a lock. Only a separately
+// selected explicit control can constrain skill experiments.
+export function nativeLeijiFlowLock(session,record){
+  return session?.plan?.lockSkills===true;
+}
+export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked,flowLocked=false,protection=null}={}){
   if(authorized!==true||!hero?.id||!hash(account)||!nonempty(generation)||!["clear","raid"].includes(mode)||
-    typeof manualOverride!=="boolean"||typeof locked!=="boolean"||protection!==null&&!hash(protection))return null;
+    typeof manualOverride!=="boolean"||typeof locked!=="boolean"||typeof flowLocked!=="boolean"||protection!==null&&!hash(protection))return null;
   const plan=game?._m7Q?.plan,context=gemEvidenceContext(game,{environment,config,ruleset});
   const common=leijiCommonEncounterContext(game,{environment,config,ruleset});
   const build=exactGemBuild(hero,plan?.focus,plan?.deity);
   if(!context||!common||!build)return null;
-  const anchor=localLeijiHash(["native-kit-v1",build,plan.skills,plan.slots5??null,plan.focus,plan.deity,...(protection?[protection]:[])]);
-  const snapshot={account,hero:hero.id,build,context,common,anchor,generation,mode,stage:game.stageId,ruleset,manualOverride,locked};
+  const anchor=localLeijiHash(["native-kit-v1",build,plan.skills,plan.slots5??null,plan.focus,plan.deity,...(protection?[protection]:[]),...(flowLocked?["manual-skill-plan-v1"]:[])]);
+  const snapshot={account,hero:hero.id,build,context,common,anchor,generation,mode,stage:game.stageId,ruleset,manualOverride,locked,...(flowLocked?{flowLocked:true}:{})};
   return validLeijiSnapshot(snapshot)?snapshot:null;
 }
 // The receipt is attested only by the *atomic settlement* path. Loot is
@@ -77,7 +82,7 @@ const blocked=reason=>({ok:false,action:"hold",reason});
  * true only after the durable outbox and character commit. Failed CAS must
  * discard the overlay; no fallback direct localStorage write.
  */
-export async function runLeijiNativeTrialPreflight({hero,account,storage,permission,adapter,makeOverlay,commit,active,readCurrent,candidate}={}){
+export async function runLeijiNativeTrialPreflight({hero,account,storage,permission,adapter,makeOverlay,commit,active,readCurrent,candidate,feedback}={}){
   if(!hero?.id||!hash(account)||typeof active!=="function"||typeof adapter?.inspect!=="function"||
     typeof makeOverlay!=="function"||typeof commit!=="function"||typeof readCurrent!=="function"||!storage)return blocked("native-adapter-unavailable");
   try{
@@ -94,7 +99,7 @@ export async function runLeijiNativeTrialPreflight({hero,account,storage,permiss
     if(!existing&&(current.locked||current.manualOverride))return blocked("manual-or-locked");
     const overlay=makeOverlay(storage);
     if(!overlay||overlay===storage||typeof overlay.entries!=="function")return blocked("atomic-overlay-unavailable");
-    const options={storage:overlay,atomic:true,account,adapter,permission};
+    const options={storage:overlay,atomic:true,account,adapter,permission,feedback};
     let staged,action;
     if(existing){
       staged=clearLocalLeijiTrial(hero,options);
