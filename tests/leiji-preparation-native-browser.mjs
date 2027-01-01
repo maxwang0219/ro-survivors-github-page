@@ -21,16 +21,16 @@ window.__nativePrepJourney={
    hero.advancedJob=glastAdvancement(hero)?.id;
    for(const [slot,g] of Object.entries(row.gear)){
      const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,refine:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};
-     if(slot==="weapon")i.affixes=i.affixes.filter(a=>a.stat!=="cd"); // old kit must not be altered
+     if(slot!=="weapon"&&!i.affixes.some(a=>a.stat==="cd"&&a.value>=.04)){const replace=i.affixes.findIndex(a=>a.stat==="armor"||a.stat==="crit");if(replace>=0)i.affixes[replace]={stat:"cd",value:.04};else i.affixes.push({stat:"cd",value:.04});} // only weapon is intentionally missing required roll
      hero.inventory.push(i);hero.equipped[slot]=i.uid;
    }
    const materials=Object.fromEntries([Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium].map(k=>[k,1000]));
    Yo({inventory:hero.inventory,cards:{},kafra:100000000,dust:1000000,materials,unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
-   const h=st(id),plan={stage:"prontera",rounds:20,skills:row.skills.slice(),focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",targets:[],viewMode:4};
+   const h=st(id),plan={stage:"prontera",rounds:20,skills:row.skills.slice(),focus:"auto_counter",deity:"auto_counter",focusCap:30,strategy:"safe",targets:[],viewMode:4};
    const session={id,round:6,plan,difficulty:{...An,pace:1}};
    if(!trainingAuthorityStart(session))throw Error("owner preflight failed");
    const ctx=nativeLeijiFlowContext({stageId:"prontera"}),spec=waveAttributes(ctx,"lord_knight","clear",{skill:row.focus,skillIds:row.skills,primaryStats:row.primary,secondaryStats:row.secondary});
-   const demand=leijiPreparationDemand(ctx,h,h,row.skills,row.focus,spec,"clear",row);
+   const options=[...autonomousFlowCandidates(ctx,h,"clear",plan,{})];const demand=options.find(x=>x.source==="npc"&&x.preparation)??options.find(x=>x.focus===row.focus&&x.preparation)??{reason:"no-demand",options:options.map(x=>({focus:x.focus,source:x.source,reason:x.reason,ready:x.ready}))};
    const before=structuredClone(Pt()),beforeHero=st(id).equipped;
    if(!demand.preparation)return {error:"no preparation",demand,owner:$wQ0Z(),focus:row.focus,skills:row.skills,gear:row.gear};
    const task=trainingAuthorityFor(session,"preflight");
@@ -38,12 +38,12 @@ window.__nativePrepJourney={
    const result=await runNativeLeijiPreparation(session,task,()=>trainingAuthorityFor(session,"preflight")===task);
    await outfitStorage.flush();
    const after=Pt(),fresh=st(id);
-   const demandAgain=leijiPreparationDemand(nativeLeijiFlowContext({stageId:"prontera"}),fresh,fresh,row.skills,row.focus,spec,"clear",row);
+   const nextOptions=[...autonomousFlowCandidates(nativeLeijiFlowContext({stageId:"prontera"}),fresh,"clear",plan,{})],demandAgain=nextOptions.find(x=>x.source===demand.source&&x.focus===demand.focus&&x.ready)??nextOptions.find(x=>x.source===demand.source&&x.focus===demand.focus)??{};
    const old=before.inventory.find(i=>i.uid===beforeHero.weapon);
    const oldNow=after.inventory.find(i=>i.uid===beforeHero.weapon);
    const issued=after.inventory.filter(i=>!before.inventory.some(o=>o.uid===i.uid));
    revokeTrainingAuthority();
-   return {result,oldSame:JSON.stringify(old)===JSON.stringify(oldNow),equippedSame:JSON.stringify(fresh.equipped)===JSON.stringify(beforeHero),issued,expected:row.gear.weapon,ready:!!demandAgain.kit,again:demandAgain.reason??demandAgain.preparation?.slots.map(s=>[s.slot,s.ready]),afterDust:after.dust,beforeDust:before.dust,afterKafra:after.kafra,beforeKafra:before.kafra,allOld:before.inventory.every(i=>after.inventory.some(j=>JSON.stringify(i)===JSON.stringify(j))),auth:leijiAuthority.snapshot().mode};
+   return {result,oldSame:JSON.stringify(old)===JSON.stringify(oldNow),equippedSame:JSON.stringify(fresh.equipped)===JSON.stringify(beforeHero),issued,expected:row.gear.weapon,ready:demandAgain.ready===true,again:demandAgain.reason??demandAgain.preparation?.slots.map(s=>[s.slot,s.ready]),afterDust:after.dust,beforeDust:before.dust,afterKafra:after.kafra,beforeKafra:before.kafra,allOld:before.inventory.every(i=>after.inventory.some(j=>JSON.stringify(i)===JSON.stringify(j))),auth:leijiAuthority.snapshot().mode};
  }
 };
 `;
