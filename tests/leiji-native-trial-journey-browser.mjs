@@ -102,7 +102,7 @@ window.__nativeTrialJourney={
  async manualNpc(){
    W?._m7Q?.button?.click();if(leijiAuthority.snapshot().mode!=="manual")throw Error("manual handoff failed");
    const h=st(this.id),prior=structuredClone(h),ok=X5(prior,this.baseUid,"weapon");if(!ok)throw Error("manual native equip failed");
-   prior.dev=true;saveCharacterWithStash(prior,Pt());await outfitStorage.flush();
+   saveCharacterWithStash(prior,Pt());await outfitStorage.flush();
    const archive=JSON.parse(localStorage.getItem("ro.device.ai-recommendations.v1")||"{}");
    const key=localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]);
    const {localLeijiRecommendation}=await import("../standalone-local-learning.js");
@@ -123,16 +123,11 @@ try{
  const ctx=await browser.newContext({locale:"zh-TW",viewport:{width:1000,height:750},serviceWorkers:"block"});
  const page=await ctx.newPage(),errors=[];
  page.on("pageerror",e=>{errors.push(e.message);console.error("PAGE",e.message)});
- page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|Session unavailable|Resolved gem|Battle settlement|配裝|出發|NPC_VALIDATION_/.test(m.text()))console.error("WARN",m.text())});
+ page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|Session unavailable|Resolved gem|Battle settlement|配裝|出發/.test(m.text()))console.error("WARN",m.text())});
  await ctx.route("**/*",async r=>{
   if(!r.request().url().startsWith(origin))return r.abort();
   const f=decodeURIComponent(new URL(r.request().url()).pathname.slice(1))||"index.html";
   if(f==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});
-  if(npcFeedback&&f==="standalone-loadout-manager.js"){
-    const source=fs.readFileSync(path.join(root,f),"utf8"),start=source.indexOf("export function learnedLeijiOutfit"),end=source.indexOf("export function captureCustomLoadout",start);let i=0;
-    let diagnostic=source.slice(start,end).replace('if(talentSignature(legal)!==talentSignature(draft.talents))return null;','if(talentSignature(legal)!==talentSignature(draft.talents)){console.warn("NPC_VALIDATION_TALENTS",JSON.stringify({selected,job:draft.job,jobLevel:draft.jobLevel,expected:draft.talents,legal}));return null;}').replace('||[...skills].some(([k,v])=>v.starting&&!row.skills.includes(k)))return null;','||[...skills].some(([k,v])=>v.starting&&!row.skills.includes(k))){console.warn("NPC_VALIDATION_SKILLS",JSON.stringify({chosen:row.skills,available:[...skills.keys()],required:[...skills].filter(([k,v])=>v.starting).map(([k])=>k),deity:row.deity}));return null;}').replace('return exactGemBuild(draft,row.focus,row.deity)===row.build?draft:null;','const actual=exactGemBuild(draft,row.focus,row.deity);if(actual!==row.build)console.warn("NPC_VALIDATION_HASH",JSON.stringify({actual,expected:row.build,job:draft.job,advancedJob:draft.advancedJob,skills:draft.skills,mount:draft.mount}));return actual===row.build?draft:null;').replace('}catch{return null}','}catch(e){console.warn("NPC_VALIDATION_EXCEPTION",String(e));return null}').replace(/return null/g,()=> "return (console.warn('NPC_VALIDATION_FAILED "+(++i)+"'),null)");
-    return r.fulfill({contentType:"application/javascript",body:source.slice(0,start)+diagnostic+source.slice(end)});
-  }
   const full=path.resolve(root,f),rel=path.relative(root,full);
   if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(full)||!fs.statSync(full).isFile())return r.fulfill({status:404,body:""});
   return r.fulfill({path:full});

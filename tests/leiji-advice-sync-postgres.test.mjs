@@ -36,6 +36,10 @@ test("private NPC sync merges devices without modifying ordinary saves, preserve
   assert.throws(()=>call(owner,3,Array.from({length:129},(_,i)=>row(i))),/quota/);
   const batch=Array.from({length:128},(_,i)=>row(i+100,Date.now()-i));const capped=call(owner,3,batch);assert.ok(capped.rows.length<=128);
   assert.ok(+sql("select octet_length(advice::text) from ro_private.npc_advice")<=262144);
+  sql("update ro_private.npc_advice set sent_day=timezone('UTC',now())::date,sent_bytes=8388607");
+  assert.deepEqual(call(owner,0,[]),{revision:0,rows:null,paused:true});
+  sql("update ro_private.npc_advice set sent_day=timezone('UTC',now())::date-1");
+  assert.ok(call(owner,0,[]).rows.length>0);
   assert.equal(sql("select jsonb_agg(to_jsonb(s)) from ro_private.saves s"),before);
   assert.throws(()=>sql(login(owner)+"select * from ro_private.npc_advice"),/permission denied/);
   assert.equal(sql("select count(*) from ro_private.npc_advice"),"1");
