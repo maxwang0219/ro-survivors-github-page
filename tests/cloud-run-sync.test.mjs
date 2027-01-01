@@ -5,7 +5,17 @@ import {mkdtempSync, rmSync} from "node:fs";
 import {promisify} from "node:util";
 import {randomUUID} from "node:crypto";
 
-const missing = ["initdb", "pg_ctl", "psql"].some(cmd => spawnSync(cmd, ["--version"]).status !== 0);
+// PostgreSQL packages on Linux runners install server executables outside PATH.
+const commands = ["initdb", "pg_ctl", "psql"];
+const unavailable = () => commands.some(cmd => spawnSync(cmd, ["--version"]).status !== 0);
+if (unavailable()) {
+  const bindir = spawnSync("pg_config", ["--bindir"], {encoding:"utf8"});
+  if (bindir.status === 0 && bindir.stdout.trim()) {
+    const {delimiter} = await import("node:path");
+    process.env.PATH = bindir.stdout.trim() + delimiter + (process.env.PATH || "");
+  }
+}
+const missing = unavailable();
 test("v1 → run checkpoints → v1 keeps every field, history, revision and lease", {
   skip: missing && "PostgreSQL is not installed",
 }, async t => {
