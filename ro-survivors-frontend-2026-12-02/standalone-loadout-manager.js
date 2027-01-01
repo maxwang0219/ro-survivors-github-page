@@ -4111,7 +4111,7 @@ function renderLocalLearning(host,id,node){
   const box=node(host,"details");
   box.dataset.localLearning="";
   box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #467697;border-radius:9px;padding:10px;margin:7px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere";
-  node(box,"summary","本機 AI 自我學習 · 不上傳雲端").style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";
+  node(box,"summary","本機 AI 自我學習 · 原始戰報不上傳雲端").style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";
   const content=node(box,"section");content.style.cssText="display:grid;gap:8px;margin-top:8px";
   function show(){
     content.replaceChildren();
@@ -6139,7 +6139,7 @@ function trainingEvidence(hero,jobId,mode){
   const alternatives=[...groups.entries()].filter(([build,group])=>build!==signature&&group.length>=5)
     .sort((a,b)=>rate(b[1])-rate(a[1])||(avgRevives(a[1])??Infinity)-(avgRevives(b[1])??Infinity)||average(b[1])-average(a[1]));
   if(!rows.length)return all.length<5
-    ? "相同配裝尚無實戰樣本；完成此流派的關卡後會累積本機資料並隨雲端存檔同步。"
+    ? "相同配裝尚無實戰樣本；戰報累積於本機，已確認配裝結論才可跨裝置同步。"
     : `目前配裝尚無同條件樣本；至少累積 5 場才會比較，不會混用不同關卡、距離或隊伍資料。`;
   const sampleRows=latest?rows.filter(row=>contextKey(row)===contextKey(latest)):rows;
   const wins=sampleRows.reduce((n,row)=>n+Number(!!row.win),0);
