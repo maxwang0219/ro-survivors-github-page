@@ -12,3 +12,10 @@ test("player revocation aborts candidate analysis and never publishes incomplete
  const slow={...fake,async scan(h,o){await o.onBatch([model("gear","a")]);valid=false;await o.onBatch([model("gear","b")]);return {aborted:o.signal.aborted}}};
  const r=await rt.analyze({hero:{},catalog:slow,valid:()=>valid,context:{}});assert.equal(r.status,"cancelled");assert.equal(rt.snapshot(),null);
 });
+
+test("large gear catalogue cannot crowd every card and gem out of the eligible shortlist",async()=>{
+ const rt=createLeijiAnalysisRuntime();
+ const catalog={async scan(h,o){o.onBatch([...Array.from({length:35},(_,i)=>model("gear","g"+i)),model("card","c1"),model("gem","j1")]);return {aborted:false}}};
+ const r=await rt.analyze({hero:{},catalog,context:{},pairSlots:[],valid:()=>true,modelGain:(a,b,row)=>({gain:row.kind==="gear"?.4:.05,metric:"powerMelee",trialEligible:true}),yieldTask:async()=>{}});
+ assert.equal(r.completed,true);const choices=rt.candidates();assert.ok(choices.some(x=>x.row.kind==="card"));assert.ok(choices.some(x=>x.row.kind==="gem"));assert.ok(choices.length<=40);
+});

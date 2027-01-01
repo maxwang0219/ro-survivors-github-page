@@ -27,7 +27,9 @@ export function nativeLeijiPanelProjection(before,after,{diagnosis,focusPower}={
   // Do not invent a weighted DPS/clear-rate or compare physical/magic powers.
   const survival=diagnosis?.issues?.some(x=>['player-survival','clear-failure'].includes(x));
   const axisOrder=[focusPower,'focusMod:dmg','focusMod:cd','haste','castHaste','focusMod:area','area','damageMult'].filter(Boolean);
-  const metric=survival&&number(metrics.panelEhp)?'panelEhp':axisOrder.filter(k=>number(metrics[k])).sort((a,b)=>metrics[b]-metrics[a])[0]??null;
+  // A safer offensive kit can shorten dangerous exposure even when EHP is unchanged.
+  // Prefer measurable EHP gains; permit no-survival-loss offense as a trial, never as a claimed win.
+  const metric=survival&&number(metrics.panelEhp)&&metrics.panelEhp>=.03?'panelEhp':axisOrder.filter(k=>number(metrics[k])).sort((a,b)=>metrics[b]-metrics[a])[0]??null;
   const safety={hp:gain(before?.maxHp,after?.maxHp),ehp:gain(before?.panelEhp,after?.panelEhp),dr:number(before?.damageReduction)&&number(after?.damageReduction)?after.damageReduction-before.damageReduction:null};
   const value=metric?metrics[metric]:null;
   const trialEligible=number(value)&&value>=.03&&Object.values(safety).every(v=>number(v)&&v>=-1e-9);
@@ -65,7 +67,7 @@ export function createNativeLeijiAnalysis(native){
   function restoreTrial(hero,account,restoreRef,{game,inspect,ruleset}={}){
     try{const plan=game?._m7Q?.plan;if(!plan||typeof inspect!=='function')return null;const cur={...hero,inventory:account.inventory},r=evaluatorFor(cur,account,plan,ruleset).restoreTrial(cur,account,restoreRef);if(!r.ok)return null;const snapshot=inspect(r.draft.hero);if(!snapshot)return null;return {draft:r.draft,snapshot,restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true}}catch{return null}
   }
-  async function start(game,hero,{environment,config,ruleset,accountScope,generation,manualOverride=false,locked=false,flowCandidates,valid=()=>false}={}){
+  async function start(game,hero,{environment,config,ruleset,accountScope,generation,manualOverride=false,locked=false,flowLocked=false,flowCandidates,valid=()=>false}={}){
     if(valid()!==true||!game?._m7Q?.plan||game.standaloneParty||game.coop||game.serverDrops||game.isStory||game.glastStory||!hero?.id)return {status:'cancelled',reason:'not-eligible-native-battle'};
     const stage=game.stageId,plan=game._m7Q.plan,mode=game.raid?'raid':'clear',context=gemEvidenceContext(game,{environment,config,ruleset}),common=leijiCommonEncounterContext(game,{environment,config,ruleset});
     // Incomplete resolved encounter cannot masquerade as evidence. Catalogue
@@ -74,8 +76,8 @@ export function createNativeLeijiAnalysis(native){
     const account=native.readAccount?.();if(!Array.isArray(account?.inventory))return {status:'incomplete',completed:false,reason:'account-snapshot-unavailable'};
     const snapshot=structuredClone({...hero,inventory:account.inventory}),stock={inventory:snapshot.inventory,cards:structuredClone(account.cards??{}),jewels:structuredClone(account.jewels??{})};
     const build=exactGemBuild(snapshot,plan.focus,plan.deity);if(!hash16(build))return {status:'incomplete',completed:false,reason:'native-build-incomplete'};
-    const ctx={mode,stage,context,common,ruleset,build,account:accountScope,generation,manualOverride,locked};
-    const found=hash16(accountScope)?localBrainEvidence(snapshot,{mode,stage,focus:plan.focus,deity:plan.deity,context,ruleset,build,account:accountScope,common,includeProtected:manualOverride||locked},native.storage)?.[0]??null:null;
+    const ctx={mode,stage,context,common,ruleset,build,account:accountScope,generation,manualOverride,locked,flowLocked};
+    const found=hash16(accountScope)?localBrainEvidence(snapshot,{mode,stage,focus:plan.focus,deity:plan.deity,context,ruleset,build,account:accountScope,common,includeProtected:true},native.storage)?.[0]??null:null;
     const baseline=found?{...found,samples:found.samples.slice(-5)}:null;
     const risk=baseline?.samples?.map(r=>[r.win,r.deaths,r.revives,r.allyDown,r.shield])??[];
     const signature=localLeijiHash(["scan-v1",ctx,stock.inventory,stock.cards,stock.jewels,risk]);

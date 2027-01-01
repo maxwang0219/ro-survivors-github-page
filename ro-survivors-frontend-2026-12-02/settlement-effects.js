@@ -5,8 +5,9 @@
  */
 const artifact="ro-survivors.artifact-exchange.v1";
 const learning="ro.device.ai-learning.v1";
+const recommendations="ro.device.ai-recommendations.v1";
 const planKey=key=>typeof key==="string"&&/^leiji\.plan\.v1\.[A-Za-z0-9_-]{1,80}$/.test(key);
-const permitted=key=>key===learning||key===artifact||planKey(key)||
+const permitted=key=>key===learning||key===recommendations||key===artifact||planKey(key)||
   /^ro-survivors\.slot\.v1:(?:guest|[^:]+:[^:]+):ro-survivors\.artifact-exchange\.v1$/.test(key);
 
 const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
@@ -41,10 +42,12 @@ function validatePlanEffect(row){
   }catch{return false}
 }
 
-// Before and after can each contain a full 96-KiB learning store; JSON
-// escaping can approximately double their serialized size. This temporary
+// Before and after can each contain a full 512-KiB recommendation archive
+// and 96-KiB rolling learning store; escaping may double their size. This temporary
 // local-only envelope is never exported or uploaded.
-const maxBytes=512*1024;
+const maxBytes=2560*1024;
+const recommendationsMax=512*1024;
+const bytes=value=>new TextEncoder().encode(value).length;
 export function settlementEffects(storage){
   const changes=new Map();
   return {
@@ -64,6 +67,7 @@ export function settlementEffects(storage){
 export function validateSettlementEffects(rows){
   if(!Array.isArray(rows)||rows.length>2||new Set(rows.map(row=>row?.key)).size!==rows.length||
     rows.some(row=>!row||!permitted(row.key)||!(row.before===null||typeof row.before==="string")||typeof row.after!=="string"||planKey(row.key)&&!validatePlanEffect(row))||
+    rows.some(row=>row.key===recommendations)&&(rows.some(row=>row.key!==recommendations&&row.key!==learning)||rows.some(row=>row.key===recommendations&&(bytes(row.before??"")>recommendationsMax||bytes(row.after)>recommendationsMax)))||
     rows.filter(row=>planKey(row.key)).length>1||rows.some(row=>planKey(row.key))&&rows.some(row=>row.key!==learning&&!planKey(row.key))||
     new TextEncoder().encode(JSON.stringify(rows)).length>maxBytes)
     throw Error("Invalid settlement effects");
@@ -85,4 +89,5 @@ export function replaySettlementEffects(rows,storage){
     storage.setItem(key,after);
     if(storage.getItem(key)!==after)throw Error("Local settlement effect did not persist");
   }
+  if(rows.some(row=>row.key===recommendations))globalThis.window?.dispatchEvent?.(new Event("ro-leiji-advice-confirmed"));
 }

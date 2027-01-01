@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {prepareLeijiTrialReceipt} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-trial.js";
 import test from "node:test";
-import {nativeLeijiProtection,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
-import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,LOCAL_LEARNING_KEY} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
+import {nativeLeijiProtection,nativeLeijiFlowLock,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
+import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY,LOCAL_RECOMMENDATION_KEY,LOCAL_RECOMMENDATION_MAX} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
 import {settlementEffects,effectsStillCurrent,replaySettlementEffects} from "../ro-survivors-frontend-2026-12-02/settlement-effects.js";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))}};
 const account=localLeijiHash(["account",1]),ruleset="native",mode="raid",stage="abbey_03",config=localPartyConfigKey(null),environment="native-gem-env";
@@ -103,4 +103,74 @@ test("native preflight dry-run policy preserves an eligible candidate when anoth
  assert.equal(eligible(p),true);assert.equal(eligible(wrong),false);
  let pending=p;if(eligible(wrong))pending=wrong;assert.equal(pending.type,"equipment");
  assert.equal(!!prepareLeijiTrialReceipt({proposal:p,before,after,baseline:{...baseline,samples:baseline.samples.slice(0,4)},restoreRef:{uid:"a"},permission,token:"0000000000000000",now:1}),false);
+});
+
+test("a selected NPC alternative or edited skill plan protects only skills; exact prior observations authorize an unrelated reversible trial",async()=>{
+ const h=hero(),device=storage(),g=game();
+ for(const [session,rec] of [[{manualSkills:true},null],[{plan:{editedSkills:true}},null],[{}, {manualPick:true}]]){
+   assert.equal(nativeLeijiFlowLock(session,rec),false);
+ }
+ assert.equal(nativeLeijiFlowLock({},{}),false);assert.equal(nativeLeijiFlowLock({plan:{lockSkills:true}},{}),true);
+ for(let i=0;i<5;i++)settle(h,device,100,0,{manualOverride:true});
+ const lockedPlan=x=>nativeLeijiBattleSnapshot(game(),x,{...settings,flowLocked:true});
+ const before=lockedPlan(h),after=lockedPlan(candidate(h));
+ assert.equal(before.manualOverride,false);assert.equal(before.flowLocked,true);
+ assert.notEqual(before.anchor,inspect(h).anchor);assert.equal(before.common,inspect(h).common);
+ const query={...before,includeProtected:true};
+ const baseline=localBrainEvidence(h,query,device)[0];assert.equal(baseline.samples.length,5);
+ const p=proposal(h),mk=(type,shot=after)=>prepareLeijiTrialReceipt({proposal:{...p,type,...(type==="flow"?{completeFlow:true}:{}),afterBuild:shot.build},before,after:shot,baseline,restoreRef:{uid:"a"},permission,token:"0000000000000000",now:1});
+ for(const type of ["equipment","card","gem","stats","pet","flow"])assert.ok(mk(type),type);
+ assert.equal(mk("flow",{...after,context:"cccccccccccccccc"}),null,"manual plan cannot be changed by flow trial");
+ const lockedAdapter={...adapter,inspect:lockedPlan,prepare:x=>({...draftProof(candidate(x)),snapshot:lockedPlan(candidate(x))})};
+ let mounted=h;
+ const result=await runLeijiNativeTrialPreflight({hero:h,account,storage:device,permission,adapter:lockedAdapter,makeOverlay:settlementEffects,active:()=>true,readCurrent:()=>mounted,candidate:p,commit:async({draft,effects,validate})=>{assert.ok(validate());replaySettlementEffects(effects,device);mounted=draft;return true}});
+ assert.equal(result.action,"start");assert.equal(mounted.equipped.head_top,"b");assert.equal(localLeijiTrial(mounted,{account},device).before.flowLocked,true);
+});
+
+test("NPC feedback only prioritizes matching stage, ruleset, difficulty and team, and rejects other accounts",()=>{
+ const h=hero(),s=storage(),base={hero:h.id,account,build:inspect(h).build,common:inspect(h).common,mode,stage,ruleset,at:Date.now()-100,skills:plan.skills,focus:plan.focus,deity:plan.deity,stats:h.stats,talents:h.talents,gear:[{slot:"head_top",uid:"a",itemId:5038,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:["o.crit.4"]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:3,teamConfig:config};
+ const other={...base,at:Date.now(),difficulty:2,teamConfig:localPartyConfigKey({enabled:true,count:2,members:[{job:"high_priest",role:"heal"}]})};
+ s.setItem(LOCAL_LEARNING_KEY,JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],recommendations:[other,base]}));
+ const q={account,mode,stage,ruleset,difficulty:3,teamConfig:config};
+ const match=localLeijiRecommendation(h,q,s);assert.equal(match.matchedContext,true);assert.equal(match.difficulty,3);
+ assert.equal(localLeijiRecommendation(h,{...q,difficulty:1},s).matchedContext,false);
+ const previous=localLeijiRecommendation(h,{...q,ruleset:"new-upstream"},s);assert.equal(previous.matchedContext,false);assert.equal(previous.staleReason,"ruleset");
+ assert.equal(localLeijiRecommendation(h,{...q,account:"0000000000000000"},s),null);
+});
+
+import {learnedLeijiOutfit} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+test("NPC learned recommendation mounts the exact owned kit only, without minting stock or overriding locks",()=>{
+ const h=hero();h.inventory.push({uid:"weapon",itemId:1813,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:[]});h.equipped.weapon="weapon";
+ const row={hero:h.id,level:h.level,jobLevel:h.jobLevel,spec:h.spec,secondarySpec:h.secondarySpec,stats:h.stats,talents:h.talents,focus:plan.focus,deity:plan.deity,skills:plan.skills,pet:null,build:exactGemBuild(h,plan.focus,plan.deity),gear:Object.entries(h.equipped).map(([slot,uid])=>({slot,...h.inventory.find(i=>i.uid===uid)}))};
+ const ctx={statRules:{min:1,max:99,left:()=>0},equipItem:(draft,uid,slot)=>{draft.equipped[slot]=uid;return true},talentSelection:()=>[],validateTalents:entries=>Object.fromEntries(entries),flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:true}]))};
+ const edited=structuredClone(h);edited.equipped.head_top="b";
+ const after=learnedLeijiOutfit(ctx,edited,row);assert.ok(after);assert.equal(after.equipped.head_top,"a");assert.deepEqual(edited.inventory,after.inventory);assert.equal(edited.equipped.head_top,"b");
+ edited.inventory.find(i=>i.uid==="b").safe=true;assert.equal(learnedLeijiOutfit(ctx,edited,row),null);
+ edited.inventory.find(i=>i.uid==="b").safe=false;edited.inventory.find(i=>i.uid==="a").jewels=["o.area.4"];assert.equal(learnedLeijiOutfit(ctx,edited,row),null);
+});
+
+test("two five-run memory blocks survive the decision boundary, evict oldest block at runs 11 and 16",()=>{
+ const h=hero(),device=storage(),q=inspect(h);
+ const list=()=>localBrainEvidence(h,q,device)[0].samples.map(r=>r.dps);
+ for(let n=1;n<=10;n++)settle(h,device,100+n);
+ assert.deepEqual(list(),Array.from({length:10},(_,i)=>101+i));
+ settle(h,device,111);assert.deepEqual(list(),[106,107,108,109,110,111]);
+ for(let n=12;n<=15;n++)settle(h,device,100+n);
+ assert.deepEqual(list(),Array.from({length:10},(_,i)=>106+i));
+ settle(h,device,116);assert.deepEqual(list(),[111,112,113,114,115,116]);
+ assert.ok(new TextEncoder().encode(device.getItem(LOCAL_LEARNING_KEY)).length<=96*1024);
+});
+
+test("verified NPC archive keeps prior professions after more than eight contexts and after seven days, but stale advice is not applicable",()=>{
+ const h=hero(),s=storage(),base={hero:h.id,account,build:inspect(h).build,common:inspect(h).common,mode,stage,ruleset,at:Date.now()-1000,skills:plan.skills,focus:plan.focus,deity:plan.deity,stats:h.stats,talents:h.talents,gear:[{slot:"head_top",uid:"a",itemId:5038,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:["o.crit.4"]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:3,teamConfig:config};
+ const rows=Array.from({length:84},(_,i)=>({...base,hero:"hero_"+i,at:Date.now()-i}));rows.push(base);
+ s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows}));
+ s.setItem(LOCAL_LEARNING_KEY,JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],recommendations:rows.slice(0,8)}));
+ const q={account,mode,stage,ruleset,difficulty:3,teamConfig:config};
+ assert.equal(localLeijiRecommendation(h,q,s).matchedContext,true);
+ const history=localLeijiRecommendation(h,{...q,stage:null},s);assert.equal(history.matchedContext,false);assert.equal(history.stage,stage);
+ assert.equal(localLeijiRecommendation(h,{...q,account:"0000000000000000"},s),null);
+ rows[84]={...base,at:Date.now()-8*864e5};s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows}));
+ const old=localLeijiRecommendation(h,q,s);assert.equal(old.matchedContext,false);assert.equal(old.staleReason,"age");
+ assert.ok(new TextEncoder().encode(s.getItem(LOCAL_RECOMMENDATION_KEY)).length<=LOCAL_RECOMMENDATION_MAX);
 });
