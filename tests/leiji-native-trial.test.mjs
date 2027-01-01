@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {prepareLeijiTrialReceipt} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-trial.js";
 import test from "node:test";
 import {nativeLeijiProtection,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
 import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,LOCAL_LEARNING_KEY} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
@@ -86,4 +87,17 @@ test("a protected item does not block unrelated slots; lock changes invalidate i
  assert.equal(nativeLeijiProtection(h,new Set(["shield"])).locked,true);
  const foreign=structuredClone(h);foreign.inventory.find(x=>x.uid==="shield").owner="different-hero";assert.equal(nativeLeijiProtection(foreign).locked,true);
  const missing=structuredClone(h);missing.inventory=missing.inventory.filter(x=>x.uid!=="shield");assert.equal(nativeLeijiProtection(missing).locked,true);
+});
+
+// Reproduce a valid equipment nomination being overwritten by an ineligible
+// six-stat nomination under shield-only risk, at the fifth-round boundary.
+test("native preflight dry-run policy preserves an eligible candidate when another family fails",()=>{
+ const h=hero(),before=inspect(h),after=inspect(candidate(h));
+ const baseline={...before,provenance:"native-exact",invalid:false,samples:Array.from({length:5},(_,i)=>({evidenceRun:String(i+1).repeat(16),win:1,time:600,deaths:0,revives:0,shield:i===0?1:0,allyDown:0,dps:100}))};
+ const p={...proposal(h),model:{provenance:"native-panel",ruleset,context:before.common,panel:{axis:"focusMod:dmg",gain:.08,safety:{hp:0,ehp:0,dr:0}}}};
+ const wrong={...p,type:"stats",model:{...p.model,panel:{axis:"panelEhp",gain:.15,statVerified:true,safety:{hp:0,ehp:0,dr:0,flee:0,regen:0,crit:0}}}};
+ const eligible=proposal=>!!prepareLeijiTrialReceipt({proposal,before,after,baseline,restoreRef:{uid:"a"},permission,token:"0000000000000000",now:1});
+ assert.equal(eligible(p),true);assert.equal(eligible(wrong),false);
+ let pending=p;if(eligible(wrong))pending=wrong;assert.equal(pending.type,"equipment");
+ assert.equal(!!prepareLeijiTrialReceipt({proposal:p,before,after,baseline:{...baseline,samples:baseline.samples.slice(0,4)},restoreRef:{uid:"a"},permission,token:"0000000000000000",now:1}),false);
 });
