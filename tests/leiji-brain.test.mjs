@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {diagnoseLeijiBattlefield,decideLeijiTrial,compareLeijiTrial,summarizeLeijiBattlefield} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-brain.js";
+import {diagnoseLeijiBattlefield,decideLeijiTrial,compareLeijiTrial,summarizeLeijiBattlefield,selectLeijiTrialFamily} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-brain.js";
 const context={context:"condition-hash",ruleset:"503a4dc4",mode:"raid",stage:"abbey_03",build:"build-A"};
 const current={build:"build-A",generation:"g1",manualOverride:false,locked:false};
 const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:"g1"};
@@ -126,4 +126,28 @@ test("team-only risk may test safe output; the five-plus-five gate still rejects
  assert.equal(compare({baseline:base,trial:trialGroup({allyDown:4,dps:120})}).action,"rollback");
  assert.equal(compare({baseline:base,trial:trialGroup({allyDown:2,dps:120,shield:1})}).action,"rollback");
  assert.equal(compare({baseline:base,trial:trialGroup({allyDown:2,dps:120,deaths:1})}).action,"rollback");
+});
+
+test("equipment and skills are evaluated before fine-tuning stats and pets",()=>{
+  const make=(type,axis="powerMelee")=>({proposal:{type,model:{panel:{axis}}}});
+  const equip=make("equipment"),flow=make("flow"),card=make("card"),gem=make("gem"),stats=make("stats","panelEhp"),pet=make("pet","panelEhp");
+  const all=[stats,pet,gem,card,flow,equip];
+  const risk={deaths:1,revives:0,failures:0};
+  assert.equal(selectLeijiTrialFamily(all,[],risk),equip);
+  assert.equal(selectLeijiTrialFamily(all,[{type:"equipment",outcome:"rejected"}],risk),flow);
+  assert.equal(selectLeijiTrialFamily([flow,stats,pet],[],risk),flow);
+  assert.equal(selectLeijiTrialFamily([stats,pet],[],risk),stats);
+  assert.equal(selectLeijiTrialFamily(all,[{type:"pet",outcome:"accepted"},{type:"stats",outcome:"accepted"}],risk),equip);
+  assert.equal(selectLeijiTrialFamily(all,[{type:"flow",outcome:"accepted"},{type:"equipment",outcome:"accepted"}],risk),equip,"do not tune minor families while a viable major candidate remains");
+  assert.equal(selectLeijiTrialFamily([card,gem,stats,pet],[{type:"flow",outcome:"accepted"},{type:"stats",outcome:"accepted"},{type:"pet",outcome:"accepted"}],{}),card);
+  assert.equal(selectLeijiTrialFamily([stats,pet],[{type:"flow",outcome:"accepted"},{type:"stats",outcome:"accepted"},{type:"pet",outcome:"accepted"}],{}),stats);
+  assert.equal(selectLeijiTrialFamily([],[],risk),null);
+});
+test("same-family skill exploration may test equal safe native power only with five stable battles",()=>{
+  const c=candidate({type:"flow",changes:1,completeFlow:true,model:{provenance:"native-panel",ruleset:context.ruleset,context:context.context,panel:{axis:"powerMelee",gain:0,sameFamily:true,crossFocus:true,skillExploration:true,safety:{hp:0,ehp:0,dr:0}}}});
+  assert.equal(decide({candidates:[c]}).action,"propose");
+  assert.equal(decide({candidates:[c],baseline:group(context,"build-A",{deaths:1})}).action,"hold");
+  assert.equal(decide({candidates:[{...c,model:{...c.model,panel:{...c.model.panel,skillExploration:false}}}]}).action,"hold");
+  assert.equal(decide({candidates:[{...c,model:{...c.model,panel:{...c.model.panel,gain:-.001}}}]}).action,"hold");
+  assert.equal(compare().reason,"no-measurable-gain");
 });

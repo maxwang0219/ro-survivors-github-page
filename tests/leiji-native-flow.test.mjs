@@ -22,3 +22,16 @@ test('manual selected skills do not forbid a talent-only candidate; the original
  const old=f.flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect:lockedInspect});
  assert.deepEqual(old.draft.hero.talents,hero.talents);assert.deepEqual(old.draft.plan,lockedPlan);
 });
+
+test("new focus with equal native power may start a safe trial on a stable baseline",async()=>{
+ const {native,flow}=fixture();
+ native.candidates=function*(){yield {...row,stats:{...stats},talents:{rightB:5}}};
+ const opts={snapshot:inspect(hero,plan),inspect,valid:()=>true};
+ assert.equal((await flow.pick(hero,account,plan,opts)).candidate,null);
+ const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+ const r=await flow.pick(hero,account,plan,{...opts,diagnosis});
+ assert.equal(r.candidate?.proposal.model.panel.skillExploration,true);
+ assert.equal(r.candidate?.proposal.model.panel.gain,0);
+ assert.equal(r.candidate?.draft.plan.focus,"b");
+ assert.equal((await flow.pick(hero,account,plan,{...opts,diagnosis:{...diagnosis,metrics:{...diagnosis.metrics,deaths:1}}})).candidate,null);
+});

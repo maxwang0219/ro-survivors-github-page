@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {prepareLeijiTrialReceipt} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-trial.js";
 import test from "node:test";
 import {nativeLeijiProtection,nativeLeijiFlowLock,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
-import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY,LOCAL_RECOMMENDATION_KEY,LOCAL_RECOMMENDATION_MAX} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
+import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localLeijiRejected,localBrainEvidence,localLearningEvidence,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY,LOCAL_RECOMMENDATION_KEY,LOCAL_RECOMMENDATION_MAX} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
 import {settlementEffects,effectsStillCurrent,replaySettlementEffects} from "../ro-survivors-frontend-2026-12-02/settlement-effects.js";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))}};
 const account=localLeijiHash(["account",1]),ruleset="native",mode="raid",stage="abbey_03",config=localPartyConfigKey(null),environment="native-gem-env";
@@ -173,4 +173,12 @@ test("verified NPC archive keeps prior professions after more than eight context
  rows[84]={...base,at:Date.now()-8*864e5};s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows}));
  const old=localLeijiRecommendation(h,q,s);assert.equal(old.matchedContext,false);assert.equal(old.staleReason,"age");
  assert.ok(new TextEncoder().encode(s.getItem(LOCAL_RECOMMENDATION_KEY)).length<=LOCAL_RECOMMENDATION_MAX);
+});
+
+test("a confirmed winning treatment does not re-test its exact reverse in the same encounter",()=>{
+ const s=storage(),h=hero(),before=inspect(h),after=inspect(candidate(h));
+ s.setItem(LOCAL_LEARNING_KEY,JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],autonomousHistory:[{hero:h.id,account,common:before.common,before:before.build,after:after.build,candidate:"equip-b",type:"equipment",ruleset,outcome:"accepted",reason:"confirmed-improvement",at:Date.now()}]}));
+ const inverse={id:"reverse",beforeBuild:after.build,afterBuild:before.build};
+ assert.equal(localLeijiRejected(h,after,inverse,s),true);
+ assert.equal(localLeijiRejected(h,{...after,common:localLeijiHash("new encounter")},inverse,s),false);
 });
