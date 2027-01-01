@@ -4,14 +4,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {gunzipSync} from 'node:zlib';
+import {gunzipSync,inflateSync} from 'node:zlib';
 import {execFileSync} from 'node:child_process';
-import {PNG} from 'pngjs';
 import {iconAppearance,tintFrame,needsItemAppearance,appearanceKind,adaptedSheet} from '../ro-survivors-frontend-2026-12-02/standalone-paperdoll.js';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const a=path.join(root,'ro-survivors-frontend-2026-12-02/assets');
 const json=f=>JSON.parse(fs.readFileSync(path.join(a,f)));
-const png=f=>PNG.sync.read(fs.readFileSync(path.join(a,f)));
+// The lightweight Pages validation intentionally does not install npm dependencies.
+// Decode the native 8-bit non-interlaced PNG assets using only Node built-ins.
+const pngCache=new Map;
+function png(f){
+ if(pngCache.has(f))return pngCache.get(f);
+ const b=fs.readFileSync(path.join(a,f));
+ assert.equal(b.subarray(0,8).toString('hex'),'89504e470d0a1a0a',f);
+ const width=b.readUInt32BE(16),height=b.readUInt32BE(20),type=b[25],channels={0:1,2:3,3:1,4:2,6:4}[type];
+ assert.ok(b[24]===8&&b[28]===0&&channels,'unsupported PNG '+f);
+ let colors,alpha;const chunks=[];
+ for(let off=8;off+12<=b.length;){const len=b.readUInt32BE(off),tag=b.toString('ascii',off+4,off+8),data=b.subarray(off+8,off+8+len);off+=len+12;if(tag==='IDAT')chunks.push(data);else if(tag==='PLTE')colors=data;else if(tag==='tRNS')alpha=data;else if(tag==='IEND')break}
+ const raw=inflateSync(Buffer.concat(chunks)),stride=width*channels,decoded=Buffer.alloc(stride*height);
+ assert.equal(raw.length,(stride+1)*height,f);
+ const paeth=(a,b,c)=>{const p=a+b-c,aa=Math.abs(p-a),bb=Math.abs(p-b),cc=Math.abs(p-c);return aa<=bb&&aa<=cc?a:bb<=cc?b:c};
+ for(let y=0;y<height;y++){const start=y*(stride+1),filter=raw[start];assert.ok(filter<=4,f);for(let x=0;x<stride;x++){const i=y*stride+x,left=x>=channels?decoded[i-channels]:0,up=y?decoded[i-stride]:0,corner=y&&x>=channels?decoded[i-stride-channels]:0;decoded[i]=(raw[start+x+1]+(filter===1?left:filter===2?up:filter===3?Math.floor((left+up)/2):filter===4?paeth(left,up,corner):0))&255}}
+ const data=Buffer.alloc(width*height*4);
+ for(let i=0,j=0;i<decoded.length;i+=channels,j+=4){const v=decoded[i];if(type===6)decoded.copy(data,j,i,i+4);else if(type===2){decoded.copy(data,j,i,i+3);data[j+3]=255}else if(type===3){assert.ok(colors&&v*3+2<colors.length,f);colors.copy(data,j,v*3,v*3+3);data[j+3]=alpha?.[v]??255}else{data[j]=data[j+1]=data[j+2]=v;data[j+3]=type===4?decoded[i+1]:255}}
+ const result={width,height,data};pngCache.set(f,result);return result;
+}
 const m=json('manifest.json');
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const items=JSON.parse(execFileSync(process.execPath,[path.join(root,'scripts/equipment-catalog.mjs')],{encoding:'utf8'})).equipment;
