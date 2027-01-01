@@ -108,9 +108,9 @@ test("native preflight dry-run policy preserves an eligible candidate when anoth
 test("a selected NPC alternative or edited skill plan protects only skills; exact prior observations authorize an unrelated reversible trial",async()=>{
  const h=hero(),device=storage(),g=game();
  for(const [session,rec] of [[{manualSkills:true},null],[{plan:{editedSkills:true}},null],[{}, {manualPick:true}]]){
-   assert.equal(nativeLeijiFlowLock(session,rec),true);
+   assert.equal(nativeLeijiFlowLock(session,rec),false);
  }
- assert.equal(nativeLeijiFlowLock({},{}),false);
+ assert.equal(nativeLeijiFlowLock({},{}),false);assert.equal(nativeLeijiFlowLock({plan:{lockSkills:true}},{}),true);
  for(let i=0;i<5;i++)settle(h,device,100,0,{manualOverride:true});
  const lockedPlan=x=>nativeLeijiBattleSnapshot(game(),x,{...settings,flowLocked:true});
  const before=lockedPlan(h),after=lockedPlan(candidate(h));

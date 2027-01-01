@@ -15648,6 +15648,7 @@ lobby.$uP10Q=$uP10Q;
           stageCatalog:We,mobTraits:jr,gearRules, inventorySkillsFor, skillRegistry:we, advancedTalentIdsFor,
           promoted:c=>({...c,advancedJob:glastAdvancement(c)?.id}),
           hero,
+          learningAccount:verifiedTrainingUser?localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]):null,learningRuleset:flowWeaponRules.learningRuleset(),
           characters:js(),
           openCharacterInventory:()=>A3(a),
           isOwner:$wQ0Z(),
@@ -15973,12 +15974,12 @@ function trainingAnalysisPanel(host,id){
     else if(report.context?.manualOverride)state.textContent="目前主控權已交還玩家，停止自動試配。";
     else if(report.context?.locked)state.textContent="已記錄實戰，但目前配裝含無法驗證／他人保留的裝備，暫不自動試配。";
     else if(trainingTrialStatus?.id===id&&trainingTrialStatus.stage===report.context?.stage&&trainingTrialStatus.reason==="no-candidate"&&report.diagnosis?.status==="ready")state.textContent="同機體證據已滿 5/5；本輪尚無符合安全及可還原條件的候選，維持現有配裝並繼續學習。";
-    else if(last?.outcome==="released")state.textContent="六屬性試驗已因手動變更／新掛機授權停止，保留目前配點；並非已驗證接受。";
+    else if(last?.outcome==="released")state.textContent="上次試驗因手動調整或重新接管結束，保留你目前的配置，並重新學習。";
     else if(last)state.textContent=last.outcome==="accepted"?"最近一次試配：已由實戰確認保留":"最近一次試配：已自動還原，避免重複試驗";
     else if(report.diagnosis?.status==="ready")state.textContent=report.completed?"實戰證據足夠；已完成候選掃描，場次之間確認可試配方案。":"實戰證據足夠，正在確認合法候選，會在場次之間試配。";
     else state.textContent="尚未開始試配：等待足夠的同機體實戰資料。";
     body.append(state);
-    if(report.context?.flowLocked){const scopeNote=document.createElement("p");scopeNote.textContent="保留手選技能與神祈；裝備、卡片、寶石、天賦及隊伍仍可自主調整。";body.append(scopeNote);}
+    if(report.context?.flowLocked){const scopeNote=document.createElement("p");scopeNote.textContent="已明確鎖定技能組與神祈；裝備、卡片、寶石、天賦及隊伍仍可自主調整。";body.append(scopeNote);}
     const petLine=document.createElement("p"),petCount=Fo.filter(p=>!!mg(p.id)).length;petLine.textContent="寵物候選：已持有 "+petCount+" / "+Fo.length+"；"+(trial?.type==="pet"?"正在可逆試配 "+Aa(trial.restoreRef.after):trainingPetReport?.id===id?"已比較 "+trainingPetReport.compared+" 隻，"+(trainingPetReport.eligible?"有面板候選，僅未試過且可還原方案才會試配":"無可安全改善的方案，繼續掛機"):"等待同機體證據，先繼續掛機");body.append(petLine);
     if(trainingStatReport?.id===id){
       const r=trainingStatReport.report,statLine=document.createElement("p");
@@ -16294,7 +16295,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
     let pending=null;
     const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:task.generation};
     if(!existing){
-      const source=localBrainEvidence(hero,{mode:currentSnapshot.mode,stage:currentSnapshot.stage,context:currentSnapshot.context,ruleset,build:currentSnapshot.build,account,common:currentSnapshot.common,includeProtected:currentSnapshot.flowLocked===true&&!currentSnapshot.locked},localStorage)[0];
+      const source=localBrainEvidence(hero,{mode:currentSnapshot.mode,stage:currentSnapshot.stage,context:currentSnapshot.context,ruleset,build:currentSnapshot.build,account,common:currentSnapshot.common,includeProtected:!currentSnapshot.manualOverride&&!currentSnapshot.locked},localStorage)[0];
       const baseline=source?{...source,samples:source.samples.slice(-5)}:null,diagnosis=diagnoseLeijiBattlefield({context:currentSnapshot,baseline});
       // A model nomination must pass the SAME pure receipt policy used by
       // the eventual atomic transaction before replacing another candidate.
@@ -16328,7 +16329,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
     const p=pending?.proposal,candidate=p&&(["equipment","card","gem","stats","pet"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
     const adapter={inspect,prepare:(h,p)=>candidate&&p.id===candidate.id?adapt(pending):null,
       restore:(h,restoreRef)=>adapt(restoreRef?.kind==="pet"?nativePetRestore(h,Pt(),restoreRef,inspect):restoreRef?.kind==="stats"?stats.restore(h,structuredClone(Pt()),session.plan,restoreRef,{inspect}):restoreRef?.kind==="flow"?flow.restore(h,structuredClone(Pt()),session.plan,restoreRef,{snapshot:inspect(h),inspect}):provider?.restoreTrial?.(h,structuredClone(Pt()),restoreRef,nativeOptions))};
-    const result=await runLeijiNativeTrialPreflight({hero,account,storage:localStorage,permission,adapter,makeOverlay:settlementEffects,active,readCurrent:()=>st(hero.id),candidate,
+    const result=await runLeijiNativeTrialPreflight({hero,account,storage:localStorage,permission,adapter,makeOverlay:settlementEffects,active,readCurrent:()=>st(hero.id),candidate,feedback:{plan:session.plan,difficulty:probe.difficulty,team:probe.soloSquad},
       commit:async({draft,effects,validate})=>{
         const stock=draft?accounts.get(draft):Pt(),target=draft??structuredClone(hero),{__leijiTrialPlan:nextPlan,...clean}=target;
         if(!stock||!validate()||!trainingDraftSafe(hero,clean,stock))return false;
@@ -16517,13 +16518,8 @@ if(!genericHold&&!hasLocalPending(t.id,localStorage)&&isStandaloneGame()&&!en()&
  const task=trainingAuthorityFor(e,"preflight");
  if(task){const result=await runNativeLeijiMaintenance(e,task,running);if(result?.summary?.actions){t=st(e.id);flowTrace.meta.maintenance=result.summary;const m=result.summary;flowTrace.meta.note=(flowTrace.meta.note||"")+" · 自動整理：精煉 "+m.refined+" 次、寶石製作 "+m.craftAttempts+" 次（傳說 "+m.legendary+"）、鑲嵌 "+m.gemsFilled+" 顆、重複裝備出售 "+m.warehouseSold+" 件";}if(result?.ok===false&&!running())return os(e.id);if(result?.ok===false&&result.reason!=="player-control-revoked"){console.warn("LeiJi maintenance halted",result.reason);if(!t||!running())return os(e.id);if(["durable-commit-failed","native-maintenance-commit-error","state-unavailable"].includes(result.reason)){await os(e.id);return $uP7Q("雷基自動整理無法安全儲存，已停止出發。請確認存檔後重試。")}}}
 }
-if(between && trialTask?.stageChanged && !localTrialHold && isStandaloneGame() && !ce && $wQ0Z()){
-  try{
-    if(await adjustTrainingSockets({...flowWeaponRules,statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},bagBlocked,bagReady:()=>{bagChecked=true},stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,deferResolvedGemTrial:mayResolveTrainingGem(n),gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
-       isOwner:$wQ0Z(),makeOwnerItem:null,legendaryOnly:true,parseJewel:na,storage:ds,readAccount:Pt,beginLoadout:trainingSave,stats:K5,
-       cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n))){bagChecked=true;t=st(e.id)}
-    if(flowTrace.meta.syncFailed){os(e.id);return $uP7Q("配裝已儲存，但雷基偏好未同步。請檢查裝置空間。")}
-  }catch(error){os(e.id);return $uP7Q("配裝儲存中止 · "+error.message)}
+if(between&&trialTask?.stageChanged&&isStandaloneGame()&&!ce&&$wQ0Z()){
+  flowTrace.meta.note=(flowTrace.meta.note||"")+" · 使用目前實際配置作為新關卡基準，不覆蓋 NPC 預設。";
 }
 if((!bagChecked||traceError)&&isStandaloneGame()&&!ce&&!en()&&$wQ0Z()&&matchesTrainingUser(t.id)&&Jm.get(t)===Qr()){
   try{
@@ -16567,7 +16563,7 @@ if(!genericHold&&isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
       const saved=rec?.synced||rec;
       if(!manual&&!between&&(!saved?.skills||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity))edited=true;
       const tools={storage:ds,mode:isRaidStage(n)?"raid":"clear",talentsRegistry:It,activeAdvancedTalents,lineage:ao,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,flowSkills,skillRegistry:we};
-      check=prepareSkillPlan(tools,draft,p,rec,manual);
+      check=prepareSkillPlan(tools,draft,p,manual||rec?.mode!==tools.mode?null:rec,manual);
     }
     const seals=syncCharacterSkillSeals(draft,p.skills,[p.focus,p.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history,{});
     if(check?.n||seals.changed){

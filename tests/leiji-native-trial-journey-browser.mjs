@@ -13,14 +13,16 @@ const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").repl
 const protectedSlot=process.argv.includes("--protected-slot");
 const manualPick=process.argv.includes("--manual-pick");
 const manualSkills=process.argv.includes("--manual-skills");
+const lockSkills=process.argv.includes("--lock-skills");
+const realBattle=process.argv.includes("--real-battle");
 const hook=`
 window.__nativeTrialJourney={
  id:"native-trial-fixture",
  async setup(){
    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
    localStorage.removeItem("ro.device.ai-learning.v1");
-   const row=globalThis.RO_VERIFIED_LOADOUTS["lord_knight/clear"],j=LOADOUT_JOBS.find(x=>x.id==="lord_knight");
-   const hero={...OI(j.baseJob),id:this.id,name:"Isolated Native Trial",slot:0,job:j.baseJob,look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level:99,jobLevel:100,spec:1,secondarySpec:2,talents:{...row.talents},stats:{...row.attributes},inventory:[],equipped:{},cards:{},starterGiven:true};
+   const row=globalThis.RO_VERIFIED_LOADOUTS[${JSON.stringify(realBattle?"creator/raid/abbey_03":"lord_knight/clear")}],j=LOADOUT_JOBS.find(x=>x.id===${JSON.stringify(realBattle?"creator":"lord_knight")});
+   const hero={...OI(j.baseJob),id:this.id,name:"Isolated Native Trial",slot:0,job:j.baseJob,look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level:99,jobLevel:100,spec:${realBattle?0:1},secondarySpec:${realBattle?1:2},talents:{...row.talents},stats:{...row.attributes},inventory:[],equipped:{},cards:{},starterGiven:true};
    hero.advancedJob=glastAdvancement(hero)?.id;
    for(const [slot,g] of Object.entries(row.gear)){
      const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,refine:slot==="weapon"?0:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};
@@ -30,10 +32,10 @@ window.__nativeTrialJourney={
    this.baseUid=weapon.uid;this.betterUid="better-native-weapon";
    hero.inventory.push({...structuredClone(weapon),uid:this.betterUid,refine:10});
    Yo({inventory:hero.inventory,cards:{},kafra:0,dust:0,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
-   writePref("squad."+this.id,{enabled:false,count:1,stance:false,strategy:"safe",members:[]});
-   writePref("learning",true);writePref("autoSockets",true);writePref("flow."+this.id,{jobId:"lord_knight",mode:"clear"});
-   ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:"lord_knight",mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:row.skills,gearSkill:row.focus,manualPick:${manualPick},synced:{skills:row.skills,focus:row.focus,deity:row.deity}}));
-   this.plan={stage:"prontera",rounds:20,skills:row.skills.slice(),focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills}};
+   writePref("squad."+this.id,${JSON.stringify(realBattle?{enabled:true,count:5,stance:false,strategy:"raid",members:[{job:"high_priest",role:"heal",kit:"raid"},{job:"paladin",role:"tank",stance:true,kit:"raid"},{job:"sniper",role:"strike",kit:"boss"},{job:"gunslinger",role:"strike",kit:"boss"}]}:{enabled:false,count:1,stance:false,strategy:"safe",members:[]})});
+   writePref("learning",true);writePref("autoSockets",true);writePref("flow."+this.id,{jobId:j.id,mode:"clear"});
+   ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:row.skills,gearSkill:row.focus,manualPick:${manualPick},synced:{skills:row.skills,focus:row.focus,deity:row.deity}}));
+   this.plan={stage:${JSON.stringify(realBattle?"abbey_03":"prontera")},${realBattle?"raidChoice:{raid:3,pace:5},":""}rounds:20,skills:row.skills.slice(),focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
    this.session={id:this.id,round:1,plan:structuredClone(this.plan),difficulty:{...An,pace:1}};
    this.initialStock=this.stock();
    $uP0Q=true;verifiedTrainingUser="isolated-owner";
@@ -50,7 +52,17 @@ window.__nativeTrialJourney={
    const snap=W?trainingTrialSnapshot(W,Ht):null;
    return {round:W?._m7Q?.round??null,phase:auth.phase,mode:auth.mode,state:W?.state,generation:task?.generation??null,weapon:h?.equipped.weapon,base:this.baseUid,better:this.betterUid,receipt:d.autonomousTrials?.[this.id]?{status:d.autonomousTrials[this.id].status,samples:d.autonomousTrials[this.id].samples.length,confirmations:d.autonomousTrials[this.id].confirmations?.length??0,before:d.autonomousTrials[this.id].before.build,after:d.autonomousTrials[this.id].after.build}:null,
    proof:d.gemGroups?.filter(x=>x.id===this.id).map(x=>({context:x.context,build:x.build,n:x.samples.length,invalid:!!x.invalid,scoped:x.samples.filter(y=>y.accountScope&&y.commonScope).length,common:x.samples.at(-1)?.commonScope,metrics:x.samples.at(-1)&&{win:x.samples.at(-1).win,deaths:x.samples.at(-1).deaths,loot:x.samples.at(-1).loot,elapsed:x.samples.at(-1).elapsed}}))??[],
-   rollbackReserved:currentRollbackReservations().gear?.includes(this.baseUid)===true,planFails:W?._m7Q?.plan?.fails??null,snapshot:snap&&{build:snap.build,context:snap.context,common:snap.common,account:snap.account,manual:snap.manualOverride,locked:snap.locked,flowLocked:!!snap.flowLocked},analysis:report&&{completed:report.completed,status:report.status,reason:report.reason,n:report.diagnosis?.metrics?.n??0,top:report.top?.slice(0,1)},raw:raw&&{gain:raw.gain,uid:raw.row?.uid,slot:raw.row?.slot,metric:raw.metric},dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,300),stockSame:JSON.stringify(this.initialStock&&Object.fromEntries(Object.entries(this.initialStock).filter(([k])=>k!=="equipped")))===JSON.stringify(Object.fromEntries(Object.entries(this.stock()).filter(([k])=>k!=="equipped")))};
+   recommendations:(d.recommendations??[]).map(r=>({mode:r.mode,stage:r.stage,build:r.build,focus:r.focus,runs:r.confirmed.runs,wins:r.confirmed.wins,gear:r.gear.map(g=>[g.slot,g.uid,g.refine])})),rollbackReserved:currentRollbackReservations().gear?.includes(this.baseUid)===true,planFails:W?._m7Q?.plan?.fails??null,snapshot:snap&&{build:snap.build,context:snap.context,common:snap.common,account:snap.account,manual:snap.manualOverride,locked:snap.locked,flowLocked:!!snap.flowLocked},analysis:report&&{completed:report.completed,status:report.status,reason:report.reason,n:report.diagnosis?.metrics?.n??0,top:report.top?.slice(0,1)},raw:raw&&{gain:raw.gain,uid:raw.row?.uid,slot:raw.row?.slot,metric:raw.metric},dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,300),stockSame:JSON.stringify(this.initialStock&&Object.fromEntries(Object.entries(this.initialStock).filter(([k])=>k!=="equipped")))===JSON.stringify(Object.fromEntries(Object.entries(this.stock()).filter(([k])=>k!=="equipped")))};
+ },
+ async playChunk(){
+   const g=W;Es.ticker.stop();if(!g?._m7Q)return {round:null,state:null};
+   if(g.world3d?.whenReady)await g.world3d.whenReady();
+   // Advance the actual engine without rewriting HP, RNG, DPS, drops, status,
+   // skill picks, team AI or settlement. Native callbacks choose all actions.
+   let ticks=0;
+   for(;ticks<1200&&W===g&&g.state==="playing";ticks++)g.tick(.05);
+   await new Promise(r=>setTimeout(r,0));
+   return {round:g._m7Q.round,phase:leijiAuthority.snapshot().phase,state:g.state,time:g.time,kills:g.kills,dead:g.player?.dead,ticks,receipt:this.status().receipt};
  },
  async settle({dps=100,deaths=0}={}){
    const g=W;if(!g?._m7Q)throw Error("missing battle");
@@ -82,7 +94,7 @@ try{
  await page.waitForFunction(()=>window.__nativeTrialJourney&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
  const call=(method,args)=>page.evaluate(({method,args})=>window.__nativeTrialJourney[method](args),{method,args});
  const setup=await call("setup");console.log("START",JSON.stringify(setup));assert.equal(setup.round,1);assert.equal(setup.weapon,setup.base);if(protectedSlot)assert.equal(setup.snapshot.locked,false,"one protected item shall not lock all other slots");
- if(manualPick||manualSkills){assert.equal(setup.snapshot.manual,false);assert.equal(setup.snapshot.flowLocked,true);}
+ if(manualPick||manualSkills||lockSkills){assert.equal(setup.snapshot.manual,false);assert.equal(setup.snapshot.flowLocked,lockSkills);}
  const generation=setup.generation;
  const waitRound=async n=>{
   try{await page.waitForFunction(n=>window.__nativeTrialJourney.status().round===n&&window.__nativeTrialJourney.status().phase==="battle",n,{timeout:45000,polling:500})}
@@ -94,13 +106,32 @@ try{
   const s=await call("status");console.log("ANALYSIS",s.round,JSON.stringify({analysis:s.analysis,raw:s.raw,snapshot:s.snapshot}));return s;
  };
  let s=setup;
+ if(realBattle){
+   // Real engine smoke/decision journey, not a synthetic outcome fixture.
+   for(let n=1;n<=6;n++){
+     const started=Date.now();let last=null,stalls=0;
+     while(Date.now()-started<240000){
+       const r=await call("playChunk");
+       if(r.round!==n||r.phase!=="battle"&&r.state==="over")break;
+       if(!r.ticks&&last?.time===r.time)stalls++;else stalls=0;
+       if(stalls>=100)throw Error("native battle progression stalled: "+JSON.stringify(r));
+       if(!r.ticks)await page.waitForTimeout(30);
+       last=r;
+     }
+     const before=await call("status");console.log("NATIVE_ACTUAL",n,JSON.stringify({proof:before.proof,receipt:before.receipt,analysis:before.analysis,snapshot:before.snapshot,weapon:before.weapon,recommendations:before.recommendations}));
+     s=await waitRound(n+1);
+   }
+   assert.ok(s.proof.some(g=>g.scoped>0),"actual combat must produce durable scoped observations");
+   assert.deepEqual(errors,[]);
+   console.log("PASS actual engine six complete battles, no outcome injection");
+ }else{
  for(let n=1;n<=5;n++){
   const a=n===5?await waitAnalysis():await call("status");assert.equal(a.weapon,setup.base);assert.equal(a.snapshot.common,setup.snapshot.common);
   const settled=await call("settle",{dps:100});console.log("SETTLED",n,JSON.stringify(settled));
   assert.ok(settled.proof.some(g=>g.scoped>=n),"exact scoped baseline count "+n);
   s=await waitRound(n+1);
  }
- if(manualPick||manualSkills)assert.equal(s.snapshot.flowLocked,true);
+ if(manualPick||manualSkills||lockSkills)assert.equal(s.snapshot.flowLocked,lockSkills);
  assert.equal(s.weapon,setup.better,"native YV candidate must mount owned better weapon");
  assert.equal(s.receipt?.status,"trial");assert.equal(s.rollbackReserved,true);
  assert.equal(s.stockSame,true);
@@ -114,12 +145,13 @@ try{
      const t=await call("settle",{dps:120});assert.equal(t.receipt.confirmations,n-10);
      s=await waitRound(n+1);assert.equal(s.weapon,setup.better);assert.equal(s.stockSame,true);
    }
-   assert.equal(s.receipt,null);assert.equal(s.rollbackReserved,false);
+   assert.equal(s.receipt,null);assert.equal(s.rollbackReserved,false);assert.equal(s.recommendations.length,1);assert.equal(s.recommendations[0].runs,10);assert.ok(s.recommendations[0].gear.some(g=>g[0]==="weapon"&&g[1]===setup.better));
    console.log("PASS native accepted 5+5 confirmation and receipt-only finalize");
  }else{ const degraded=await call("settle",{dps:120,deaths:1});console.log("CANDIDATE DEATH",JSON.stringify(degraded));
  assert.equal(degraded.receipt?.samples,1);
- const rolled=await waitRound(7);assert.equal(rolled.weapon,setup.base);assert.equal(rolled.receipt,null);assert.equal(rolled.rollbackReserved,false);assert.equal(rolled.stockSame,true);
+ const rolled=await waitRound(7);assert.equal(rolled.weapon,setup.base);assert.equal(rolled.receipt,null);assert.equal(rolled.rollbackReserved,false);assert.equal(rolled.stockSame,true);assert.equal(rolled.recommendations.length,0);
  }
  assert.deepEqual(errors,[]);
  console.log("PASS native YV actual start and five atomic fixture baseline settlements");
+ }
 }finally{await browser?.close()}

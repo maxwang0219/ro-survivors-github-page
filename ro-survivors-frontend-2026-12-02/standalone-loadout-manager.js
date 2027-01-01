@@ -185,7 +185,7 @@ function professorAbyssPriorChoice(key,stage,rec,plan){
 const sniperBowIds=new Set([1701,1702,1704,1707,1708,1710,1711,1718,1722,1724,1734]);
 const sniperBow=(ctx,id)=>sniperBowIds.has(id)&&(!ctx.itemsRegistry?.[id]?.wtype||ctx.itemsRegistry[id].wtype==="활");
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
-import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision,localGemEvidence,localGemTrial,recordGemDecision,LOCAL_LEARNING_KEY} from "./standalone-local-learning.js";
+import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision,localGemEvidence,localGemTrial,recordGemDecision,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY} from "./standalone-local-learning.js";
 export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
   if(!trainingLearningEnabled()&&!hasLocalPending(hero.id))return false;
   return holdLocalTrial(hero,session,stage,diff,undefined,localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset);
@@ -6169,6 +6169,19 @@ export function openLoadoutManager(ctx) {
     }
   }catch{}
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
+  const recommendationFor=(target,mode)=>localLeijiRecommendation(target,{account:ctx.learningAccount,mode,stage:mode==="raid"?ctx.raidStage||savedStage:savedStage,ruleset:ctx.learningRuleset},globalThis.localStorage);
+  const recommendationPanel=(row,target)=>{
+    if(!row)return "";
+    const current=exactGemBuild(target,row.focus,row.deity)===row.build;
+    const names=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
+    return '<div class="lm-meta" style="border:1px solid #4ade80;border-radius:8px;padding:8px"><b style="color:#86efac">雷基實戰優先推薦 · '+esc(ctx.stageCatalog?.[row.stage]?.name||row.stage)+'</b><div>'+
+      (current?'已在目前角色採用':'歷史驗證配置；你已修改機體，不會覆蓋，交雷基重新驗證')+
+      '</div><div>專注 '+esc(names(row.focus))+' · 神祈 '+esc(names(row.deity))+' · '+row.confirmed.runs+' 場確認，'+row.confirmed.wins+' 場通關，死亡 '+row.confirmed.deaths+'</div>'+
+      '<details><summary>實戰驗證裝備、技能、卡片、寶石與天賦</summary><p>'+esc(row.skills.map(names).join("、"))+'</p><p>'+esc(Object.entries(row.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" / "))+'</p>'+
+      row.gear.map(g=>'<p>'+esc((SLOT_LABELS[g.slot]||g.slot)+"：+"+(g.refine||0)+" "+(ctx.gearName?.(g.itemId)||g.itemId)+" · "+g.cards.filter(Boolean).map(id=>ctx.cardName?.(id)||id).join("、")+" · "+g.jewels.filter(Boolean).map(id=>ctx.jewelName?.(id)||id).join("、"))+'</p>').join("")+
+      '<p>'+esc(Object.entries(row.talents).map(([id,n])=>id+" "+n).join("、"))+'</p><p>驗證時隊伍：'+esc(row.team.map(m=>m.job+"/"+m.role+"/"+(m.kit||"")).join("、")||"單人")+'</p></details>'+
+      '<small>原始預設僅供手動選用，未經相同實戰條件驗證的配置不會自動取代此結果。</small></div>';
+  };
   const raidSelector=()=>raids.length?'<label class="lm-meta">大型遠征關卡<select data-raid-stage style="width:100%;font-size:16px;padding:8px;color:#132643;background:white"><option value="">自動 · 保留雷基關卡</option>'+raids.map(r=>'<option value="'+esc(r.id)+'" '+(ctx.raidStage===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join("")+'</select></label>':"";
   function handSelector(choice,dual){
     return '<label class="lm-meta">特殊副本武器<select data-raid-weapon style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white">'+
@@ -6474,12 +6487,15 @@ export function openLoadoutManager(ctx) {
         const petChoices = [...petGuide.pets.map(pet=>petButton(pet)),...petGuide.budgetPets.map(pet=>petButton(pet,true))].join("")
           || `<span class="lm-badge">無法比對持有狀態，請查看攻略並於角色寵物頁手動切換</span>`;
         const learned=job.id===activeJobId?trainingEvidence(target,job.id,mode):"";
+        const verified=job.id===activeJobId?recommendationFor(target,mode):null;
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             ${m.calibration?.samples?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
             ${mode==="clear"&&target?supplyHistory(ctx,target):""}
             <h4><span>${esc(mode==="raid"&&raids.length?"特殊副本推圖流":m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(hands!=null?raidBuildText(hands===1):raidInfo || m.spec || "標準雙專精")}</div>
+            ${verified?recommendationPanel(verified,target):""}
+            ${verified?'<div class="lm-meta"><b>原始預設（手動備用）</b></div>':""}
             ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
@@ -6512,7 +6528,7 @@ export function openLoadoutManager(ctx) {
             ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
             <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
-              <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>一鍵套用</button>
+              <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>${verified?"手動套用原始預設":"一鍵套用"}</button>
               <button type="button" class="lm-btn" data-act="talents-only" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>只補天賦</button>
             </div>
           </div>

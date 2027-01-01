@@ -173,6 +173,7 @@ function It({id:t,lootView,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,sk
       <label class="lj-focus-cap">專注技能停止等級<input type="number" min="0" step="1" inputmode="numeric" data-focus-cap aria-label="專注技能停止等級"></label>
       <small>0＝無限制（上游技能沒有固定等級上限）。指定專注技能並設定數字後，達到該技能等級就優先平均強化其他已選技能；僅在原版卡池沒有其他可用選項時才採用合法備選。</small>
       <h4>Lv.20 \u795E\u7947</h4><div class="pt-wrap" data-deity></div>
+      <label><input type="checkbox" data-lock-skills> 鎖定技能組、專注技能與神祈</label><small>不勾選時，手動修改只是雷基接手的新起點；裝備、卡片、寶石、天賦及隊伍仍由雷基自主比較。</small>
       <small>\u4F9D\u672C\u5C40\u5BE6\u969B\u9078\u9805\u6311\u9078\u3002\u6307\u5B9A\u795E\u7947\u6280\u80FD\u5C1A\u672A\u7FD2\u5F97\u6642\uFF0C\u512A\u5148\u9078\u5DF2\u5F37\u5316\u6700\u591A\u7684\u53EF\u7528\u6280\u80FD\u3002</small>
       <h4>\u5BF6\u7BB1\u512A\u5148\u9053\u5177</h4><small>\u6BCF\u6B04\u53EF\u6307\u5B9A\u4E00\u4EF6\uFF0C\u518D\u9EDE\u4E00\u6B21\u53D6\u6D88\u3002\u512A\u5148\u62FF\u85E5\u6C34\u3001\u795D\u798F\u3001\u795E\u5668\uFF0C\u79D8\u85E5\u548C\u6599\u7406\u512A\u5148\u88DC\u6578\u91CF\u8F03\u5C11\u7684\u3002\u6BCF\u5C40\u6BCF\u7A2E\u6700\u591A 15 \u500B\uFF08\u542B\u9996\u6B21\u53D6\u5F97\uFF0C\u7CBE\u7149\u81F3 +14\uFF09\u3002</small><div data-targets></div><small>\u672A\u547D\u4E2D\u6642\u5148\u55AE\u6B21\u91CD\u62BD\u76F8\u540C\u6B04\u4F4D\uFF0C\u518D\u5168\u90E8\u91CD\u62BD\u3002\u91CD\u62BD\u6B21\u6578\u8207\u6280\u80FD\u5171\u7528\u3002</small><div class="pt-wrap" data-selected></div><div class="pt-wrap" data-chest></div>
       <small>\u672C\u5C40\u91D1\u5E63\u8DB3\u5920\u6642\u81EA\u52D5\u958B\u7BB1\uFF0C\u4FDD\u7559\u5DF2\u88DD\u5099\u7684\u4E0D\u540C\u9053\u5177\u3002</small>
@@ -207,9 +208,10 @@ for(const raw of Array.isArray(m.slots5)?m.slots5:[]){if(G.size>=i)break;const b
 for(const id of a)if(G.size<i&&!(sealCapacity>0&&sealed.includes(id)))G.add(id);
 let editedSkills=false;
 const preset=loadoutFor(t),raidChoices=preset?.mode==="boss"?bossFocusIds(preset.jobId):preset?.mode==="raid"?raidFocusIds(preset.jobId):[];if(preset?.mode==="raid"&&raidChoices.length&&preset.manualPick&&preset.skill&&!raidChoices.includes(preset.skill))raidChoices.push(preset.skill);
-const U=Array.isArray(m.skills)?m.skills:[],g={rounds:m.rounds,skills:[...G].sort((p,M)=>U.indexOf(p)-U.indexOf(M)),focus:m.focus,focusCap:normalizeFocusCap(m.focusCap),deity:m.deity,chest:m.chest,skipGreedyLoot:m.skipGreedyLoot!==!1,chestFavorites:Array.isArray(m.chestFavorites)?m.chestFavorites:[]};
+const U=Array.isArray(m.skills)?m.skills:[],g={rounds:m.rounds,skills:[...G].sort((p,M)=>U.indexOf(p)-U.indexOf(M)),focus:m.focus,focusCap:normalizeFocusCap(m.focusCap),lockSkills:m.lockSkills===true,deity:m.deity,chest:m.chest,skipGreedyLoot:m.skipGreedyLoot!==!1,chestFavorites:Array.isArray(m.chestFavorites)?m.chestFavorites:[]};
 const capInput=b("[data-focus-cap]");
 capInput.value=String(g.focusCap);
+const lockSkills=b("[data-lock-skills]");lockSkills.checked=g.lockSkills;lockSkills.onchange=()=>{g.lockSkills=lockSkills.checked};
 function readFocusCap(){
   const value=Number(capInput.value);
   if(capInput.value===""||!Number.isSafeInteger(value)||value<0){

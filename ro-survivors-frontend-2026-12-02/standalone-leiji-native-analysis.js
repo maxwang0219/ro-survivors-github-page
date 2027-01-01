@@ -75,7 +75,7 @@ export function createNativeLeijiAnalysis(native){
     const snapshot=structuredClone({...hero,inventory:account.inventory}),stock={inventory:snapshot.inventory,cards:structuredClone(account.cards??{}),jewels:structuredClone(account.jewels??{})};
     const build=exactGemBuild(snapshot,plan.focus,plan.deity);if(!hash16(build))return {status:'incomplete',completed:false,reason:'native-build-incomplete'};
     const ctx={mode,stage,context,common,ruleset,build,account:accountScope,generation,manualOverride,locked,flowLocked};
-    const found=hash16(accountScope)?localBrainEvidence(snapshot,{mode,stage,focus:plan.focus,deity:plan.deity,context,ruleset,build,account:accountScope,common,includeProtected:manualOverride||locked||flowLocked},native.storage)?.[0]??null:null;
+    const found=hash16(accountScope)?localBrainEvidence(snapshot,{mode,stage,focus:plan.focus,deity:plan.deity,context,ruleset,build,account:accountScope,common,includeProtected:true},native.storage)?.[0]??null:null;
     const baseline=found?{...found,samples:found.samples.slice(-5)}:null;
     const risk=baseline?.samples?.map(r=>[r.win,r.deaths,r.revives,r.allyDown,r.shield])??[];
     const signature=localLeijiHash(["scan-v1",ctx,stock.inventory,stock.cards,stock.jewels,risk]);

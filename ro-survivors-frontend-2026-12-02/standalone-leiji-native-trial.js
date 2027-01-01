@@ -18,10 +18,10 @@ export function nativeLeijiProtection(hero,reserved=new Set()){
   }
   return {locked,protection:slots.length?localLeijiHash(["protected-slots-v1",slots]):null,protectedCount:slots.length};
 }
-// NPC/hand-picked skill plans constrain only the skill treatment, not ownership
-// of the other reversible optimizations during an explicitly authorized run.
+// Picking or editing a starting plan is not a lock. Only a separately
+// selected explicit control can constrain skill experiments.
 export function nativeLeijiFlowLock(session,record){
-  return !!(session?.manualSkills||session?.plan?.editedSkills||record?.manualPick);
+  return session?.plan?.lockSkills===true;
 }
 export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked,flowLocked=false,protection=null}={}){
   if(authorized!==true||!hero?.id||!hash(account)||!nonempty(generation)||!["clear","raid"].includes(mode)||
@@ -82,7 +82,7 @@ const blocked=reason=>({ok:false,action:"hold",reason});
  * true only after the durable outbox and character commit. Failed CAS must
  * discard the overlay; no fallback direct localStorage write.
  */
-export async function runLeijiNativeTrialPreflight({hero,account,storage,permission,adapter,makeOverlay,commit,active,readCurrent,candidate}={}){
+export async function runLeijiNativeTrialPreflight({hero,account,storage,permission,adapter,makeOverlay,commit,active,readCurrent,candidate,feedback}={}){
   if(!hero?.id||!hash(account)||typeof active!=="function"||typeof adapter?.inspect!=="function"||
     typeof makeOverlay!=="function"||typeof commit!=="function"||typeof readCurrent!=="function"||!storage)return blocked("native-adapter-unavailable");
   try{
@@ -99,7 +99,7 @@ export async function runLeijiNativeTrialPreflight({hero,account,storage,permiss
     if(!existing&&(current.locked||current.manualOverride))return blocked("manual-or-locked");
     const overlay=makeOverlay(storage);
     if(!overlay||overlay===storage||typeof overlay.entries!=="function")return blocked("atomic-overlay-unavailable");
-    const options={storage:overlay,atomic:true,account,adapter,permission};
+    const options={storage:overlay,atomic:true,account,adapter,permission,feedback};
     let staged,action;
     if(existing){
       staged=clearLocalLeijiTrial(hero,options);
