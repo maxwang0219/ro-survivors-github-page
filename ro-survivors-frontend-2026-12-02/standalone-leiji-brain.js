@@ -8,7 +8,7 @@ const number=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
 const count=v=>Number.isSafeInteger(v)&&v>=0;
 const bool=v=>v===true||v===false;
 const modes=new Set(["clear","raid","boss"]);
-const types=new Set(["card","gem","equipment","flow","stats"]);
+const types=new Set(["card","gem","equipment","flow","stats","pet"]);
 const safety=["failures","deaths","revives","shield","allyDown"];
 const metrics=["dps","killsPerHour","lootPerHour","bossDps","clearTime"];
 const ready=c=>obj(c)&&text(c.context)&&text(c.ruleset)&&text(c.stage)&&modes.has(c.mode)&&
@@ -91,7 +91,8 @@ function candidateEligible(c,current){
 const nativePanelAxes=new Set(["statSkillProxy","powerMelee","powerMagic","powerRanged","powerHybrid","powerKick","atk","matk","critChance","critMult","haste","castHaste","area","damageMult","focusMod:dmg","focusMod:cd","focusMod:area","focusMod:pierce","focusMod:reach","focusMod:splashR"]);
 function rankedPanel(c,m,mode){
   const p=c.model.panel,q=p?.safety,finite=v=>typeof v==="number"&&Number.isFinite(v);
-  if(c.type==="flow"&&!(c.completeFlow===true&&p?.sameFamily===true)||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<.03||!["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005))return null;
+  if(c.type==="flow"&&!(c.completeFlow===true&&p?.sameFamily===true)||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
+  if(c.type==="pet"&&p.petVerified!==true)return null;
   if(c.type==="stats"&&(p.statVerified!==true||!["hp","ehp","dr","flee","regen","crit"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
   const survival=m.deaths>0||m.revives>0||m.allyDown>0||m.failures>0;
   if(survival&&p.axis!=="panelEhp")return null;

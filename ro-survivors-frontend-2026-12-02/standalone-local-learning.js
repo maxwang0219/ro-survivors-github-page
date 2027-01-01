@@ -338,7 +338,10 @@ export function leijiCommonEncounterContext(game,{environment,config,ruleset}={}
     // The active stage's stored profile may mirror the actual treatment.
     // Other stage profiles remain unchanged; only the current treatment is excluded.
     if(obj(policy.profiles)&&obj(policy.profiles[stage]))policy.profiles={...policy.profiles,[stage]:Object.fromEntries(Object.entries(policy.profiles[stage]).filter(([k])=>!treatmentFields.has(k)))};
-    const body=["leiji-common-v1",stage,canonicalPolicy(game.difficulty),canonicalPolicy(policy),squadKey(game),environment,config,ruleset];
+    // Pet identity and actual intimacy/accessory remain in the exact context/build.
+    // Exclude only that treatment from the common comparison; preserve artifact, perks and seals.
+    let commonEnvironment=environment;try{const env=JSON.parse(environment);if(Array.isArray(env)&&env.length===5&&Array.isArray(env[4]))commonEnvironment=JSON.stringify([env[0],env[1],null,null,env[4]])}catch{}
+    const body=["leiji-common-v1",stage,canonicalPolicy(game.difficulty),canonicalPolicy(policy),squadKey(game),commonEnvironment,config,ruleset];
     if(size(JSON.stringify(body))>32768)return null;
     return hash(body);
   }catch{return null}

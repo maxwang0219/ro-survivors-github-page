@@ -167,3 +167,11 @@ test("persisted stat receipt on new authority is released explicitly unaccepted,
  assert.equal(result.decision.action,"release");assert.equal(result.draft,null);assert.deepEqual(c.stats,before);
  assert.equal(localLeijiTrial(c,{account},s),null);assert.equal(localLeijiHistory(c,account,s)[0].outcome,"released");
 });
+test("pet treatment has exact context but a shared encounter; unrelated environment remains different",()=>{
+ const g=game(hero()),a=JSON.stringify([null,{revive:1},"garm",{intimacy:1000,acc:false},[]]),b=JSON.stringify([null,{revive:1},"incantation_samurai",{intimacy:1000,acc:false},[]]);
+ const args=environment=>({environment,config,ruleset});
+ assert.notEqual(gemEvidenceContext(g,args(a)),gemEvidenceContext(g,args(b)));
+ assert.equal(leijiCommonEncounterContext(g,args(a)),leijiCommonEncounterContext(g,args(b)));
+ assert.notEqual(leijiCommonEncounterContext(g,args(a)),leijiCommonEncounterContext(g,args(JSON.stringify([null,{revive:2},"garm",{intimacy:1000,acc:false},[]]))));
+ assert.notEqual(exactGemBuild(hero(),plan(hero()).focus,plan(hero()).deity),exactGemBuild({...hero(),pet:"garm"},plan(hero()).focus,plan(hero()).deity));
+});

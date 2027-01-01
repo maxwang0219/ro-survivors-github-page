@@ -106,3 +106,10 @@ test("exact atomic weapon pair and complete same-family flow can nominate revers
  assert.equal(decide({candidates:[candidate({type:"flow",changes:3,completeFlow:true,model})]}).action,"propose");
  assert.equal(decide({candidates:[candidate({type:"flow",changes:3,completeFlow:true,model:{...model,panel:{...model.panel,sameFamily:false}}})]}).action,"hold");
 });
+
+test("pet hypotheses require same encounter, attestation and sufficient verified gain",()=>{
+ const pet=candidate({type:"pet",model:{provenance:"native-panel",context:context.context,ruleset:context.ruleset,panel:{axis:"statSkillProxy",gain:.015,safety:{hp:0,ehp:0,dr:0},petVerified:true}}});
+ assert.equal(decide({candidates:[pet]}).action,"propose");
+ assert.equal(decide({candidates:[{...pet,model:{...pet.model,context:"other"}}]}).action,"hold");
+ assert.equal(decide({candidates:[{...pet,model:{...pet.model,panel:{...pet.model.panel,petVerified:false}}}]}).action,"hold");
+});

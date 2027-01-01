@@ -5,6 +5,7 @@ import {createLeijiAuthority} from "../standalone-leiji-authority.js";
 import {createNativeLeijiAnalysis} from "../standalone-leiji-native-analysis.js";
 import {makeNativeLeijiFlow} from "../standalone-leiji-native-flow.js";
 import {makeNativeLeijiStatProvider} from "../standalone-leiji-native-stats.js";
+import {rankNativePets,petTrialChoices} from "../standalone-pet-selection.js";
 import {legalLeijiStats} from "../standalone-leiji-stats.js";
 import {diagnoseLeijiBattlefield} from "../standalone-leiji-brain.js";
 import {makeNativeLeijiMaintenance} from "../standalone-leiji-native-maintenance.js";
@@ -15686,7 +15687,8 @@ lobby.$uP10Q=$uP10Q;
           lineage:ao,
           petCatalog:Fo,
           petName:Aa,
-          petEffects:petId=>vu(petId,1.5),
+          petEffects:petId=>vu(petId,mg(petId)?O5(mg(petId)):($n[petId]?.acc?1.5:1)),
+          rankPets:nativePetRank,
           petScore:(petId,jobId)=>U5(petId,jobId),
           readPets:Bc,
           applyPet:(target,petId)=>{
@@ -15899,6 +15901,48 @@ function nativeLeijiStatProbe(hero,plan,environment){
     return {hp:stats.maxHp,ehp:stats.maxHp/(1-stats.damageReduction),dr:stats.damageReduction,flee:stats.flee,rawDr,rawFlee,regen:Math.max(0,(stats.regen??0)+(stats.regen5??0)/5+(stats.regenPct5??0)*stats.maxHp/5),skills};
   };
 }
+
+function nativePetPanel(hero,plan){
+  const loadout=yg(hero),stats=Ia(Oc(hero)),look={promotion:hero.promotion,awakened:awakened$(hero)};
+  awakenBody$(stats,look);loadout.applyStats(stats);Q0(stats);
+  const cls=hero.promotion?_e(hero.promotion):Oc(hero);Nm(stats,awakenRank$(cls.rank,look),cls.id);
+  stats.damageReduction=Math.min(.6,stats.damageReduction);stats.flee=Math.min(.5,stats.flee);finalizeStats(stats,cls.id,loadout);stats.maxHp=Math.max(30,Math.round(stats.maxHp));
+  const w=we[plan.focus]?.create?.();if(!w?.tags?.some(t=>["physical","magic","hybrid"].includes(t)))return null;
+  const game={stats,skillMod:id=>loadout.mods[id]??sc(),sharedUpgrades:w=>({up:w.up,rank:w.rank}),buffValue:()=>0,chargeDmg:0,basicAttack:null,endless:null};
+  const mod=w.mod(game),crit=mod.hit?.final===true?0:Math.min(1,Math.max(0,critWithBonus(stats,mod.hit?.critBonus??0))),critMult=stats.critMult+(mod.hit?.critDmg??0),cd=w.finalCooldown(game),cast=w.finalCastTime(game);
+  let hpMult=1;if(w.skill?.hpCostRatio&&w.skill.damagePerHp&&w.skill.damage)hpMult+=stats.maxHp*w.skill.hpCostRatio*w.skill.damagePerHp/w.skill.damage;
+  const output=(1+mod.dmg)*stats.damageMult*(1+crit*Math.max(0,critMult-1))*hpMult/Math.max(.05,cd+Math.max(0,cast||0));
+  return {output,hp:stats.maxHp,ehp:stats.maxHp/(1-stats.damageReduction),dr:stats.damageReduction,flee:stats.flee,regen:Math.max(0,(stats.regen??0)+(stats.regen5??0)/5+(stats.regenPct5??0)*stats.maxHp/5),move:stats.speedMult};
+}
+function nativePetRank(hero,plan,mode){
+  try{
+    const owned=Ln(),mounted=new Set(Object.values(hero.equipped??{}));
+    const draft={...hero,inventory:hero.inventory.filter(i=>mounted.has(i.uid)),pvpPets:owned};
+    return rankNativePets({hero:draft,plan,mode,catalog:Fo,owned:owned.pets,probe:nativePetPanel});
+  }catch{return null}
+}
+let trainingPetReport=null;
+function nativePetTrial(hero,account,plan,snapshot,inspect,diagnosis){
+  if(diagnosis?.status!=="ready"||snapshot.manualOverride||snapshot.locked)return [];
+  const report=nativePetRank(hero,plan,snapshot.mode),rows=petTrialChoices(report,hero.pet,diagnosis.metrics,snapshot.mode),out=[];
+  trainingPetReport={id:hero.id,stage:snapshot.stage,compared:report?.rows?.length??0,eligible:rows.length};
+  for(const r of rows){
+    if(!mg(r.row.id))continue;
+    const draft={...structuredClone(hero),pet:r.row.id},after=inspect(draft);
+    if(!after||snapshot.common!==after.common||snapshot.build===after.build||after.locked||after.manualOverride)continue;
+    const restore=structuredClone(draft);restore.pet=hero.pet;
+    if(inspect(restore)?.build!==snapshot.build)continue;
+    const proposal={id:localLeijiHash(["native-pet-v1",snapshot.build,after.build]),type:"pet",changes:1,beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,model:{provenance:"native-panel",ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:r.axis,gain:r.gain,safety:r.safety,petVerified:true}}};
+    out.push({proposal,draft:{hero:draft,account:structuredClone(account)},snapshot:after,restoreRef:{kind:"pet",before:hero.pet??null,after:r.row.id},legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true});
+  }
+  return out;
+}
+function nativePetRestore(hero,account,ref,inspect){
+  if(ref?.kind!=="pet"||hero.pet!==ref.after||ref.before!=null&&!mg(ref.before))return null;
+  const draft={...structuredClone(hero),pet:ref.before??undefined},snapshot=inspect(draft);
+  return snapshot?{draft:{hero:draft,account:structuredClone(account)},snapshot,restoreRef:ref,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true}:null;
+}
+
 function nativeLeijiStatProvider(){
   return makeNativeLeijiStatProvider({rules:{min:el,max:ul,left:_r,can:bu},probe:nativeLeijiStatProbe,locks:nativeLeijiStatLocks,
     validatePlan:(h,p)=>{try{const skills=flowSkills(h);return p.skills.includes(p.focus)&&p.skills.every(id=>skills.has(id)&&!(h.sealedSkills??[]).includes(id))&&(!p.deity||skills.get(p.deity)?.deity===true)}catch{return false}}
@@ -15932,6 +15976,7 @@ function trainingAnalysisPanel(host,id){
     else if(report.diagnosis?.status==="ready")state.textContent=report.completed?"實戰證據足夠；已完成候選掃描，場次之間確認可試配方案。":"實戰證據足夠，正在確認合法候選，會在場次之間試配。";
     else state.textContent="尚未開始試配：等待足夠的同機體實戰資料。";
     body.append(state);
+    const petLine=document.createElement("p"),petCount=Fo.filter(p=>!!mg(p.id)).length;petLine.textContent="寵物候選：已持有 "+petCount+" / "+Fo.length+"；"+(trial?.type==="pet"?"正在可逆試配 "+Aa(trial.restoreRef.after):trainingPetReport?.id===id?"已比較 "+trainingPetReport.compared+" 隻，"+(trainingPetReport.eligible?"有面板候選，僅未試過且可還原方案才會試配":"無可安全改善的方案，繼續掛機"):"等待同機體證據，先繼續掛機");body.append(petLine);
     if(trainingStatReport?.id===id){
       const r=trainingStatReport.report,statLine=document.createElement("p");
       statLine.textContent="六屬性原生分析（非實戰 DPS）："+(r.primary?"主要 "+r.primary.join("/")+"；次要 "+(r.secondary?.join("/")||"無")+"；原生迴避 "+(r.caps.baseFlee*100).toFixed(1)+"%／50%；減傷 "+(r.caps.baseDR*100).toFixed(1)+"%／60%；實際有效暴擊 "+(r.caps.baseCrit==null?"不適用":(r.caps.baseCrit*100).toFixed(1)+"%")+"。":"目前未能驗證。");
@@ -15942,7 +15987,7 @@ function trainingAnalysisPanel(host,id){
     const note=document.createElement("small");note.textContent="面板候選不等同實戰結果；試配只在場次之間，需原生合法庫存與五場實戰比較。";body.append(note);
   };box.ontoggle=()=>{if(box.open)render()};render();
 }
-function revokeTrainingAuthority(){trainingStatReport=null;nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
+function revokeTrainingAuthority(){trainingStatReport=null;trainingPetReport=null;nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
 function trainingAuthorityOwner(task){return !!task&&$uP0Q&&!!verifiedTrainingUser&&task.owner===verifiedTrainingUser&&task.keys[0]===saveKey(Ir)&&task.keys[1]===saveKey(Cw)&&!cloudPlayBlocked&&matchesTrainingUser(task.context.heroId)}
 function trainingMaintenancePolicy(selected){
   if(!selected||typeof selected!=="object")return {};const a=Pt(),counts={};
@@ -15985,7 +16030,7 @@ function trainingAuthorityNext(session,prior,game){
   if(!leijiAuthority.nextRun(task.context,next,guard))return false;task.stageChanged=task.context.stageId!==next.stageId;task.context=next;task.settledWorld=null;trainingAuthoritySessions.set(session,task);return true;
 }
 function trainingDraftSafe(original,draft,account){
-  if(!original||!draft||!account||original.id!==draft.id||original.level!==draft.level||!legalLeijiStats({min:el,max:ul,left:_r},draft.level,draft.stats))return false;
+  if(!original||!draft||!account||draft.pet!=null&&!mg(draft.pet)||original.id!==draft.id||original.level!==draft.level||!legalLeijiStats({min:el,max:ul,left:_r},draft.level,draft.stats))return false;
   const base=Pt(),before=original.inventory||[],after=draft.inventory||[],map=new Map(after.map(i=>[i.uid,i])),reserved=bagBlocked(original),equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   for(const [id,list] of Object.entries(base.kafraBag?.byHero??{}))if(id!==original.id){if(!Array.isArray(list))return false;for(const uid of list)reserved.add(uid)}
   const rollback=currentRollbackReservations(original.id);for(const uid of rollback.gear)reserved.add(uid);
@@ -16019,7 +16064,7 @@ function trainingAuthorityLoadout(original,session,active,localEffects=[]){
   const task=trainingAuthorityFor(session,"preflight");if(!task)throw Error("雷基控制權已失效");
   return async(target,draft,account)=>{
     if(target!==original||!trainingDraftSafe(original,draft,account))throw Error("雷基只可使用現有合法物品，不可消耗、發放或移動鎖定裝備");
-    const statOnly=JSON.stringify(original.stats)!==JSON.stringify(draft.stats)&&["equipped","talents","inventory","cards"].every(k=>JSON.stringify(original[k])===JSON.stringify(draft[k]));const action={kind:statOnly?"stats":"equipment",heroId:original.id,runEpoch:task.context.runEpoch};
+    const statOnly=JSON.stringify(original.stats)!==JSON.stringify(draft.stats)&&["equipped","talents","inventory","cards"].every(k=>JSON.stringify(original[k])===JSON.stringify(draft[k]));const action={kind:original.pet!==draft.pet?"pet":statOnly?"stats":"equipment",heroId:original.id,runEpoch:task.context.runEpoch};
     const guard=()=>({nativeLegal:!!active()&&trainingAuthorityFor(session,"preflight")===task,safeBoundary:true,unlocked:true,owned:true,stockAvailable:true,reversible:true,irreversible:false,spend:0});
     const token=leijiAuthority.issue(task.context,action,guard);if(!token||!leijiAuthority.consume(token,task.context,action,guard))throw Error("雷基控制權已失效");
     try{return await beginLoadout(original,()=>leijiAuthority.validate(token,task.context,action,guard),localEffects)(target,draft,account)}finally{leijiAuthority.retire(token)}
@@ -16227,10 +16272,11 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
     const reserved=bagBlocked(h);
     for(const [id,list] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(list))for(const uid of list)reserved.add(uid);
     const {locked,protection}=nativeLeijiProtection(h,reserved);
-    return nativeLeijiBattleSnapshot({...probe,_m7Q:{...session,plan:p}},h,{account,generation:task.generation,mode,environment,config,ruleset,authorized:true,manualOverride:!!(session.manualSkills||session.plan.editedSkills||rec?.manualPick),locked,protection});
+    const env=JSON.parse(environment),petEnvironment=resolvedGemEnvironment(h,{artifact:env[0],perks:env[1],pet:Zn(h),seals:env[4]});
+    return nativeLeijiBattleSnapshot({...probe,_m7Q:{...session,plan:p}},h,{account,generation:task.generation,mode,environment:petEnvironment,config,ruleset,authorized:true,manualOverride:!!(session.manualSkills||session.plan.editedSkills||rec?.manualPick),locked,protection});
   };
-  const statLocks=JSON.stringify(nativeLeijiStatLocks(hero)),active=()=>current()&&trainingAuthorityFor(session,"preflight",probe.stageId)===task&&revisionHeroMatch(hero,st(hero.id))&&JSON.stringify(nativeLeijiStatLocks(hero))===statLocks,nativeOptions={snapshot:inspect(hero),inspect,game:probe,environment,config,ruleset,accountScope:account,valid:active};
-  let planChanged=false;
+  const petStock=JSON.stringify(Ln().pets),statLocks=JSON.stringify(nativeLeijiStatLocks(hero)),active=()=>JSON.stringify(Ln().pets)===petStock&&current()&&trainingAuthorityFor(session,"preflight",probe.stageId)===task&&revisionHeroMatch(hero,st(hero.id))&&JSON.stringify(nativeLeijiStatLocks(hero))===statLocks,nativeOptions={snapshot:inspect(hero),inspect,game:probe,environment,config,ruleset,accountScope:account,valid:active};
+  let planChanged=false,petChanged=false;
   try{
     const provider=trainingLeijiTrialProvider(),flow=nativeLeijiFlowProvider(probe),stats=nativeLeijiStatProvider();
     const currentSnapshot=inspect(hero);
@@ -16258,7 +16304,10 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         trainingStatReport={id:hero.id,build:currentSnapshot.build,focus:session.plan.focus,report:sc.report};
         if(sc.candidate&&!localLeijiRejected(hero,currentSnapshot,sc.candidate.proposal,localStorage))pending=sc.candidate;
       }
-      if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked&&pending?.proposal.type!=="stats"&&localStorage.getItem("leiji.plan.v1."+hero.id)){
+      if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
+        try{const choice=nativePetTrial(hero,Pt(),session.plan,currentSnapshot,inspect,diagnosis).find(p=>!localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage));if(choice)pending=choice;}catch(error){console.warn("Optional native pet evaluation skipped",error)}
+      }
+      if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked&&!["stats","pet"].includes(pending?.proposal.type)&&localStorage.getItem("leiji.plan.v1."+hero.id)){
         const panel=document.createElement("div"),stop=document.createElement("button");
         panel.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#161b2b;color:white;padding:10px;border:1px solid #646f8e;border-radius:9px";
         panel.append(document.createTextNode("雷基正在確認流派與天賦　"));stop.type="button";stop.className="inv-chip";stop.textContent="停止並交還主控";stop.onclick=()=>revokeTrainingAuthority();panel.append(stop);document.body.append(panel);
@@ -16268,9 +16317,9 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         }finally{panel.remove()}
       }
     }
-    const p=pending?.proposal,candidate=p&&(["equipment","card","gem","stats"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
+    const p=pending?.proposal,candidate=p&&(["equipment","card","gem","stats","pet"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
     const adapter={inspect,prepare:(h,p)=>candidate&&p.id===candidate.id?adapt(pending):null,
-      restore:(h,restoreRef)=>adapt(restoreRef?.kind==="stats"?stats.restore(h,structuredClone(Pt()),session.plan,restoreRef,{inspect}):restoreRef?.kind==="flow"?flow.restore(h,structuredClone(Pt()),session.plan,restoreRef,{snapshot:inspect(h),inspect}):provider?.restoreTrial?.(h,structuredClone(Pt()),restoreRef,nativeOptions))};
+      restore:(h,restoreRef)=>adapt(restoreRef?.kind==="pet"?nativePetRestore(h,Pt(),restoreRef,inspect):restoreRef?.kind==="stats"?stats.restore(h,structuredClone(Pt()),session.plan,restoreRef,{inspect}):restoreRef?.kind==="flow"?flow.restore(h,structuredClone(Pt()),session.plan,restoreRef,{snapshot:inspect(h),inspect}):provider?.restoreTrial?.(h,structuredClone(Pt()),restoreRef,nativeOptions))};
     const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:task.generation};
     const result=await runLeijiNativeTrialPreflight({hero,account,storage:localStorage,permission,adapter,makeOverlay:settlementEffects,active,readCurrent:()=>st(hero.id),candidate,
       commit:async({draft,effects,validate})=>{
@@ -16278,6 +16327,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         if(!stock||!validate()||!trainingDraftSafe(hero,clean,stock))return false;
         if(nextPlan){const row=trainingPlanEffect(hero,session.plan,nextPlan);if(!row)return false;effects=[...effects,row];}
         const committed=await trainingAuthorityLoadout(hero,session,()=>validate()&&active(),effects)(hero,clean,stock)===true;
+        if(committed&&clean.pet!==hero.pet)petChanged=true;
         if(committed&&nextPlan){
           for(const k of trainingPlanFields)delete session.plan[k];Object.assign(session.plan,nextPlan);
           session.checkedSkillTree=JSON.stringify([hero.id,hero.job,session.plan.skills,session.plan.focus,session.plan.deity]);planChanged=true;
@@ -16285,7 +16335,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         return committed;
       }});
     const changed=["start","rollback","accept","release","finalize"].includes(result.action);
-    return {...result,planChanged,skipLegacy:!!existing||changed,blockLaunch:!result.ok&&(!!existing||["cas-failed","native-preflight-error"].includes(result.reason))};
+    return {...result,planChanged,petChanged,skipLegacy:!!existing||changed,blockLaunch:!result.ok&&(!!existing||["cas-failed","native-preflight-error"].includes(result.reason))};
   }catch(error){console.warn("Native LeiJi trial preflight blocked",error);return {ok:false,skipLegacy:true,blockLaunch:true,reason:"native-preflight-error"}}
 }
 function revisionHeroMatch(a,b){const x=a&&outfitSnapshots.get(a),y=b&&outfitSnapshots.get(b);return !!x&&!!y&&a.id===b.id&&Jm.get(a)===Qr()&&Jm.get(b)===Qr()&&x.stashKey===y.stashKey&&x.heroKey===y.heroKey&&x.stash===y.stash&&x.heroes===y.heroes}
@@ -17438,20 +17488,21 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
     if(fixedMvp&&JSON.stringify(plan)!==JSON.stringify(fixedLocalMvpPlan(hero,trainingLaunch.run.bossKey))){ve("loading");await os(hero.id);return $uP7Q("固定技能測試設定已改變，請重新確認。")}
     const artifact=activeGuildArtifact(),validArtifact=localGuildArtifactRules.isGuildArtifact(artifact)?artifact:null;
     const sealCapacity=Yu(aC()??{},skillSealPerk.id),seals=savedSkillSeals(hero.sealedSkills,sealCapacity);
-    const pet=Zn(hero),environment=resolvedGemEnvironment(hero,{artifact:validArtifact,perks,pet,seals}),config=localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset=flowWeaponRules.learningRuleset();
+    let petHero=hero,pet=Zn(hero),environment=resolvedGemEnvironment(hero,{artifact:validArtifact,perks,pet,seals});const config=localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset=flowWeaponRules.learningRuleset();
     const difficulty=Sn(t,true);difficulty.pace=SOLO_SPEEDS.includes(difficulty.pace)?difficulty.pace:1;
     const bossKey=fixedMvp?trainingLaunch.run.bossKey:null;
     const balance=fixedMvp?localMvpBalance(1+(joinSquad?.gemSquad?.members?.length??0),bossKey):null;
     let context=joinSquad===false?null:fixedMvp?localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad:joinSquad?.gemSquad},{environment,config,ruleset}):gemEvidenceContext({stageId:s,difficulty,_m7Q:{plan},soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});
     if(fixedMvp&&!context){ve("loading");await os(hero.id);return $uP7Q("固定技能測試無法確認完整隊伍，請重新選擇。")}
-    let planRaw=JSON.stringify(plan);const keys=[saveKey(Ir),saveKey(Cw)],owner=verifiedTrainingUser,perkRaw=ds.getItem(xa(Mw)),sameAccount=()=>X0&&!W&&!ce&&!cloudPlayBlocked&&$uP0Q&&owner===verifiedTrainingUser&&matchesTrainingUser(hero.id)&&keys[0]===saveKey(Ir)&&keys[1]===saveKey(Cw)&&(fixedMvp||!!trainingAuthorityFor(session,"preflight",s)),current=()=>sameAccount()&&(!fixedMvp||!!localMvpLayout(s,trainingLaunch.run).runLength)&&perkRaw===ds.getItem(xa(Mw))&&JSON.stringify(session.plan)===planRaw&&config===localPartyConfigKey(readPref("squad."+hero.id,null))&&ruleset===flowWeaponRules.learningRuleset()&&environment===resolvedGemEnvironment(hero,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks,pet:Zn(hero),seals});
+    let planRaw=JSON.stringify(plan);const keys=[saveKey(Ir),saveKey(Cw)],owner=verifiedTrainingUser,perkRaw=ds.getItem(xa(Mw)),sameAccount=()=>X0&&!W&&!ce&&!cloudPlayBlocked&&$uP0Q&&owner===verifiedTrainingUser&&matchesTrainingUser(hero.id)&&keys[0]===saveKey(Ir)&&keys[1]===saveKey(Cw)&&(fixedMvp||!!trainingAuthorityFor(session,"preflight",s)),current=()=>sameAccount()&&(!fixedMvp||!!localMvpLayout(s,trainingLaunch.run).runLength)&&perkRaw===ds.getItem(xa(Mw))&&JSON.stringify(session.plan)===planRaw&&config===localPartyConfigKey(readPref("squad."+hero.id,null))&&ruleset===flowWeaponRules.learningRuleset()&&environment===resolvedGemEnvironment(petHero,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks,pet:Zn(petHero),seals});
     let generic=null;
     try{
       if(!fixedMvp&&joinSquad!==false){generic=await trainingGenericPreflight(hero,session,{stageId:s,difficulty,_m7Q:session,soloSquad:joinSquad?.gemSquad,raid:raid?{}:null},environment,config,ruleset,current);if(generic.blockLaunch)throw Error("雷基試用無法安全儲存或回復");}
       else if(!fixedMvp){const task=trainingAuthorityFor(session,"preflight",s);if(task&&localLeijiTrial(hero,{account:localLeijiHash(["account-v1",task.context.accountId,task.keys])},localStorage)){generic={skipLegacy:true};throw Error("雷基試用隊伍條件不明");}}
       const ctx={...resolvedGemTools(hero,session,trainingLaunch.trace,current,context,joinSquad===false),...(!fixedMvp?{beginLoadout:h=>trainingAuthorityLoadout(h,session,current)}:{}),localMvp:!!fixedMvp,isOwner:$wQ0Z()};
       if(generic?.skipLegacy)a=st(hero.id)??hero;else if(await adjustResolvedGem(ctx,hero,evidenceStage,difficulty,raid))a=st(hero.id);else a=hero;
-      if(generic?.planChanged){planRaw=JSON.stringify(session.plan);context=gemEvidenceContext({stageId:s,difficulty,_m7Q:session,soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});if(!context)throw Error("Native flow context invalid after commit")}
+      if(generic?.petChanged){petHero=a;pet=Zn(a);environment=resolvedGemEnvironment(a,{artifact:validArtifact,perks,pet,seals});}
+      if(generic?.planChanged||generic?.petChanged){planRaw=JSON.stringify(session.plan);context=gemEvidenceContext({stageId:s,difficulty,_m7Q:session,soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});if(!context)throw Error("Native flow context invalid after commit")}
       if(trainingLaunch.trace?.syncFailed||!current())throw Error("Resolved gem context changed during save");
       launchGem={context,environment,config,ruleset,artifact:validArtifact,perks,seals,pet,session,difficulty,sameAccount,evidenceStage,localMvp:!!fixedMvp,bossKey,run:fixedMvp?trainingLaunch.run:null,balance};
     }catch(error){console.warn("Resolved gem launch deferred",error);if(!generic?.skipLegacy&&sameAccount()&&!current())try{const fresh=st(hero.id);await adjustResolvedGem({...resolvedGemTools(fresh,session,{},sameAccount,null,true),...(!fixedMvp?{beginLoadout:h=>trainingAuthorityLoadout(h,session,sameAccount)}:{}),localMvp:!!fixedMvp,isOwner:$wQ0Z()},fresh,evidenceStage,difficulty,raid)}catch(err){console.warn("Gem rollback deferred",err)}ve("loading");if(sameAccount())await os(hero.id);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u672a\u80fd\u5b89\u5168\u5b8c\u6210\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002")}

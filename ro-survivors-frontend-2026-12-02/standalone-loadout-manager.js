@@ -133,6 +133,7 @@ export function planTalents(ctx,jobEntry,mode,target,appendOnly=false){
 
 import { skillDamageFactor, poisonDamageFactor, CHAIN_CRUSH_FINISHER } from "./standalone-skill-damage.js";
 import { LOADOUT_JOBS, LOADOUT_SOURCE } from "./standalone-loadout-data.js";
+import {PET_REFERENCE,PET_NAMES} from "./standalone-pet-selection.js";
 import {FLOW_DUAL_WEAPON_IDS} from "./cloud-profile.js";
 import "./standalone-verified-loadouts.js";
 const VERIFIED_LOADOUTS=globalThis.RO_VERIFIED_LOADOUTS;
@@ -340,7 +341,15 @@ const STAT_AFFIXES = new Set(["str", "agi", "vit", "int", "dex", "luk"]);
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPets = {}, petName = id => id, petEffects = () => [], petScore = () => 0) {
+export function recommendedPetsForMode(jobEntry, mode, petCatalog = [], ownedPets = {}, petName = id => id, petEffects = () => [], petScore = () => 0, options = {}) {
+  const recommendation=PET_REFERENCE[options.referenceKey];
+  if(recommendation){
+    const catalog=Array.isArray(petCatalog)?petCatalog:Object.values(petCatalog??{});
+    const refs=[recommendation.first,recommendation.output,recommendation.survival,recommendation.movement,recommendation.heal].filter(Boolean);
+    const ids=[...new Set(refs)];
+    const pets=ids.filter(id=>catalog.some(p=>p.id===id)).map(id=>({id,name:PET_NAMES[id]??petName(id),owned:!!ownedPets?.[id],effects:petEffects(id),reason:id===recommendation.first?"原生面板首選":id===recommendation.output?"純輸出備選":id===recommendation.survival?"續航備選":id===recommendation.heal?"團補備選":"移動冷卻備選"}));
+    return {text:pets.map(p=>p.name+"（"+p.reason+"）").join("｜"),source:"V2.17.1 全寵物各流派模型",reason:"滿親密參考；實際套用依完整機體及已擁有寵物重新排序",pets,budget:"依實際親密和飾品比較所有已擁有寵物",budgetPets:[]};
+  }
   const guide = jobEntry?.petGuide ?? {};
   const text = mode === "clear" ? guide.clear : guide.boss;
   const source = mode === "clear" ? "攻略清圖／跑圖推薦" : mode === "raid" ? "攻略打王／大型遠征推薦（同職業通用說明）" : "攻略打王推薦（同職業通用說明）";
@@ -379,12 +388,16 @@ export function applyRecommendedPet(ctx, target, petId) {
   return ctx.applyPet?.(target, petId) === true;
 }
 
-export function autoSwitchRecommendedPet(ctx, jobEntry, mode, target) {
+export function autoSwitchRecommendedPet(ctx, jobEntry, mode, target, spec=jobEntry?.modes?.[mode]) {
   if (!ctx || !jobEntry || !target || typeof ctx.applyPet !== "function") return null;
   const ownedMap = ctx.readPets?.()?.pets;
   if (!ownedMap) return null;
-  const rec = recommendedPetsForMode(jobEntry, mode, ctx.petCatalog, ownedMap, ctx.petName, ctx.petEffects, ctx.petScore);
-  const pick = rec.pets.find(p => p.owned) || rec.budgetPets.find(p => p.owned);
+  const rec = recommendedPetsForMode(jobEntry, mode, ctx.petCatalog, ownedMap, ctx.petName, ctx.petEffects, ctx.petScore,{referenceKey:typeof ctx.rankPets==="function"?petReferenceKey(ctx,jobEntry,mode,spec):null});
+  let pick;
+  if(typeof ctx.rankPets==="function"){
+    try{const r=ctx.rankPets(target,{focus:spec?.skill,skills:spec?.skillIds??[],deity:spec?.deity??spec?.skill},mode);const id=r?.chosen?.id;if(id&&ownedMap[id])pick={id,name:PET_NAMES[id]??ctx.petName(id)};}catch{}
+    if(!pick)return {switched:false,reason:"unverified"};
+  }else pick=rec.pets.find(p => p.owned) || rec.budgetPets.find(p => p.owned);
   if (!pick) return { switched: false, reason: "unowned", suggested: rec.pets[0]?.name || rec.budgetPets[0]?.name || "" };
   if (target.pet === pick.id) return { switched: false, already: true, petId: pick.id, name: pick.name };
   const previousPet = target.pet;
@@ -5404,7 +5417,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
     throw Error("通關推圖飾品卡片未完整套用，已保留原配裝。");
   if(requireOsiris(ctx)&&!ctx.preview&&!hasFixedOsiris(target))throw Error("飾品1第一孔必備俄塞里斯卡片（#4144），未能裝上，已取消換裝。");
   if(linked&&!ctx.preview)verifyKit(ctx,target,spec);
-  if(!ctx.preview)ctx.stagePet?.(target);
+  if(!ctx.preview)ctx.stagePet?.(target,spec);
   persistOutfit(ctx,target,{ ...account, jewels: stashJewels },ctx.confirmedStats);
   if(spec.verifiedGear&&!ctx.preview)cardNote+=" · "+describeVerifiedResult(target,spec);
   notifySupply(ctx,target,added,deliveredCards);
@@ -5899,8 +5912,8 @@ export function planDynamicStats(ctx, hero, job, mode, locks={}) {
   const wornIds=new Set(Object.values(hero.equipped||{}));
   const projected={...hero,inventory:hero.inventory?.filter(it=>wornIds.has(it.uid))};
   if (ctx.applyPet && ctx.readPets) {
-    const rec=recommendedPetsForMode(job,mode,ctx.petCatalog,ctx.readPets()?.pets||{},ctx.petName,ctx.petEffects,ctx.petScore);
-    const pet=[...rec.pets,...rec.budgetPets].find(p=>p.owned);
+    const rec=recommendedPetsForMode(job,mode,ctx.petCatalog,ctx.readPets()?.pets||{},ctx.petName,ctx.petEffects,ctx.petScore,{referenceKey:petReferenceKey(ctx,job,mode,spec)});
+    let pet=null;try{pet=typeof ctx.rankPets==="function"?ctx.rankPets(projected,{focus:spec.skill,skills:spec.skillIds??[],deity:spec.deity??spec.skill},mode)?.chosen:[...rec.pets,...rec.budgetPets].find(p=>p.owned)}catch{}
     if(pet) projected.pet=pet.id;
   }
   function evaluate(v) {
@@ -6454,7 +6467,7 @@ export function openLoadoutManager(ctx) {
           .map(slot=>[slot,recommendedJewelsForSlot(m,mode,slot,ctx.skillJewels)])
           .filter(([,keys])=>keys.length)
           .map(([slot,keys])=>`${SLOT_LABELS[slot]||slot}：${[...new Set(keys)].map(key=>ctx.jewelName?.(key)||key).join("、")}`);
-        const petGuide = recommendedPetsForMode(job, mode, ctx.petCatalog, ctx.readPets?.()?.pets, ctx.petName, ctx.petEffects, ctx.petScore);
+        const petGuide = recommendedPetsForMode(job, mode, ctx.petCatalog, ctx.readPets?.()?.pets, ctx.petName, ctx.petEffects, ctx.petScore,{referenceKey:petReferenceKey(ctx,job,mode,m)});
         const petButton = (pet, budget = false) => pet.owned
           ? `<button type="button" class="lm-btn" data-act="apply-pet" data-pet-id="${esc(pet.id)}" data-job="${job.id}" data-mode="${mode}" title="${budget ? "攻略平價替代" : "攻略首選"}">${budget ? "平價替代：" : "推薦："}${esc(pet.name)} · ${esc(pet.reason)}${target?.pet===pet.id?"（目前攜帶）":""}</button>`
           : `<span class="lm-badge">${esc(pet.name)}（尚未擁有）</span>`;
@@ -6717,7 +6730,7 @@ export function openLoadoutManager(ctx) {
         const prior=rememberBefore(target,job,btn.dataset.mode,null);if(!prior)return;
         const startState=analysisState(ctx,target,planForAudit(ctx,target));
         let petRes;
-        const stagePet=draft=>{petRes=autoSwitchRecommendedPet({...ctx,applyPet:(hero,id)=>{hero.pet=id;return true}},job,btn.dataset.mode,draft)};
+        const stagePet=(draft,spec)=>{petRes=autoSwitchRecommendedPet({...ctx,applyPet:(hero,id)=>{hero.pet=id;return true}},job,btn.dataset.mode,draft,spec)};
         const res = await applyBuiltInLoadout({...contextForParty(job,target,btn.dataset.mode),stagePet,includeSeals:dialog.querySelector("#lm-sync-leiji")?.checked?btn.dataset.mode:null,confirmedHands:prior.confirmedHands,confirmedStats:prior.confirmedStats,statLimits:prior.statLimits}, job, btn.dataset.mode, target);
         previousGear.set(target.id,prior);
         if (petRes?.switched && !previousPets.has(target.id)) previousPets.set(target.id, { pet: petRes.previousPet });
@@ -7261,6 +7274,12 @@ function rawRankedFlow(ctx,c,job,mode,spec,actual=false){
 // Fully equipped verified presets replace bare-skill rankings only for the
 // automatic choice. Explicit legacy options, locked weapons and manual skills
 // still take their original paths. The reference is shared with builds.html.
+function petReferenceKey(ctx,job,mode,spec){
+  if(!job?.id)return null;
+  const key=job.id+"/"+mode, stage=mode==="raid"?"/"+(ctx.raidStage||ctx.flowStage||"abyss_03"):"";
+  const selected=measuredSelection(ctx,key)?.row;if(selected){const pair=Object.entries(VERIFIED_ALTERNATIVES).find(([,r])=>r===selected)??Object.entries(VERIFIED_LOADOUTS).find(([,r])=>r===selected);if(pair)return pair[0];}
+  return key+stage+(mode==="raid"&&job.id==="assassin_cross"&&venomSpec(spec)?"/dual":"");
+}
 function verifiedReference(ctx,job,mode,spec){
   const key=job.id+"/"+mode;
   const choice=!ctx.legacyRanking&&measuredSelection(ctx,key);

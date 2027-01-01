@@ -5,7 +5,7 @@ const modes=Object.freeze({manual:"manual",npc:"npc-preparation",leiji:"leiji",p
 const phases=Object.freeze({idle:"idle",preflight:"preflight",battle:"battle",settlement:"settlement"});
 export const LEIJI_AUTHORITY_MODES=modes;
 export const LEIJI_AUTHORITY_PHASES=phases;
-const loadoutActions=new Set(["equipment","card","gem","stats","talents","skills","deity","party","seals"]);
+const loadoutActions=new Set(["equipment","card","gem","stats","talents","skills","deity","party","seals","pet"]);
 const tacticalActions=new Set(["move","target","cast","native-skill","native-choice","retreat"]);
 const maintenanceActions=new Map([["refine",new Set(["refine"])],["craft",new Set(["gem"])],["warehouse",new Set(["move","sort","sell"])]]);
 const identity=(x)=>typeof x==="string"&&x.length>0&&x.length<=160||Number.isSafeInteger(x)&&x>=0;
