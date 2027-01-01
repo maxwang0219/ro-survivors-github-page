@@ -15,8 +15,9 @@ const manualPick=process.argv.includes("--manual-pick");
 const manualSkills=process.argv.includes("--manual-skills");
 const lockSkills=process.argv.includes("--lock-skills");
 const npcFeedback=process.argv.includes("--npc-feedback");
+const realConfirm=process.argv.includes("--real-confirmation");
 const realRaid=process.argv.includes("--real-battle");
-const realKind=process.argv.includes("--real-gear")?"equipment":process.argv.includes("--real-card")?"card":process.argv.includes("--real-gem")?"gem":null;
+const realKind=realConfirm||process.argv.includes("--real-gear")?"equipment":process.argv.includes("--real-card")?"card":process.argv.includes("--real-gem")?"gem":null;
 const realBattle=realRaid||!!realKind;
 const hook=`
 window.__nativeTrialJourney={
@@ -25,9 +26,9 @@ window.__nativeTrialJourney={
    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
    localStorage.removeItem("ro.device.ai-learning.v1");
    const row=globalThis.RO_VERIFIED_LOADOUTS[${JSON.stringify(realRaid?"creator/raid/abbey_03":"lord_knight/clear")}],j=LOADOUT_JOBS.find(x=>x.id===${JSON.stringify(realRaid?"creator":"lord_knight")});
-   const hero={...OI(j.baseJob),id:this.id,name:"Isolated Native Trial",slot:0,job:j.baseJob,look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level:99,jobLevel:100,spec:${realRaid||npcFeedback?0:1},secondarySpec:${realRaid?1:2},talents:{...row.talents},stats:{...row.attributes},inventory:[],equipped:{},cards:{},starterGiven:true};
+   const hero={...OI(j.baseJob),id:this.id,name:"Isolated Native Trial",slot:0,job:j.baseJob,look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level:99,jobLevel:100,spec:${realRaid||npcFeedback||realConfirm?0:1},secondarySpec:${realRaid?1:2},talents:{...row.talents},stats:{...row.attributes},inventory:[],equipped:{},cards:{},starterGiven:true};
    hero.advancedJob=glastAdvancement(hero)?.id;
-   if(${npcFeedback})hero.talents=PE(Object.entries(hero.talents),hero.job,hero.jobLevel,Mv(hero,[hero.spec,hero.secondarySpec]));
+   if(${npcFeedback||realConfirm})hero.talents=PE(Object.entries(hero.talents),hero.job,hero.jobLevel,Mv(hero,[hero.spec,hero.secondarySpec]));
    for(const [slot,g] of Object.entries(row.gear)){
      const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,refine:slot==="weapon"&&${JSON.stringify(realKind)}!=="card"&&${JSON.stringify(realKind)}!=="gem"?0:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};
      if(${protectedSlot}&&slot==="head_top")i.safe=true;hero.inventory.push(i);hero.equipped[slot]=i.uid;
@@ -48,21 +49,21 @@ window.__nativeTrialJourney={
      }
      choices.sort((a,b)=>b.gain-a.gain);const choice=choices[0];if(!choice)throw Error("No native reversible "+socketKind+" panel candidate for fixture");
      const item=hero.inventory.find(x=>x.uid===choice.uid);item[field][choice.hole]=null;(socketKind==="card"?cards:jewels)[choice.value]=1;this.socket=choice;this.betterUid=null;
-   }else hero.inventory.push({...structuredClone(weapon),uid:this.betterUid,refine:10});
+   }else {hero.inventory.push({...structuredClone(weapon),uid:this.betterUid,refine:10});if(${realConfirm}){weapon.cards=weapon.cards.map(()=>null);weapon.jewels=weapon.jewels.map(()=>null);weapon.affixes=weapon.affixes.filter(a=>a.stat!=="skill");}}
    Yo({inventory:hero.inventory,cards,kafra:0,dust:0,materials:{},unlocks:[],jewels});sd([hero]);await outfitStorage.flush();
    writePref("squad."+this.id,${JSON.stringify(realRaid?{enabled:true,count:5,stance:false,strategy:"raid",members:[{job:"high_priest",role:"heal",kit:"raid"},{job:"paladin",role:"tank",stance:true,kit:"raid"},{job:"sniper",role:"strike",kit:"boss"},{job:"gunslinger",role:"strike",kit:"boss"}]}:{enabled:false,count:1,stance:false,strategy:"safe",members:[]})});
    writePref("learning",true);writePref("autoSockets",true);writePref("flow."+this.id,{jobId:j.id,mode:"clear"});
    ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:row.skills,gearSkill:row.focus,manualPick:${manualPick},synced:{skills:row.skills,focus:row.focus,deity:row.deity}}));
    const native=flowSkills(st(this.id)),selected=${manualSkills}?row.skills.filter(id=>native.has(id)):row.skills.slice();
    if(${manualSkills})for(const id of ["endure","hp_recovery","advanced_concentration","auto_counter"])if(selected.length<5&&native.has(id)&&!selected.includes(id))selected.push(id);
-   if(${npcFeedback}){
+   if(${npcFeedback||realConfirm}){
      const legal=[...new Set([...native].filter(([id,v])=>v.starting).map(([id])=>id).concat([row.focus,row.deity],row.skills.filter(k=>native.has(k))))].slice(0,5);
      if(!legal.every(k=>native.has(k))||!legal.includes(row.focus)||!legal.includes(row.deity))throw Error("fixture focus not legal in native tree");
      for(const k of native.keys())if(legal.length<5&&!legal.includes(k))legal.push(k);
      selected.splice(0,selected.length,...legal);
      ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:selected,gearSkill:row.focus,manualPick:true,synced:{skills:selected,focus:row.focus,deity:row.deity}}));
    }
-   this.plan={stage:${JSON.stringify(realRaid?"abbey_03":"prontera")},${realRaid?"raidChoice:{raid:3,pace:5},":""}rounds:${realBattle?30:20},skills:selected,focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
+   this.plan={stage:${JSON.stringify(realRaid?"abbey_03":"prontera")},${realRaid?"raidChoice:{raid:3,pace:5},":""}rounds:${realConfirm?45:realBattle?30:20},skills:selected,focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
    if(${npcFeedback})ds.setItem("leiji.plan.v1."+this.id,JSON.stringify(this.plan));
    this.session={id:this.id,round:1,plan:structuredClone(this.plan),difficulty:{...An,pace:1}};
    this.initialStock=this.stock();
@@ -151,7 +152,7 @@ try{
  let s=setup;
  if(realBattle){
    // Real engine smoke/decision journey, not a synthetic outcome fixture.
-   const actual=[];let sawTrial=false,sawFeedback=false,sawExpected=false;const count=realRaid?20:12;
+   const actual=[];let sawTrial=false,sawFeedback=false,sawExpected=false;const count=realConfirm?30:realRaid?20:12;
    for(let n=1;n<=count;n++){
      const started=Date.now();let last=null,stalls=0;
      while(Date.now()-started<240000){
@@ -169,6 +170,7 @@ try{
    assert.ok(s.proof.some(g=>g.scoped>=5),"actual combat must produce five comparable durable scoped observations");
    assert.equal(actual.filter(Boolean).length,count);assert.equal(new Set(actual.map(r=>r.at)).size,count);assert.ok(sawTrial,"actual battle learner must stage at least one eligible native reversible trial");
    if(realKind)assert.ok(sawExpected,"actual combat did not exercise "+realKind);
+   if(realConfirm)console.log("REAL FEEDBACK RESULT",JSON.stringify({confirmed:sawFeedback,finalRecommendations:s.recommendations}));
    console.log("NATIVE_ACTUAL_SUMMARY",JSON.stringify({runs:actual.length,wins:actual.filter(r=>r?.win).length,deaths:actual.reduce((n,r)=>n+(r?.deaths??0),0),teamDown:actual.reduce((n,r)=>n+(r?.allyDown??0),0),realKind,sawExpected,sawTrial,sawFeedback,finalTeam:s.team,finalReceipt:s.receipt}));
    assert.deepEqual(errors,[]);
    console.log("PASS actual engine "+count+" complete battles, "+(realKind||"raid")+" trial, no outcome injection");
