@@ -8,6 +8,7 @@ import {makeNativeLeijiStatProvider} from "../standalone-leiji-native-stats.js";
 import {rankNativePets,petTrialChoices} from "../standalone-pet-selection.js";
 import {legalLeijiStats} from "../standalone-leiji-stats.js";
 import {diagnoseLeijiBattlefield} from "../standalone-leiji-brain.js";
+import {prepareLeijiTrialReceipt} from "../standalone-leiji-trial.js";
 import {makeNativeLeijiMaintenance} from "../standalone-leiji-native-maintenance.js";
 import {leijiRollbackReservations} from "../standalone-leiji-reservations.js";
 import {nativeLeijiProtection,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../standalone-leiji-native-trial.js";
@@ -15921,7 +15922,7 @@ function nativePetRank(hero,plan,mode){
     return rankNativePets({hero:draft,plan,mode,catalog:Fo,owned:owned.pets,probe:nativePetPanel});
   }catch{return null}
 }
-let trainingPetReport=null;
+let trainingPetReport=null,trainingTrialStatus=null;
 function nativePetTrial(hero,account,plan,snapshot,inspect,diagnosis){
   if(diagnosis?.status!=="ready"||snapshot.manualOverride||snapshot.locked)return [];
   const report=nativePetRank(hero,plan,snapshot.mode),rows=petTrialChoices(report,hero.pet,diagnosis.metrics,snapshot.mode),out=[];
@@ -15971,6 +15972,7 @@ function trainingAnalysisPanel(host,id){
     if(trial)state.textContent=trial.status==="accepted"?"試配初步通過，持續確認 "+(trial.confirmations?.length??0)+"/5":"正在驗證候選配置 "+trial.samples.length+"/5";
     else if(report.context?.manualOverride)state.textContent="已記錄實戰，但手動指定的技能／流派受到保護，暫不自動試配。";
     else if(report.context?.locked)state.textContent="已記錄實戰，但目前配裝含無法驗證／他人保留的裝備，暫不自動試配。";
+    else if(trainingTrialStatus?.id===id&&trainingTrialStatus.stage===report.context?.stage&&trainingTrialStatus.reason==="no-candidate"&&report.diagnosis?.status==="ready")state.textContent="同機體證據已滿 5/5；本輪尚無符合安全及可還原條件的候選，維持現有配裝並繼續學習。";
     else if(last?.outcome==="released")state.textContent="六屬性試驗已因手動變更／新掛機授權停止，保留目前配點；並非已驗證接受。";
     else if(last)state.textContent=last.outcome==="accepted"?"最近一次試配：已由實戰確認保留":"最近一次試配：已自動還原，避免重複試驗";
     else if(report.diagnosis?.status==="ready")state.textContent=report.completed?"實戰證據足夠；已完成候選掃描，場次之間確認可試配方案。":"實戰證據足夠，正在確認合法候選，會在場次之間試配。";
@@ -15987,7 +15989,7 @@ function trainingAnalysisPanel(host,id){
     const note=document.createElement("small");note.textContent="面板候選不等同實戰結果；試配只在場次之間，需原生合法庫存與五場實戰比較。";body.append(note);
   };box.ontoggle=()=>{if(box.open)render()};render();
 }
-function revokeTrainingAuthority(){trainingStatReport=null;trainingPetReport=null;nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
+function revokeTrainingAuthority(){trainingStatReport=null;trainingPetReport=null;trainingTrialStatus=null;nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
 function trainingAuthorityOwner(task){return !!task&&$uP0Q&&!!verifiedTrainingUser&&task.owner===verifiedTrainingUser&&task.keys[0]===saveKey(Ir)&&task.keys[1]===saveKey(Cw)&&!cloudPlayBlocked&&matchesTrainingUser(task.context.heroId)}
 function trainingMaintenancePolicy(selected){
   if(!selected||typeof selected!=="object")return {};const a=Pt(),counts={};
@@ -16291,21 +16293,28 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       return {draft,snapshot,restoreRef:r.restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true};
     };
     let pending=null;
+    const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:task.generation};
     if(!existing){
-      const choices=provider?.candidates?.()??[provider?.candidate?.()].filter(Boolean);
-      for(const raw of choices){if(!active())break;const p=provider.prepareTrial(raw,structuredClone(hero),structuredClone(Pt()),nativeOptions);if(p&&!localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage)){pending=p;break}}
       const source=localBrainEvidence(hero,{mode:currentSnapshot.mode,stage:currentSnapshot.stage,context:currentSnapshot.context,ruleset,build:currentSnapshot.build,account,common:currentSnapshot.common},localStorage)[0];
       const baseline=source?{...source,samples:source.samples.slice(-5)}:null,diagnosis=diagnoseLeijiBattlefield({context:currentSnapshot,baseline});
+      // A model nomination must pass the SAME pure receipt policy used by
+      // the eventual atomic transaction before replacing another candidate.
+      // This is a dry-run only: no storage, gear or permissions are changed.
+      const eligible=p=>!!p&&!localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage)&&!!prepareLeijiTrialReceipt({proposal:p.proposal,before:currentSnapshot,after:p.snapshot,baseline,restoreRef:p.restoreRef,permission,token:"0000000000000000",now:1});
+      if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
+        const choices=provider?.candidates?.()??[provider?.candidate?.()].filter(Boolean);
+        for(const raw of choices){if(!active())break;const p=provider.prepareTrial(raw,structuredClone(hero),structuredClone(Pt()),nativeOptions);if(eligible(p)){pending=p;break}}
+      }
       // A full current-kit flow must have a complete native legal plan, a
       // measured panel hypothesis, same selected user controls, and durable
       // plan storage. No estimated combat superiority is asserted.
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
         const sc=stats.pick(hero,structuredClone(Pt()),session.plan,{snapshot:currentSnapshot,inspect,baseline,environment});
         trainingStatReport={id:hero.id,build:currentSnapshot.build,focus:session.plan.focus,report:sc.report};
-        if(sc.candidate&&!localLeijiRejected(hero,currentSnapshot,sc.candidate.proposal,localStorage))pending=sc.candidate;
+        if(eligible(sc.candidate))pending=sc.candidate;
       }
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
-        try{const choice=nativePetTrial(hero,Pt(),session.plan,currentSnapshot,inspect,diagnosis).find(p=>!localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage));if(choice)pending=choice;}catch(error){console.warn("Optional native pet evaluation skipped",error)}
+        try{const choice=nativePetTrial(hero,Pt(),session.plan,currentSnapshot,inspect,diagnosis).find(eligible);if(choice)pending=choice;}catch(error){console.warn("Optional native pet evaluation skipped",error)}
       }
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked&&!["stats","pet"].includes(pending?.proposal.type)&&localStorage.getItem("leiji.plan.v1."+hero.id)){
         const panel=document.createElement("div"),stop=document.createElement("button");
@@ -16313,14 +16322,13 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         panel.append(document.createTextNode("雷基正在確認流派與天賦　"));stop.type="button";stop.className="inv-chip";stop.textContent="停止並交還主控";stop.onclick=()=>revokeTrainingAuthority();panel.append(stop);document.body.append(panel);
         try{const p=await flow.pick(hero,structuredClone(Pt()),session.plan,{snapshot:currentSnapshot,inspect,diagnosis,locks:{flow:currentSnapshot.manualOverride,talents:currentSnapshot.locked},allowedProposal:p=>!localLeijiRejected(hero,currentSnapshot,p,localStorage),valid:active,yieldTask:()=>new Promise(r=>setTimeout(r,12))});
           const candidate=p.candidate;
-          if(candidate&&trainingDraftSafe(hero,candidate.draft.hero,candidate.draft.account)&&trainingPlanEffect(hero,session.plan,candidate.draft.plan)&&(!pending||candidate.proposal.model.panel.gain>pending.proposal.model.panel.gain))pending=candidate;
+          if(eligible(candidate)&&trainingDraftSafe(hero,candidate.draft.hero,candidate.draft.account)&&trainingPlanEffect(hero,session.plan,candidate.draft.plan)&&(!pending||candidate.proposal.model.panel.gain>pending.proposal.model.panel.gain))pending=candidate;
         }finally{panel.remove()}
       }
     }
     const p=pending?.proposal,candidate=p&&(["equipment","card","gem","stats","pet"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
     const adapter={inspect,prepare:(h,p)=>candidate&&p.id===candidate.id?adapt(pending):null,
       restore:(h,restoreRef)=>adapt(restoreRef?.kind==="pet"?nativePetRestore(h,Pt(),restoreRef,inspect):restoreRef?.kind==="stats"?stats.restore(h,structuredClone(Pt()),session.plan,restoreRef,{inspect}):restoreRef?.kind==="flow"?flow.restore(h,structuredClone(Pt()),session.plan,restoreRef,{snapshot:inspect(h),inspect}):provider?.restoreTrial?.(h,structuredClone(Pt()),restoreRef,nativeOptions))};
-    const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:task.generation};
     const result=await runLeijiNativeTrialPreflight({hero,account,storage:localStorage,permission,adapter,makeOverlay:settlementEffects,active,readCurrent:()=>st(hero.id),candidate,
       commit:async({draft,effects,validate})=>{
         const stock=draft?accounts.get(draft):Pt(),target=draft??structuredClone(hero),{__leijiTrialPlan:nextPlan,...clean}=target;
@@ -16334,6 +16342,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         }
         return committed;
       }});
+    trainingTrialStatus={id:hero.id,stage:probe.stageId,reason:result.reason,action:result.action};
     const changed=["start","rollback","accept","release","finalize"].includes(result.action);
     return {...result,planChanged,petChanged,skipLegacy:!!existing||changed,blockLaunch:!result.ok&&(!!existing||["cas-failed","native-preflight-error"].includes(result.reason))};
   }catch(error){console.warn("Native LeiJi trial preflight blocked",error);return {ok:false,skipLegacy:true,blockLaunch:true,reason:"native-preflight-error"}}
