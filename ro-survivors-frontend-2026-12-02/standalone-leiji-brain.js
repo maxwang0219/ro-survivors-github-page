@@ -94,7 +94,8 @@ function rankedPanel(c,m,mode){
   if(c.type==="flow"&&!(c.completeFlow===true&&p?.sameFamily===true)||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
   if(c.type==="pet"&&p.petVerified!==true)return null;
   if(c.type==="stats"&&(p.statVerified!==true||!["hp","ehp","dr","flee","regen","crit"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
-  const survival=m.deaths>0||m.revives>0||m.allyDown>0||m.failures>0;
+  // Team downs (or shield misses) alone are not evidence of the player\u0027s own survival deficit. Test a safety-preserving offensive hypothesis; actual trial comparison still rejects worse team or shield outcomes.
+  const survival=m.deaths>0||m.revives>0||m.failures>0;
   if(survival&&p.axis!=="panelEhp")return null;
   if(!survival&&!nativePanelAxes.has(p.axis))return null;
   return {priority:[Math.min(1,p.gain)],score:0};
