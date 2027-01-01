@@ -1809,7 +1809,7 @@ function teamSafety(rows){
   return [rows.filter(r=>!r.win).length,sum("deaths"),sum("revives"),sum("shieldMiss"),sum("allyDown")];
 }
 function restoreSaferTeam(cfg,job,mode,batch,history){
-  if(batch.length!==5||!batch.every(completeTeamSafety)||cfg.autoJob===false||cfg.autoRole===false||cfg.autoTank===false||
+  if(batch.length!==5||!batch.every(r=>completeTeamSafety(r)&&teamKitKey(r.kitLog)===currentTeamKitKey(cfg,mode))||cfg.autoJob===false||cfg.autoRole===false||cfg.autoTank===false||
     cfg.members.slice(0,cfg.count-1).some((m,i)=>cfg.locks?.[i]||m.manualKit))return false;
   const skills=r=>Array.isArray(r.activeSkills)&&r.activeSkills.length?[...r.activeSkills].sort().join(","):"";
   const control=skills(batch[0]),distance=batch[0].distance;
