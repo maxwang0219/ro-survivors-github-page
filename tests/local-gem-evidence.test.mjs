@@ -191,7 +191,7 @@ test("atomic ordinary native proof has unique settlement IDs and excludes old/di
  assert.equal(proof.samples[0].elapsed,120);assert.equal(proof.samples[0].loot,2);assert.equal(proof.samples[0].lootUnit,"retained-t4");
  assert.equal(proof.samples[0].shieldSeen,3);
  assert.equal(diagnoseLeijiBattlefield({context:proof,baseline:proof}).status,"ready");
- assert.equal(localGemEvidence(h,scope(),s)[0].samples.length,6);
+ assert.equal(localGemEvidence(h,scope(),s)[0].samples.length,10); // two five-run diagnostic blocks; only five atomic rows constitute proof
  assert.equal(localLearningSummary(h.id,s).groups[0].n,5);
  assert.deepEqual(localBrainEvidence(h,{...opts,ruleset:"wrong"},s),[]);
  const exported=JSON.stringify(localLearningEvidence(h.id,s));
