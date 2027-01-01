@@ -138,6 +138,7 @@ test("equipment and skills are evaluated before fine-tuning stats and pets",()=>
   assert.equal(selectLeijiTrialFamily([flow,stats,pet],[],risk),flow);
   assert.equal(selectLeijiTrialFamily([stats,pet],[],risk),stats);
   assert.equal(selectLeijiTrialFamily(all,[{type:"pet",outcome:"accepted"},{type:"stats",outcome:"accepted"}],risk),equip);
+  assert.equal(selectLeijiTrialFamily(all,[{type:"flow",outcome:"accepted"},{type:"equipment",outcome:"accepted"}],risk),equip,"do not tune minor families while a viable major candidate remains");
   assert.equal(selectLeijiTrialFamily([card,gem,stats,pet],[{type:"flow",outcome:"accepted"},{type:"stats",outcome:"accepted"},{type:"pet",outcome:"accepted"}],{}),card);
   assert.equal(selectLeijiTrialFamily([stats,pet],[{type:"flow",outcome:"accepted"},{type:"stats",outcome:"accepted"},{type:"pet",outcome:"accepted"}],{}),stats);
   assert.equal(selectLeijiTrialFamily([],[],risk),null);
