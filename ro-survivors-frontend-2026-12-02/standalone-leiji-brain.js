@@ -81,7 +81,7 @@ export function diagnoseLeijiBattlefield({context,baseline}={}){
 function modelGain(c,key){const v=c?.model?.gain?.[key];return typeof v==="number"&&Number.isFinite(v)?v:null}
 function candidateEligible(c,current){
   return obj(c)&&text(c.id)&&types.has(c.type)&&text(c.beforeBuild)&&text(c.afterBuild)&&
-    c.beforeBuild!==c.afterBuild&&sameBuild(current?.build,c.beforeBuild)&&
+    (c.beforeBuild!==c.afterBuild||c.type==="flow"&&c.beforeContext===current?.context&&text(c.afterContext)&&c.beforeContext!==c.afterContext)&&sameBuild(current?.build,c.beforeBuild)&&
     c.legal===true&&c.owned===true&&c.unlocked===true&&c.noSpend===true&&c.atomicRestore===true&&
     c.manualProtected===false&&["native-model","native-panel"].includes(c.model?.provenance)&&text(c.model.ruleset)&&
     Number.isSafeInteger(c.changes)&&c.changes>0&&(c.type==="flow"?c.completeFlow===true:c.changes===1||c.type==="equipment"&&c.atomicPair===true&&c.changes===2&&Array.isArray(c.slots)&&JSON.stringify([...c.slots].sort())===JSON.stringify(["shield","weapon"]));
@@ -91,7 +91,7 @@ function candidateEligible(c,current){
 const nativePanelAxes=new Set(["statSkillProxy","powerMelee","powerMagic","powerRanged","powerHybrid","powerKick","atk","matk","critChance","critMult","haste","castHaste","area","damageMult","focusMod:dmg","focusMod:cd","focusMod:area","focusMod:pierce","focusMod:reach","focusMod:splashR"]);
 function rankedPanel(c,m,mode){
   const p=c.model.panel,q=p?.safety,finite=v=>typeof v==="number"&&Number.isFinite(v);
-  const skillExploration=c.type==="flow"&&p?.crossFocus===true&&p?.skillExploration===true&&m.failures===0&&m.deaths===0&&m.revives===0&&m.shield===0;
+  const skillExploration=c.type==="flow"&&(p?.crossFocus===true||p?.crossModule===true||p?.namedComparison===true&&p?.completeOwnedKit===true)&&p?.skillExploration===true&&m.failures===0&&m.deaths===0&&m.revives===0&&m.shield===0;
   const crossFamilySafe=skillExploration&&c.completeFlow===true&&p?.crossFamilySafe===true&&p?.sameFamily===false&&p.axis==="skillExploration"&&p.gain===0;
   if(c.type==="flow"&&!(c.completeFlow===true&&(p?.sameFamily===true||crossFamilySafe))||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(skillExploration?0:c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
   if(c.type==="pet"&&p.petVerified!==true)return null;
@@ -99,7 +99,7 @@ function rankedPanel(c,m,mode){
   // Team downs (or shield misses) alone are not evidence of the player\u0027s own survival deficit. Test a safety-preserving offensive hypothesis; actual trial comparison still rejects worse team or shield outcomes.
   const survival=m.deaths>0||m.revives>0||m.failures>0;
   if(survival&&p.axis!=="panelEhp"&&(!nativePanelAxes.has(p.axis)||!["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
-  if(!survival&&!nativePanelAxes.has(p.axis)&&!crossFamilySafe)return null;
+  if(!survival&&!nativePanelAxes.has(p.axis)&&!crossFamilySafe&&!(skillExploration&&p.completeOwnedKit===true&&p.axis==="skillExploration"&&p.gain===0))return null;
   return {priority:survival?[Number(p.axis==="panelEhp"),Math.min(1,p.gain)]:[Math.min(1,p.gain)],score:0};
 }
 function ranked(c,m,mode){
@@ -134,7 +134,7 @@ function authorised(permission,current){
 // include all other conditions and keep complete exact before/after hashes.
 function receiptValid(r){
   return obj(r)&&ready(r)&&text(r.token)&&text(r.candidateId)&&text(r.beforeBuild)&&text(r.afterBuild)&&
-    r.beforeBuild!==r.afterBuild&&text(r.generation)&&text(r.anchor)&&r.atomicRestore===true;
+    (r.beforeBuild!==r.afterBuild||r.type==="flow"&&text(r.beforeContext)&&text(r.afterContext)&&r.beforeContext!==r.afterContext)&&text(r.generation)&&text(r.anchor)&&r.atomicRestore===true;
 }
 const result=(action,reason,extra={})=>({action,reason,...extra});
 function relative(a,b,low=false){

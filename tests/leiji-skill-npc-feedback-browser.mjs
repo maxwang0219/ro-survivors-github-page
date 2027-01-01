@@ -68,7 +68,7 @@ window.__nativeTrialJourney={
    const row=localLeijiRecommendation(st(this.id),{account:scope,mode:"clear",stage:"prontera",ruleset:flowWeaponRules.learningRuleset(),difficulty:0,teamConfig:localPartyConfigKey(readPref("squad."+this.id,null))},localStorage);
    await os(this.id);Es.ticker.start();if(ce?.world3d?.whenReady)await ce.world3d.whenReady();
    $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();
-   return {learned:row?.focus,matched:row?.matchedContext,restored:this.initialPlan.focus};
+   return {learned:row?.focus,learnedSkills:row?.skills,matched:row?.matchedContext,restored:this.initialPlan.focus,restoredSkills:this.initialPlan.skills};
  },
  townDebug(){return {ce:!!ce,npcs:ce?.npcs?.map(n=>n.id),owner:$wQ0Z(),auth:leijiAuthority.snapshot().mode,dialog:document.querySelector("dialog[open]")?.className,body:document.body.className}},
  launchNpc(){const n=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!n)return false;n.onTalk();return !!document.querySelector(".lm-dialog[open]")},
@@ -123,7 +123,7 @@ try{
  assert.notDeepEqual(treatment(s.sessionPlan),treatment(setup.initialPlan),"actual selected flow treatment changed");
  assert.equal(s.savedPlan.rounds,setup.initialPlan.rounds);assert.equal(s.savedPlan.strategy,setup.initialPlan.strategy);
 
- const winner=structuredClone(s.sessionPlan);assert.notEqual(winner.focus,setup.initialPlan.focus,"new focus, not just new stats");
+ const winner=structuredClone(s.sessionPlan);assert.notDeepEqual(treatment(winner),treatment(setup.initialPlan),"different skill module, not just new stats");
  for(let n=6;n<=15;n++){
    const d=await call("settle",{dps:180});assert.ok(d.receipt||n===15);
    s=await waitRound(n+1);
@@ -135,14 +135,14 @@ try{
  assert.deepEqual(row.skills,winner.skills);assert.deepEqual(row.talents,s.talents);assert.deepEqual(row.stats,s.stats);
  assert.equal(row.confirmed.runs,10);assert.equal(row.gear.length,Object.keys(s.equipped).length);
  assert(row.gear.every(g=>Array.isArray(g.affixes)&&Array.isArray(g.cards)&&Array.isArray(g.jewels)));
- const restored=await call("manualNpc");console.log("NPC FEEDBACK",JSON.stringify(restored));assert.equal(restored.matched,true);assert.equal(restored.learned,winner.focus);assert.notEqual(restored.restored,winner.focus);
+ const restored=await call("manualNpc");console.log("NPC FEEDBACK",JSON.stringify(restored));assert.equal(restored.matched,true);assert.equal(restored.learned,winner.focus);assert.notDeepEqual(restored.restoredSkills,winner.skills);assert.deepEqual(restored.learnedSkills,winner.skills);
  const settlement=page.locator(".pt-modal[open]");if(await settlement.count())await settlement.getByRole("button",{name:"關閉",exact:true}).click();
  try{await page.waitForFunction(()=>window.__nativeTrialJourney.launchNpc(),undefined,{timeout:30000,polling:500})}catch(e){console.error("NPC OPEN DEBUG",JSON.stringify(await call("townDebug")));throw e}
  const primary=page.locator('.lm-dialog [data-act="apply-learned"][data-mode="clear"]');
  await primary.waitFor({timeout:20000});
  const before=await call("manualMount");assert.equal(before.auth,"manual");
  page.on("dialog",d=>d.accept());await primary.click();
- try{await page.waitForFunction(f=>window.__nativeTrialJourney.manualMount().plan?.focus===f,winner.focus,{timeout:15000})}catch(e){console.error("NPC APPLY DEBUG",await page.locator("#lm-status").innerText().catch(()=>""));throw e}
+ try{await page.waitForFunction(p=>{const act=window.__nativeTrialJourney.manualMount().plan;return act?.focus===p.focus&&JSON.stringify(act.skills)===JSON.stringify(p.skills)},winner,{timeout:15000})}catch(e){console.error("NPC APPLY DEBUG",await page.locator("#lm-status").innerText().catch(()=>""));throw e}
  const applied=await call("manualMount");assert.deepEqual(applied.plan.skills,row.skills);assert.equal(applied.plan.deity,row.deity);assert.deepEqual(applied.talents,row.talents);assert.deepEqual(applied.stats,row.stats);assert.deepEqual(applied.equipped,s.equipped);assert.equal(applied.auth,"manual");
  assert.deepEqual({...before.stock,equipped:applied.stock.equipped},applied.stock);
  console.log("PASS new focus/skills/talents and complete owned gear archived after five trial plus five confirmation settlements, native NPC preferred and reapplied them");

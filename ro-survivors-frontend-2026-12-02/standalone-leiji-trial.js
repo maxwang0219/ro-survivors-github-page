@@ -27,6 +27,7 @@ const copySnap=s=>Object.fromEntries(snapKeys.filter(k=>s[k]!==undefined).map(k=
 export const sameLeijiEncounter=(a,b)=>validLeijiSnapshot(a)&&validLeijiSnapshot(b)&&encounterKeys.every(k=>a[k]===b[k]);
 export const sameLeijiSnapshot=(a,b)=>sameLeijiEncounter(a,b)&&["build","context","anchor","locked","manualOverride"].every(k=>a[k]===b[k])&&!!a.flowLocked===!!b.flowLocked;
 const safeSnapshot=s=>s.locked===false&&s.manualOverride===false;
+const differentTreatment=(before,after,type)=>before.build!==after.build||type==="flow"&&before.context!==after.context;
 const allowedFlow=(before,after,type)=>!!before.flowLocked===!!after.flowLocked&&(!before.flowLocked||type!=="flow"||before.context===after.context);
 function context(s){return {context:s.common,ruleset:s.ruleset,mode:s.mode,stage:s.stage,bossKey:s.bossKey,build:s.build}}
 function group(s,samples=[]){return {...context(s),provenance:"native-exact",invalid:false,samples}}
@@ -46,7 +47,7 @@ function validReceiptSample(r){
 }
 export function validLeijiTrialReceipt(t){
   try{return obj(t)&&hash(t.token)&&str(t.candidateId)&&types.has(t.type)&&["trial","accepted","invalid"].includes(t.status)&&
-    validLeijiSnapshot(t.before)&&validLeijiSnapshot(t.after)&&sameLeijiEncounter(t.before,t.after)&&safeSnapshot(t.before)&&safeSnapshot(t.after)&&allowedFlow(t.before,t.after,t.type)&&t.before.build!==t.after.build&&
+    validLeijiSnapshot(t.before)&&validLeijiSnapshot(t.after)&&sameLeijiEncounter(t.before,t.after)&&safeSnapshot(t.before)&&safeSnapshot(t.after)&&allowedFlow(t.before,t.after,t.type)&&differentTreatment(t.before,t.after,t.type)&&
     validRef(t.restoreRef)&&Number.isFinite(t.startedAt)&&t.startedAt>0&&
     Array.isArray(t.baseline)&&t.baseline.length===LEIJI_BRAIN_MIN_RUNS&&t.baseline.every(r=>validReceiptSample(r)&&r.trial==null)&&
     Array.isArray(t.samples)&&t.samples.length<=LEIJI_BRAIN_MIN_RUNS&&t.samples.every(r=>validReceiptSample(r)&&r.trial===t.token)&&
@@ -57,7 +58,7 @@ export function validLeijiTrialReceipt(t){
 }
 export function prepareLeijiTrialReceipt({proposal,before,after,baseline,restoreRef,permission,token,now=Date.now()}={}){
   if(!validLeijiSnapshot(before)||!validLeijiSnapshot(after)||!sameLeijiEncounter(before,after)||!safeSnapshot(before)||!safeSnapshot(after)||
-    before.build===after.build||!allowedFlow(before,after,proposal?.type)||!hash(token)||!validRef(restoreRef)||!nativeGroup(baseline,before)||
+    !differentTreatment(before,after,proposal?.type)||before.build===after.build&&(proposal.beforeContext!==before.context||proposal.afterContext!==after.context)||!allowedFlow(before,after,proposal?.type)||!hash(token)||!validRef(restoreRef)||!nativeGroup(baseline,before)||
     proposal?.beforeBuild!==before.build||proposal?.afterBuild!==after.build)return null;
   const base=baseline.samples.slice(-LEIJI_BRAIN_MIN_RUNS).map(compact);
   if(base.length!==LEIJI_BRAIN_MIN_RUNS||!base.every(validReceiptSample))return null;
@@ -99,7 +100,7 @@ export function compareLeijiTrialReceipt(t,current){
     return {action:"release",reason:"manual-or-mounted-anchor-changed"};
   if(!sameLeijiEncounter(current,t.after)||current.context!==t.after.context)return {action:"rollback",reason:"context-drift"};
   if(t.status==="invalid")return {action:"rollback",reason:"candidate-invalid"};
-  const r={...context(t.before),token:t.token,candidateId:t.candidateId,beforeBuild:t.before.build,afterBuild:t.after.build,generation:t.after.generation,anchor:t.after.anchor,atomicRestore:true};
+  const r={...context(t.before),type:t.type,token:t.token,candidateId:t.candidateId,beforeBuild:t.before.build,afterBuild:t.after.build,beforeContext:t.before.context,afterContext:t.after.context,generation:t.after.generation,anchor:t.after.anchor,atomicRestore:true};
   if(t.status==="accepted"){
     const confirmations=(t.confirmations??[]).map(x=>({...x,trial:t.token}));
     const d=compareLeijiTrial({context:context(current),baseline:group(t.before,t.baseline),trial:group(t.after,confirmations),receipt:r,current});

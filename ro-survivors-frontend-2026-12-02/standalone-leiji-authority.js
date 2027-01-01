@@ -7,7 +7,7 @@ export const LEIJI_AUTHORITY_MODES=modes;
 export const LEIJI_AUTHORITY_PHASES=phases;
 const loadoutActions=new Set(["equipment","card","gem","stats","talents","skills","deity","party","seals","pet"]);
 const tacticalActions=new Set(["move","target","cast","native-skill","native-choice","retreat"]);
-const maintenanceActions=new Map([["refine",new Set(["refine"])],["craft",new Set(["gem"])],["warehouse",new Set(["move","sort","sell"])]]);
+const maintenanceActions=new Map([["refine",new Set(["refine"])],["craft",new Set(["gem"])],["warehouse",new Set(["move","sort","sell"])],["prepare",new Set(["candidate-kit"])]]);
 const identity=(x)=>typeof x==="string"&&x.length>0&&x.length<=160||Number.isSafeInteger(x)&&x>=0;
 function readContext(value){
   try{if(!value||typeof value!=="object")return null;const copy={};
@@ -48,7 +48,7 @@ function proofAllowed(guard,record,phase,mode,context,maintenance){
        p.safeBoundary!==true||p.unlocked!==true||p.owned!==true||p.stockAvailable!==true||p.protected!==false||p.cash!==false||p.budgetVerified!==true||
        phase===phases.settlement&&p.settled!==true||typeof p.irreversible!=="boolean"||
        (p.irreversible||record.copy.operation==="sell")&&!policy.allowIrreversible)return null;
-    if((kind==="refine"||kind==="craft"||record.copy.operation==="sell")&&p.irreversible!==true)return null;
+    if((kind==="refine"||kind==="craft"||kind==="prepare"||record.copy.operation==="sell")&&p.irreversible!==true)return null;
     const costs=resourceMap(p.costs),balances=resourceMap(p.balances);if(!costs||!balances||((kind==="refine"||kind==="craft")&&!Object.keys(costs).length))return null;
     for(const [k,n] of Object.entries(costs))if(!Object.hasOwn(policy.budget,k)||!Object.hasOwn(balances,k)||
       n>policy.budget[k]-(policy.spent[k]||0)||balances[k]-n<policy.reserve[k])return null;
@@ -148,7 +148,7 @@ export function createLeijiAuthority(){
     const kind=record.copy.kind;
     return loadoutActions.has(kind)&&((mode===modes.npc||mode===modes.leiji)&&phase===phases.preflight||mode===modes.resolving&&phase===phases.settlement)||
       tacticalActions.has(kind)&&mode===modes.leiji&&phase===phases.battle||
-      maintenanceActions.has(kind)&&!!maintenance[kind]&&(mode===modes.leiji&&phase===phases.preflight||mode===modes.resolving&&phase===phases.settlement);
+      maintenanceActions.has(kind)&&!!maintenance[kind]&&(mode===modes.leiji&&phase===phases.preflight||kind!=="prepare"&&mode===modes.resolving&&phase===phases.settlement);
   }
   function issue(value,action,guard){
     if(![modes.npc,modes.leiji,modes.resolving].includes(mode)||!exact(value))return null;

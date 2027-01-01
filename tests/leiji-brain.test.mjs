@@ -158,3 +158,10 @@ test("complete cross-family exploration earns no invented power gain and needs s
  assert.equal(decide({candidates:[c],baseline:group(context,"build-A",{deaths:1})}).action,"hold");
  assert.equal(decide({candidates:[{...c,model:{...c.model,panel:{...c.model.panel,crossFamilySafe:false}}}]}).action,"hold");
 });
+
+test("same gear and focus but different skill module is legal only with exact distinct contexts",()=>{
+ const c=candidate({type:"flow",completeFlow:true,beforeBuild:"build-A",afterBuild:"build-A",beforeContext:"old-module",afterContext:"new-module",model:{provenance:"native-panel",ruleset:context.ruleset,context:context.context,panel:{axis:"skillExploration",gain:0,sameFamily:true,crossModule:true,skillExploration:true,completeOwnedKit:true,safety:{hp:0,ehp:0,dr:0}}}});
+ assert.equal(decide({current:{...current,context:"old-module"},candidates:[c]}).action,"propose");
+ assert.equal(decide({current:{...current,context:"old-module"},candidates:[{...c,afterContext:"old-module"}]}).action,"hold");
+ assert.equal(decide({current:{...current,context:"mismatch"},candidates:[c]}).action,"hold");
+});
