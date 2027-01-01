@@ -51,6 +51,9 @@ test("preflight commit stages receipt atomically; failure, authority drift, manu
  assert.equal(stale.reason,"cas-failed");assert.equal(s.getItem(LOCAL_LEARNING_KEY),base);authorized=true;
  const commit=async p=>{if(!p.validate()||!effectsStillCurrent(p.effects,s))return false;if(p.draft)h=p.draft;replaySettlementEffects(p.effects,s);return true};
  const started=await runLeijiNativeTrialPreflight({...args(),commit});assert.equal(started.action,"start");assert.equal(h.equipped.head_top,"b");assert.ok(localLeijiTrial(h,{account},s));
+ const exported=localLearningEvidence(h.id,s).autonomousTrial;
+ assert.equal(exported.type,"equipment");assert.equal(exported.baselineCount,5);assert.equal(exported.sampleCount,0);
+ for(const field of ["token","account","hero","before","after","restoreRef","candidateId"])assert.ok(!Object.hasOwn(exported,field));
  settle(h,s,120,1);
  const reverted=await runLeijiNativeTrialPreflight({...args(),commit});assert.equal(reverted.action,"rollback");assert.equal(h.equipped.head_top,"a");assert.equal(localLeijiTrial(h,{account},s),null);
 });
