@@ -16445,7 +16445,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       }});
     trainingTrialStatus={id:hero.id,stage:probe.stageId,reason:result.reason,action:result.action};
     const changed=["start","rollback","accept","release","finalize"].includes(result.action);
-    return {...result,planChanged,petChanged,skipLegacy:!!existing||changed,blockLaunch:!result.ok&&(!!existing||["cas-failed","native-preflight-error"].includes(result.reason))};
+    return {...result,planChanged,petChanged,skipLegacy:!!existing||changed||!!task.prepareCandidate||task.lastPreparation?.ok===true&&task.lastPreparation.at===session.round,blockLaunch:!result.ok&&(!!existing||["cas-failed","native-preflight-error"].includes(result.reason))};
   }catch(error){console.warn("Native LeiJi trial preflight blocked",error);return {ok:false,skipLegacy:true,blockLaunch:true,reason:"native-preflight-error"}}
 }
 function revisionHeroMatch(a,b){const x=a&&outfitSnapshots.get(a),y=b&&outfitSnapshots.get(b);return !!x&&!!y&&a.id===b.id&&Jm.get(a)===Qr()&&Jm.get(b)===Qr()&&x.stashKey===y.stashKey&&x.heroKey===y.heroKey&&x.stash===y.stash&&x.heroes===y.heroes}
@@ -16604,7 +16604,7 @@ const legacyTrialHold=!genericHold&&!preservePlan&&isStandaloneGame()&&!en()&&!c
 const localTrialHold=genericHold||preservePlan||legacyTrialHold;
 // A completed local card winner is not an active trial. Preserve all pending
 // reversible receipts, but do not let an accepted card freeze team safety.
-const teamTrialHold=genericHold||isStandaloneGame()&&!en()&&!ce&&hasLocalPending(t.id,localStorage);
+const teamTrialHold=genericHold||!!trialTask?.prepareCandidate||isStandaloneGame()&&!en()&&!ce&&hasLocalPending(t.id,localStorage);
 let teamReport="";
 if(!teamTrialHold&&isStandaloneGame()&&!en()&&!ce){
   try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed(),between&&!trialTask?.stageChanged)}
@@ -16618,13 +16618,14 @@ let traceError=false,bagChecked=localTrialHold||between&&!trialTask?.stageChange
 if(!genericHold&&!hasLocalPending(t.id,localStorage)&&isStandaloneGame()&&!en()&&!ce&&$wQ0Z()){
  const task=trainingAuthorityFor(e,"preflight");
  if(task){
+  let preparedThisRound=false;
   if(task.prepareCandidate){
     const key=task.prepareCandidate.key;
     if(task.maintenanceRefresh)leijiAuthority.refreshMaintenance(task.context,trainingMaintenancePolicy(task.maintenanceSelection),()=>({nativeLegal:!!running()&&$wQ0Z(),safeBoundary:true,sameAuthorizedTask:true,irreversible:false,spend:0}));
     const prep=await runNativeLeijiPreparation(e,task,running);
-    if(prep){task.lastPreparation={...prep,draft:undefined,at:e.round};if(!prep.ok)task.prepareFailures.set(key,e.round+5);else t=st(e.id);flowTrace.meta.note=(flowTrace.meta.note||"")+" · 候選整備："+(prep.ok?("補發 "+(prep.report?.gear??0)+" 裝備 / "+(prep.report?.cards??0)+" 卡片，精煉 "+(prep.report?.refined??0)+" 次，寶石製作 "+(prep.report?.crafts??0)+" 次"):prep.reason);if(prep.reason==="candidate-preparation-save-failed"){await os(e.id);return $uP7Q("雷基候選整備未能安全儲存，已停止。")}}
+    if(prep){task.lastPreparation={...prep,draft:undefined,at:e.round};if(!prep.ok)task.prepareFailures.set(key,e.round+5);else{t=st(e.id);preparedThisRound=true;}flowTrace.meta.note=(flowTrace.meta.note||"")+" · 候選整備："+(prep.ok?("補發 "+(prep.report?.gear??0)+" 裝備 / "+(prep.report?.cards??0)+" 卡片，精煉 "+(prep.report?.refined??0)+" 次，寶石製作 "+(prep.report?.crafts??0)+" 次"):prep.reason);if(prep.reason==="candidate-preparation-save-failed"){await os(e.id);return $uP7Q("雷基候選整備未能安全儲存，已停止。")}}
   }
-  const result=await runNativeLeijiMaintenance(e,task,running);if(result?.summary?.actions){t=st(e.id);flowTrace.meta.maintenance=result.summary;const m=result.summary;flowTrace.meta.note=(flowTrace.meta.note||"")+" · 自動整理：精煉 "+m.refined+" 次、寶石製作 "+m.craftAttempts+" 次（傳說 "+m.legendary+"）、鑲嵌 "+m.gemsFilled+" 顆、重複裝備出售 "+m.warehouseSold+" 件";}if(result?.ok===false&&!running())return os(e.id);if(result?.ok===false&&result.reason!=="player-control-revoked"){console.warn("LeiJi maintenance halted",result.reason);if(!t||!running())return os(e.id);if(["durable-commit-failed","native-maintenance-commit-error","state-unavailable"].includes(result.reason)){await os(e.id);return $uP7Q("雷基自動整理無法安全儲存，已停止出發。請確認存檔後重試。")}}}
+  const result=preparedThisRound?{ok:true}:await runNativeLeijiMaintenance(e,task,running);if(result?.summary?.actions){t=st(e.id);flowTrace.meta.maintenance=result.summary;const m=result.summary;flowTrace.meta.note=(flowTrace.meta.note||"")+" · 自動整理：精煉 "+m.refined+" 次、寶石製作 "+m.craftAttempts+" 次（傳說 "+m.legendary+"）、鑲嵌 "+m.gemsFilled+" 顆、重複裝備出售 "+m.warehouseSold+" 件";}if(result?.ok===false&&!running())return os(e.id);if(result?.ok===false&&result.reason!=="player-control-revoked"){console.warn("LeiJi maintenance halted",result.reason);if(!t||!running())return os(e.id);if(["durable-commit-failed","native-maintenance-commit-error","state-unavailable"].includes(result.reason)){await os(e.id);return $uP7Q("雷基自動整理無法安全儲存，已停止出發。請確認存檔後重試。")}}}
 }
 if(between&&trialTask?.stageChanged&&isStandaloneGame()&&!ce&&$wQ0Z()){
   flowTrace.meta.note=(flowTrace.meta.note||"")+" · 使用目前實際配置作為新關卡基準，不覆蓋 NPC 預設。";
