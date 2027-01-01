@@ -16,3 +16,15 @@ import {createNativeCatalogueDefinitions} from '../ro-survivors-frontend-2026-12
 test('native normalized sources include boss drops, job rewards, shop, unsourced cards and legal recipe distinction',()=>{const x=createNativeCatalogueDefinitions({items:{1:{slot:'weapon'},2:{slot:'armor'},3:{slot:'acc'},4:{slot:'weapon'}},cards:{10:{id:10,compound:'weapon',bonuses:[{group:{id:5}}]},11:{id:11,compound:'weapon'}},gearSources:()=>new Map([[1,[{stage:1,mob:'Phreeoni',boss:true}]]]),cardSources:()=>new Map([[10,[{stage:1,mob:'Phreeoni',boss:true}]]]),gearStages:[{id:'ice',tier:3},{id:'mvp',tier:4}],stages:[{id:'ice',tier:3}],stageRewards:{ice:{jobWeapon:true}},jobWeapons:{knight:[2]},shopItems:[3],rewardQuality:4,gearRules:{minimum:3},jewelGroups:{g:['str']},officialJewels:{groupsFor:(h,c)=>[{entries:[{what:'focus',utils:['haste']}]}],canCraft:(h,p)=>p!=='g.old.4',canUse:()=>true},parseJewel:s=>s,permanentCard:i=>i!==11});const g=x.gearDefinitions();assert.deepEqual(g.find(r=>r.id==='1').sources[0],{type:'drop',stage:'mvp',mob:'Phreeoni',boss:true,tier:4,rollable:true,maxQuality:5});assert.equal(g.find(r=>r.id==='2').sources[0].type,'job-reward');assert.equal(g.find(r=>r.id==='3').sources[0].type,'shop');assert.equal(g.find(r=>r.id==='4').sources.length,0);assert.equal(x.cardDefinitions().find(r=>r.id==='11').permanent,false);assert.equal(x.cardDefinitions().find(r=>r.id==='10').effectGroups[0],5);const gems=x.gemDefinitions({},['g.old.4']);assert.equal(gems.find(r=>r.id==='g.old.4').craftable,false);assert.equal(gems.find(r=>r.id==='g.old.4').usable,true);assert(gems.some(r=>r.id==='y.focus.haste.4'));});
 
 test('asynchronous pair preparation is cancellable and exact model dedup coverage is disclosed',async()=>{const f=fixture(),c=createLeijiCatalog(f.adapter),signal=new AbortController();let yielded=0;const paused=await c.scanPairs(hero,{slots:['weapon','shield'],batchSize:2,signal:signal.signal,yieldTask:async()=>{if(++yielded===1)signal.abort()}});assert.equal(paused.aborted,true);assert.equal(paused.count,0);const pairs=[];const all=await c.scanPairs(hero,{slots:['weapon','shield'],batchSize:3,distinctModel:true,evaluateRows:true,yieldTask:async()=>{},onBatch:b=>pairs.push(...b)});assert.equal(all.aborted,false);assert.equal(all.count,pairs.length);assert.equal(all.models[0]*all.models[1],all.count);assert(all.physical.every((n,i)=>n>=all.models[i]));});
+
+test('large blocked catalogue uses fewer yielding batches without changing coverage, order or models',async()=>{
+ const f=fixture();f.adapter.cardDefinitions=()=>Array.from({length:2000},(_,i)=>({id:i+1,sources:[{}]}));
+ const c=createLeijiCatalog(f.adapter),runs=[];
+ for(const maxBatchSize of [12,96]){
+   const rows=[];let yields=0;
+   const result=await c.scan(hero,{evaluateRows:true,batchSize:12,maxBatchSize,onBatch:batch=>{assert.ok(batch.length<=maxBatchSize);assert.ok(batch.filter(x=>x.status!=='blocked').length<=12);rows.push(...batch)},yieldTask:async()=>{yields++}});
+   runs.push({result,rows,yields});
+ }
+ assert.deepEqual(runs[1].result,runs[0].result);assert.deepEqual(runs[1].rows,runs[0].rows);
+ assert.ok(runs[1].yields<runs[0].yields/3);
+});

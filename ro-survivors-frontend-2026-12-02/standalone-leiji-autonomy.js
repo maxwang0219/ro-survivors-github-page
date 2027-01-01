@@ -15,12 +15,12 @@ export function createLeijiAnalysisRuntime(){
   function cancel(reason="player-takeover"){if(reason!=="settlement"){privateBest=[];last=null}if(current){if(reason==="settlement"&&current.report){last=structuredClone({...current.report,status:"partial",completed:false,reason:"settlement-interrupted-scan"});privateBest=(current.best??[]).map(r=>({...r,context:structuredClone(current.context)}))}current.controller.abort();current.reason=reason;current=null}}
   function snapshot(){const value=current?.report??last;return value?structuredClone(value):null}
   function refreshDiagnosis(context,baseline){if(last){last.diagnosis=diagnoseLeijiBattlefield({context,baseline});for(const row of privateBest){row.context=structuredClone(context);row.diagnosis=structuredClone(last.diagnosis)}}return snapshot()}
-  async function analyze({hero,catalog,flowCandidates,context,baseline,valid=()=>false,modelGain=()=>null,pairSlots=[["weapon","shield"],["acc1","acc2"]],maxTop=12,batchSize=24,yieldTask=()=>new Promise(r=>setTimeout(r,0))}={}){
+  async function analyze({hero,catalog,flowCandidates,context,baseline,valid=()=>false,modelGain=()=>null,pairSlots=[["weapon","shield"],["acc1","acc2"]],maxTop=12,batchSize=24,maxBatchSize=batchSize,sliceMs=0,yieldTask=()=>new Promise(r=>setTimeout(r,0))}={}){
     cancel("superseded");
     const controller=new AbortController(),task={controller,reason:null};current=task;
     const live=()=>current===task&&!controller.signal.aborted&&valid()===true;
     if(!live())return {status:"cancelled",reason:"authority"};
-    const best=[];const report={status:"scanning",diagnosis:diagnoseLeijiBattlefield({context,baseline}),counts:{gear:total(),card:total(),gem:total(),pair:total()},pairCoverage:[],top:[],topByMetric:{},flows:[],context:{mode:context?.mode,stage:context?.stage},completed:false};task.report=report;task.context=context;
+    const best=[];const report={status:"scanning",diagnosis:diagnoseLeijiBattlefield({context,baseline}),counts:{gear:total(),card:total(),gem:total(),pair:total()},pairCoverage:[],top:[],topByMetric:{},flows:[],context:{mode:context?.mode,stage:context?.stage,manualOverride:context?.manualOverride===true,locked:context?.locked===true},completed:false};task.report=report;task.context=context;
     const summaries=(r,kind)=>{
       observe(report.counts[kind],r);
       if(r.status!=="modelled"&&r.status!=="partial")return;
@@ -33,7 +33,7 @@ export function createLeijiAnalysisRuntime(){
       report.top.sort(better);if(report.top.length>maxTop)report.top.length=maxTop;
     };
     try{
-      const scanned=await catalog.scan(hero,{batchSize,signal:controller.signal,evaluateRows:true,yieldTask,onBatch:batch=>{
+      const scanned=await catalog.scan(hero,{batchSize,maxBatchSize,sliceMs,signal:controller.signal,evaluateRows:true,yieldTask,onBatch:batch=>{
         if(!live()){controller.abort();return}
         for(const r of batch){const k=(r.row??r).kind;if(report.counts[k])summaries(r,k)}
       }});
@@ -41,7 +41,7 @@ export function createLeijiAnalysisRuntime(){
       const pairBaseline=catalog.baseline?.(hero);
       for(const slots of pairSlots){
         if(catalog.scanPairs){
-          const coverage=await catalog.scanPairs(hero,{slots,kinds:["gear"],includeUnavailable:false,distinctModel:true,evaluateRows:true,batchSize,signal:controller.signal,
+          const coverage=await catalog.scanPairs(hero,{slots,kinds:["gear"],includeUnavailable:false,distinctModel:true,evaluateRows:true,batchSize,maxBatchSize,sliceMs,signal:controller.signal,
             yieldTask:async()=>{await yieldTask();if(!live())controller.abort()},onBatch:batch=>{if(!live()){controller.abort();return}for(const r of batch)summaries(r,"pair")}});
           report.pairCoverage.push({slots,...coverage});
           if(!live()||coverage.aborted)return {status:"cancelled",reason:task.reason??"authority"};

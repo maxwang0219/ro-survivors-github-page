@@ -9,7 +9,8 @@ import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url));
 const origin="http://localhost/";
 // Only test scheduling is accelerated; native registry/scan, decisions and save logic are untouched.
-const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
+const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
+const protectedSlot=process.argv.includes("--protected-slot");
 const hook=`
 window.__nativeTrialJourney={
  id:"native-trial-fixture",
@@ -21,7 +22,7 @@ window.__nativeTrialJourney={
    hero.advancedJob=glastAdvancement(hero)?.id;
    for(const [slot,g] of Object.entries(row.gear)){
      const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,refine:slot==="weapon"?0:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};
-     hero.inventory.push(i);hero.equipped[slot]=i.uid;
+     if(${protectedSlot}&&slot==="head_top")i.safe=true;hero.inventory.push(i);hero.equipped[slot]=i.uid;
    }
    const weapon=hero.inventory.find(i=>i.uid===hero.equipped.weapon);
    this.baseUid=weapon.uid;this.betterUid="better-native-weapon";
@@ -40,7 +41,7 @@ window.__nativeTrialJourney={
  },
  stock(){
    const h=st(this.id),a=Pt();
-   return {inventory:a.inventory.map(i=>({uid:i.uid,itemId:i.itemId,refine:i.refine,cards:i.cards,jewels:i.jewels,affixes:i.affixes})).sort((x,y)=>x.uid.localeCompare(y.uid)),cards:a.cards,jewels:a.jewels,kafra:a.kafra,dust:a.dust,materials:a.materials,equipped:h?.equipped};
+   return {inventory:a.inventory.map(i=>({uid:i.uid,itemId:i.itemId,refine:i.refine,safe:!!i.safe,cards:i.cards,jewels:i.jewels,affixes:i.affixes})).sort((x,y)=>x.uid.localeCompare(y.uid)),cards:a.cards,jewels:a.jewels,kafra:a.kafra,dust:a.dust,materials:a.materials,equipped:h?.equipped};
  },
  status(){
    const d=JSON.parse(localStorage.getItem("ro.device.ai-learning.v1")||"{}"),task=trainingAuthorityTask,auth=leijiAuthority.snapshot(),report=nativeLeijiAnalysis?.snapshot(),raw=nativeLeijiAnalysis?.candidate(),h=st(this.id);
@@ -78,7 +79,7 @@ try{
  await page.goto(origin,{waitUntil:"domcontentloaded"});
  await page.waitForFunction(()=>window.__nativeTrialJourney&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
  const call=(method,args)=>page.evaluate(({method,args})=>window.__nativeTrialJourney[method](args),{method,args});
- const setup=await call("setup");console.log("START",JSON.stringify(setup));assert.equal(setup.round,1);assert.equal(setup.weapon,setup.base);
+ const setup=await call("setup");console.log("START",JSON.stringify(setup));assert.equal(setup.round,1);assert.equal(setup.weapon,setup.base);if(protectedSlot)assert.equal(setup.snapshot.locked,false,"one protected item shall not lock all other slots");
  const generation=setup.generation;
  const waitRound=async n=>{
   try{await page.waitForFunction(n=>window.__nativeTrialJourney.status().round===n&&window.__nativeTrialJourney.status().phase==="battle",n,{timeout:45000,polling:500})}

@@ -88,21 +88,24 @@ export function createLeijiCatalog(adapter){
     for(const row of singlesFrom(s,{kinds:opts.kinds,slots:opts.pairSlots}))addPairRow(rows,row,opts);
     extras(s,opts,rows);reducePairs(rows,opts.distinctModel);yield* pairRows(s,rows);
   }
-  async function scanPairs(hero,{batchSize=64,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,...options}={}){
+  async function scanPairs(hero,{batchSize=64,maxBatchSize=batchSize,sliceMs=0,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,...options}={}){
     if(!Number.isInteger(batchSize)||batchSize<1||batchSize>512)throw new RangeError('batchSize 1..512');
-    const opts=pairOptions(options),s=snapshot(hero),rows=[[],[]];let prepared=0,count=0,legal=0,unknown=0,batch=[];
+    const opts=pairOptions(options),s=snapshot(hero),rows=[[],[]];let prepared=0,count=0,legal=0,unknown=0,batch=[],work=0,chunk=0,start=performance.now();
+    if(!Number.isInteger(maxBatchSize)||maxBatchSize<batchSize||maxBatchSize>512)throw new RangeError("maxBatchSize");
+    const due=()=>sliceMs>0&&performance.now()-start>=sliceMs;
+    const reset=()=>{work=0;chunk=0;start=performance.now()};
     for(const row of singlesFrom(s,{kinds:opts.kinds,slots:opts.pairSlots})){
       if(signal?.aborted)return {prepared,count,legal,unknown,aborted:true};
-      addPairRow(rows,row,opts);if(++prepared%batchSize===0)await yieldTask();
+      addPairRow(rows,row,opts);prepared++;if(++chunk>=maxBatchSize||due()){await yieldTask();reset()}
     }
     if(signal?.aborted)return {prepared,count,legal,unknown,aborted:true};
-    extras(s,opts,rows);const coverage=reducePairs(rows,opts.distinctModel);
+    extras(s,opts,rows);const coverage=reducePairs(rows,opts.distinctModel);reset();
     let baselineStats;try{if(evaluateRows&&adapter.stats)baselineStats=copy(adapter.stats(copy(s.hero)))}catch{baselineStats=null}
     for(const row of pairRows(s,rows)){
       if(signal?.aborted)return {prepared,count,legal,unknown,...coverage,aborted:true};
       count++;if(row.legal===true)legal++;if(row.legal===null)unknown++;
-      batch.push(evaluateRows?evaluate(s.hero,row,{baselineStats}):row);
-      if(batch.length===batchSize){await onBatch?.(batch);batch=[];await yieldTask()}
+      const result=evaluateRows?evaluate(s.hero,row,{baselineStats}):row;batch.push(result);if(!evaluateRows||result.status!=="blocked")work++;
+      if(batch.length>=maxBatchSize||work>=batchSize||due()){await onBatch?.(batch);batch=[];await yieldTask();reset()}
     }
     if(batch.length)await onBatch?.(batch);
     return {prepared,count,legal,unknown,...coverage,aborted:!!signal?.aborted};
@@ -121,16 +124,17 @@ export function createLeijiCatalog(adapter){
       return {status:unknown.length?'partial':'modelled',row,before,after,unknown:[...new Set(unknown)],model:'native-static-not-combat'};
     }catch{return {status:'unknown',reason:'native-model-failed',row}}
   }
-  async function scan(hero,{kinds=['gear','card','gem'],batchSize=64,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,hypothetical=false}={}){
+  async function scan(hero,{kinds=['gear','card','gem'],batchSize=64,maxBatchSize=batchSize,sliceMs=0,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,hypothetical=false}={}){
     if(!Number.isInteger(batchSize)||batchSize<1||batchSize>512)throw new RangeError('batchSize 1..512');
-    let batch=[],count=0,legal=0,unknown=0;
+    let batch=[],count=0,legal=0,unknown=0,work=0,start=performance.now();
+    if(!Number.isInteger(maxBatchSize)||maxBatchSize<batchSize||maxBatchSize>512)throw new RangeError("maxBatchSize");
     const s=snapshot(hero);
     let baselineStats;try{if(evaluateRows&&adapter.stats)baselineStats=copy(adapter.stats(copy(s.hero)))}catch{baselineStats=null}
     for(const row of singlesFrom(s,{kinds})){
       if(signal?.aborted)return {count,legal,unknown,aborted:true};
       count++;if(row.legal===true)legal++;if(row.legal===null)unknown++;
-      batch.push(evaluateRows?evaluate(s.hero,row,{hypothetical,baselineStats}):row);
-      if(batch.length===batchSize){await onBatch?.(batch);batch=[];await yieldTask()}
+      const result=evaluateRows?evaluate(s.hero,row,{hypothetical,baselineStats}):row;batch.push(result);if(!evaluateRows||result.status!=="blocked")work++;
+      if(batch.length>=maxBatchSize||work>=batchSize||sliceMs>0&&performance.now()-start>=sliceMs){await onBatch?.(batch);batch=[];await yieldTask();work=0;start=performance.now()}
     }
     if(batch.length)await onBatch?.(batch);
     return {count,legal,unknown,aborted:false};

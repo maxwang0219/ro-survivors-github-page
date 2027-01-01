@@ -165,7 +165,7 @@ export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,en
   const gemToken=gemTrial&&gemTrial.context===gemContext&&gemTrial.build===gemBuild&&matchesGemReceipt(hero,gemTrial,gemTrial.key)?gemTrial.token:null;
   const gemV2=gemBuild?{key:hash([hero.id,flow.job,flow.mode,stage,gemBuild,gemContext]),build:gemBuild,context:gemContext,focus:session.plan.focus,deity:session.plan.deity}:null;
   const common=leijiCommonEncounterContext(game,{environment:gemEnvironment,config,ruleset});
-  const autoBegun=nativeTrialSnapshot(autonomousTrial,hero.id,gemBuild,gemContext,common,flow.mode,stage,ruleset)?structuredClone(autonomousTrial):null;
+  const autoBegun=nativeTrialSnapshot(autonomousTrial,hero.id,gemBuild,gemContext,common,flow.mode,stage,ruleset,false)?structuredClone(autonomousTrial):null;
   const autoToken=matchLeijiTrialRun(d.autonomousTrials[hero.id],autoBegun,gemBuild,gemContext);
   runs.set(game,{id:hero.id,runToken:ordinaryRunToken(hero,stage),autoToken,autoBegun,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,gemEnvironment,gemV2,gemToken,config,ruleset,key,build,round:session.round,
     level:hero.level,jobLevel:hero.jobLevel,...gemMeta,
@@ -367,7 +367,7 @@ function gemGroup(d,run,hero,r,game,observedEnvironment,nativeOutcome,deferDone)
     Number.isSafeInteger(game.revivesUsed)&&game.revivesUsed>=0&&typeof run.ruleset==="string"&&run.ruleset.length>0&&
     confirmedReviveCounters(game)&&[game.deaths,game.deathCount].every(v=>v==null||Number.isSafeInteger(v)&&v>=0);
   const common=leijiCommonEncounterContext(game,{environment:observedEnvironment,config:run.config,ruleset:run.ruleset});
-  const observed=nativeTrialSnapshot(nativeOutcome?.autonomousTrial,run.id,v.build,v.context,common,run.flow.mode,run.stage,run.ruleset)?nativeOutcome.autonomousTrial:null;
+  const observed=nativeTrialSnapshot(nativeOutcome?.autonomousTrial,run.id,v.build,v.context,common,run.flow.mode,run.stage,run.ruleset,false)?nativeOutcome.autonomousTrial:null;
   const sample=valid?{...r,at:g.at,allyDown,evidenceRun:run.runToken,
     ...(tagged?{nativeExact:true,...nativeMetrics(nativeOutcome,r),...nativeTrialScope(run.autoBegun,observed)}:{}),
     ...(run.gemToken?{trial:run.gemToken}:{})}:null;
@@ -397,8 +397,9 @@ function nativeMetrics(outcome,r){
 // Generic trial operations share this bounded local learning document.
 // All write APIs require the caller's existing atomic transaction overlay.
 // The native adapter must inspect the actual draft, not return a predicted hash.
-const nativeTrialSnapshot=(s,id,build,context,common,mode,stage,ruleset)=>validLeijiSnapshot(s)&&s.hero===id&&s.build===build&&s.context===context&&(common===undefined||common===s.common)&&(mode===undefined||mode===s.mode)&&(stage===undefined||stage===s.stage)&&(ruleset===undefined||ruleset===s.ruleset)&&s.manualOverride===false&&s.locked===false;
-const nativeTrialScope=(begun,observed)=>sameLeijiSnapshot(begun,observed)?{accountScope:begun.account,commonScope:begun.common}:{};
+const nativeTrialSnapshot=(s,id,build,context,common,mode,stage,ruleset,requireUnprotected=true)=>validLeijiSnapshot(s)&&s.hero===id&&s.build===build&&s.context===context&&(common===undefined||common===s.common)&&(mode===undefined||mode===s.mode)&&(stage===undefined||stage===s.stage)&&(ruleset===undefined||ruleset===s.ruleset)&&(!requireUnprotected||s.manualOverride===false&&s.locked===false);
+// Protected/manual builds are valid read-only observations, never mutation proof.
+const nativeTrialScope=(begun,observed)=>sameLeijiSnapshot(begun,observed)?{accountScope:begun.account,commonScope:begun.common,...(begun.manualOverride||begun.locked?{protectedEvidence:true}:{})}:{};
 const legacyPending=(d,id)=>!!(d.trials[id]||d.rangeTrials[id]||d.gemTrials[id]);
 const adapterDraftOK=x=>obj(x)&&obj(x.draft)&&validLeijiSnapshot(x.snapshot)&&x.legal===true&&x.owned===true&&x.noSpend===true&&x.conservation===true&&x.atomicRestore===true;
 const trialStorageOK=o=>o?.atomic===true&&o.storage&&typeof o.storage.getItem==="function"&&typeof o.storage.setItem==="function";
@@ -493,7 +494,7 @@ export function clearLocalLeijiTrial(hero,options={}){
     return write(d,storage)?{decision,draft:restored.draft}:null;
   }catch{return null}
 }
-export function localBrainEvidence(hero,{mode,stage,focus,deity,context,ruleset,build,bossKey,account,common}={},storage){
+export function localBrainEvidence(hero,{mode,stage,focus,deity,context,ruleset,build,bossKey,account,common,includeProtected=false}={},storage){
   if(!safeId(hero?.id)||!["clear","raid","boss"].includes(mode)||typeof stage!=="string"||!hash16(context)||
     typeof ruleset!=="string"||!ruleset||mode==="boss"&&localMvpEvidenceStage(bossKey)!==stage)return [];
   build=build??exactGemBuild(hero,focus,deity);if(!hash16(build)||((account!==undefined||common!==undefined)&&(!hash16(account)||!hash16(common))))return [];
@@ -503,7 +504,7 @@ export function localBrainEvidence(hero,{mode,stage,focus,deity,context,ruleset,
       // Keep only the contiguous latest fully attested rows. Never mix
       // earlier legacy or direct/non-atomic outcomes with durable evidence.
       const samples=[];if(!g.invalid)for(let i=g.samples.length-1;i>=0;i--){
-        const row=g.samples[i];if(!hash16(row.evidenceRun)||(mode==="boss"?!validLocalMvpSample(row,bossKey):row.nativeExact!==true)||account!==undefined&&(row.accountScope!==account||row.commonScope!==common))break;
+        const row=g.samples[i];if(!hash16(row.evidenceRun)||(mode==="boss"?!validLocalMvpSample(row,bossKey):row.nativeExact!==true)||row.protectedEvidence===true&&!includeProtected||account!==undefined&&(row.accountScope!==account||row.commonScope!==common))break;
         samples.unshift({...row});
       }
       const unique=new Set(samples.map(r=>r.evidenceRun)).size===samples.length;
@@ -842,7 +843,7 @@ export function localLearningEvidence(id,storage){
   const trialLabel=token=>{if(!token)return undefined;if(!tokens.has(token))tokens.set(token,"trial-"+(tokens.size+1));return tokens.get(token)};
   const gemGroups=d.gemGroups.filter(g=>g.id===id).map(g=>({
     mode:g.mode,stage:g.stage,bossKey:g.bossKey,localMvp:g.localMvp,ruleset:g.ruleset,contextHash:g.context,buildHash:g.build,focus:g.focus,deity:g.deity,invalid:!!g.invalid,at:g.at,
-    samples:g.samples.map(({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trial,nativeExact,elapsed,loot,lootUnit,shieldSeen})=>({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,nativeExact,elapsed,loot,lootUnit,shieldSeen,trialGroup:trialLabel(trial)}))
+    samples:g.samples.map(({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trial,nativeExact,protectedEvidence,accountScope,commonScope,elapsed,loot,lootUnit,shieldSeen})=>({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,nativeExact,protectedEvidence:protectedEvidence===true,scopeVerified:hash16(accountScope)&&hash16(commonScope),elapsed,loot,lootUnit,shieldSeen,trialGroup:trialLabel(trial)}))
   }));
   const t=d.gemTrials[id],gemTrial=t?{mode:t.mode,stage:t.stage,slot:t.slot,index:t.index,base:t.base,key:t.key,status:t.status,startedAt:t.startedAt,acceptedAt:t.acceptedAt,contextHash:t.context,candidateBuildHash:t.build,focus:t.focus,deity:t.deity,defensiveBenefit:t.defensiveBenefit,trialGroup:trialLabel(t.token)}:null;
   return {gemEvidenceVersion:2,gemGroups,gemTrial,groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),

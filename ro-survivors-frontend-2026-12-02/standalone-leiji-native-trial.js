@@ -5,14 +5,27 @@ import {validLeijiSnapshot,sameLeijiSnapshot} from "./standalone-leiji-trial.js"
 const nonempty=x=>typeof x==="string"&&x.length>0;
 const hash=x=>typeof x==="string"&&/^[0-9a-f]{16}$/.test(x);
 const count=x=>Number.isSafeInteger(x)&&x>=0;
-export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked}={}){
+// Per-item protection is not a global stop: only malformed/foreign/reserved mounted items block the whole kit.
+// A protected-slot signature invalidates a receipt if the player changes protection during a trial.
+export function nativeLeijiProtection(hero,reserved=new Set()){
+  if(!hero?.equipped||!Array.isArray(hero.inventory)||!(reserved instanceof Set))return {locked:true,protection:null,protectedCount:0};
+  const items=new Map(hero.inventory.map(i=>[i.uid,i])),slots=[];let locked=false;
+  for(const [slot,uid] of Object.entries(hero.equipped).sort(([a],[b])=>a.localeCompare(b))){
+    if(!uid)continue;const i=items.get(uid);
+    if(!i||i.owner&&i.owner!==hero.id||reserved.has(uid)){locked=true;continue}
+    const flags=[!!i.safe,!!i.locked,!!i.cardLocked,!!i.jewelLocked,!!i.socketLocked];
+    if(flags.some(Boolean))slots.push([slot,uid,...flags]);
+  }
+  return {locked,protection:slots.length?localLeijiHash(["protected-slots-v1",slots]):null,protectedCount:slots.length};
+}
+export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked,protection=null}={}){
   if(authorized!==true||!hero?.id||!hash(account)||!nonempty(generation)||!["clear","raid"].includes(mode)||
-    typeof manualOverride!=="boolean"||typeof locked!=="boolean")return null;
+    typeof manualOverride!=="boolean"||typeof locked!=="boolean"||protection!==null&&!hash(protection))return null;
   const plan=game?._m7Q?.plan,context=gemEvidenceContext(game,{environment,config,ruleset});
   const common=leijiCommonEncounterContext(game,{environment,config,ruleset});
   const build=exactGemBuild(hero,plan?.focus,plan?.deity);
   if(!context||!common||!build)return null;
-  const anchor=localLeijiHash(["native-kit-v1",build,plan.skills,plan.slots5??null,plan.focus,plan.deity]);
+  const anchor=localLeijiHash(["native-kit-v1",build,plan.skills,plan.slots5??null,plan.focus,plan.deity,...(protection?[protection]:[])]);
   const snapshot={account,hero:hero.id,build,context,common,anchor,generation,mode,stage:game.stageId,ruleset,manualOverride,locked};
   return validLeijiSnapshot(snapshot)?snapshot:null;
 }

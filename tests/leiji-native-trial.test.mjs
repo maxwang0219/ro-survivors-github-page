@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
-import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,LOCAL_LEARNING_KEY} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
+import {nativeLeijiProtection,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
+import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,LOCAL_LEARNING_KEY} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
 import {settlementEffects,effectsStillCurrent,replaySettlementEffects} from "../ro-survivors-frontend-2026-12-02/settlement-effects.js";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))}};
 const account=localLeijiHash(["account",1]),ruleset="native",mode="raid",stage="abbey_03",config=localPartyConfigKey(null),environment="native-gem-env";
@@ -16,11 +16,11 @@ const candidate=h=>({...structuredClone(h),equipped:{head_top:"b"}});
 const draftProof=(draft,restoreRef={uid:"a"})=>({draft,snapshot:inspect(draft),restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true});
 const adapter={inspect,prepare:h=>draftProof(candidate(h)),restore:(h,r)=>{h.equipped.head_top=r.uid;return draftProof(h)}};
 const proposal=h=>({id:"equip-b",type:"equipment",changes:1,beforeBuild:inspect(h).build,afterBuild:inspect(candidate(h)).build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,model:{provenance:"native-model",ruleset,context:inspect(h).common,gain:{dps:.2}}});
-function settle(h,s,dps=100,deaths=0){
- const g=game(),begun=nativeLeijiBattleSnapshot(g,h,settings);
+function settle(h,s,dps=100,deaths=0,protection={}){
+ const g=game(),begun=nativeLeijiBattleSnapshot(g,h,{...settings,...protection});
  beginLocalLearning(g,h,{job:"champion",mode},{storage:s,gemEnvironment:environment,config,ruleset,autonomousTrial:begun});
  g.state="over";g.time=600;g.revivesUsed=deaths;g.dmgLog.set(plan.focus,new Map([["physical",dps*600]]));
- const nativeOutcome=nativeLeijiSettlementOutcome(g,nativeLeijiBattleSnapshot(g,h,settings),{hero:h,outcome:{loot:[]},result:{received:new Map()},now:121000,atomic:true});
+ const nativeOutcome=nativeLeijiSettlementOutcome(g,nativeLeijiBattleSnapshot(g,h,{...settings,...protection}),{hero:h,outcome:{loot:[]},result:{received:new Map()},now:121000,atomic:true});
  settleLocalLearning(g,h,true,{managed:()=>false},{storage:s,deferDone:true,gemEnvironment:environment,nativeOutcome});
 }
 test("native snapshot exact account, authority, plan, lock, anchor; settlement counts only actual retained T4 gear and never guesses shields",()=>{
@@ -52,4 +52,38 @@ test("preflight commit stages receipt atomically; failure, authority drift, manu
  const started=await runLeijiNativeTrialPreflight({...args(),commit});assert.equal(started.action,"start");assert.equal(h.equipped.head_top,"b");assert.ok(localLeijiTrial(h,{account},s));
  settle(h,s,120,1);
  const reverted=await runLeijiNativeTrialPreflight({...args(),commit});assert.equal(reverted.action,"rollback");assert.equal(h.equipped.head_top,"a");assert.equal(localLeijiTrial(h,{account},s),null);
+});
+
+test("locked or manually selected builds retain diagnostic evidence without authorizing a trial",async()=>{
+ for(const protection of [{locked:true},{manualOverride:true}]){
+  const h=hero(),s=storage();for(let i=0;i<5;i++)settle(h,s,100,1,protection);
+  const snap=nativeLeijiBattleSnapshot(game(),h,{...settings,...protection});
+  const query={mode,stage,focus:plan.focus,deity:plan.deity,account,common:snap.common,context:snap.context,ruleset,build:snap.build};
+  assert.equal(localBrainEvidence(h,query,s)[0].samples.length,0);
+  const observed=localBrainEvidence(h,{...query,includeProtected:true},s)[0];
+  assert.equal(observed.samples.length,5);assert.ok(observed.samples.every(x=>x.protectedEvidence===true&&x.nativeExact===true));
+  const exported=localLearningEvidence(h.id,s).gemGroups[0].samples;
+  assert.ok(exported.every(x=>x.protectedEvidence&&x.scopeVerified));
+  assert.ok(exported.every(x=>!Object.hasOwn(x,"accountScope")&&!Object.hasOwn(x,"commonScope")));
+  const protectedAdapter={...adapter,inspect:x=>nativeLeijiBattleSnapshot(game(),x,{...settings,...protection})};
+  let commits=0;
+  const result=await runLeijiNativeTrialPreflight({hero:h,account,storage:s,permission,adapter:protectedAdapter,makeOverlay:settlementEffects,active:()=>true,readCurrent:()=>h,candidate:proposal(h),commit:async()=>{commits++;return true}});
+  assert.equal(result.reason,"manual-or-locked");assert.equal(commits,0);
+  for(let i=0;i<5;i++)settle(h,s);
+  assert.equal(localBrainEvidence(h,query,s)[0].samples.length,5);
+  assert.ok(localBrainEvidence(h,query,s)[0].samples.every(x=>x.protectedEvidence!==true));
+ }
+});
+
+test("a protected item does not block unrelated slots; lock changes invalidate its exact anchor",()=>{
+ const h=hero();h.inventory.push({uid:"shield",itemId:2110,tier:4,quality:5,refine:10,cards:[],jewels:[],affixes:[],safe:true});h.equipped.shield="shield";
+ const a=nativeLeijiProtection(h);assert.equal(a.locked,false);assert.equal(a.protectedCount,1);assert.ok(a.protection);
+ const b=candidate(h);b.equipped.shield="shield";assert.deepEqual(nativeLeijiProtection(b),a);
+ const before=nativeLeijiBattleSnapshot(game(),h,{...settings,...a}),after=nativeLeijiBattleSnapshot(game(),b,{...settings,...nativeLeijiProtection(b)});
+ assert.equal(before.common,after.common);assert.equal(before.locked,false);
+ const changed=structuredClone(h);changed.inventory.find(x=>x.uid==="shield").safe=false;
+ const c=nativeLeijiProtection(changed);assert.equal(c.locked,false);assert.equal(c.protectedCount,0);assert.notEqual(nativeLeijiBattleSnapshot(game(),changed,{...settings,...c}).anchor,before.anchor);
+ assert.equal(nativeLeijiProtection(h,new Set(["shield"])).locked,true);
+ const foreign=structuredClone(h);foreign.inventory.find(x=>x.uid==="shield").owner="different-hero";assert.equal(nativeLeijiProtection(foreign).locked,true);
+ const missing=structuredClone(h);missing.inventory=missing.inventory.filter(x=>x.uid!=="shield");assert.equal(nativeLeijiProtection(missing).locked,true);
 });

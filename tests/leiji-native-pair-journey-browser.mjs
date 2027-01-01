@@ -9,7 +9,7 @@ import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url));
 const origin="http://localhost/";
 // Only test scheduling is accelerated; native registry/scan, decisions and save logic are untouched.
-const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
+const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
 const hook=`
 window.__nativeTrialJourney={
  id:"native-pair-trial-fixture",
