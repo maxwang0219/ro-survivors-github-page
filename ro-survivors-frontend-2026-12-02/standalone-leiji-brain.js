@@ -91,7 +91,8 @@ function candidateEligible(c,current){
 const nativePanelAxes=new Set(["statSkillProxy","powerMelee","powerMagic","powerRanged","powerHybrid","powerKick","atk","matk","critChance","critMult","haste","castHaste","area","damageMult","focusMod:dmg","focusMod:cd","focusMod:area","focusMod:pierce","focusMod:reach","focusMod:splashR"]);
 function rankedPanel(c,m,mode){
   const p=c.model.panel,q=p?.safety,finite=v=>typeof v==="number"&&Number.isFinite(v);
-  if(c.type==="flow"&&!(c.completeFlow===true&&p?.sameFamily===true)||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
+  const skillExploration=c.type==="flow"&&p?.crossFocus===true&&p?.skillExploration===true&&m.failures===0&&m.deaths===0&&m.revives===0&&m.shield===0;
+  if(c.type==="flow"&&!(c.completeFlow===true&&p?.sameFamily===true)||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(skillExploration?0:c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
   if(c.type==="pet"&&p.petVerified!==true)return null;
   if(c.type==="stats"&&(p.statVerified!==true||!["hp","ehp","dr","flee","regen","crit"].every(k=>finite(q[k])&&q[k]>=-1e-9)))return null;
   // Team downs (or shield misses) alone are not evidence of the player\u0027s own survival deficit. Test a safety-preserving offensive hypothesis; actual trial comparison still rejects worse team or shield outcomes.
@@ -189,4 +190,23 @@ export function decideLeijiTrial({context,baseline,candidates=[],activeTrial=nul
   if(!eligible.length)return {...result("hold","no-verified-modelled-candidate"),diagnosis,permitted:false};
   const c=eligible[0].c;
   return {...result("propose","one-candidate"),candidate:c,diagnosis,permitted:authorised(permission,current)};
+}
+
+/** Prioritize the big levers first. Never displace a pending trial, and let an
+ * untested minor family run after major families have each had a turn. */
+export function selectLeijiTrialFamily(options,recent=[],metrics){
+  const priority=["equipment","flow","card","gem","stats","pet"];
+  const major=type=>type==="equipment"||type==="flow";
+  const lastMajor=recent.findIndex(r=>major(r.type)&&r.outcome==="accepted");
+  const age=p=>{const type=p?.proposal?.type,history=!major(type)&&lastMajor>=0?recent.slice(0,lastMajor):recent;const i=history.findIndex(r=>r.type===type&&r.outcome!=="released");return i<0?999:i};
+  const eligible=(options??[]).filter(p=>priority.includes(p?.proposal?.type));
+  const primary=eligible.filter(p=>["equipment","flow"].includes(p.proposal.type)&&age(p)===999);
+  const secondary=eligible.filter(p=>["card","gem"].includes(p.proposal.type)&&age(p)===999);
+  const risk=metrics&&(metrics.failures>0||metrics.deaths>0||metrics.revives>0);
+  const pool=primary.length?primary:secondary.length?secondary:eligible;
+  // Major families must not be indefinitely starved by easier defensive
+  // stats/pet trials; only compare safety-preserving candidates (already
+  // verified through receipt validation by the caller).
+  const defensive=risk?pool.filter(p=>p.proposal.model.panel?.axis==="panelEhp"):[];
+  return (defensive.length?defensive:pool).sort((a,b)=>age(b)-age(a)||priority.indexOf(a.proposal.type)-priority.indexOf(b.proposal.type))[0]??null;
 }

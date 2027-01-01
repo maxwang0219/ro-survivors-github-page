@@ -62,25 +62,29 @@ export function makeNativeLeijiFlow(native){
       const projection=nativeLeijiPanelProjection(panel(original,plan.focus),panel(draft,nextPlan.focus),{diagnosis,focusPower:priorPower});
       const survival=diagnosis?.issues?.some(k=>['player-survival','clear-failure'].includes(k));
       const axis=survival&&projection.metric==='panelEhp'?'panelEhp':plan.focus===nextPlan.focus?projection.metric:priorPower,gain=projection.metrics[axis],safety=projection.safety;
-      if(!number(gain)||gain<.03||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
+      const crossFocus=plan.focus!==nextPlan.focus;
+      const stable=diagnosis?.status==="ready"&&diagnosis.metrics?.failures===0&&diagnosis.metrics?.deaths===0&&diagnosis.metrics?.revives===0&&diagnosis.metrics?.shield===0;
+      const explore=crossFocus&&stable&&gain>=0;
+      if(!number(gain)||gain<(explore?0:.03)||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
       const restoreRef={kind:'flow',stage:snapshot.stage,stats:clone(original.stats),talents:clone(original.talents),prior,next:capturePlan(nextPlan,snapshot.stage)};
       if(new TextEncoder().encode(JSON.stringify(restoreRef)).length>4096)return null;
       const inverse=restore(draft,account,nextPlan,restoreRef,{inspect,snapshot:after});
       if(!inverse||inverse.snapshot.build!==snapshot.build||inverse.snapshot.anchor!==snapshot.anchor||!eq(inverse.draft.plan,plan)||!eq(inverse.draft.account,account)||!eq(inverse.draft.hero.stats,original.stats)||!eq(inverse.draft.hero.talents,original.talents))return null;
       const proposal={id:localLeijiHash(['native-panel-flow',snapshot.build,after.build]),type:'flow',beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,changes:1+Number(!eq(original.stats,draft.stats))+Number(!eq(original.talents,draft.talents)),completeFlow:true,
-        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis,gain,safety,sameFamily:true,crossFocus:plan.focus!==nextPlan.focus}}};
+        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis,gain,safety,sameFamily:true,crossFocus,skillExploration:explore}}};
       return {proposal,draft:{hero:draft,account:clone(account),plan:nextPlan},snapshot:after,restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true,exploration:true};
     }catch{return null}
   }
   async function pick(hero,account,plan,opts={}){
-    const valid=opts.valid??(()=>false),yieldTask=opts.yieldTask??(()=>Promise.resolve());let best=null,count=0,ready=0,explorable=0;
+    const valid=opts.valid??(()=>false),yieldTask=opts.yieldTask??(()=>Promise.resolve());let best=null,count=0,ready=0,explorable=0;const reasons={};
     try{if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};
       for(const row of native.candidates(hero,opts.snapshot.mode,plan,opts.locks??{})){
         if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};count++;
-        if(validRow(row)){ready++;const p=stage(hero,account,plan,row,opts);if(p&&(!opts.allowedProposal||opts.allowedProposal(p.proposal)===true)){explorable++;if(!best||p.proposal.model.panel.gain>best.proposal.model.panel.gain)best=p}}
+        if(!validRow(row)){if(row?.reason)reasons[row.reason]=(reasons[row.reason]??0)+1;}
+        else{ready++;const p=stage(hero,account,plan,row,opts);if(p&&(!opts.allowedProposal||opts.allowedProposal(p.proposal)===true)){explorable++;const a=p.proposal.model.panel,b=best?.proposal.model.panel;if(!best||Number(a.crossFocus)>Number(b.crossFocus)||a.crossFocus===b.crossFocus&&a.gain>b.gain)best=p}}
         await yieldTask();
       }
-      return {candidate:valid()===true?best:null,count,ready,explorable,completed:valid()===true};
+      return {candidate:valid()===true?best:null,count,ready,explorable,reasons,completed:valid()===true};
     }catch{return {candidate:null,count,ready,explorable,completed:false}}
   }
   return Object.freeze({pick,restore});

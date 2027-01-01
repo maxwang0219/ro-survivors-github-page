@@ -536,7 +536,7 @@ function rejectedProposal(d,snapshot,proposal){
   return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.outcome==="rejected"&&r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild));
 }
 export function localLeijiRejected(hero,snapshot,proposal,storage){return hero?.id===snapshot?.hero&&rejectedProposal(read(storage),snapshot,proposal)}
-export function localLeijiHistory(hero,account,storage){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
+export function localLeijiHistory(hero,account,storage,scope=null){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account&&(!scope||r.common===scope.common&&r.ruleset===scope.ruleset)).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
 export function localLeijiTrial(hero,{account}={},storage){
   if(!safeId(hero?.id)||!hash16(account))return null;
   const t=read(storage).autonomousTrials[hero.id];

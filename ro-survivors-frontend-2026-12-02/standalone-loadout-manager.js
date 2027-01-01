@@ -7527,9 +7527,6 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
   const isAttack=id=>!!skillPower(ctx,id),report=(id,reason,extra={})=>({focus:id,mode,ready:false,reason,...extra});
   for(const focus of focusIds){
     if(locks.flow&&focus!==plan.focus){yield report(focus,"player-flow-locked");continue}
-    if(jobId==="assassin_cross"&&raidHands(hero)===1&&focus!=="venom_knife"){
-      yield report(focus,"player-dual-venom-rule");continue;
-    }
     if(jobId==="sniper"&&slotDefs.some(({slot,item})=>slot==="weapon"&&!sniperBow(ctx,item.itemId))){
       yield report(focus,"player-bow-only");continue;
     }

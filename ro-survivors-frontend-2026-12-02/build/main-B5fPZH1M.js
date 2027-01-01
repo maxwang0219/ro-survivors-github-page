@@ -1,13 +1,13 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { autonomousFlowCandidates, fitSkillTree, waveAttributes, prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import { autonomousFlowCandidates, fitSkillTree, waveAttributes, prepareSkillPlan, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
 import {createLeijiAuthority} from "../standalone-leiji-authority.js";
 import {createNativeLeijiAnalysis} from "../standalone-leiji-native-analysis.js";
 import {makeNativeLeijiFlow} from "../standalone-leiji-native-flow.js";
 import {makeNativeLeijiStatProvider} from "../standalone-leiji-native-stats.js";
 import {rankNativePets,petTrialChoices} from "../standalone-pet-selection.js";
 import {legalLeijiStats} from "../standalone-leiji-stats.js";
-import {diagnoseLeijiBattlefield} from "../standalone-leiji-brain.js";
+import {diagnoseLeijiBattlefield,selectLeijiTrialFamily} from "../standalone-leiji-brain.js";
 import {prepareLeijiTrialReceipt} from "../standalone-leiji-trial.js";
 import {makeNativeLeijiMaintenance} from "../standalone-leiji-native-maintenance.js";
 import {leijiRollbackReservations} from "../standalone-leiji-reservations.js";
@@ -15923,7 +15923,7 @@ function nativePetRank(hero,plan,mode){
     return rankNativePets({hero:draft,plan,mode,catalog:Fo,owned:owned.pets,probe:nativePetPanel});
   }catch{return null}
 }
-let trainingPetReport=null,trainingTrialStatus=null;
+let trainingPetReport=null,trainingTrialStatus=null,trainingFlowReport=null;
 function nativePetTrial(hero,account,plan,snapshot,inspect,diagnosis){
   if(diagnosis?.status!=="ready"||snapshot.manualOverride||snapshot.locked)return [];
   const report=nativePetRank(hero,plan,snapshot.mode),rows=petTrialChoices(report,hero.pet,diagnosis.metrics,snapshot.mode),out=[];
@@ -15984,6 +15984,10 @@ function trainingAnalysisPanel(host,id,kind="all"){
     else state.textContent="尚未開始試配：等待足夠的同機體實戰資料。";
     body.append(state);
     if(report.context?.flowLocked){const scopeNote=document.createElement("p");scopeNote.textContent="已明確鎖定技能組與神祈；裝備、卡片、寶石、天賦及隊伍仍可自主調整。";body.append(scopeNote);}
+    const flowLine=document.createElement("p"),flowReport=trainingFlowReport?.id===id&&trainingFlowReport.stage===report.context?.stage?trainingFlowReport:null;
+    const skillName=k=>we[k]?d(we[k].name):k;
+    flowLine.textContent=trial?.type==="flow"?"技能／天賦試驗："+skillName(trial.restoreRef?.prior?.top?.focus??"")+" → "+skillName(trial.restoreRef?.next?.top?.focus??"")+"；"+(trial.restoreRef?.next?.top?.skills??[]).map(skillName).join("、"):report.context?.flowLocked?"技能組已由玩家鎖定。":flowReport?"技能候選："+flowReport.count+"；現有機體合法 "+flowReport.ready+"；可回退測試 "+flowReport.explorable+(flowReport.reasons?.["owned-kit-rebuild-required"]?"；"+flowReport.reasons["owned-kit-rebuild-required"]+" 招需更換對應詞條／寶石":"")+(trial?"；目前先完成 "+({equipment:"裝備",card:"卡片",gem:"寶石",pet:"寵物",stats:"六屬性"}[trial.type]??"配置")+" 試驗":""):"技能候選：等待相同配置五場有效實戰。";
+    body.append(flowLine);
     const petLine=document.createElement("p"),petCount=Fo.filter(p=>!!mg(p.id)).length;petLine.textContent="寵物候選：已持有 "+petCount+" / "+Fo.length+"；"+(trial?.type==="pet"?"正在可逆試配 "+Aa(trial.restoreRef.after):trainingPetReport?.id===id?"已比較 "+trainingPetReport.compared+" 隻，"+(trainingPetReport.eligible?"有面板候選，僅未試過且可還原方案才會試配":"無可安全改善的方案，繼續掛機"):"等待同機體證據，先繼續掛機");body.append(petLine);
     if(trainingStatReport?.id===id){
       const r=trainingStatReport.report,statLine=document.createElement("p");
@@ -15995,7 +15999,7 @@ function trainingAnalysisPanel(host,id,kind="all"){
     const note=document.createElement("small");note.textContent="面板候選不等同實戰結果；試配只在場次之間，需原生合法庫存與五場實戰比較。";body.append(note);commit();
   };box.ontoggle=()=>{if(box.open)render()};render();return {box,render};
 }
-function revokeTrainingAuthority(){trainingStatReport=null;trainingPetReport=null;trainingTrialStatus=null;nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
+function revokeTrainingAuthority(){trainingStatReport=null;trainingPetReport=null;trainingTrialStatus=null;trainingFlowReport=null;nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
 function trainingAuthorityOwner(task){return !!task&&$uP0Q&&!!verifiedTrainingUser&&task.owner===verifiedTrainingUser&&task.keys[0]===saveKey(Ir)&&task.keys[1]===saveKey(Cw)&&!cloudPlayBlocked&&matchesTrainingUser(task.context.heroId)}
 function trainingMaintenancePolicy(selected){
   if(!selected||typeof selected!=="object")return {};const a=Pt(),counts={};
@@ -16298,7 +16302,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
     };
     let pending=null;
     const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:task.generation};
-    if(!existing){
+    if(!existing&&!(session.round===1&&session.plan.editedSkills===true)){
       const source=localBrainEvidence(hero,{mode:currentSnapshot.mode,stage:currentSnapshot.stage,context:currentSnapshot.context,ruleset,build:currentSnapshot.build,account,common:currentSnapshot.common,includeProtected:!currentSnapshot.manualOverride&&!currentSnapshot.locked},localStorage)[0];
       const baseline=source?{...source,samples:source.samples.slice(-5)}:null,diagnosis=diagnoseLeijiBattlefield({context:currentSnapshot,baseline});
       // A model nomination must pass the SAME pure receipt policy used by
@@ -16326,6 +16330,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         panel.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#161b2b;color:white;padding:10px;border:1px solid #646f8e;border-radius:9px";
         panel.append(document.createTextNode("雷基正在確認流派與天賦　"));stop.type="button";stop.className="inv-chip";stop.textContent="停止並交還主控";stop.onclick=()=>revokeTrainingAuthority();panel.append(stop);document.body.append(panel);
         try{const p=await flow.pick(hero,structuredClone(Pt()),session.plan,{snapshot:currentSnapshot,inspect,diagnosis,locks:{flow:currentSnapshot.flowLocked===true,talents:currentSnapshot.locked,stats:nativeLeijiStatLocks(hero)},allowedProposal:p=>!localLeijiRejected(hero,currentSnapshot,p,localStorage),valid:active,yieldTask:()=>new Promise(r=>setTimeout(r,12))});
+          trainingFlowReport={id:hero.id,stage:probe.stageId,count:p.count,ready:p.ready,explorable:p.explorable,reasons:p.reasons,focus:session.plan.focus};
           const candidate=p.candidate;
           if(eligible(candidate)&&trainingDraftSafe(hero,candidate.draft.hero,candidate.draft.account)&&(JSON.stringify(session.plan)===JSON.stringify(candidate.draft.plan)||trainingPlanEffect(hero,session.plan,candidate.draft.plan)))consider(candidate);
         }finally{panel.remove()}
@@ -16333,11 +16338,8 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       // Real evidence decides survival risk, not incomparable proxy axes.
       // When multiple legal candidates exist, rotate families rather than
       // allowing stats/pet priorities to indefinitely starve gear/sockets.
-      const priority=["equipment","card","gem","flow","stats","pet"],recent=localLeijiHistory(hero,account,localStorage);
-      const risk=diagnosis.metrics&&(diagnosis.metrics.failures>0||diagnosis.metrics.deaths>0||diagnosis.metrics.revives>0);
-      const pool=[...options.values()],defensive=risk?pool.filter(p=>p.proposal.model.panel?.axis==="panelEhp"):[];
-      const age=p=>{const i=recent.findIndex(r=>r.type===p.proposal.type);return i<0?999:i};
-      pending=(defensive.length?defensive:pool).sort((a,b)=>age(b)-age(a)||priority.indexOf(a.proposal.type)-priority.indexOf(b.proposal.type))[0]??null;
+      const recent=localLeijiHistory(hero,account,localStorage,currentSnapshot);
+      pending=selectLeijiTrialFamily([...options.values()],recent,diagnosis.metrics);
     }
     const p=pending?.proposal,candidate=p&&(["equipment","card","gem","stats","pet"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
     const adapter={inspect,prepare:(h,p)=>candidate&&p.id===candidate.id?adapt(pending):null,
@@ -16567,24 +16569,21 @@ if(!genericHold&&isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
         throw Error("跨裝置技能組與目前角色不符，請重新選擇雷基技能或套用配裝。");
       edited=true;
     }
-    if(!unconfirmed&&resolveLoadoutJobId(t)==="assassin_cross"&&raidHands(t)===1&&!rec?.manualPick&&rec?.mode==="clear"&&rec?.jobId==="assassin_cross"){
-      Object.assign(p,{skills:venomFive.slice(),focus:"venom_knife",deity:"venom_knife",editedSkills:false});
-    }
     const key=JSON.stringify([t.id,t.job,p.skills,p.focus,p.deity]);
-    if(!unconfirmed&&key!==e.checkedSkillTree&&(p.editedSkills||rec?.jobId===resolveLoadoutJobId(t)||between&&e.flowLast)){
-      manual=!between&&p.editedSkills===true;
+    if(!unconfirmed&&key!==e.checkedSkillTree){
       const saved=rec?.synced||rec;
-      if(!manual&&!between&&(!saved?.skills||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity))edited=true;
+      const differs=!Array.isArray(saved?.skills)||p.skills.length!==saved.skills.length||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity;
+      manual=p.editedSkills===true||p.lockSkills===true||differs;
+      if(manual)edited=true;
       const tools={storage:ds,mode:isRaidStage(n)?"raid":"clear",talentsRegistry:It,activeAdvancedTalents,lineage:ao,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,flowSkills,skillRegistry:we};
-      const available=flowSkills(draft),valid=Array.isArray(p.skills)&&p.skills.length>0&&p.skills.length<=5&&new Set(p.skills).size===p.skills.length&&p.skills.every(id=>available.has(id))&&p.skills.includes(p.focus)&&p.skills.includes(p.deity)&&available.get(p.deity)?.deity&&[...available].every(([id,v])=>!v.starting||p.skills.includes(id));
-      // A legal player edit is the new baseline; only an explicitly locked
-      // incompatible plan blocks selection. Unlocked incompatible gear/skills
-      // may be repaired by the native job/weapon-aware legal selector.
-      if(!valid&&p.lockSkills===true)throw Error("已鎖定的技能與目前武器或專精不相容，請解除技能鎖定或修改技能。");
+      const available=flowSkills(draft),valid=Array.isArray(p.skills)&&p.skills.length>0&&p.skills.length<=5&&new Set(p.skills).size===p.skills.length&&p.skills.every(id=>available.has(id))&&(!p.focus||p.focus==="@basic"||p.skills.includes(p.focus))&&(!p.deity||p.skills.includes(p.deity)&&available.get(p.deity)?.deity)&&[...available].every(([id,v])=>!v.starting||p.skills.includes(id));
+      // Keep legal player choices intact; don't replace an incompatible
+      // explicitly edited module with a static NPC kit.
+      if(!valid&&(p.editedSkills===true||p.lockSkills===true))throw Error("手動技能組與目前武器、專精或開場技能不相容，請重新選擇技能、專注及神祈；雷基不會擅自套回 NPC 預設。");
       const currentRec=rec?.mode===tools.mode&&rec?.jobId===resolveLoadoutJobId(t)?rec:null;
       const samePreset=valid&&currentRec&&p.focus===(currentRec.focus??currentRec.skill)&&p.deity===currentRec.deity&&Array.isArray(currentRec.skills)&&p.skills.length===currentRec.skills.length&&p.skills.every(id=>currentRec.skills.includes(id));
       const repairRec=valid?(samePreset&&!manual?currentRec:null):(currentRec??{jobId:resolveLoadoutJobId(t),mode:tools.mode});
-      check=prepareSkillPlan(tools,draft,p,repairRec,manual);
+      check=prepareSkillPlan(tools,draft,p,repairRec,valid&&manual);
     }
     const seals=syncCharacterSkillSeals(draft,p.skills,[p.focus,p.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history,{});
     if(check?.n||seals.changed){
@@ -16593,7 +16592,7 @@ if(!genericHold&&isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
       if(!t)throw Error("角色無法重新載入");
     }
     if(check){
-      if(manual){edited=true;check.record()}
+      if(manual){edited=true;if(!between)check.record()}
       e.checkedSkillTree=key;
       flowTrace.meta.note=(flowTrace.meta.note||"")+" · 出發前確認天賦，調整 "+check.n+" 點";
     }
