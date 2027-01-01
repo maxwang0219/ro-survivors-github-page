@@ -539,3 +539,29 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 #leiji-stopped[open]{max-height:min(85dvh,calc(100dvh - 20px));overflow-y:auto;overscroll-behavior:contain}
 
 .pt-modal .inv-chip.pt-leiji-export{display:block;width:100%;min-height:52px!important;box-sizing:border-box;margin:8px 0 10px;padding:10px 14px;font-size:16px;font-weight:700;line-height:1.4;text-align:center}
+
+/* Retro console: keep native battle controls and the detailed battle report
+   unchanged; render only LeiJi's own read-only decision view beside the log. */
+.ec-bot .term-center{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.ec-bot .term-trace{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden}
+.ec-bot .term-trace .term-data{flex:none}
+.ec-bot .ec-leiji-monitor[hidden]{display:none!important}
+.ec-bot .ec-leiji-monitor{min-height:0;min-width:0;max-height:46%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  border-top:1px solid #334759;color:#c9e4fa;background:#0c1728;text-align:left;white-space:normal;font:14px/1.55 system-ui}
+.ec-bot .ec-leiji-monitor>details{margin:0!important;padding:0 12px 10px!important;border:0!important;border-radius:0!important;background:transparent!important;font:inherit!important;overflow-wrap:anywhere}
+.ec-bot .ec-leiji-monitor>details:not([open]){padding-bottom:0!important}
+.ec-bot .ec-leiji-monitor>details>summary{cursor:pointer;min-height:44px;box-sizing:border-box;padding:11px 0;color:#91e8ff;line-height:1.5}
+.ec-bot .ec-leiji-monitor>details>div{padding-top:5px}
+.ec-bot .ec-leiji-monitor p{margin:0 0 10px;line-height:1.55}
+.ec-bot .ec-leiji-monitor small{display:block;margin:8px 0;color:#a7bed7;line-height:1.55}
+.ec-bot .leiji-monitor-counts{display:grid;gap:6px;margin:0 0 12px;padding:8px 9px;border:1px solid #344e68;border-radius:6px;background:#101e35}
+@media(min-width:700px){
+ .ec-bot .ec-overview .term-root:has(.ec-leiji-monitor:not([hidden])){width:min(100%,960px)}
+ .ec-bot .term-center:has(.ec-leiji-monitor:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,36%);align-items:stretch}
+ .ec-bot .term-center:has(.ec-leiji-monitor>details:not([open])){grid-template-columns:minmax(0,1fr) 185px}
+ .ec-bot .ec-leiji-monitor{height:100%;max-height:none;border-top:0;border-left:1px solid #334759}
+}
+@media(max-width:699px){
+ .ec-bot .ec-leiji-monitor:has(>details:not([open])){flex:none;max-height:44px}
+ .ec-bot .ec-leiji-monitor>details>summary{min-height:40px;padding:9px 0}
+}

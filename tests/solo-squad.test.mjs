@@ -631,3 +631,13 @@ test("raid adaptation does not downgrade every strike to a tank when all teammat
  const r=planTeam(teamConfig(),teamCreator,"raid",teamOptions(rows));
  assert.ok(r.config.members.some(m=>m.role==="strike"&&m.kit==="boss"));assert.ok(r.config.members.some(m=>m.role!=="strike"&&m.kit==="safe"));
 });
+
+test("round elapsed omits hours, while total training time retains them",async()=>{
+  const {roundElapsed,trainingSummary}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  assert.equal(roundElapsed(20_000),"00:20");
+  assert.equal(roundElapsed(15*60_000),"15:00");
+  assert.equal(roundElapsed(30*60_000),"30:00");
+  assert.equal(roundElapsed(2*60_000+3_999),"02:03");
+  const report={round:2,plan:{rounds:20},report:{rounds:1,time:123000},timing:{total:123000,count:1,current:0}};
+  assert.match(trainingSummary(report),/平均 02:03/);
+});

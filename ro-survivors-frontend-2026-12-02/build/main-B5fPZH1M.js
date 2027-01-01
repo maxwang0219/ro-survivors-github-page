@@ -15959,15 +15959,19 @@ function startNativeLeijiAnalysis(game,hero){
   void trainingLeijiTrialProvider().start(game,hero,{environment,config,ruleset:snapshot.ruleset,accountScope:snapshot.account,generation:task.generation,manualOverride:snapshot.manualOverride,locked:snapshot.locked,flowLocked:snapshot.flowLocked===true,valid:()=>trainingAuthorityAct(game),
     flowCandidates:()=>autonomousFlowCandidates(source,hero,snapshot.mode,game._m7Q.plan,{flow:snapshot.flowLocked===true,talents:snapshot.locked,stats:nativeLeijiStatLocks(hero)})}).catch(error=>console.warn("LeiJi native analysis interrupted",error));
 }
-function trainingAnalysisPanel(host,id){
-  analysisPanel(host,id);
-  if(trainingAnalysisHero!==id||!nativeLeijiAnalysis)return;
-  const box=document.createElement("details"),title=document.createElement("summary"),body=document.createElement("div");
+function trainingAnalysisPanel(host,id,kind="all"){
+  if(kind!=="autonomy")analysisPanel(host,id);
+  if(kind==="logs"||(kind!=="autonomy"&&(trainingAnalysisHero!==id||!nativeLeijiAnalysis)))return;
+  const box=document.createElement("details"),title=document.createElement("summary"),content=document.createElement("div");
   box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #467697;border-radius:9px;padding:10px;margin:7px 0;font:14px/1.55 system-ui";
-  title.style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";title.textContent="雷基自主判斷 · 全候選庫";box.append(title,body);host.prepend(box);
-  const render=()=>{const report=nativeLeijiAnalysis?.snapshot();if(!report){body.textContent="正在分析本機合法候選，尚未完成。";return}
+  title.style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";title.textContent="雷基自主判斷 · 全候選庫";box.dataset.leijiAutonomy="";box.append(title,content);host.prepend(box);
+  const render=()=>{const report=trainingAnalysisHero===id?nativeLeijiAnalysis?.snapshot():null;
+    const body=document.createElement("div");
+    const commit=()=>{if(content.textContent!==body.textContent)content.replaceChildren(...body.childNodes)};
+    if(!report){body.textContent="等待雷基分析本角色的合法候選及實戰證據。";commit();return}
     const c=report.counts??{},m=report.diagnosis?.metrics,parts=["gear","card","gem","pair"].map((key,i)=>["裝備","卡片","寶石","雙裝備組合"][i]+" "+(c[key]?.count??0)+"（合法 "+(c[key]?.legal??0)+"）");
-    body.replaceChildren();const p=document.createElement("p");p.textContent=(report.completed?"已完成本輪候選掃描":"分析中／尚未完整")+" · "+parts.join("；");body.append(p);
+    const p=document.createElement("p");p.textContent=(report.completed?"已完成本輪候選掃描":"分析中／尚未完整")+(kind==="autonomy"?"":" · "+parts.join("；"));body.append(p);
+    if(kind==="autonomy"){const counts=document.createElement("div");counts.className="leiji-monitor-counts";for(const part of parts){const line=document.createElement("div");line.textContent=part;counts.append(line)}body.append(counts)}
     const sample=document.createElement("p");sample.textContent="同機體實戰證據 "+(m?.n??0)+"/5"+(m?" · 失敗 "+m.failures+"、死亡 "+m.deaths+"、復活 "+m.revives+"、破盾失敗 "+m.shield:"");body.append(sample);
     const scope=localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]),trial=localLeijiTrial({id},{account:scope},localStorage),last=localLeijiHistory({id},scope,localStorage)[0],state=document.createElement("p");
     if(trial)state.textContent=trial.status==="accepted"?"試配初步通過，持續確認 "+(trial.confirmations?.length??0)+"/5":"正在驗證候選配置 "+trial.samples.length+"/5";
@@ -15988,8 +15992,8 @@ function trainingAnalysisPanel(host,id){
       if(r.stats&&r.original){const line=document.createElement("small");line.textContent=Object.keys(r.stats).map(k=>k.toUpperCase()+" "+r.original[k]+"→"+r.stats[k]).join("，")+"；原生模型 "+(r.gain*100).toFixed(1)+"%；"+(r.eligible?"可嘗試，需實戰驗證":"僅供分析／尚無安全證據")+"。"+(r.reportOnly?"存在犧牲生命／生存的候選，不自動套用。":"");body.append(line)}
       if(trial?.type==="stats"){const line=document.createElement("p");line.textContent="目前為六屬性可回退試驗，保留原始配點。";body.append(line)}
     }
-    const note=document.createElement("small");note.textContent="面板候選不等同實戰結果；試配只在場次之間，需原生合法庫存與五場實戰比較。";body.append(note);
-  };box.ontoggle=()=>{if(box.open)render()};render();
+    const note=document.createElement("small");note.textContent="面板候選不等同實戰結果；試配只在場次之間，需原生合法庫存與五場實戰比較。";body.append(note);commit();
+  };box.ontoggle=()=>{if(box.open)render()};render();return {box,render};
 }
 function revokeTrainingAuthority(){trainingStatReport=null;trainingPetReport=null;trainingTrialStatus=null;nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
 function trainingAuthorityOwner(task){return !!task&&$uP0Q&&!!verifiedTrainingUser&&task.owner===verifiedTrainingUser&&task.keys[0]===saveKey(Ir)&&task.keys[1]===saveKey(Cw)&&!cloudPlayBlocked&&matchesTrainingUser(task.context.heroId)}
