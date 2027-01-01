@@ -1,7 +1,14 @@
 import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
-import { prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
-import {gemEvidenceContext,localPartyConfigKey,localMvpEvidenceStage,localMvpGemContext,beginLocalMvpLearning,settleLocalMvpLearning,recordLocalMvpDamage} from "../standalone-local-learning.js";
+import { autonomousFlowCandidates, fitSkillTree, waveAttributes, prepareSkillPlan, venomFive, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
+import {createLeijiAuthority} from "../standalone-leiji-authority.js";
+import {createNativeLeijiAnalysis} from "../standalone-leiji-native-analysis.js";
+import {makeNativeLeijiFlow} from "../standalone-leiji-native-flow.js";
+import {diagnoseLeijiBattlefield} from "../standalone-leiji-brain.js";
+import {makeNativeLeijiMaintenance} from "../standalone-leiji-native-maintenance.js";
+import {leijiRollbackReservations} from "../standalone-leiji-reservations.js";
+import {nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../standalone-leiji-native-trial.js";
+import {localLeijiHash,localLeijiTrial,localLeijiRejected,localLeijiHistory,localBrainEvidence,gemEvidenceContext,localPartyConfigKey,localMvpEvidenceStage,localMvpGemContext,beginLocalMvpLearning,settleLocalMvpLearning,recordLocalMvpDamage} from "../standalone-local-learning.js";
 import { LOADOUT_JOBS } from "../standalone-loadout-data.js";import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import * as localGuildArtifactRules from "../standalone-guild-artifacts.js";
 import { openArtifactExchangeDialog, activeStandaloneArtifact, awardRunMerit } from "../standalone-artifact-exchange.js";
@@ -808,7 +815,8 @@ function trimKafraBag(stash,equipped={}){
   if(!Object.keys(bag).length)delete stash.kafraBag;
 }
 function smartStockOptions(stash,worn=new Set(Zm().keys())){
-  return {worn:referencedStockUids(stash,worn),explicit:item=>warehouseFavorite(item.uid)||warehouseKeep(item)||explicitLoadoutProtected(item)||!Ae[item.itemId]||Ae[item.itemId].starter||Du(item.itemId),
+  const reserved=currentRollbackReservations().gear;
+  return {worn:referencedStockUids(stash,new Set([...worn,...reserved])),explicit:item=>warehouseFavorite(item.uid)||warehouseKeep(item)||explicitLoadoutProtected(item)||!Ae[item.itemId]||Ae[item.itemId].starter||Du(item.itemId),
     limit:item=>{const def=Ae[item.itemId];return def?.slot==="acc"||def?.slot==="accessory"||def?.slot==="weapon"&&(V5("assassin",def)||V5("assassin_cross",def))?4:2}};
 }
 function carryForHero(hero,item,skills=inventorySkillsFor(hero)){
@@ -936,13 +944,18 @@ function trackOutfits(heroes){
   }
   return heroes;
 }
-function beginLoadout(original,active=()=>true){
+function beginLoadout(original,active=()=>true,localEffects=[]){
   const revision=Jm.get(original), snapshot=outfitSnapshots.get(original);
+  if(!Array.isArray(localEffects)||localEffects.some(r=>r?.key?.startsWith("leiji.plan.v1.")&&r.key!=="leiji.plan.v1."+original.id)||!effectsStillCurrent(localEffects,localStorage))throw Error("本機學習資料已變更");
+  const effectsKey=localEffects.length&&snapshot?settlementEffectsKey(snapshot.stashKey):null;
+  const effectsBefore=effectsKey?outfitStorage.getItem(effectsKey):null;
+  if(effectsKey&&(effectsBefore!==null||outfitStorage.hasSettlementEffects||typeof outfitStorage.drainSettlementEffects!=="function"))throw Error("本機尚有未完成的結算");
   const valid=()=>revision!==undefined && revision===Qr() && Jm.get(original)===revision &&
     snapshot && snapshot===outfitSnapshots.get(original) && active() && !cloudPlayBlocked &&
     xa(Ir)===Ir && xa(Cw)===Cw && snapshot.stashKey===saveKey(Ir) && snapshot.heroKey===saveKey(Cw) &&
     snapshot.stash===outfitStorage.getItem(snapshot.stashKey) &&
-    snapshot.heroes===outfitStorage.getItem(snapshot.heroKey);
+    snapshot.heroes===outfitStorage.getItem(snapshot.heroKey)&&
+    (!effectsKey||!outfitStorage.hasSettlementEffects&&outfitStorage.getItem(effectsKey)===effectsBefore&&effectsStillCurrent(localEffects,localStorage));
   const stale="角色或倉庫已變更，請重新開啟後再試。";
   if(!valid())throw Error(stale);
   if(!outfitStorage.commitLoadout)throw Error("此裝置無法安全地同時儲存角色和倉庫，已取消配裝。");
@@ -959,10 +972,13 @@ function beginLoadout(original,active=()=>true){
     const changes=new Map();
     if(next.stash!==snapshot.stash)changes.set(snapshot.stashKey,next.stash);
     if(next.heroes!==snapshot.heroes)changes.set(snapshot.heroKey,next.heroes);
-    if(await outfitStorage.commitLoadout(changes,valid,[snapshot.stashKey,snapshot.heroKey])!==true)
+    const requiredKeys=[snapshot.stashKey,snapshot.heroKey];
+    if(effectsKey){changes.set(effectsKey,JSON.stringify(localEffects));requiredKeys.push(effectsKey)}
+    if(await outfitStorage.commitLoadout(changes,valid,requiredKeys)!==true)
       throw Error("角色與倉庫儲存失敗");
     outfitSnapshots.set(original,next);
-    if(changes.size){
+    if(effectsKey)await outfitStorage.drainSettlementEffects();
+    if(changes.has(snapshot.stashKey)||changes.has(snapshot.heroKey)||localEffects.some(r=>r.key==="leiji.plan.v1."+original.id)){
       try{notifyCloudCheckpoint()}catch(error){console.warn("配裝已存於本機，雲端通知失敗",error)}
       if(changes.has(snapshot.stashKey))try{KI(stash.inventory);afterStashSave(stash)}
       catch(error){console.warn("配裝已儲存，收藏更新失敗",error)}
@@ -1118,7 +1134,7 @@ function prepareAtomicSettlement(original,e,saleExclusions=null,{removeCheckpoin
   for(const field of ["lastExpeditionStage","lastFestivalStage"]){if(Object.hasOwn(current,field))draftInput[field]=current[field];else delete draftInput[field]}
   const {hero,result}=prepareSettlementDraft(draftInput,e,saleExclusions);
   const local=settlementEffects(localStorage);
-  if(learn)try{learn(hero,local)}catch(error){console.warn("Local learning draft failed",error)}
+  if(learn)try{learn(hero,local,result)}catch(error){console.warn("Local learning draft failed",error)}
   if(merit)result.meritAward=awardRunMerit({storage:local,keyFor:xa},merit);
   effectRows=local.entries();
   const stash=buildCharacterStash(hero,account,e.jewels,e.balls,result.autoSale.points);
@@ -1508,7 +1524,7 @@ function f4(a){var n;const e=document.getElementById("go-server-loot");if(!e)ret
 function goLootWire(a){const e=document.querySelector("#go-stats .go-loot");if(!e)return;tn(e,"img[data-go-loot],img[data-go-card]",t=>{var s;return((s=goLootView(a,t))==null?void 0:s.html)??""}),e.onclick=t=>{const s=t.target.closest("img");if(!s||!e.contains(s))return;const n=goLootView(a,s);n&&(ll(),qe(n.name,n.html,[{label:d("Vale"),primary:!0}]))}}
 function DC(a,e,t,s,n,o=null){Te("go-title").textContent=d(e?"¡Has sobrevivido!":"Has muerto");const i=Math.floor(a.time),r=renderLootGroups(rewardGear(a.runLoot, Wm).filter(({item,index})=>isT4Relic(item) && (t?.autoSale?.perSlot?.get(index)===0||hasHighSkillRoll(item,t?.autoSale?.perSlot?.get(index)??t?.autoSale?.threshold??saleThreshold())) && !t?.autoSale?.sold.has(index)),({item:f,index:g})=>`<img class="q${f.quality}" src="${Ee(f.id)}" data-go-loot="${g}" alt="${Yt(`${to(f.id,vh(f.affixes))} (${Ue[f.quality].name})`)}">`) || `<span class="go-loot-note">${"本局沒有符合保留條件的 T4 聖物裝備"}</span>`,l=renderCardGroups(a.runCards,({id:f,index:g})=>`<img class="cardimg" src="${menuCard(f)}" data-go-card="${g}" alt="${Yt(jt(f))}">`),c=(f,g,y,p=!1)=>`<div class="bar exp${p?" job":""}"><div style="width:${y?100:f/g*100}%"></div></div>`,u=t?`<div class="go-exp go-exp-grid"><div class="go-exp-col"><div class="go-exp-head"><span>${d("EXP base")} <b>+${t.exp.toLocaleString("zh-TW")}</b></span><b>Base Lv ${s.level}</b></div>${c(s.exp,Zr(s.level),s.level>=kh)}${t.levelsGained>0?`<span class="levelup-msg">${d("¡Subes a Base Lv {lv}!",{lv:t.newLevel})} ${d("+{n} puntos de estado",{n:t.statPoints})}</span>`:""}</div><div class="go-exp-col"><div class="go-exp-head"><span>${d("EXP de job")} <b>+${t.jobExp.toLocaleString("zh-TW")}</b></span><b>Job Lv ${vg(s)}</b></div>${s.promotion&&!(isStandaloneGame()&&(_e(s.job).rank??1)===2)?c(0,1,!1,!0):c(s.jobExp,xh(s.jobLevel,s),s.jobLevel>=Wi(s.job,s),!0)}${t.jobLevelsGained>0?`<span class="levelup-msg">${d("¡Subes a Job Lv {lv}!",{lv:t.newJobLevel})} ${d(t.talentPoints>1?"+{n} puntos de talento":"+{n} punto de talento",{n:t.talentPoints})}</span>`:""}</div></div>`:"",h=(f,g,y="")=>`<section class="go-box"><div class="go-box-title"><span>${f}</span>${y}</div>${g}</section>`,hInline=(f,g)=>`<section class="go-box go-box-inline"><span class="go-inline-label">${f}</span><span class="go-inline-val">${g}</span></section>`,m=(f,g)=>`<div class="go-chip"><span>${f}</span><b>${g}</b></div>`;Te("go-stats").innerHTML=`<section class="go-box go-box-run"><div class="go-chips">${m("Job",a.jobLabel||a.classDef.name)}${m(d("Tiempo"),`${Math.floor(i/60)}:${String(i%60).padStart(2,"0")}`)}${m(d("Nv en partida"),a.level)}${m(d("Monstruos"),a.kills)}${m(d("Jefes"),a.bossKills)}</div></section>`+(u?`<section class="go-box go-box-exp">${u}</section>`:"")+(t?.autoSale?.highlights?["wish","upgrade"].map(k=>{const ids=t.autoSale.highlights[k];return ids.length?hInline((k==="wish"?"願望達成":"智慧保留")+" · "+ids.length+" 件",ids.slice(0,10).map(id=>to(id,"")).join("、")+(ids.length>10?"…":"")):""}).join(""):"")+(t?.autoSale?.points?hInline(t.autoSale.strict?"嚴格保留 · 僅留 T4 聖物技能 +20%":a.runLoot.some(item=>item.autoSold)?"自動出售":"自動出售 · 技能低於 "+t.autoSale.threshold+"%",`已售出 <b>${t.autoSale.sold.size}</b> 件新掉落${t.autoSale.replaced?.length?"、汰換 "+t.autoSale.replaced.length+" 件舊備品":""}，獲得 <b>+${t.autoSale.points.toLocaleString("zh-TW")}</b> 卡普拉點數`):"")+(o?h(d(o==="group"?"Botín del grupo":"Botín obtenido"),`<div id="go-server-loot" class="go-loot-wait${o==="group"?" group":""}"><p class="go-loot-note">${d("Repartiendo el botín…")}</p></div>`):r||l?`<div class="go-loot">${r?h(d("Botín obtenido"),`${a.groundLoot?.gear ? `<div class="go-loot-note">本局裝備共 ${a.runLoot.length} 件（含自售），其中 ${a.groundLoot.gear} 件為結算自動拾取</div>` : ""}<div class="go-items go-skill-groups">${r}</div>`):""}${l?h(d("Cartas obtenidas"),`${a.groundLoot?.cards ? `<div class="go-loot-note">本局卡片共 ${a.runCards.length} 張，其中 ${a.groundLoot.cards} 張為結算自動拾取</div>` : ""}<div class="go-cards go-card-groups">${l}</div>`):""}</div>`:"")+h(d("Daño de la partida"),`<div class="dps-list go-dps">${fC(a,!0)}</div>`,`<b>${xR(a)}</b>`),goLootWire(a),Te("btn-restart").textContent=a.standaloneParty?.fromPlaza?uiText("返回噴泉廣場"):a.standaloneParty||a.southGateReturn?uiText("返回南門"):d("Volver al personaje"),Te("btn-restart").onclick=()=>{ve("gameover"),n()},gt("gameover");
   const replay=t&&s?.id&&s.id!=="dev"&&isStandaloneGame()&&!a.standaloneParty&&!a.serverDrops&&!a.isStory&&!a.glastStory&&!a.southGateReturn&&We.some(p=>p.id===a.stageId&&p.map&&!p.storyOnly&&!p.season);
-  if(a._m7Q)$pX.z12(a,session=>{if(W===a)void continueTraining(session)},t?.received,id=>Du(id)?null:Ae[id]?.slot,{won:e,sale:t?.autoSale,label:Th(a.stageId),legend:k=>na(k)?.color==="g"&&na(k).quality===4,card:id=>({name:jt(id),rank:inventoryCardRank(id)}),basePct:s.level>=kh?null:(Zr(s.level)>0?Math.round((t?.exp||0)/Zr(s.level)*1000)/10:0),jobPct:s.jobLevel>=Wi(s.job,s)?null:(xh(s.jobLevel,s)>0?Math.round((t?.jobExp||0)/xh(s.jobLevel,s)*1000)/10:0),baseProg:s.level>=kh?null:s.level+(Zr(s.level)>0?Math.min(1,Math.max(0,s.exp/Zr(s.level))):0),jobProg:s.jobLevel>=Wi(s.job,s)?null:vg(s)+(xh(s.jobLevel,s)>0?Math.min(1,Math.max(0,s.jobExp/xh(s.jobLevel,s))):0)});playerTools().summary(a,s,t,replay&&!a._m7Q?async()=>{
+  if(a._m7Q){trainingAuthoritySettle(a,t);$pX.z12(a,(session,prior)=>{if(W===a&&trainingAuthorityNext(session,prior,a))void continueTraining(session)},t?.received,id=>Du(id)?null:Ae[id]?.slot,{won:e,sale:t?.autoSale,label:Th(a.stageId),legend:k=>na(k)?.color==="g"&&na(k).quality===4,card:id=>({name:jt(id),rank:inventoryCardRank(id)}),basePct:s.level>=kh?null:(Zr(s.level)>0?Math.round((t?.exp||0)/Zr(s.level)*1000)/10:0),jobPct:s.jobLevel>=Wi(s.job,s)?null:(xh(s.jobLevel,s)>0?Math.round((t?.jobExp||0)/xh(s.jobLevel,s)*1000)/10:0),baseProg:s.level>=kh?null:s.level+(Zr(s.level)>0?Math.min(1,Math.max(0,s.exp/Zr(s.level))):0),jobProg:s.jobLevel>=Wi(s.job,s)?null:vg(s)+(xh(s.jobLevel,s)>0?Math.min(1,Math.max(0,s.jobExp/xh(s.jobLevel,s))):0)});}playerTools().summary(a,s,t,replay&&!a._m7Q?async()=>{
     if(W!==a)return;
     const fresh=st(s.id);
     if(!fresh)return;
@@ -6841,7 +6857,7 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
     if (this.timeStopUntil && releaseTimeStop(this)) Fe(this,this.stageId === ICE_ID ? "water" : "dust",this.player.x,this.player.y,48,true);
     const timeStopped = this.timeStopUntil > this.time;
     const immobilized = timeStopped || this.pvp?.controlled?.();
-    let c=0,u=0;(this.keys.has("a")||this.keys.has("arrowleft"))&&(c-=1),(this.keys.has("d")||this.keys.has("arrowright"))&&(c+=1),(this.keys.has("w")||this.keys.has("arrowup"))&&(u-=1),(this.keys.has("s")||this.keys.has("arrowdown"))&&(u+=1);const h=ye(c,u),m=this.touchMove.x||this.touchMove.y?this.touchMove:_t.move,f=ye(m.x,m.y);if(h>0)[c,u]=Gm(c/h,u/h);else if(f>0){const A=Math.min(1,f*1.3)/f;[c,u]=Gm(m.x*A,m.y*A)}if(n||immobilized)c=0,u=0,this.movePath=null;else if(h>0||f>0)this.movePath=null;else if(this.movePath){const A=this.player;let _=this.movePath[0];for(;_&&ye(_.x-A.x,_.y-A.y)<6;)this.movePath.shift(),_=this.movePath[0];if(!_)this.movePath=null;else{const F=ye(_.x-A.x,_.y-A.y);c=(_.x-A.x)/F,u=(_.y-A.y)/F}}if(this._m7Q&&!n&&!immobilized&&!h&&!f&&!this.movePath&&this.state==="playing"&&!this.player.dead)[c,u]=$pX.z9(this);if(this.deterministic){const A=this.moveTicks++*2;if(this.replayMoves)c=(this.replayMoves[A]??0)/_l,u=(this.replayMoves[A+1]??0)/_l;else{const _=Math.round(c*_l),F=Math.round(u*_l);this.moves.push(_,F),c=_/_l,u=F/_l}}[c,u]=xmasIceStep(this,c,u,e);xmasBlindStep(this)&&this.events.onAnnounce(d("¡Vuelves a ver!"));festivalStep(this,festivalKit);const g=this.classDef.speed*pm*this.stats.speedMult*(1+this.buffValue("speed"))*(this.punkUntil>this.time?1+(this.stats.ext.punkSpeed??0):1)*newYearSpeed(this)*(1-this.buffValue("slow"))*(this.hiddenUntil>this.time&&this.buffValue("advancedChase")<=0?1.3:1),y=this.player,moveDistance=immobilized?0:pyramidMoveDistance(this,y.x,y.y,g*e),p=vo(y.x+c*moveDistance,this.bounds.x0,this.bounds.x1),b=vo(y.y+u*moveDistance,this.bounds.y0,this.bounds.y1);[y.x,y.y]=this.walk?(usesSweptMovement(this)?this.walk.resolveSwept(y.x,y.y,p,b):this.walk.resolve(y.x,y.y,p,b)):[p,b];const v=immobilized||(T=this.walk)==null?void 0:T.warpAt(y.x,y.y);v&&([y.x,y.y]=v,this.movePath=null,H.play("ef_portal",.6,2),this.gate&&this.walk.lastWarp===this.gate.down&&this.crossGate()),(q=this.walk)==null||updatePyramidPartyFlow(this)||q.updateFlow(y.x,y.y),(j=this.gate)!=null&&j.crossed&&this.gate.open&&this.leaveUpperFloor(),this.warpSwirls(),!timeStopped&&y.update(e,c,u),(N=this.pet)==null||N.update(e,y.x,y.y,this.walk?(A,_,F,V)=>this.walk.resolve(A,_,F,V):void 0);
+    let c=0,u=0;(this.keys.has("a")||this.keys.has("arrowleft"))&&(c-=1),(this.keys.has("d")||this.keys.has("arrowright"))&&(c+=1),(this.keys.has("w")||this.keys.has("arrowup"))&&(u-=1),(this.keys.has("s")||this.keys.has("arrowdown"))&&(u+=1);const h=ye(c,u),m=this.touchMove.x||this.touchMove.y?this.touchMove:_t.move,f=ye(m.x,m.y);if(h>0)[c,u]=Gm(c/h,u/h);else if(f>0){const A=Math.min(1,f*1.3)/f;[c,u]=Gm(m.x*A,m.y*A)}if(n||immobilized)c=0,u=0,this.movePath=null;else if(h>0||f>0)this.movePath=null;else if(this.movePath){const A=this.player;let _=this.movePath[0];for(;_&&ye(_.x-A.x,_.y-A.y)<6;)this.movePath.shift(),_=this.movePath[0];if(!_)this.movePath=null;else{const F=ye(_.x-A.x,_.y-A.y);c=(_.x-A.x)/F,u=(_.y-A.y)/F}}if(this._m7Q&&trainingAuthorityAct(this)&&!n&&!immobilized&&!h&&!f&&!this.movePath&&this.state==="playing"&&!this.player.dead)[c,u]=$pX.z9(this);if(this.deterministic){const A=this.moveTicks++*2;if(this.replayMoves)c=(this.replayMoves[A]??0)/_l,u=(this.replayMoves[A+1]??0)/_l;else{const _=Math.round(c*_l),F=Math.round(u*_l);this.moves.push(_,F),c=_/_l,u=F/_l}}[c,u]=xmasIceStep(this,c,u,e);xmasBlindStep(this)&&this.events.onAnnounce(d("¡Vuelves a ver!"));festivalStep(this,festivalKit);const g=this.classDef.speed*pm*this.stats.speedMult*(1+this.buffValue("speed"))*(this.punkUntil>this.time?1+(this.stats.ext.punkSpeed??0):1)*newYearSpeed(this)*(1-this.buffValue("slow"))*(this.hiddenUntil>this.time&&this.buffValue("advancedChase")<=0?1.3:1),y=this.player,moveDistance=immobilized?0:pyramidMoveDistance(this,y.x,y.y,g*e),p=vo(y.x+c*moveDistance,this.bounds.x0,this.bounds.x1),b=vo(y.y+u*moveDistance,this.bounds.y0,this.bounds.y1);[y.x,y.y]=this.walk?(usesSweptMovement(this)?this.walk.resolveSwept(y.x,y.y,p,b):this.walk.resolve(y.x,y.y,p,b)):[p,b];const v=immobilized||(T=this.walk)==null?void 0:T.warpAt(y.x,y.y);v&&([y.x,y.y]=v,this.movePath=null,H.play("ef_portal",.6,2),this.gate&&this.walk.lastWarp===this.gate.down&&this.crossGate()),(q=this.walk)==null||updatePyramidPartyFlow(this)||q.updateFlow(y.x,y.y),(j=this.gate)!=null&&j.crossed&&this.gate.open&&this.leaveUpperFloor(),this.warpSwirls(),!timeStopped&&y.update(e,c,u),(N=this.pet)==null||N.update(e,y.x,y.y,this.walk?(A,_,F,V)=>this.walk.resolve(A,_,F,V):void 0);
     this.stillTime=y.moving?0:this.stillTime+e;const x=!!((D=this.yggdrasil)!=null&&D.circle.contains(this.player.x,this.player.y)),k=(this.stats.regen+this.buffValue("regen")+(this.stillTime>.5?this.stats.regenStill:this.stats.regenMoving))*(x?2:1);if(k>0&&!n&&!newYearCursed(this)&&this.trickleHeal(k*e),(this.regen5Left-=e)<=0&&(this.regen5Left=mM,this.stats.regen5>0&&!n&&this.healPlayer(this.stats.regen5)),this.flushHeal(e),y.sprite.alpha=this.hiddenUntil>this.time?.4:1,(R=this.atmosphere)==null||R.update(e,this.app.screen.width,this.app.screen.height,this.player.x,this.player.y),(B=this.gloom)==null||B.update(e,this.app.screen.width,this.app.screen.height,y.x,y.y),this.updateMapFires(),this.ambient.update(e,y.x,y.y,(A,_)=>this.world3d.project(A,_).x,this.app.screen.width),this.mapEffects.update(e,y.x,y.y,A=>this.addFx(A)),this.rebuildGrid(),!((U=this.loadout)!=null&&U.missingWeapon)&&!n)this.updateRunWeapons(e);if(!n&&!immobilized)for(const A of ns.tick)A(this,e);this.time>=this.nextEnvCheck&&(this.nextEnvCheck=this.time+US,xy(this)),this.endless?n||this.endless.update(e):(z=this.coop)!=null&&z.replica||this.spawn(e);
 
     // Resolve the dial before Timeholder chooses its next attack.
@@ -14674,9 +14690,9 @@ function expeditionProgressionEvents() {
       if(card){queueMicrotask(()=>{if(W===q&&q.state==="levelup"&&q.pendingLevelUps>0){q.choose(card);if(q.state!=="levelup")Ts()}});return}
       invalidateFixedMvp(q);fixedFallback=true;
     }
-    if (!fixedFallback&&(q._m7Q || q.autoPick)) {
+    if (!fixedFallback&&(q._m7Q?trainingAuthorityAct(q):q.autoPick)) {
       queueMicrotask(() => {
-        W !== q || q.state !== "levelup" || q.pendingLevelUps <= 0 || (q.choose(q._m7Q?$pX.z7(q,T):dE(q,T)), q.state !== "levelup" && Ts());
+        W !== q || q.state !== "levelup" || q.pendingLevelUps <= 0 || q._m7Q&&!trainingAuthorityAct(q) || (q.choose(q._m7Q?$pX.z7(q,T):dE(q,T)), q.state !== "levelup" && Ts());
       });
       return;
     }
@@ -14694,9 +14710,9 @@ function expeditionProgressionEvents() {
       if(T.includes(target)){queueMicrotask(()=>{if(W===q&&q.state==="levelup"&&q.needsSkillDeity()&&q.skillDeitySkills().includes(target)){q.chooseSkillDeity(target);if(q.state!=="levelup")Ts()}});return}
       invalidateFixedMvp(q);fixedFallback=true;
     }
-    if (!fixedFallback&&(q._m7Q || battleShortcuts.wantsAutoDeity(q))) {
+    if (!fixedFallback&&(q._m7Q?trainingAuthorityAct(q):battleShortcuts.wantsAutoDeity(q))) {
       queueMicrotask(() => {
-        if (W !== q || q.state !== "levelup" || !q.needsSkillDeity()) return;
+        if (W !== q || q.state !== "levelup" || !q.needsSkillDeity()||q._m7Q&&!trainingAuthorityAct(q)) return;
         const skills=q.skillDeitySkills(),target=q._m7Q?.plan.deity;const N=skills.includes(target)?target:battleShortcuts.pickSkillDeity(q,skills);
         N && (q.chooseSkillDeity(N), q.state !== "levelup" && Ts());
       });
@@ -14719,7 +14735,7 @@ function expeditionProgressionEvents() {
       const z = j.runItems.slots.get(U.slot);
       return !z || z.item === U.item;
     });
-    if(j._m7Q){queueMicrotask(()=>{if(W===j&&j.state==="levelup"){j.chooseChest($pX.z8(j,T));if(j.state!=="levelup")Ts()}});return;} if (j.autoChest) {
+    if(j._m7Q&&trainingAuthorityAct(j)){queueMicrotask(()=>{if(W===j&&j.state==="levelup"&&trainingAuthorityAct(j)){j.chooseChest($pX.z8(j,T));if(j.state!=="levelup")Ts()}});return;} if (!j._m7Q&&j.autoChest) {
       const B = N(T);
       if (B.length) {
         queueMicrotask(() => {
@@ -15482,7 +15498,7 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
     ce.movePath = null;
   }
   LG(a,{warehouse,onBack:()=>void tc(a),backLabel:inSouthGate ? uiText("返回南門組隊聊天") : d("Volver a Prontera")});
-}async function os(a){if(Db())return T3();W&&cl();const e=st(a);if(!e)return jc();ensureHeroSeals(e);const t=document.querySelector("#loading .loading-text");if(t.textContent=d("Entrando en Prontera…"),gt("loading"),!ce&&await PR(a))return;!ce&&!W&&re.releaseScene([Hf]);const s=Zn(e);
+}async function os(a){revokeTrainingAuthority();if(Db())return T3();W&&cl();const e=st(a);if(!e)return jc();ensureHeroSeals(e);const t=document.querySelector("#loading .loading-text");if(t.textContent=d("Entrando en Prontera…"),gt("loading"),!ce&&await PR(a))return;!ce&&!W&&re.releaseScene([Hf]);const s=Zn(e);
   let n,o,gacha;
   for (;;) {
     try {
@@ -15564,7 +15580,7 @@ lobby.$uP10Q=$uP10Q;
       });
       styleNpcLabel("artifact-exchange","#facc15");
       lobby.addNpc("loadout-manager",re.sheetInfo("npc_butler")?"npc_butler":re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","配裝","一鍵切換流派裝備、卡片與天賦",240,584,5,()=>{
-        if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
+        if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]")||leijiAuthority.snapshot().mode!=="manual")return;
         const hero=st(a);
         openLoadoutManager({...flowWeaponRules,bagBlocked,squadBuild,floorRaids:trainingFloorRaids(),
           statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},
@@ -15590,7 +15606,7 @@ lobby.$uP10Q=$uP10Q;
           talentSelection:Mv,
           activeAdvancedTalents,
           specializationLimit,
-          beginLoadout:hero=>beginLoadout(hero,()=>ce===lobby && $wQ0Z()),
+          beginLoadout:hero=>npcAuthorityLoadout(hero,()=>ce===lobby && $wQ0Z()),
           legendaryOnly:true,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),
           stats:K5,itemName:ea,gearName:id=>to(id,""),
           previewJeweler:(read,write,hero)=>createStandaloneJeweler({
@@ -15747,6 +15763,256 @@ function Yf(a,gear=Qs(a)){
   if (hideShield) delete equip.shield;
   return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},...hideShield===true?{hideShield:true}:{},...costumeFields(a.look),equip,...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}
 function Ws(){ce?.desk?.close();closePracticeSetup?.();closePracticeSetup=undefined;leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(a.isSkillTest)return;if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0,a.$next9=performance.now()+5000),!(a.state!=="playing"||(a._m7Q?performance.now()<a.$next9:a.time<W0))&&(W0=a.time+V0,a.$next9=performance.now()+5000,Ts())}function Ts(flush=false){if(heldTraining&&heldTraining.game===W)return heldTraining.saved;/* Local MVP state is intentionally in-memory, not an ordinary expedition snapshot. */if(W?.wbRun?.localMvp||(W&&localMvpLayout(W.stageId).runLength)||W?.raid||W?.guildWar||W?.modScene||W?.isSkillTest)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:kI(Ht.id,{...W.snapshot(),...Jx(),\u006c\u0065\u0069\u006a\u0069:$pX.z3(W._m7Q)},flush===true)}let verifiedTrainingUser=null,heldTraining=null;
+// Authority is deliberately device-memory-only; session serialization stays unchanged.
+const leijiAuthority=createLeijiAuthority(),trainingAuthoritySessions=new WeakMap();
+let trainingAuthorityTask=null,trainingAuthorityEpoch=0,nativeLeijiAnalysis=null,trainingAnalysisHero=null;
+function currentRollbackReservations(exceptHero=null,heroes=null){try{return leijiRollbackReservations(heroes??Tn(),localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]),localStorage,{exceptHero})}catch{return {gear:[],cards:{},jewels:{}}}}
+function trainingLeijiTrialProvider(){return nativeLeijiAnalysis??=createNativeLeijiAnalysis({
+  items:Ae,cards:Zt,gearSources:eK,cardSources:sK,gearStages:wikiGearStages,stages:We,stageRewards:pt,jobWeapons:qE,shopItems:ptShop,rewardQuality:Fr,gearRules,
+  itemName:id=>kt(Number(id)),cardName:jt,jewelName:id=>na(id)?Yn(na(id)):id,jewelGroups:fw,officialJewels:skillJewels.official,parseJewel:na,
+  permanentCard:id=>id!==94147&&id!==94148,readAccount:Pt,storage:localStorage,job:resolveLoadoutJobId,allowedSlots:uI,usable:Ao,compound:LE,
+  canUseGem:(h,g)=>skillJewels.official.canUse(h,g),colorFits:tx,jewelHoles:ub,twoHand:Vo,stats:K5,mods:h=>yg(h).mods,flowSkills,
+  sniperBow:d=>d.wtype==="bow",wornOther:bagBlocked,
+  reservedStock:(h,a)=>currentRollbackReservations(h.id),
+  reservedUids:(h,a)=>{const ids=referencedStockUids(a,new Set(currentRollbackReservations(h.id).gear));for(const [id,list] of Object.entries(a.kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(list))for(const uid of list)ids.add(uid);return ids},
+  blockedUids:(h,a)=>a.inventory.filter(i=>warehouseFavorite(i.uid)||warehouseKeep(i)||explicitLoadoutProtected(i)).map(i=>i.uid),
+  equip:(h,uid,slot)=>{const i=h.inventory.find(x=>x.uid===uid),d=i&&Ae[i.itemId];if(!d||!Ao(h,d)||!Lo(h,i)||Jn(h,uid)||!uI(d,h.job).includes(slot))return false;h.equipped[slot]=uid;if(slot==="weapon"&&Vo(d))delete h.equipped.shield;if(slot==="shield"&&Vo(Y5(h,"weapon")))delete h.equipped.weapon;return true},
+  focusPower:(h,focus)=>waveAttributes({skillRegistry:we},resolveLoadoutJobId(h),"clear",{skill:focus})?.wavePower,
+  batchSize:12,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))
+})}
+function nativeLeijiFlowContext(game){return {...flowWeaponRules,itemsRegistry:Ae,cardsRegistry:Zt,skillRegistry:we,skillJewels,gearRules,parseJewel:na,flowSkills,inventorySkillsFor,stats:K5,stageCatalog:We,mobTraits:jr,raidStage:game.stageId,flowStage:game.stageId,
+    statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE}}
+const trainingPlanFields=["skills","focus","deity","slots5"];
+function trainingPlanEffect(hero,prior,next){
+  try{
+    const key="leiji.plan.v1."+hero.id,raw=localStorage.getItem(key);if(!raw)return null;
+    const saved=JSON.parse(raw),stage=prior.stage;
+    if(saved?.stage!==stage||next.stage!==stage||trainingPlanFields.some(k=>JSON.stringify(saved[k])!==JSON.stringify(prior[k])))return null;
+    const fresh=structuredClone(saved);
+    const apply=(dest,src)=>{for(const k of trainingPlanFields){delete dest[k];if(Object.hasOwn(src,k))dest[k]=structuredClone(src[k])}};
+    apply(fresh,next);
+    if(fresh.profiles&&Object.hasOwn(fresh.profiles,stage)){
+      const prevProfile=saved.profiles[stage],nativePrior=prior.profiles?.[stage]??prior;
+      if(trainingPlanFields.some(k=>JSON.stringify(prevProfile?.[k])!==JSON.stringify(nativePrior[k])))return null;
+      apply(fresh.profiles[stage],next.profiles?.[stage]??next);
+    }
+    const overlay=settlementEffects(localStorage);overlay.setItem(key,JSON.stringify(fresh));return overlay.entries()[0]??null;
+  }catch{return null}
+}
+function nativeLeijiFlowProvider(game){
+  const source=nativeLeijiFlowContext(game),skills=h=>flowSkills(h);
+  return makeNativeLeijiFlow({candidates:(h,mode,plan,locks)=>autonomousFlowCandidates(source,h,mode,plan,locks),flowSkills:skills,stats:K5,mods:h=>yg(h).mods,
+    focusPower:(h,id)=>waveAttributes({skillRegistry:we},resolveLoadoutJobId(h),"clear",{skill:id})?.wavePower,skillName:id=>we[id]?.name?d(we[id].name):id,
+    validate:(h,p,m)=>{try{
+      if(p.skills.some(id=>(h.sealedSkills??[]).includes(id))||_r(h.level,h.stats)<0)return false;
+      const clone={...h,talents:{...h.talents}},expected=JSON.stringify(Object.entries(h.talents??{}).sort());
+      fitSkillTree(source,clone,{...p,mode:m});return expected===JSON.stringify(Object.entries(clone.talents??{}).sort());
+    }catch{return false}}
+  });
+}
+function startNativeLeijiAnalysis(game,hero){
+  const task=game?._m7Q&&trainingAuthorityFor(game._m7Q,"battle",game.stageId),snapshot=trainingTrialSnapshot(game,hero);
+  if(!task||!snapshot||!trainingAuthorityAct(game))return;
+  trainingAnalysisHero=hero.id;
+  const environment=resolvedGemEnvironment(hero,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),config=localPartyConfigKey(readPref("squad."+hero.id,null));
+  const source=nativeLeijiFlowContext(game);
+  void trainingLeijiTrialProvider().start(game,hero,{environment,config,ruleset:snapshot.ruleset,accountScope:snapshot.account,generation:task.generation,valid:()=>trainingAuthorityAct(game),
+    flowCandidates:()=>autonomousFlowCandidates(source,hero,snapshot.mode,game._m7Q.plan,{flow:snapshot.manualOverride,talents:snapshot.locked})}).catch(error=>console.warn("LeiJi native analysis interrupted",error));
+}
+function trainingAnalysisPanel(host,id){
+  analysisPanel(host,id);
+  if(trainingAnalysisHero!==id||!nativeLeijiAnalysis)return;
+  const box=document.createElement("details"),title=document.createElement("summary"),body=document.createElement("div");
+  box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #467697;border-radius:9px;padding:10px;margin:7px 0;font:14px/1.55 system-ui";
+  title.style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";title.textContent="雷基自主判斷 · 全候選庫";box.append(title,body);host.prepend(box);
+  const render=()=>{const report=nativeLeijiAnalysis?.snapshot();if(!report){body.textContent="正在分析本機合法候選，尚未完成。";return}
+    const c=report.counts??{},m=report.diagnosis?.metrics,parts=["gear","card","gem","pair"].map((key,i)=>["裝備","卡片","寶石","雙裝備組合"][i]+" "+(c[key]?.count??0)+"（合法 "+(c[key]?.legal??0)+"）");
+    body.replaceChildren();const p=document.createElement("p");p.textContent=(report.completed?"已完成本輪候選掃描":"分析中／尚未完整")+" · "+parts.join("；");body.append(p);
+    const sample=document.createElement("p");sample.textContent="同機體實戰證據 "+(m?.n??0)+"/5"+(m?" · 失敗 "+m.failures+"、死亡 "+m.deaths+"、復活 "+m.revives+"、破盾失敗 "+m.shield:"");body.append(sample);
+    const scope=localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]),trial=localLeijiTrial({id},{account:scope},localStorage),last=localLeijiHistory({id},scope,localStorage)[0],state=document.createElement("p");
+    if(trial)state.textContent=trial.status==="accepted"?"試配初步通過，持續確認 "+(trial.confirmations?.length??0)+"/5":"正在驗證候選配置 "+trial.samples.length+"/5";
+    else if(last)state.textContent=last.outcome==="accepted"?"最近一次試配：已由實戰確認保留":"最近一次試配：已自動還原，避免重複試驗";
+    else state.textContent="尚未開始試配：等待足夠的同機體實戰資料。";
+    body.append(state);
+    const note=document.createElement("small");note.textContent="面板候選不等同實戰結果；試配只在場次之間，需原生合法庫存與五場實戰比較。";body.append(note);
+  };box.ontoggle=()=>{if(box.open)render()};render();
+}
+function revokeTrainingAuthority(){nativeLeijiAnalysis?.cancel("manual-takeover");trainingAnalysisHero=null;leijiAuthority.takeover();trainingAuthorityTask=null}
+function trainingAuthorityOwner(task){return !!task&&$uP0Q&&!!verifiedTrainingUser&&task.owner===verifiedTrainingUser&&task.keys[0]===saveKey(Ir)&&task.keys[1]===saveKey(Cw)&&!cloudPlayBlocked&&matchesTrainingUser(task.context.heroId)}
+function trainingMaintenancePolicy(selected){
+  if(!selected||typeof selected!=="object")return {};const a=Pt(),counts={};
+  for(const [key,n] of [["kafra",a.kafra??0],["dust",a.dust??0],...[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium].map(id=>["material:"+id,a.materials?.[id]??0])])if(Number.isSafeInteger(n)&&n>=0)counts[key]=n;
+  const policy={},budget={...counts},reserve=Object.fromEntries(Object.keys(budget).map(k=>[k,0]));
+  const max=Math.min(1000,[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium].reduce((sum,id)=>sum+Math.min(1000,counts["material:"+id]||0),0));
+  if(selected.refine===true)policy.refine={enabled:true,operations:["refine"],maxActions:Math.max(1,max),allowIrreversible:true,budget,reserve};
+  const crafts=Math.min(1000,Math.floor((counts.dust||0)/100),Math.floor((counts.kafra||0)/1000));
+  if(selected.craft===true)policy.craft={enabled:true,operations:["gem"],maxActions:Math.max(1,crafts),allowIrreversible:true,budget,reserve};
+  const sales=Math.min(1000,a.inventory?.length||0);if(selected.warehouse===true)policy.warehouse={enabled:true,operations:["sell"],maxActions:Math.max(1,sales),allowIrreversible:true,budget:{},reserve:{}};
+  return policy;
+}
+function trainingAuthorityStart(session,pendingRestore=false,options={}){
+  if(!session?.id||!session.plan?.stage||!$uP0Q||!verifiedTrainingUser||!matchesTrainingUser(session.id)||cloudPlayBlocked)return false;
+  revokeTrainingAuthority();const context={accountId:verifiedTrainingUser,heroId:session.id,stageId:session.plan.stage,runEpoch:++trainingAuthorityEpoch};
+  const stages=[...new Set([session.plan.stage,...(Array.isArray(session.plan.route)?session.plan.route:[]).map(x=>x.id),...(Array.isArray(session.plan.remaining)?session.plan.remaining:[]).map(x=>x.id)])];
+  if(!leijiAuthority.start("leiji",context,{stages,maintenance:options.maintenance}))return false;
+  const task=trainingAuthorityTask={context,generation:globalThis.crypto?.randomUUID?.()??String(Date.now())+"-"+context.runEpoch+"-"+Math.random(),owner:verifiedTrainingUser,keys:[saveKey(Ir),saveKey(Cw)],settledWorld:null,maintenanceSelection:{craft:options.maintenanceSelection?.craft===true||!!options.maintenance?.craft,refine:options.maintenanceSelection?.refine===true||!!options.maintenance?.refine,warehouse:options.maintenanceSelection?.warehouse===true||!!options.maintenance?.warehouse},maintenanceRefresh:!!options.maintenanceSelection,pendingRestore:pendingRestore?session.round:null};trainingAuthoritySessions.set(session,task);return true;
+}
+function trainingAuthorityFor(session,phase,stage=session?.plan?.stage){
+  const task=trainingAuthoritySessions.get(session),snap=leijiAuthority.snapshot();
+  if(!task||task!==trainingAuthorityTask)return null;
+  if(!trainingAuthorityOwner(task)||!snap.context||["accountId","heroId","stageId","runEpoch"].some(k=>snap.context[k]!==task.context[k])||task.context.stageId!==stage||task.context.heroId!==session?.id){revokeTrainingAuthority();return null}
+  if(snap.phase!==phase)return null;
+  return task;
+}
+function trainingAuthorityAct(game){return !!game&&game===W&&!!game._m7Q&&!!trainingAuthorityFor(game._m7Q,"battle",game.stageId)&&Ht?.id===game._m7Q.id}
+function trainingAuthorityPause(game){const task=game?._m7Q&&trainingAuthorityFor(game._m7Q,"battle",game.stageId);if(task){nativeLeijiAnalysis?.cancel("pause");leijiAuthority.pause(task.context)}}
+function trainingAuthorityResume(game){const task=game?._m7Q&&trainingAuthoritySessions.get(game._m7Q);const resumed=!!task&&task===trainingAuthorityTask&&trainingAuthorityOwner(task)&&task.context.stageId===game.stageId&&leijiAuthority.resume(task.context);if(resumed)queueMicrotask(()=>{if(W===game&&Ht&&trainingAuthorityAct(game))startNativeLeijiAnalysis(game,Ht)});return resumed}
+function trainingAuthoritySettle(game,receipt){
+  const task=game?._m7Q&&trainingAuthorityFor(game._m7Q,"battle",game.stageId);
+  if(!task||!receipt||game!==W||game.state!=="over"||Ht?.id!==task.context.heroId)return false;
+  if(!leijiAuthority.advance("settlement",task.context))return false;nativeLeijiAnalysis?.cancel("settlement");task.settledWorld=game;return true;
+}
+function trainingAuthorityNext(session,prior,game){
+  const task=prior&&trainingAuthoritySessions.get(prior);
+  if(task!==trainingAuthorityTask||!trainingAuthorityOwner(task)||task?.settledWorld!==game||W!==game||game?.state!=="over"||session?.id!==task.context.heroId)return false;
+  const next={...task.context,stageId:session.plan.stage,runEpoch:++trainingAuthorityEpoch};
+  const guard=()=>({nativeLegal:trainingAuthorityOwner(task)&&W===game&&game.state==="over",settled:task.settledWorld===game,sameAuthorizedTask:trainingAuthoritySessions.get(prior)===task,irreversible:false,spend:0});
+  if(!leijiAuthority.nextRun(task.context,next,guard))return false;task.stageChanged=task.context.stageId!==next.stageId;task.context=next;task.settledWorld=null;trainingAuthoritySessions.set(session,task);return true;
+}
+function trainingDraftSafe(original,draft,account){
+  if(!original||!draft||!account||original.id!==draft.id)return false;
+  const base=Pt(),before=original.inventory||[],after=draft.inventory||[],map=new Map(after.map(i=>[i.uid,i])),reserved=bagBlocked(original),equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  for(const [id,list] of Object.entries(base.kafraBag?.byHero??{}))if(id!==original.id){if(!Array.isArray(list))return false;for(const uid of list)reserved.add(uid)}
+  const rollback=currentRollbackReservations(original.id);for(const uid of rollback.gear)reserved.add(uid);
+  for(const [id,n] of Object.entries(rollback.cards))if((draft.cards?.[id]??0)<n)return false;
+  for(const [id,n] of Object.entries(rollback.jewels))if((account.jewels?.[id]??0)<n)return false;
+  if(before.length!==after.length||map.size!==after.length||!equal(base.kafra,account.kafra)||!equal(base.dust,account.dust)||!equal(base.materials,account.materials)||!equal(base.unlocks,account.unlocks)||!equal(base.customLoadouts,account.customLoadouts)||!equal(base.prizeEnd,account.prizeEnd))return false;
+  // The automatic bag index is a location view, not ownership or minted stock.
+  // Allow only this hero's legal reservation list; other heroes and resource
+  // location indexes must remain unchanged. Native commit trims stale entries.
+  const bagBefore=base.kafraBag??{},bagAfter=account.kafraBag??{};
+  for(const key of new Set([...Object.keys(bagBefore),...Object.keys(bagAfter)])){
+    if(key==="byHero"||key==="gear")continue;
+    if(!equal(bagBefore[key],bagAfter[key]))return false;
+  }
+  for(const id of new Set([...Object.keys(bagBefore.byHero??{}),...Object.keys(bagAfter.byHero??{})])){
+    if(id===original.id)continue;
+    if(!equal(bagBefore.byHero?.[id],bagAfter.byHero?.[id]))return false;
+  }
+  if(!equal(bagBefore.gear,bagAfter.gear)&&!(Array.isArray(bagBefore.gear)&&bagAfter.gear===undefined))return false;
+  const oldOwn=bagBefore.byHero?.[original.id]??bagBefore.gear??[],own=bagAfter.byHero?.[original.id]??bagAfter.gear??[];
+  if(!Array.isArray(own)||new Set(own).size!==own.length||own.some(uid=>!map.has(uid)||!oldOwn.includes(uid)&&(reserved.has(uid)||map.get(uid)?.owner&&map.get(uid).owner!==original.id)))return false;
+  const total=(inventory,stock,field)=>{const out=new Map(Object.entries(stock||{}).map(([k,n])=>[String(k),n]));for(const i of inventory)for(const k of i[field]||[])if(k)out.set(String(k),(out.get(String(k))||0)+1);return [...out].filter(([,n])=>n!==0).sort((a,b)=>a[0].localeCompare(b[0]))};
+  for(const old of before){const next=map.get(old.uid);if(!next)return false;const {cards:oc,jewels:oj,...a}=old,{cards:nc,jewels:nj,...b}=next;if(!equal(a,b))return false;
+    if(old.safe||old.locked||old.cardLocked||old.jewelLocked||old.socketLocked||old.owner&&old.owner!==original.id||reserved.has(old.uid)){
+      if(!equal(old,next)||Object.entries(original.equipped||{}).some(([slot,uid])=>uid===old.uid&&draft.equipped?.[slot]!==uid)||Object.entries(draft.equipped||{}).some(([slot,uid])=>uid===old.uid&&original.equipped?.[slot]!==uid))return false;
+    }
+  }
+  return equal(total(before,base.cards,"cards"),total(after,draft.cards,"cards"))&&equal(total(before,base.jewels,"jewels"),total(after,account.jewels,"jewels"));
+}
+function trainingAuthorityLoadout(original,session,active,localEffects=[]){
+  const task=trainingAuthorityFor(session,"preflight");if(!task)throw Error("雷基控制權已失效");
+  return async(target,draft,account)=>{
+    if(target!==original||!trainingDraftSafe(original,draft,account))throw Error("雷基只可使用現有合法物品，不可消耗、發放或移動鎖定裝備");
+    const action={kind:"equipment",heroId:original.id,runEpoch:task.context.runEpoch};
+    const guard=()=>({nativeLegal:!!active()&&trainingAuthorityFor(session,"preflight")===task,safeBoundary:true,unlocked:true,owned:true,stockAvailable:true,reversible:true,irreversible:false,spend:0});
+    const token=leijiAuthority.issue(task.context,action,guard);if(!token||!leijiAuthority.consume(token,task.context,action,guard))throw Error("雷基控制權已失效");
+    try{return await beginLoadout(original,()=>leijiAuthority.validate(token,task.context,action,guard),localEffects)(target,draft,account)}finally{leijiAuthority.retire(token)}
+  };
+}
+function npcAuthorityLoadout(hero,active){
+  if(leijiAuthority.snapshot().mode!=="manual")throw Error("請先停止雷基練功");
+  const authority=createLeijiAuthority(),context={accountId:verifiedTrainingUser,heroId:hero.id,stageId:"npc-preparation",runEpoch:++trainingAuthorityEpoch},action={kind:"equipment",heroId:hero.id};
+  if(!authority.start("npc",context))throw Error("配裝控制權已失效");
+  const guard=()=>({nativeLegal:!!active()&&verifiedTrainingUser===context.accountId&&leijiAuthority.snapshot().mode==="manual",safeBoundary:true,unlocked:true,owned:true,stockAvailable:true,reversible:true,irreversible:false,spend:0});
+  const token=authority.issue(context,action,guard);if(!token||!authority.consume(token,context,action,guard))throw Error("配裝控制權已失效");
+  const commit=beginLoadout(hero,()=>authority.validate(token,context,action,guard));return async(target,draft,account)=>{
+    try{
+      const reserve=currentRollbackReservations(hero.id),old=new Map((hero.inventory??[]).map(i=>[i.uid,i])),next=new Map((draft.inventory??[]).map(i=>[i.uid,i]));
+      if(reserve.gear.some(uid=>JSON.stringify(old.get(uid))!==JSON.stringify(next.get(uid))||Object.values(draft.equipped??{}).includes(uid)&&!Object.values(hero.equipped??{}).includes(uid))||
+        Object.entries(reserve.cards).some(([id,n])=>(draft.cards?.[id]??0)<n)||Object.entries(reserve.jewels).some(([id,n])=>(account.jewels?.[id]??0)<n))
+        throw Error("其他角色的雷基試配仍需保留原裝備、卡片或寶石，請先完成或解除該試配。");
+      return await commit(target,draft,account);
+    }finally{authority.retire(token);authority.takeover()}
+  };
+}
+function startTrainingSession(session,between=false,options={}){if(!trainingAuthorityStart(session,false,options))return os(session.id);return $uP9Q(session,between)}
+
+
+function trainingNativeMode(hero,session){let rec;try{rec=JSON.parse(ds.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}rec??=readPref("flow."+hero.id,null);return isRaidStage(session.plan.stage)?"raid":rec?.mode==="boss"?"boss":"clear"}
+function trainingNativeGearProtected(state,item,kind){
+  if(!item||state.rollback?.gear?.includes(item.uid)||item.locked||item.cardLocked||item.jewelLocked||item.socketLocked||item.safe||item.owner&&item.owner!==state.hero.id||item.unid)return true;
+  const foreign=Object.entries(state.account.kafraBag?.byHero??{}).some(([id,uids])=>id!==state.hero.id&&uids?.includes(item.uid));
+  if(foreign||(state.characters??[]).some(h=>h.id!==state.hero.id&&Object.values(h.equipped??{}).includes(item.uid)))return true;
+  return ["warehouse","warehouseSell"].includes(kind)&&(warehouseFavorite(item.uid)||warehouseKeep(item)||explicitLoadoutProtected(item)||Ae[item.itemId]?.starter||Du(item.itemId));
+}
+function nativeTrainingState(id){
+  const hero=st(id);if(!hero)return null;const {inventory,cards,...meta}=hero;
+  const characters=structuredClone(Tn());return {hero:structuredClone(meta),account:structuredClone(Pt()),characters,rollback:currentRollbackReservations(null,characters)};
+}
+function nativeTrainingMerged(state){return {...state.hero,inventory:state.account.inventory,cards:state.account.cards}}
+function nativeTrainingGem(key){
+  const g=na(key);return g?{...g,...["r","y"].includes(g.color)?{skill:skillJewels.lookup(g.what)?.skill??g.what}:{}}:null;
+}
+function nativeTrainingGemLegal(state,hero,item,key){
+  const g=na(key),def=Ae[item?.itemId];return !!g&&!!def&&tx(g.color,def.slot)&&skillJewels.official?.canUse(hero,g)===true;
+}
+async function runNativeLeijiMaintenance(session,task,active){
+  if(task.maintenanceRefresh)leijiAuthority.refreshMaintenance(task.context,trainingMaintenancePolicy(task.maintenanceSelection),()=>({nativeLegal:!!active()&&trainingAuthorityFor(session,"preflight")===task&&$wQ0Z()&&!W&&!ce&&!X0&&canContinueCloudPlay(),safeBoundary:true,sameAuthorizedTask:true,irreversible:false,spend:0}));
+  const grants=leijiAuthority.snapshot().maintenance;
+  const selected={refine:!!grants.refine,craft:!!grants.craft,gem:task.maintenanceSelection?.craft===true,warehouseSell:!!grants.warehouse};
+  if(!Object.values(selected).some(Boolean))return {ok:true};
+  const valid=()=>!!active()&&trainingAuthorityFor(session,"preflight")===task&&$wQ0Z()&&!W&&!ce&&!X0&&canContinueCloudPlay();
+  const adapter=makeNativeLeijiMaintenance({
+    policy:{enabled:true,...selected,reserve:{}},valid,read:()=>valid()?nativeTrainingState(session.id):null,
+    isOwner:()=>valid(),planFor:()=>session.plan,parse:nativeTrainingGem,legalGem:nativeTrainingGemLegal,reservedGem:(state,key)=>state.rollback?.jewels?.[key]??0,
+    desired:(state,slot,item)=>{
+      const hero=nativeTrainingMerged(state),mode=trainingNativeMode(hero,session),job=resolveLoadoutJobId(hero),plan=session.plan;
+      const spec=waveAttributes({skillRegistry:we},job,mode,{skill:plan.focus,deity:plan.deity,skillIds:plan.skills,primaryStats:[],secondaryStats:[]});
+      return recommendedJewelsForSlot(spec,mode,slot,skillJewels,plan.focus);
+    },
+    holes:item=>ub(item.tier,item.quality),protected:trainingNativeGearProtected,
+    legalItem:(state,item)=>!!Ae[item.itemId]&&!Du(item.itemId)&&Lo(state.hero,item),
+    refineRule:(state,item,next)=>{const kind=au(Ae[item.itemId]),material=kind?pb(kind,next):null;return {chance:kind&&next<=zs?ic(next):0,cost:{materials:material?{[material]:1}:{}}}},
+    refineStep:(draft,uid,next)=>{
+      const item=draft.account.inventory.find(i=>i.uid===uid),kind=au(Ae[item?.itemId]),material=kind?pb(kind,next):null;
+      if(!item||next!==((item.refine??0)+1)||!material||ic(next)!==100||!(draft.account.materials?.[material]>=1))return false;
+      if(--draft.account.materials[material]===0)delete draft.account.materials[material];
+      return D_(item)&&item.refine===next;
+    },
+    craftRule:(state,key)=>{const g=na(key),h=nativeTrainingMerged(state),weights=$wQ5Z();return {legal:!!g&&skillJewels.official?.canCraft(h,g)===true,rate:weights[4]/weights.reduce((a,b)=>a+b,0),spec:key.slice(0,-2),cost:{dust:Tr,kafra:Ar}}},
+    craftOne:(draft,spec)=>{
+      const h=nativeTrainingMerged(draft);
+      return createStandaloneJeweler({readStash:()=>draft.account,writeStash:a=>{draft.account=a;return true},parseJewel:na,jewelKey:f_,canCraftJewel:r=>skillJewels.official?.canCraft(h,r)===true,rules:{craftDust:Tr,craftKafra:Ar,craftWeights:$wQ5Z(),breakDust:Ul}}).craft(spec,h.id);
+    },
+    warehouseEligible:(state,item)=>!!Ae[item.itemId]&&!Ae[item.itemId].starter&&!Du(item.itemId),
+    isCarried:(state,item)=>(state.account.kafraBag?.byHero?.[state.hero.id]??[]).includes(item.uid),
+    stockPreview:state=>stockPreview(state.account.inventory,smartStockOptions(state.account,new Set((state.characters??[]).flatMap(h=>Object.values(h.equipped??{}))))),
+    salePrice:(state,item)=>Kd(item),
+    warehouseSell:(draft,uid,price)=>{
+      if(!Number.isSafeInteger(price)||price<1)return false;draft.account.inventory=draft.account.inventory.filter(i=>i.uid!==uid);draft.account.kafra+=price;trimKafraBag(draft.account);return true;
+    },
+    authorize:(action,proof)=>{
+      if(!valid())return null;const token=leijiAuthority.issue(task.context,action,proof);
+      if(!token||!leijiAuthority.consume(token,task.context,action,proof))return null;
+      return {active:()=>valid()&&leijiAuthority.validate(token,task.context,action,proof),retire:()=>leijiAuthority.retire(token)};
+    },
+    commit:async(before,draft,guard)=>{
+      if(!valid()||!guard())return false;
+      const original=st(before.hero.id),fresh=nativeTrainingState(before.hero.id);
+      if(!original||!fresh||JSON.stringify(fresh)!==JSON.stringify(before))return false;
+      const target={...draft.hero,inventory:draft.account.inventory,cards:draft.account.cards};
+      return await beginLoadout(original,()=>guard()&&valid())(original,target,draft.account);
+    }
+  });
+  // The player can revoke all further automatic work even before combat starts.
+  const panel=document.createElement("div");panel.className="lj-maintenance-control";
+  Object.assign(panel.style,{position:"fixed",top:"max(10px,env(safe-area-inset-top))",left:"50%",transform:"translateX(-50%)",zIndex:"99999",background:"#161b2b",color:"#fff",border:"1px solid #646f8e",borderRadius:"9px",padding:"10px 12px",display:"flex",gap:"10px",alignItems:"center",maxWidth:"calc(100vw - 20px)",fontSize:"14px"});
+  const label=document.createElement("span"),stop=document.createElement("button");label.textContent="雷基正在準備裝備、寶石與倉庫";stop.textContent="停止並交還主控";stop.type="button";stop.className="inv-chip";
+  stop.onclick=()=>{stop.disabled=true;label.textContent="正在停止";revokeTrainingAuthority()};panel.append(label,stop);document.body.append(panel);
+  try{return await adapter.run()}finally{panel.remove()}
+}
+
 function trainingOwnerKey(id){return xa("ro.training.interrupt.v1."+id)}
 function matchesTrainingUser(id){
   try{
@@ -15785,17 +16051,17 @@ function holdTraining(game,user){
   };
   document.body.append(dialog);dialog.showModal();
 }
-function resumeHeldTraining(user){
+function resumeHeldTraining(user,selected){
   const held=heldTraining;
   if(!held||!user||held.user!==user||held.game!==W||Ht?.id!==held.next.id||Ot||Ko||W.standaloneParty||W.wbRun)return;
   const {game,previous,next,between,dialog}=held;
-  heldTraining=null;dialog.remove();
+  if(!trainingAuthorityStart(next,false,{maintenance:trainingMaintenancePolicy(selected),maintenanceSelection:selected}))return;heldTraining=null;dialog.remove();
   if(between)return void continueTraining(next);
   game.state=previous;
   $uP5Q(game,next);
   if(!game.raid&&Ts(true))$uP1Q(next.id,null);
 }
-let $uP0Q=!1,syncOwnerNpcs=null;import("../google-cloud-save.js").then(({watchCloudOwner:e})=>e((t,user)=>{const previousUser=verifiedTrainingUser;verifiedTrainingUser=t?user:null;$uP0Q=t;syncOwnerNpcs?.();if(!t&&document.querySelector(`#mb-list [data-id="${hatSetId}"],#mb-list [data-id="${fieldSetId}"],#mb-list [data-id="${giantWhisperId}"],#mb-list [data-id="${alchemistSetId}"],#mb-list [data-id="${goblinMaskId}"],#mb-list [data-id="${goibneBootsId}"],#mb-list [data-id="${pipeSetId}"],#mb-list [data-id="${snipingSuitId}"],#mb-list [data-id="${snipingSuitCritId}"],#mb-list [data-id="${goibneBootsCritId}"],#mb-list [data-id="${heavensSetId}"],#mb-list [data-id="${deviruchiPairId}"],#mb-list [data-id="${asuraSetId}"],#mb-list [data-id="${earthSpikeSetId}"],#mb-list [data-id="${asuraPhysSetId}"],#mb-list [data-id="${deviruchiAsuraId}"],#mb-list [data-id="${capeAsuraCritId}"],#mb-list [data-id="${asuraLegitPairId}"],#mb-list [data-id="${ifritRingsId}"],#mb-list [data-id="${allJobRingsId}"],#mb-list [data-id="${creatorBiSId}"],#mb-list [data-id="${sniperBiSId}"],#mb-list [data-id="${creatorBiSRingsId}"],#mb-list [data-id="${highPriestBiSId}"],#mb-list [data-id="${soulLinkerBiSId}"],#mb-list [data-id="${ninjaThunderBiSId}"],#mb-list [data-id="${clownBiSId}"],#mb-list [data-id="${gypsyBiSId}"],#mb-list [data-id="${lordKnightBiSId}"],#mb-list [data-id="${paladinBiSId}"],#mb-list [data-id="${clearGroup1Id}"],#mb-list [data-id="${clearGroup2Id}"],#mb-list [data-id="${clearGroup3Id}"],#mb-list [data-id="${clearGroup4Id}"],#mb-list [data-id="${highWizardBossId}"],#mb-list [data-id="${whitesmithBossId}"],#mb-list [data-id="${gunslingerBossId}"],#mb-list [data-id="${sinCrossBossId}"],#mb-list [data-id="${stalkerBossId}"],#mb-list [data-id="${starGladBossId}"],#mb-list [data-id="${profShieldBossId}"],#mb-list [data-id="${champBossMissingId}"],#mb-list [data-id="${weldingSwapId}"],#mb-list [data-id="${bossSharedId}"],#mb-list [data-id="${loadoutSupplyId}"],#mb-list [data-id="${abyssAltId}"],#mb-list [data-id="${stalkerDaggersId}"],#mb-list [data-id="${v2910WeaponsId}"],#mb-list [data-id="${v2914RaidGearId}"],#mb-list [data-id="${v2100TurtleCardsId}"],#mb-list [data-id="${v2107HeadgearId}"],#mb-list [data-id="${v2107HeadgearV2Id}"],#mb-list [data-id="${v2114PhreeoniId}"],#mb-list [data-id="${v2115GapFillId}"],#mb-list [data-id="${v2115PriestCrossId}"],#mb-list [data-id="${v2130CodexAltsId}"],#mb-list [data-id="${v2130Headgear2Id}"],#mb-list [data-id="${v2130KtullanuxId}"],#mb-list [data-id="${v2140SinxDaggerId}"],#mb-list [data-id="${v2140Codex68GapId}"],#mb-list [data-id="${v2150AbbeyCardsId}"],#mb-list [data-id="${v2150KahoBloodyId}"],#mb-list [data-id="${v2150FurCoatId}"],#mb-list [data-id="${v2150StalkerBloodyId}"],#mb-list [data-id="${v2150T451GapId}"],#mb-list [data-id="${v2160Fedc0ac9Id}"],#mb-list [data-id="${v2171NewYearId}"],#mb-list [data-id="${v2171HomunCdId}"],#mb-list [data-id="${v2171ProfAbyssId}"]`))document.getElementById("mb-close")?.click();if(ce&&isStandaloneGame()&&!en()){const town=ce;M9().then(flag=>{if(town===ce&&$uP0Q===t)town.setNpcAlert("postman",flag)})}queueMicrotask(()=>{So?.();$wQ1Z?.();document.querySelector("#npc-text .standalone-collection")?.dispatchEvent(new Event("collection-access"))});if(!t){for(const i of document.querySelectorAll("#\u006c\u0065\u0069\u006a\u0069-plan,#\u006c\u0065\u0069\u006a\u0069-resume,.lj-total"))i.remove();const n=document.getElementById("npc-name");(n?.textContent==="\u96F7\u57FA"||document.querySelector("#npc-text [data-v7]"))&&(ve("npc-dialog"),n.textContent="",Te("npc-text").replaceChildren(),Te("npc-options").replaceChildren()),W?._m7Q&&holdTraining(W,previousUser)}ce?.$uP10Q?.();if(t){resumeHeldTraining(user);ce?.$pending9?.()}})).catch(()=>{});function $uP1Q(e,t){const n=xa("\u006c\u0065\u0069\u006a\u0069.next.v1."+e);try{if(t===null)ds.removeItem(n);else if(t){ds.setItem(n,JSON.stringify($pX.z3(t)));return true}else{const i=JSON.parse(ds.getItem(n)||"null");return $pX.z4(e,{\u006c\u0065\u0069\u006a\u0069:i,stage:i?.plan?.stage})}}catch{}return null}function $uP2Q(e,t){const n=Ah(t);if(!$uP0Q&&ce&&isStandaloneGame()&&(n?$pX.z4(t,n):$uP1Q(t))){const town=ce;town.$pending9=()=>{delete town.$pending9;if(ce===town&&!W&&!ce.inParty()&&!document.querySelector("dialog[open]")&&matchesTrainingUser(t))$uP4Q(t)}}if(isStandaloneGame()&&$uP0Q&&(n?$pX.z4(t,n):$uP1Q(t)))return $uP4Q(t);n&&!n.\u006c\u0065\u0069\u006a\u0069&&j3(e,null)}function $uP3Q(e){if($uP0Q&&!matchesTrainingUser(e))return null;const t=Ah(e);return t?$pX.z4(e,t):$uP1Q(e)}function $uP4Q(e){if(!$uP0Q||!matchesTrainingUser(e))return;const t=Ah(e),n=$uP3Q(e);if(!n)return;const i=n.plan.stage;function o(){const c=$uP3Q(e);return $uP0Q&&!ce?.inParty()&&c&&c.round===n.round&&c.plan.stage===i&&JSON.stringify(Ah(e))===JSON.stringify(t)}$pX.z5(n,Th(i),t?.time,()=>{if(!o())return $uP7Q("\u9032\u5EA6\u5DF2\u8B8A\u66F4\u6216\u6B63\u5728\u7D44\u968A\uFF0C\u8ACB\u91CD\u65B0\u8207\u96F7\u57FA\u4EA4\u8AC7\u3002");if(!st(e)||bb(st(e)))return $uP7Q("\u8ACB\u5148\u88DD\u5099\u8077\u696D\u6240\u9700\u7684\u6B66\u5668\u3002");if(t){const town=ce;return void Promise.race([$fr9.find(e,t),new Promise(r=>setTimeout(r,1500))]).then(row=>{if(!o()||ce!==town||X0||W)return;if(row)$resume9.set(t,row);return WV(e,t,null)})}if(!$uP6Q(st(e)).some(c=>c.id===i))return $uP7Q("\u76EE\u524D\u7121\u6CD5\u9032\u5165\u9019\u500B\u95DC\u5361\u3002");Ws(),$uP9Q(n)},async c=>{const s=st(e);if(!s||!o())return $uP7Q("\u9032\u5EA6\u5DF2\u8B8A\u66F4\u6216\u6B63\u5728\u7D44\u968A\uFF0C\u8ACB\u91CD\u65B0\u8207\u96F7\u57FA\u4EA4\u8AC7\u3002"); if(t&&!await V1(s,t))return;$pX.persistTrainingReport(n),$uP1Q(e,null),c?$uP8Q(e):$pX.showStoppedTraining(n,t?"retreat":"queued",null,trainingLootView())});if(t)$fr9.countdown(e,t,()=>!!ce&&!W&&!X0&&o())}function trainingLootView(){return {
+let $uP0Q=!1,syncOwnerNpcs=null;import("../google-cloud-save.js").then(({watchCloudOwner:e})=>e((t,user)=>{const previousUser=verifiedTrainingUser;verifiedTrainingUser=t?user:null;$uP0Q=t;if(previousUser!==verifiedTrainingUser){const priorTask=trainingAuthorityTask;revokeTrainingAuthority();if(previousUser&&verifiedTrainingUser&&W?._m7Q){if(priorTask?.keys[0]===saveKey(Ir)&&priorTask?.keys[1]===saveKey(Cw))holdTraining(W,previousUser);else{W.releaseKeys?.();W.state="paused";$pX.z11(W,true)}}}syncOwnerNpcs?.();if(!t&&document.querySelector(`#mb-list [data-id="${hatSetId}"],#mb-list [data-id="${fieldSetId}"],#mb-list [data-id="${giantWhisperId}"],#mb-list [data-id="${alchemistSetId}"],#mb-list [data-id="${goblinMaskId}"],#mb-list [data-id="${goibneBootsId}"],#mb-list [data-id="${pipeSetId}"],#mb-list [data-id="${snipingSuitId}"],#mb-list [data-id="${snipingSuitCritId}"],#mb-list [data-id="${goibneBootsCritId}"],#mb-list [data-id="${heavensSetId}"],#mb-list [data-id="${deviruchiPairId}"],#mb-list [data-id="${asuraSetId}"],#mb-list [data-id="${earthSpikeSetId}"],#mb-list [data-id="${asuraPhysSetId}"],#mb-list [data-id="${deviruchiAsuraId}"],#mb-list [data-id="${capeAsuraCritId}"],#mb-list [data-id="${asuraLegitPairId}"],#mb-list [data-id="${ifritRingsId}"],#mb-list [data-id="${allJobRingsId}"],#mb-list [data-id="${creatorBiSId}"],#mb-list [data-id="${sniperBiSId}"],#mb-list [data-id="${creatorBiSRingsId}"],#mb-list [data-id="${highPriestBiSId}"],#mb-list [data-id="${soulLinkerBiSId}"],#mb-list [data-id="${ninjaThunderBiSId}"],#mb-list [data-id="${clownBiSId}"],#mb-list [data-id="${gypsyBiSId}"],#mb-list [data-id="${lordKnightBiSId}"],#mb-list [data-id="${paladinBiSId}"],#mb-list [data-id="${clearGroup1Id}"],#mb-list [data-id="${clearGroup2Id}"],#mb-list [data-id="${clearGroup3Id}"],#mb-list [data-id="${clearGroup4Id}"],#mb-list [data-id="${highWizardBossId}"],#mb-list [data-id="${whitesmithBossId}"],#mb-list [data-id="${gunslingerBossId}"],#mb-list [data-id="${sinCrossBossId}"],#mb-list [data-id="${stalkerBossId}"],#mb-list [data-id="${starGladBossId}"],#mb-list [data-id="${profShieldBossId}"],#mb-list [data-id="${champBossMissingId}"],#mb-list [data-id="${weldingSwapId}"],#mb-list [data-id="${bossSharedId}"],#mb-list [data-id="${loadoutSupplyId}"],#mb-list [data-id="${abyssAltId}"],#mb-list [data-id="${stalkerDaggersId}"],#mb-list [data-id="${v2910WeaponsId}"],#mb-list [data-id="${v2914RaidGearId}"],#mb-list [data-id="${v2100TurtleCardsId}"],#mb-list [data-id="${v2107HeadgearId}"],#mb-list [data-id="${v2107HeadgearV2Id}"],#mb-list [data-id="${v2114PhreeoniId}"],#mb-list [data-id="${v2115GapFillId}"],#mb-list [data-id="${v2115PriestCrossId}"],#mb-list [data-id="${v2130CodexAltsId}"],#mb-list [data-id="${v2130Headgear2Id}"],#mb-list [data-id="${v2130KtullanuxId}"],#mb-list [data-id="${v2140SinxDaggerId}"],#mb-list [data-id="${v2140Codex68GapId}"],#mb-list [data-id="${v2150AbbeyCardsId}"],#mb-list [data-id="${v2150KahoBloodyId}"],#mb-list [data-id="${v2150FurCoatId}"],#mb-list [data-id="${v2150StalkerBloodyId}"],#mb-list [data-id="${v2150T451GapId}"],#mb-list [data-id="${v2160Fedc0ac9Id}"],#mb-list [data-id="${v2171NewYearId}"],#mb-list [data-id="${v2171HomunCdId}"],#mb-list [data-id="${v2171ProfAbyssId}"]`))document.getElementById("mb-close")?.click();if(ce&&isStandaloneGame()&&!en()){const town=ce;M9().then(flag=>{if(town===ce&&$uP0Q===t)town.setNpcAlert("postman",flag)})}queueMicrotask(()=>{So?.();$wQ1Z?.();document.querySelector("#npc-text .standalone-collection")?.dispatchEvent(new Event("collection-access"))});if(!t){for(const i of document.querySelectorAll("#\u006c\u0065\u0069\u006a\u0069-plan,#\u006c\u0065\u0069\u006a\u0069-resume,.lj-total"))i.remove();const n=document.getElementById("npc-name");(n?.textContent==="\u96F7\u57FA"||document.querySelector("#npc-text [data-v7]"))&&(ve("npc-dialog"),n.textContent="",Te("npc-text").replaceChildren(),Te("npc-options").replaceChildren()),W?._m7Q&&holdTraining(W,previousUser)}ce?.$uP10Q?.();if(t){if(heldTraining?.user===user){const button=heldTraining.dialog.querySelector("button");if(button){const choices=$pX.mountTrainingMaintenance(heldTraining.dialog.querySelector("section"));button.textContent="繼續自動練功";button.onclick=()=>resumeHeldTraining(user,choices())}}ce?.$pending9?.()}})).catch(()=>{});function $uP1Q(e,t){const n=xa("\u006c\u0065\u0069\u006a\u0069.next.v1."+e);try{if(t===null)ds.removeItem(n);else if(t){ds.setItem(n,JSON.stringify($pX.z3(t)));return true}else{const i=JSON.parse(ds.getItem(n)||"null");return $pX.z4(e,{\u006c\u0065\u0069\u006a\u0069:i,stage:i?.plan?.stage})}}catch{}return null}function $uP2Q(e,t){const n=Ah(t);if(!$uP0Q&&ce&&isStandaloneGame()&&(n?$pX.z4(t,n):$uP1Q(t))){const town=ce;town.$pending9=()=>{delete town.$pending9;if(ce===town&&!W&&!ce.inParty()&&!document.querySelector("dialog[open]")&&matchesTrainingUser(t))$uP4Q(t)}}if(isStandaloneGame()&&$uP0Q&&(n?$pX.z4(t,n):$uP1Q(t)))return $uP4Q(t);n&&!n.\u006c\u0065\u0069\u006a\u0069&&j3(e,null)}function $uP3Q(e){if($uP0Q&&!matchesTrainingUser(e))return null;const t=Ah(e);return t?$pX.z4(e,t):$uP1Q(e)}function $uP4Q(e){if(!$uP0Q||!matchesTrainingUser(e))return;const t=Ah(e),n=$uP3Q(e);if(!n)return;const i=n.plan.stage;function o(){const c=$uP3Q(e);return $uP0Q&&!ce?.inParty()&&c&&c.round===n.round&&c.plan.stage===i&&JSON.stringify(Ah(e))===JSON.stringify(t)}$pX.z5(n,Th(i),t?.time,selected=>{if(!o())return $uP7Q("\u9032\u5EA6\u5DF2\u8B8A\u66F4\u6216\u6B63\u5728\u7D44\u968A\uFF0C\u8ACB\u91CD\u65B0\u8207\u96F7\u57FA\u4EA4\u8AC7\u3002");if(!st(e)||bb(st(e)))return $uP7Q("\u8ACB\u5148\u88DD\u5099\u8077\u696D\u6240\u9700\u7684\u6B66\u5668\u3002");if(t){const town=ce;return void Promise.race([$fr9.find(e,t),new Promise(r=>setTimeout(r,1500))]).then(row=>{if(!o()||ce!==town||X0||W)return;if(row)$resume9.set(t,row);if(!trainingAuthorityStart(n,true,{maintenance:trainingMaintenancePolicy(selected),maintenanceSelection:selected}))return;return WV(e,t,null)})}if(!$uP6Q(st(e)).some(c=>c.id===i))return $uP7Q("\u76EE\u524D\u7121\u6CD5\u9032\u5165\u9019\u500B\u95DC\u5361\u3002");Ws(),startTrainingSession(n,false,{maintenance:trainingMaintenancePolicy(selected),maintenanceSelection:selected})},async c=>{const s=st(e);if(!s||!o())return $uP7Q("\u9032\u5EA6\u5DF2\u8B8A\u66F4\u6216\u6B63\u5728\u7D44\u968A\uFF0C\u8ACB\u91CD\u65B0\u8207\u96F7\u57FA\u4EA4\u8AC7\u3002"); if(t&&!await V1(s,t))return;$pX.persistTrainingReport(n),$uP1Q(e,null),c?$uP8Q(e):$pX.showStoppedTraining(n,t?"retreat":"queued",null,trainingLootView())});if(t)$fr9.countdown(e,t,()=>!!ce&&!W&&!X0&&o())}function trainingLootView(){return {
     strict:()=>policies().strict19!==false,
     keep:keepStrictGear,
     gear:item=>({name:to(item.id,vh(item.affixes)),quality:Ue[item.quality]?.name??"",
@@ -15827,11 +16093,101 @@ function resolvedGemEnvironment(hero,{artifact,perks,pet,seals}){
   const id=pet??null,entry=id?mg(id,hero.pvpPets??Ln()):null;
   return JSON.stringify([artifact??null,perks??null,id,entry?{intimacy:entry.intimacy,acc:entry.acc===true}:null,(seals??[]).slice()]);
 }
+function trainingTrialSnapshot(game,hero){
+  try{
+    const task=game?._m7Q&&trainingAuthorityFor(game._m7Q,"battle",game.stageId);
+    if(!task||W!==game||Ht!==hero||!trainingAuthorityOwner(task))return null;
+    let rec=JSON.parse(ds.getItem("leiji.loadout.v1."+hero.id)||"null"),synced=readPref("flow."+hero.id,null);
+    if(!rec||synced&&(rec.jobId!==synced.jobId||rec.mode!==synced.mode))rec=synced;
+    const plan=game._m7Q.plan,mode=rec?.mode??(isRaidStage(game.stageId)?"raid":"clear");
+    if(!["clear","raid"].includes(mode)||(mode==="raid")!==isRaidStage(game.stageId))return null;
+    const items=new Map((hero.inventory??[]).map(i=>[i.uid,i])),reserved=bagBlocked(hero);
+    for(const [id,uids] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==hero.id&&Array.isArray(uids))for(const uid of uids)reserved.add(uid);
+    const locked=Object.values(hero.equipped??{}).filter(Boolean).some(uid=>{const i=items.get(uid);return !i||!!(i.safe||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.owner&&i.owner!==hero.id||reserved.has(uid))});
+    return nativeLeijiBattleSnapshot(game,hero,{account:localLeijiHash(["account-v1",task.context.accountId,task.keys]),generation:task.generation,mode,
+      environment:resolvedGemEnvironment(hero,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),
+      config:localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset:flowWeaponRules.learningRuleset(),authorized:true,
+      manualOverride:!!(game._m7Q.manualSkills||plan.editedSkills||rec?.manualPick),locked});
+  }catch{return null}
+}
+async function trainingGenericPreflight(hero,session,probe,environment,config,ruleset,current){
+  const task=trainingAuthorityFor(session,"preflight",probe.stageId);
+  if(!task)return {ok:false,blockLaunch:true,skipLegacy:true,reason:"authority-stale"};
+  const account=localLeijiHash(["account-v1",task.context.accountId,task.keys]),existing=localLeijiTrial(hero,{account},localStorage);
+  const inspect=(h,p=h.__leijiTrialPlan??session.plan)=>{
+    let rec=JSON.parse(ds.getItem("leiji.loadout.v1."+h.id)||"null"),synced=readPref("flow."+h.id,null);
+    if(!rec||synced&&(rec.jobId!==synced.jobId||rec.mode!==synced.mode))rec=synced;
+    const mode=rec?.mode??(isRaidStage(probe.stageId)?"raid":"clear");
+    if(!["clear","raid"].includes(mode)||(mode==="raid")!==isRaidStage(probe.stageId))return null;
+    const items=new Map((h.inventory??[]).map(i=>[i.uid,i])),reserved=bagBlocked(h);
+    for(const [id,list] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(list))for(const uid of list)reserved.add(uid);
+    const locked=Object.values(h.equipped??{}).filter(Boolean).some(uid=>{const i=items.get(uid);return !i||!!(i.safe||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.owner&&i.owner!==h.id||reserved.has(uid))});
+    return nativeLeijiBattleSnapshot({...probe,_m7Q:{...session,plan:p}},h,{account,generation:task.generation,mode,environment,config,ruleset,authorized:true,manualOverride:!!(session.manualSkills||session.plan.editedSkills||rec?.manualPick),locked});
+  };
+  const active=()=>current()&&trainingAuthorityFor(session,"preflight",probe.stageId)===task&&revisionHeroMatch(hero,st(hero.id)),nativeOptions={snapshot:inspect(hero),inspect,game:probe,environment,config,ruleset,accountScope:account,valid:active};
+  let planChanged=false;
+  try{
+    const provider=trainingLeijiTrialProvider(),flow=nativeLeijiFlowProvider(probe);
+    const currentSnapshot=inspect(hero);
+    if(!currentSnapshot||!active())return {ok:false,blockLaunch:!!existing,skipLegacy:!!existing,reason:"snapshot-unverified"};
+    const accounts=new WeakMap();
+    const adapt=r=>{
+      if(!r?.draft?.hero||!r.draft?.account||r.draft.hero.id!==hero.id||r.legal!==true||r.owned!==true||r.noSpend!==true||r.conservation!==true||r.atomicRestore!==true)return null;
+      const draft=r.draft.hero;
+      if(r.draft.plan&&JSON.stringify(r.draft.plan)!==JSON.stringify(session.plan))draft.__leijiTrialPlan=structuredClone(r.draft.plan);
+      const snapshot=inspect(draft);if(!snapshot)return null;
+      accounts.set(draft,r.draft.account);
+      return {draft,snapshot,restoreRef:r.restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true};
+    };
+    let pending=null;
+    if(!existing){
+      const choices=provider?.candidates?.()??[provider?.candidate?.()].filter(Boolean);
+      for(const raw of choices){if(!active())break;const p=provider.prepareTrial(raw,structuredClone(hero),structuredClone(Pt()),nativeOptions);if(p&&!localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage)){pending=p;break}}
+      const source=localBrainEvidence(hero,{mode:currentSnapshot.mode,stage:currentSnapshot.stage,context:currentSnapshot.context,ruleset,build:currentSnapshot.build,account,common:currentSnapshot.common},localStorage)[0];
+      const baseline=source?{...source,samples:source.samples.slice(-5)}:null,diagnosis=diagnoseLeijiBattlefield({context:currentSnapshot,baseline});
+      // A full current-kit flow must have a complete native legal plan, a
+      // measured panel hypothesis, same selected user controls, and durable
+      // plan storage. No estimated combat superiority is asserted.
+      if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked&&localStorage.getItem("leiji.plan.v1."+hero.id)){
+        const panel=document.createElement("div"),stop=document.createElement("button");
+        panel.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#161b2b;color:white;padding:10px;border:1px solid #646f8e;border-radius:9px";
+        panel.append(document.createTextNode("雷基正在確認流派與天賦　"));stop.type="button";stop.className="inv-chip";stop.textContent="停止並交還主控";stop.onclick=()=>revokeTrainingAuthority();panel.append(stop);document.body.append(panel);
+        try{const p=await flow.pick(hero,structuredClone(Pt()),session.plan,{snapshot:currentSnapshot,inspect,diagnosis,locks:{flow:currentSnapshot.manualOverride,talents:currentSnapshot.locked},allowedProposal:p=>!localLeijiRejected(hero,currentSnapshot,p,localStorage),valid:active,yieldTask:()=>new Promise(r=>setTimeout(r,12))});
+          const candidate=p.candidate;
+          if(candidate&&trainingPlanEffect(hero,session.plan,candidate.draft.plan)&&(!pending||candidate.proposal.model.panel.gain>pending.proposal.model.panel.gain))pending=candidate;
+        }finally{panel.remove()}
+      }
+    }
+    const p=pending?.proposal,candidate=p&&(["equipment","card","gem"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
+    const adapter={inspect,prepare:(h,p)=>candidate&&p.id===candidate.id?adapt(pending):null,
+      restore:(h,restoreRef)=>adapt(restoreRef?.kind==="flow"?flow.restore(h,structuredClone(Pt()),session.plan,restoreRef,{snapshot:inspect(h),inspect}):provider?.restoreTrial?.(h,structuredClone(Pt()),restoreRef,nativeOptions))};
+    const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:task.generation};
+    const result=await runLeijiNativeTrialPreflight({hero,account,storage:localStorage,permission,adapter,makeOverlay:settlementEffects,active,readCurrent:()=>st(hero.id),candidate,
+      commit:async({draft,effects,validate})=>{
+        const stock=draft?accounts.get(draft):Pt(),target=draft??structuredClone(hero),{__leijiTrialPlan:nextPlan,...clean}=target;
+        if(!stock||!validate()||!trainingDraftSafe(hero,clean,stock))return false;
+        if(nextPlan){const row=trainingPlanEffect(hero,session.plan,nextPlan);if(!row)return false;effects=[...effects,row];}
+        const committed=await trainingAuthorityLoadout(hero,session,()=>validate()&&active(),effects)(hero,clean,stock)===true;
+        if(committed&&nextPlan){
+          for(const k of trainingPlanFields)delete session.plan[k];Object.assign(session.plan,nextPlan);
+          session.checkedSkillTree=JSON.stringify([hero.id,hero.job,session.plan.skills,session.plan.focus,session.plan.deity]);planChanged=true;
+        }
+        return committed;
+      }});
+    const changed=["start","rollback","accept","release","finalize"].includes(result.action);
+    return {...result,planChanged,skipLegacy:!!existing||changed,blockLaunch:!result.ok&&(!!existing||["cas-failed","native-preflight-error"].includes(result.reason))};
+  }catch(error){console.warn("Native LeiJi trial preflight blocked",error);return {ok:false,skipLegacy:true,blockLaunch:true,reason:"native-preflight-error"}}
+}
 function revisionHeroMatch(a,b){const x=a&&outfitSnapshots.get(a),y=b&&outfitSnapshots.get(b);return !!x&&!!y&&a.id===b.id&&Jm.get(a)===Qr()&&Jm.get(b)===Qr()&&x.stashKey===y.stashKey&&x.heroKey===y.heroKey&&x.stash===y.stash&&x.heroes===y.heroes}
 function resolvedGemTools(hero,session,trace,active,context,rollbackOnly=false){
   return {...flowWeaponRules,session,trace,gemEvidenceContext:context,rollbackOnly,storage:ds,learningStorage:localStorage,readAccount:Pt,beginLoadout:h=>beginLoadout(h,active),stats:K5,gemSkillStats:h=>yg(h).mods,jewelMultiplier:id=>Eh(id),skillRegistry:we,skillJewels,parseJewel:na,itemsRegistry:Ae,jewelHoles:ub,flowSkills,gearRules,bagBlocked};
 }
-function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(FLOOR_RAIDS.includes(e.stageId)){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel,stage:Th(e.stageId),
+function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!matchesTrainingUser(t.id)||W!==e||Ht?.id!==t.id)return;
+  if(!trainingAuthorityFor(t,"preflight",e.stageId)){
+    const prior=trainingAuthorityTask;if(prior&&prior.pendingRestore===t.round&&trainingAuthorityOwner(prior)&&prior.context.heroId===t.id&&prior.context.stageId===e.stageId){prior.pendingRestore=null;trainingAuthoritySessions.set(t,prior)}
+    else if(prior||!trainingAuthorityStart(t))return;
+  }
+  const task=trainingAuthorityFor(t,"preflight",e.stageId);if(!task||!leijiAuthority.advance("battle",task.context))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(FLOOR_RAIDS.includes(e.stageId)){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel:trainingAnalysisPanel,stage:Th(e.stageId),
   difficultyLabel:FLOOR_RAIDS.includes(e.stageId)?uiText((ABYSS_LEVELS[e.difficulty.raid]??ABYSS_LEVELS[1]).name)
     :e.raid?"固定":e.difficulty?.easy===1?"簡單":"普通",
   togglePause:()=>{if(W===e)_c()},
@@ -15846,9 +16202,10 @@ function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!ma
       job:[level,exp,level>=xp.jobMax?null:xp.jobExpNeeded(level)]
     };
   },
-  loot:trainingLootView(),name:st(t.id)?.name,allowed:()=>W===e&&$uP0Q&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q);
+  loot:trainingLootView(),name:st(t.id)?.name,authorityStop:()=>revokeTrainingAuthority(),authorityContinue:()=>trainingAuthorityFor(e._m7Q,"settlement",e.stageId)===task&&task.settledWorld===e,allowed:()=>trainingAuthorityAct(e)&&!Ot&&!Ko&&!Js,values:SOLO_SPEEDS,get:()=>qc,set:pace=>{if(W===e&&!Ot&&!Ko){oW(pace);Ts()}}}),trainingAuthoritySessions.set(e._m7Q,task),startDropAlerts(e,t.id,{rank:inventoryCardRank,card:jt,skill:Wm,item:i=>to(i.id,vh(i.affixes))}),e._m7Q.cancelQueue=()=>$uP1Q(t.id,null),e._m7Q.queueNext=()=>$uP1Q(t.id,{...$pX.z3(e._m7Q),round:t.round+1}),e._m7Q.saveManual=()=>{W===e&&!Js&&Ts()};if(e.raid)$uP1Q(t.id,e._m7Q);
   try{if(isStandaloneGame()&&!e.standaloneParty&&!e.coop&&!e.serverDrops&&Ht?.id===t.id)
-    startLocalFlowLearning(e,Ht,ds,JSON.stringify([e.guildArtifact?.id??e.guildArtifact??null,e.perksMax??null,e.player?.pet?.id??null]),Th(e.stageId),flowWeaponRules.learningRuleset(),resolvedGemEnvironment(Ht,{artifact:e.guildArtifact?.id??e.guildArtifact??null,perks:e.perksMax,pet:e.loadout?.pet??null,seals:e.sealedSkills}));
+    startLocalFlowLearning(e,Ht,ds,JSON.stringify([e.guildArtifact?.id??e.guildArtifact??null,e.perksMax??null,e.player?.pet?.id??null]),Th(e.stageId),flowWeaponRules.learningRuleset(),resolvedGemEnvironment(Ht,{artifact:e.guildArtifact?.id??e.guildArtifact??null,perks:e.perksMax,pet:e.loadout?.pet??null,seals:e.sealedSkills}),trainingTrialSnapshot(e,Ht));
+    if(Ht?.id===t.id)startNativeLeijiAnalysis(e,Ht);
   }catch(error){console.warn("本機校準初始化略過",error)}
 }function trainingFloorRaids(){return FLOOR_RAIDS.map(id=>({id,name:uiText(FLOOR_RAID_NAMES[id]),special:true,levels:ABYSS_LEVELS.map(x=>uiText(x.name))}))}
 function $uP6Q(e){return Ff(e).filter(t=>{const n=We[t],i=expeditionStageRequirements(e,t);return i.storyOk&&!i.closed&&!n.storyOnly&&!n.arena&&!pt[n.id]?.story&&!pt[n.id]?.arena&&n.id!=="endless"&&!isGlastStoryRun(e,n.id)&&!(n.id===ANT_NEST_STAGE&&worldBossRunArmed())}).map(t=>We[t]).concat($pX.z16(We,hl(e),XMAS_STAGE),[{id:Ou,name:Th(Ou),special:true},...trainingFloorRaids()],RAID_OPEN?[{id:DARK_LORD_RAID,name:RAID_NAME,special:true}]:[])}function $uP7Q(e){$uP0Q&&qe("\u96F7\u57FA",e,[{label:"\u77E5\u9053\u4E86",primary:!0}])}function sealPlanFor(hero){
@@ -15927,11 +16284,11 @@ const sealCapacity=Yu(aC()??{},skillSealPerk.id);
 const sealTalentStarts=[...new Set(i.starts.map(r=>r.skill).filter(id=>we[id]?.create&&!bn(id)))];
 const sealAvailable=[...new Set([...eligibleSkillCards(o.id,i),...sealTalentStarts])];
 const sealedSkills=savedSkillSeals(t.sealedSkills,sealCapacity);
- $pX.z6({id:e,lootView:trainingLootView(),stages:n,supply:{louyang:Pt().materials[ku]??0,[XMAS_STAGE]:Pt().materials[XMAS_STOCKING.item]??0,...Object.fromEntries(FESTIVALS.filter(f=>f.charm).map(f=>[f.stage,Pt().materials[f.charm.item]??0]))},eventMin:hl(t)<zg("louyang").gsMin?zg("louyang").gsMin:0,hunts:Object.keys(Zt).filter(k=>Zt[k]&&!t.cards?.[k]&&!have.has(+k)).map(k=>({key:"c"+k,name:jt(+k),stages:[...new Set((sources.get(+k)||[]).filter(x=>!x.ball).map(x=>We[x.stage]?.id).filter(id=>n.some(st=>st.id===id)))]})).filter(x=>x.stages.length),items:[...Object.keys(Zt).filter(id=>Zt[id]).map(id=>['c'+id,'卡片 · '+jt(+id)]),...Object.keys(Ae).filter(id=>Ae[id]?.slot&&!Du(+id)&&!Ae[id].starter).map(id=>['g'+id,'裝備 · '+to(+id,'')])],chestGroups:h,skills:g,fixed:s,max:c,weaponBasic:p,held:zo(t).filter(({slot:r,def:a})=>(r==="weapon"||r==="shield")&&a.slot==="weapon").sort((a,b)=>Number(b.slot==="weapon")-Number(a.slot==="weapon")).map(({def:r})=>Hm(r.wtype)).join(" / "),basic:y,osirisEquipped:m,reviveCost:standaloneRevivePrice(t),revives:_I().revive||0,balance:Ho(),sealCapacity,sealedSkills,sealAvailable,sealBuild:sealBuildSkills(t),sealContext:sealContext(t),saveSeals:ids=>saveCharacterSkillSeals(e,ids),start:r=>{if(!$uP0Q||ce?.inParty()||Ah(e))return;
+ $pX.z6({id:e,lootView:trainingLootView(),stages:n,supply:{louyang:Pt().materials[ku]??0,[XMAS_STAGE]:Pt().materials[XMAS_STOCKING.item]??0,...Object.fromEntries(FESTIVALS.filter(f=>f.charm).map(f=>[f.stage,Pt().materials[f.charm.item]??0]))},eventMin:hl(t)<zg("louyang").gsMin?zg("louyang").gsMin:0,hunts:Object.keys(Zt).filter(k=>Zt[k]&&!t.cards?.[k]&&!have.has(+k)).map(k=>({key:"c"+k,name:jt(+k),stages:[...new Set((sources.get(+k)||[]).filter(x=>!x.ball).map(x=>We[x.stage]?.id).filter(id=>n.some(st=>st.id===id)))]})).filter(x=>x.stages.length),items:[...Object.keys(Zt).filter(id=>Zt[id]).map(id=>['c'+id,'卡片 · '+jt(+id)]),...Object.keys(Ae).filter(id=>Ae[id]?.slot&&!Du(+id)&&!Ae[id].starter).map(id=>['g'+id,'裝備 · '+to(+id,'')])],chestGroups:h,skills:g,fixed:s,max:c,weaponBasic:p,held:zo(t).filter(({slot:r,def:a})=>(r==="weapon"||r==="shield")&&a.slot==="weapon").sort((a,b)=>Number(b.slot==="weapon")-Number(a.slot==="weapon")).map(({def:r})=>Hm(r.wtype)).join(" / "),basic:y,osirisEquipped:m,reviveCost:standaloneRevivePrice(t),revives:_I().revive||0,balance:Ho(),sealCapacity,sealedSkills,sealAvailable,sealBuild:sealBuildSkills(t),sealContext:sealContext(t),saveSeals:ids=>saveCharacterSkillSeals(e,ids),start:(r,selected)=>{if(!$uP0Q||ce?.inParty()||Ah(e))return;
 if(isRaidStage(r.stage)||r.stage===Ou){
-  Ws();return $uP9Q({id:e,plan:r,round:1,difficulty:Nr()});
+  Ws();return startTrainingSession({id:e,plan:r,round:1,difficulty:Nr()},false,{maintenance:trainingMaintenancePolicy(selected),maintenanceSelection:selected});
 }
-K1(t,r.stage,(l,f,u,v)=>{!$uP0Q||f||!u||v!==r.stage||ce?.inParty()||Ah(e)||(Ws(),$uP9Q({id:e,plan:r,round:1,difficulty:{...u,bank:0}}))});const a=document.querySelector("#npc-text [data-bank]");a&&(a.dataset.v7="",a.closest(".diff-bank").hidden=!0,a.closest(".diff-bank").style.display="none",document.querySelector('#npc-text [data-out="bank"]').textContent="\u96F7\u57FA\u6703\u7ACB\u5373\u9078\u64C7\u6280\u80FD\u8207\u5BF6\u7BB1\u9053\u5177\u3002")}});const panel=document.querySelector("#leiji-plan section [data-stage-groups]")?.parentElement;squadSetup(panel,t);if(panel&&!panel.querySelector(".drop-plan")){
+K1(t,r.stage,(l,f,u,v)=>{!$uP0Q||f||!u||v!==r.stage||ce?.inParty()||Ah(e)||(Ws(),startTrainingSession({id:e,plan:r,round:1,difficulty:{...u,bank:0}},false,{maintenance:trainingMaintenancePolicy(selected),maintenanceSelection:selected}))});const a=document.querySelector("#npc-text [data-bank]");a&&(a.dataset.v7="",a.closest(".diff-bank").hidden=!0,a.closest(".diff-bank").style.display="none",document.querySelector('#npc-text [data-out="bank"]').textContent="\u96F7\u57FA\u6703\u7ACB\u5373\u9078\u64C7\u6280\u80FD\u8207\u5BF6\u7BB1\u9053\u5177\u3002")}});const panel=document.querySelector("#leiji-plan section [data-stage-groups]")?.parentElement;squadSetup(panel,t);if(panel&&!panel.querySelector(".drop-plan")){
   const jobs=guideJobs({classes:jL,lineage:ao,skillsFor:wikiSkillIds,talents:It,advancement:glastAdvancement,advancedSkills:advancedSkillsFor});
   const catalogue=gearSkillOptions(t).catalogue;
   for(const job of jobs){
@@ -15941,10 +16298,11 @@ K1(t,r.stage,(l,f,u,v)=>{!$uP0Q||f||!u||v!==r.stage||ce?.inParty()||Ah(e)||(Ws()
   alertPanel(panel,t,catalogue,jobs);
 }}async function continueTraining(session){
   if(trainingTransition)return;
+  if(!trainingAuthorityFor(session,"preflight"))return;
   trainingTransition=battlePace.transitioning=true;
   try{
     ve("gameover");
-    cl();
+    cl({preserveTrainingAuthority:true});
     // Let the browser process disposal of the old scene before creating the next canvas.
     if(document.documentElement.classList.contains("touch"))await new Promise(done=>setTimeout(done,350));
     if(!W&&!ce&&!X0)await $uP9Q(session,true);
@@ -15967,25 +16325,30 @@ function makeOwnerItem(hero,itemId){
   if(!$wQ0Z()||!matchesTrainingUser(hero.id)||xa(Ir)!==Ir||xa(bw)!==bw||!Ao(hero,Ae[itemId]))return null;
   return Lh(itemId,ig(itemId,5));
 }
-async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id))return os(e.id);let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
+async function $uP9Q(e,between=false){if(!$uP0Q||!matchesTrainingUser(e.id)||!trainingAuthorityFor(e,"preflight")){revokeTrainingAuthority();return os(e.id)}let t=st(e.id),n=e.plan.stage;if(!t||Ah(e.id)||bb(t)||!$uP6Q(t).some(i=>i.id===n))return os(e.id);try{const diff=isRaidStage(n)?{...raidTrip(n,e.plan.raidChoice||abyssPick).diff,raidTank:readPref("squad."+t.id,null)?.stance===true}:n===Ou?{...An,bank:0}:{...e.difficulty};
 const initialFlow=isStandaloneGame()&&!en()&&!ce&&(JSON.parse(ds.getItem("leiji.loadout.v1."+t.id)||"null")||readPref("flow."+t.id,null));
 const preservePlan=initialFlow?.manualPick===true&&(initialFlow.gearSkill===null||
   initialFlow.mode==="raid"&&initialFlow.raidStage&&initialFlow.raidStage!==n);
-const localTrialHold=preservePlan||isStandaloneGame()&&!en()&&!ce&&holdLocalFlowTrial(t,e,n,diff,flowWeaponRules.learningRuleset());
+const trialTask=trainingAuthorityFor(e,"preflight",n),genericHold=!!trialTask&&!!localLeijiTrial(t,{account:localLeijiHash(["account-v1",trialTask.context.accountId,trialTask.keys])},localStorage);
+const localTrialHold=genericHold||preservePlan||isStandaloneGame()&&!en()&&!ce&&holdLocalFlowTrial(t,e,n,diff,flowWeaponRules.learningRuleset());
 let teamReport="";
-if(!localTrialHold&&isStandaloneGame()&&!en()&&!ce){
+if(!localTrialHold&&(!between||trialTask?.stageChanged)&&isStandaloneGame()&&!en()&&!ce){
   try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed())}
   catch(error){console.warn("配團保留原設定",error)}
 }
 const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:jt,jewelName:k=>na(k)?Yn(na(k)):k},t,e,Th(n),between);
 flowTrace.meta.teamReport=teamReport;
-const running=()=>$uP0Q && !W && !ce && !X0 && matchesTrainingUser(e.id);
-const trainingSave=hero=>beginLoadout(hero,running);
-let traceError=false,bagChecked=localTrialHold;
-if(between && !localTrialHold && isStandaloneGame() && !ce && $wQ0Z()){
+const running=()=>$uP0Q && !W && !ce && !X0 && matchesTrainingUser(e.id)&&!!trainingAuthorityFor(e,"preflight",n);
+const trainingSave=hero=>trainingAuthorityLoadout(hero,e,running);
+let traceError=false,bagChecked=localTrialHold||between&&!trialTask?.stageChanged;
+if(!localTrialHold&&isStandaloneGame()&&!en()&&!ce&&$wQ0Z()){
+ const task=trainingAuthorityFor(e,"preflight");
+ if(task){const result=await runNativeLeijiMaintenance(e,task,running);if(result?.summary?.actions){t=st(e.id);flowTrace.meta.maintenance=result.summary;const m=result.summary;flowTrace.meta.note=(flowTrace.meta.note||"")+" · 自動整理：精煉 "+m.refined+" 次、寶石製作 "+m.craftAttempts+" 次（傳說 "+m.legendary+"）、鑲嵌 "+m.gemsFilled+" 顆、重複裝備出售 "+m.warehouseSold+" 件";}if(result?.ok===false&&!running())return os(e.id);if(result?.ok===false&&result.reason!=="player-control-revoked"){console.warn("LeiJi maintenance halted",result.reason);if(!t||!running())return os(e.id);if(["durable-commit-failed","native-maintenance-commit-error","state-unavailable"].includes(result.reason)){await os(e.id);return $uP7Q("雷基自動整理無法安全儲存，已停止出發。請確認存檔後重試。")}}}
+}
+if(between && trialTask?.stageChanged && !localTrialHold && isStandaloneGame() && !ce && $wQ0Z()){
   try{
     if(await adjustTrainingSockets({...flowWeaponRules,statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},bagBlocked,bagReady:()=>{bagChecked=true},stageCatalog:We,mobTraits:jr,talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,unsocketCard:Xu,trace:flowTrace.meta,flowSkills,session:e,deferResolvedGemTrial:mayResolveTrainingGem(n),gearRules,equipItem:X5,unequipHolder:_w,itemsRegistry:Ae,cardName:jt,gearName:id=>to(id,""),
-       isOwner:$wQ0Z(),makeOwnerItem:readPref("flowSupply",true)?makeOwnerItem:null,legendaryOnly:true,parseJewel:na,loadoutJeweler:(read,write)=>$wQ6Z($wQ5Z(),read,write),storage:ds,readAccount:Pt,beginLoadout:trainingSave,stats:K5,
+       isOwner:$wQ0Z(),makeOwnerItem:null,legendaryOnly:true,parseJewel:na,storage:ds,readAccount:Pt,beginLoadout:trainingSave,stats:K5,
        cardsRegistry:Zt,skillRegistry:we,skillJewels,jewelHoles:ub,socketCard:vb},t,n,diff,isRaidStage(n))){bagChecked=true;t=st(e.id)}
     if(flowTrace.meta.syncFailed){os(e.id);return $uP7Q("配裝已儲存，但雷基偏好未同步。請檢查裝置空間。")}
   }catch(error){os(e.id);return $uP7Q("配裝儲存中止 · "+error.message)}
@@ -15993,7 +16356,7 @@ if(between && !localTrialHold && isStandaloneGame() && !ce && $wQ0Z()){
 if((!bagChecked||traceError)&&isStandaloneGame()&&!ce&&!en()&&$wQ0Z()&&matchesTrainingUser(t.id)&&Jm.get(t)===Qr()){
   try{
     const account=Pt(),draft={...structuredClone(t),inventory:account.inventory,cards:account.cards};
-    const tools={...flowWeaponRules,isOwner:true,bagBlocked,itemsRegistry:Ae,gearRules,makeOwnerItem,skillRegistry:we,gearName:id=>to(id,""),storage:ds};
+    const tools={...flowWeaponRules,isOwner:true,bagBlocked,itemsRegistry:Ae,gearRules,makeOwnerItem:null,skillRegistry:we,gearName:id=>to(id,""),storage:ds};
     const reserve=syncFlowBag(tools,draft,account);
     if(reserve?.changed){
       await trainingSave(t)(t,draft,account);
@@ -16003,7 +16366,13 @@ if((!bagChecked||traceError)&&isStandaloneGame()&&!ce&&!en()&&$wQ0Z()&&matchesTr
     }
   }catch(error){os(e.id);return $uP7Q("背包整理中止 · "+error.message)}
 }
-if(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
+if(genericHold){
+  const available=flowSkills(t),p=e.plan;
+  if(!Array.isArray(p.skills)||!p.skills.length||p.skills.length>5||new Set(p.skills).size!==p.skills.length||p.skills.some(id=>!available.has(id))||!p.skills.includes(p.focus)||!p.skills.includes(p.deity)||!available.get(p.deity)?.deity){
+    await os(e.id);return $uP7Q("目前試用中的技能組已變更，請手動重新選擇後再接手。");
+  }
+}
+if(!genericHold&&isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
   try{
     const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+t.id)||"null")||readPref("flow."+t.id,null),p=structuredClone(e.plan);
     let edited=e.manualSkills,check,manual;
@@ -16043,9 +16412,9 @@ if(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
     e.manualSkills=edited;
   }catch(error){os(e.id);return $uP7Q("出發前檢查失敗 · "+error.message)}
 }
-if(!running())return;
+if(!running()){revokeTrainingAuthority();return;}
 if(!(isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills))&&syncCharacterSkillSeals(t,e.plan.skills||[],[e.plan.focus,e.plan.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history).failed){os(e.id);return $uP7Q('技能封印儲存失敗，請檢查裝置儲存空間後重試。')}
-await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true,{session:e,trace:flowTrace.meta,owner:verifiedTrainingUser,keys:[saveKey(Ir),saveKey(Cw)]}),$uP0Q&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(Ht,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
+await Zi(t,void 0,diff,n,null,1,null,null,null,e.plan.offers?.[n]===true,{session:e,trace:flowTrace.meta,owner:verifiedTrainingUser,keys:[saveKey(Ir),saveKey(Cw)]}),$uP0Q&&trainingAuthorityFor(e,"preflight",n)&&W&&Ht?.id===e.id&&W.stageId===n&&!W.standaloneParty&&!W.serverDrops&&(flowTrace.finish(Ht,traceError),$uP5Q(W,e),Ts()&&$uP1Q(e.id,null))}catch(i){console.warn("Session unavailable",i),os(e.id)}}
 function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}
 // The Festival Host keeps the past festivals: a list like the expedition captain's, with the capsules
 // each one drops. A festival's own panel (gacha, collection, charm) opens from the list.
@@ -16829,6 +17198,7 @@ async function returnFromFailedLaunch(id) {
 }
 
 async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=!1;const XV=2e4;async function YV(a,e,t=Nr(),s="prontera",n=null,o=1,i=null,r=null,l=null,offer,trainingLaunch=null){var $,C,L;
+  if(trainingLaunch&&trainingLaunch.kind!=="localMvp"&&!trainingAuthorityFor(trainingLaunch.session,"preflight",s))return;
   if(pendingStoredSettlements.size)return;
   if(outfitStorage.hasSettlementEffects){try{await outfitStorage.drainSettlementEffects()}catch(error){return qe(uiText("結算尚未完成"),uiText("本機尚有未完成的結算。請確認儲存空間並重試。"),[{label:uiText("確定"),primary:true}])}}
   const c=s==="endless";
@@ -16950,7 +17320,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   const fixedMvp=trainingLaunch?.kind==="localMvp"&&localMvpHunt&&trainingLaunch.run?.localMvp&&!!localMvpLayout(s,trainingLaunch.run).runLength;
   if(trainingLaunch?.kind==="localMvp"&&(!fixedMvp||!standalone||e||n||i||c||b||localParty||a.dev||a.id==="dev"||en()||!$wQ0Z()||ce)){ve("loading");return}
   if(trainingLaunch&&standalone&&!e&&!n&&!i&&!c&&!b&&!localParty&&(fixedMvp||mayResolveTrainingGem(s)&&!onlineHunt&&!showGlastStory&&!showBiolabStory&&!stageScript.guildWar)&&!a.dev&&a.id!=="dev"&&!en()&&$wQ0Z()&&!ce){
-    if(trainingLaunch.owner!==verifiedTrainingUser||trainingLaunch.keys?.[0]!==saveKey(Ir)||trainingLaunch.keys?.[1]!==saveKey(Cw)){ve("loading");return}
+    if(trainingLaunch.owner!==verifiedTrainingUser||trainingLaunch.keys?.[0]!==saveKey(Ir)||trainingLaunch.keys?.[1]!==saveKey(Cw)||!fixedMvp&&!trainingAuthorityFor(trainingLaunch.session,"preflight",s)){ve("loading");return}
     const session=trainingLaunch.session,plan=session?.plan;
     const perks=_I(),hero=st(a.id);
     if(!revisionHeroMatch(a,hero)){ve("loading");return os(a.id)}
@@ -16962,15 +17332,19 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
     const difficulty=Sn(t,true);difficulty.pace=SOLO_SPEEDS.includes(difficulty.pace)?difficulty.pace:1;
     const bossKey=fixedMvp?trainingLaunch.run.bossKey:null;
     const balance=fixedMvp?localMvpBalance(1+(joinSquad?.gemSquad?.members?.length??0),bossKey):null;
-    const context=joinSquad===false?null:fixedMvp?localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad:joinSquad?.gemSquad},{environment,config,ruleset}):gemEvidenceContext({stageId:s,difficulty,_m7Q:{plan},soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});
+    let context=joinSquad===false?null:fixedMvp?localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad:joinSquad?.gemSquad},{environment,config,ruleset}):gemEvidenceContext({stageId:s,difficulty,_m7Q:{plan},soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});
     if(fixedMvp&&!context){ve("loading");await os(hero.id);return $uP7Q("固定技能測試無法確認完整隊伍，請重新選擇。")}
-    const planRaw=JSON.stringify(plan),keys=[saveKey(Ir),saveKey(Cw)],owner=verifiedTrainingUser,perkRaw=ds.getItem(xa(Mw)),sameAccount=()=>X0&&!W&&!ce&&!cloudPlayBlocked&&$uP0Q&&owner===verifiedTrainingUser&&matchesTrainingUser(hero.id)&&keys[0]===saveKey(Ir)&&keys[1]===saveKey(Cw),current=()=>sameAccount()&&(!fixedMvp||!!localMvpLayout(s,trainingLaunch.run).runLength)&&perkRaw===ds.getItem(xa(Mw))&&JSON.stringify(session.plan)===planRaw&&config===localPartyConfigKey(readPref("squad."+hero.id,null))&&ruleset===flowWeaponRules.learningRuleset()&&environment===resolvedGemEnvironment(hero,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks,pet:Zn(hero),seals});
+    let planRaw=JSON.stringify(plan);const keys=[saveKey(Ir),saveKey(Cw)],owner=verifiedTrainingUser,perkRaw=ds.getItem(xa(Mw)),sameAccount=()=>X0&&!W&&!ce&&!cloudPlayBlocked&&$uP0Q&&owner===verifiedTrainingUser&&matchesTrainingUser(hero.id)&&keys[0]===saveKey(Ir)&&keys[1]===saveKey(Cw)&&(fixedMvp||!!trainingAuthorityFor(session,"preflight",s)),current=()=>sameAccount()&&(!fixedMvp||!!localMvpLayout(s,trainingLaunch.run).runLength)&&perkRaw===ds.getItem(xa(Mw))&&JSON.stringify(session.plan)===planRaw&&config===localPartyConfigKey(readPref("squad."+hero.id,null))&&ruleset===flowWeaponRules.learningRuleset()&&environment===resolvedGemEnvironment(hero,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks,pet:Zn(hero),seals});
+    let generic=null;
     try{
-      const ctx={...resolvedGemTools(hero,session,trainingLaunch.trace,current,context,joinSquad===false),localMvp:!!fixedMvp,isOwner:$wQ0Z()};
-      if(await adjustResolvedGem(ctx,hero,evidenceStage,difficulty,raid))a=st(hero.id);else a=hero;
+      if(!fixedMvp&&joinSquad!==false){generic=await trainingGenericPreflight(hero,session,{stageId:s,difficulty,_m7Q:session,soloSquad:joinSquad?.gemSquad,raid:raid?{}:null},environment,config,ruleset,current);if(generic.blockLaunch)throw Error("雷基試用無法安全儲存或回復");}
+      else if(!fixedMvp){const task=trainingAuthorityFor(session,"preflight",s);if(task&&localLeijiTrial(hero,{account:localLeijiHash(["account-v1",task.context.accountId,task.keys])},localStorage)){generic={skipLegacy:true};throw Error("雷基試用隊伍條件不明");}}
+      const ctx={...resolvedGemTools(hero,session,trainingLaunch.trace,current,context,joinSquad===false),...(!fixedMvp?{beginLoadout:h=>trainingAuthorityLoadout(h,session,current)}:{}),localMvp:!!fixedMvp,isOwner:$wQ0Z()};
+      if(generic?.skipLegacy)a=st(hero.id)??hero;else if(await adjustResolvedGem(ctx,hero,evidenceStage,difficulty,raid))a=st(hero.id);else a=hero;
+      if(generic?.planChanged){planRaw=JSON.stringify(session.plan);context=gemEvidenceContext({stageId:s,difficulty,_m7Q:session,soloSquad:joinSquad?.gemSquad},{environment,config,ruleset});if(!context)throw Error("Native flow context invalid after commit")}
       if(trainingLaunch.trace?.syncFailed||!current())throw Error("Resolved gem context changed during save");
       launchGem={context,environment,config,ruleset,artifact:validArtifact,perks,seals,pet,session,difficulty,sameAccount,evidenceStage,localMvp:!!fixedMvp,bossKey,run:fixedMvp?trainingLaunch.run:null,balance};
-    }catch(error){console.warn("Resolved gem launch deferred",error);if(sameAccount()&&!current())try{const fresh=st(hero.id);await adjustResolvedGem({...resolvedGemTools(fresh,session,{},sameAccount,null,true),localMvp:!!fixedMvp,isOwner:$wQ0Z()},fresh,evidenceStage,difficulty,raid)}catch(err){console.warn("Gem rollback deferred",err)}ve("loading");if(sameAccount())await os(hero.id);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u672a\u80fd\u5b89\u5168\u5b8c\u6210\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002")}
+    }catch(error){console.warn("Resolved gem launch deferred",error);if(!generic?.skipLegacy&&sameAccount()&&!current())try{const fresh=st(hero.id);await adjustResolvedGem({...resolvedGemTools(fresh,session,{},sameAccount,null,true),...(!fixedMvp?{beginLoadout:h=>trainingAuthorityLoadout(h,session,sameAccount)}:{}),localMvp:!!fixedMvp,isOwner:$wQ0Z()},fresh,evidenceStage,difficulty,raid)}catch(err){console.warn("Gem rollback deferred",err)}ve("loading");if(sameAccount())await os(hero.id);return $uP7Q("\u5bf6\u77f3\u8a66\u63db\u672a\u80fd\u5b89\u5168\u5b8c\u6210\uff0c\u8acb\u91cd\u65b0\u9032\u5165\u3002")}
   }
   ve("loading"),Gt.hide(),Ht=a,Js=!1;const E={...expeditionProgressionEvents(),onLoot:(T,q)=>yt==null?void 0:yt.toast(T,q),onDrop:T=>W?._m7Q?(W.state==="reveal"&&(W.state="playing")):yt==null?void 0:yt.reveal(T,()=>{(W==null?void 0:W.state)==="reveal"&&(W.state="playing")}),onGameOver:T=>{Ko||(closeSharedHuntPick(W),Ot==null||Ot.gameOver(T),Pc(T))},onBosses:T=>yt==null?void 0:yt.bosses(T),onAnnounce:T=>!er&&(yt==null?void 0:yt.announce(T)),onBanhammer:()=>!er&&(yt==null?void 0:yt.banhammer())};if(c){const T=a.id,q=(u==null?void 0:u.last)??Math.max(1,Wc(a));gE=(u==null?void 0:u.wave)??Math.min(o,q),yE=u?{char:a,wave:u.wave,seed:u.seed,preset:u.preset??null}:{char:a,wave:gE,seed:(i==null?void 0:i.seed)??Gk(),tune:(i==null?void 0:i.tune)??QA()};const j=()=>{const D=W,R=()=>window.setTimeout(()=>W===D&&(W==null?void 0:W.endless)&&Pc(!0),4e3),B=D==null?void 0:D.endless;B&&!B.failed?q3(B.wave.n,R):R()},N={onStart:()=>{},onCleared:()=>{},onComplete:()=>{}};if(W=t9(Es,M,E,yE,i?N:u?{...N,onComplete:j,onPick:D=>{!er&&Qt?.local&&Qt.checkpoint();Rm(D)},onStart:()=>{!er&&Qt?.local&&Qt.checkpoint()},onCleared:(D,R)=>{!er&&Qt?.local&&Qt.clearFloor(D,R)}}:{onPick:Rm,onStart:D=>qu(T,R=>R.reached=Math.max(R.reached,D)),onCleared:(D,R)=>qu(T,B=>{B.best=Math.max(B.best,D),B.earned+=R,B.reached=Math.max(B.reached,Math.min(D+1,q))}),onComplete:j}),Qt==null||Qt.attach(W,D=>Gg(D.endless)),Qt){const D=W;Qt.onGone=()=>W===D&&!Js&&Pc(!1,!0)}!i&&W.endless&&rW(W.endless,u?u.best??0:Xn(a).best),!i&&!h&&((C=W.endless)!=null&&C.offer)&&Rm(W.endless)}else{
     sw(Gk());
@@ -17008,7 +17382,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   }
   W.charExp=new Iw(a,{jobCap:m.jobCap,jobRank:stageJobRank(s),jobExp:m.jobExp,count:m.story?1:t.count,charExp:m.charExp}),W.look={look:characterSpriteLook(a),equip:Qs(a),promotion:a.promotion,awakened:awakened$(a)},W.recomputeStats();
     if (raid) W.prepareRaid(a.promotion??a.job,raidTanks);
-    if (glastExpedition && hasGlastAdvancement(a)) W.charExp.jobCap = Wi(a);}if(OR(s,a.job),W.perksLeft=c?{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0}:launchGem?{...launchGem.perks}:_I(),W.perksMax={...W.perksLeft},W.jobLabel=Ju(a),yt=new J6(W,a.name,M,standalone&&!c&&!i&&!m.story&&!showGlastStory&&!m.arena&&!stageScript.worldRun&&!stageScript.guildWar&&s!==ANT_NEST_STAGE),n?Ot=createStandaloneCoop(W,a,n):!c&&!a.dev&&a.id!=="dev"&&Uc()&&(mu=new HG(Ac(),()=>({name:a.name,look:Yf(a),stage:s,secs:(W==null?void 0:W.time)??0}))),c||W.setDifficulty(showBiolabStory?{...An,easy:1}:m.story?An:t),!c&&!m.story?oW(e?.difficulty?.pace??W.difficulty.pace??1):W1(),W.storyRewards=()=>R3(a,s),(e&&$uP0Q&&standalone&&!n&&!c&&!W.serverDrops&&$pX.z4(a.id,e)&&$uP5Q(W,$pX.z4(a.id,e))),e?(W.restore(e),W._m7Q&&$uP0Q&&$resume9.has(e)&&$fr9.apply(W,$resume9.get(e),m=>{const d=stageEnemyDefinition(W.script,m.id);if(!d||d.boss)return;const u=new um(d,m.x,m.y,1,m.elite,W.enemyCollisions?.positionInitializer);W.entityLayer.addChild(u.view);W.enemies.push(u);return u})):W.openingDue=!c&&!m.story&&!W.script.arena,showGlastStory && (W.glastStory = new GlastHeimStory(W, { snapshot: e, character: a, assets: glastActors })),
+    if (glastExpedition && hasGlastAdvancement(a)) W.charExp.jobCap = Wi(a);}if(OR(s,a.job),W.perksLeft=c?{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0}:launchGem?{...launchGem.perks}:_I(),W.perksMax={...W.perksLeft},W.jobLabel=Ju(a),yt=new J6(W,a.name,M,standalone&&!c&&!i&&!m.story&&!showGlastStory&&!m.arena&&!stageScript.worldRun&&!stageScript.guildWar&&s!==ANT_NEST_STAGE),n?Ot=createStandaloneCoop(W,a,n):!c&&!a.dev&&a.id!=="dev"&&Uc()&&(mu=new HG(Ac(),()=>({name:a.name,look:Yf(a),stage:s,secs:(W==null?void 0:W.time)??0}))),c||W.setDifficulty(showBiolabStory?{...An,easy:1}:m.story?An:t),!c&&!m.story?oW(e?.difficulty?.pace??W.difficulty.pace??1):W1(),W.storyRewards=()=>R3(a,s),(e&&trainingAuthorityTask?.pendingRestore!=null&&$uP0Q&&standalone&&!n&&!c&&!W.serverDrops&&$pX.z4(a.id,e)&&$uP5Q(W,$pX.z4(a.id,e))),e?(W.restore(e),W._m7Q&&$uP0Q&&$resume9.has(e)&&$fr9.apply(W,$resume9.get(e),m=>{const d=stageEnemyDefinition(W.script,m.id);if(!d||d.boss)return;const u=new um(d,m.x,m.y,1,m.elite,W.enemyCollisions?.positionInitializer);W.entityLayer.addChild(u.view);W.enemies.push(u);return u})):W.openingDue=!c&&!m.story&&!W.script.arena,showGlastStory && (W.glastStory = new GlastHeimStory(W, { snapshot: e, character: a, assets: glastActors })),
     showBiolabStory && (W.story = new BiolabStory(W, { ...labActors, palace })),
     e&&W.serverDrops&&(W.runLoot=[],W.runCards=[],W.runEggs=[]),e&&Ot&&W.dropHostedWorld(),e&&W.dropCap&&!W.onDrop&&(W.onDrop=Qx),i&&(W.replayMoves=i.moves??q1(i.runs??[]),W.endless&&(W.endless.scripted=i.picks??[]),W.endless&&i.autoPicks&&(W.endless.autoPicks=!0)),i&&!ec){const T=performance.now();for(let N=0;W.ticks<i.ticks&&N<i.ticks*2;N++)W.tick(Is.STEP);const q=W.stateHash(),j=i.checks.findIndex((N,D)=>W.checks[D]!==N);bE={ok:q===i.hash,hash:q,expected:i.hash,ticks:W.ticks,ms:Math.round(performance.now()-T),firstBadCheck:j<0?-1:(j+1)*$1},console.info("[replay]",bE)}
   if(joinSquad&&(localMvpHunt||!W.wbRun&&!W.script.worldRun))joinSquad(W);else if(joinSquad===false)W.events.onAnnounce("虛擬隊友載入失敗，本場單人出戰");
@@ -17072,7 +17446,7 @@ function payRevive(cost){
 function standaloneReviveOffer(a,e){const g=W;if(e&&g?._m7Q)$pX.z11(g);if(g?.raid||a||e||Js||Ot||Ko||er||en()||!g||!Ht||Ht.id==="dev"||g.reviveDeclined||g.glastStory?.escortTimedOut||g.trapAt===-2)return!1;
   const c=standaloneRevivePrice(Ht);
   if(g._m7Q){
-    if(!g.player.dead||g.state!=="over"||g._m7Q.reviving)return false;
+    if(!trainingAuthorityAct(g)||!g.player.dead||g.state!=="over"||g._m7Q.reviving)return false;
     g._m7Q.reviving=true;
     try{
 
@@ -17181,11 +17555,11 @@ if (isStandaloneGame() && a && !e && W.stageId === Ou) {W.runCards.push(4147);W.
     const outcome={time:W.time,level:W.level,kills:W.kills,bossKills:W.bossKills,mvps:W.mvpsKilled,stage:W.stageId,win:a,loot:W.runLoot,cards:W.runCards,eggs:W.runEggs,jewels:W.runJewels,balls:W.runBalls,baseExp:W.charExp.base,jobExp:isStandaloneGame()&&a&&!p&&W.promotion&&settlingHero.job===W.promotion?0:W.charExp.job,killsBy:Object.fromEntries(W.killsBy)},saleExclusions=isStandaloneGame() && !e && !W.serverDrops && !y?.storyOnly ? new Set(W.storyLoot ?? []) : null;
     const complete=()=>{bT(W.stageId,W.time),!e&&isStandaloneGame()&&!W.serverDrops&&(s.tracked=playerTools().finish(W,Ht,a,s.autoSale.points,s.received),(!useAtomic&&!y?.story&&!y?.storyOnly&&Ht.id!=="dev")&&(s.meritAward=awardRunMerit({storage:ds,keyFor:xa,notifyCloudCheckpoint},{kind:W.raid?"raid":(y?.season||y?.arena||W.wbRun)?"event":"expedition",win:!!a,time:W.time,difficultyMult:Dr(W.difficulty??An)}))),a&&(y!=null&&y.arena)&&(isStandaloneGame()?Promise.resolve(useAtomic?s.arenaPrize:grantStandaloneArenaPrize(Ht)):eB(Object.fromEntries(W.killsBy))).then(v=>{v==="sent"&&qe(d("¡Premio!"),"<p>"+(isStandaloneGame()?S("Has vencido a todos los jefes. Tu Baphomet Card [Premio] ya está en tus cartas.","You defeated every boss. Your Baphomet Card [Prize] is now in your cards.","你擊敗了所有頭目！Baphomet Card [獎品] 已放入你的卡片。","Você derrotou todos os chefes. Sua Carta Bafomé [Prêmio] já está nas suas cartas.","全てのボスを倒した！Baphomet Card [賞品] をカードに追加しました。"):d("Has vencido a todos los jefes. Tu Baphomet Card [Premio] te espera en el Cartero de Prontera."))+"</p>",[{label:d("Aceptar"),primary:!0}])}),W.serverDrops&&(n=yB(W.stageId,Object.fromEntries(W.killsBy),W.time,W.lootDisc(),W.dropCap?W.dropsOut():void 0,W.mvpDealt,C3(W))),n!=null&&n.gk&&((g=pt[W.stageId])!=null&&g.season)&&(o=n.gk,delete n.gk,t&&(n.gs=1));const b=ID();n&&b&&(n.pt=b);return render()};
     if(useAtomic){
-      const fixed=game.localMvpFixed;
+      const fixed=game.localMvpFixed,evidenceAt=Date.now();
       const learn=!e&&fixed&&game.wbRun?.localMvp&&fixed.run===game.wbRun&&fixed.owner===verifiedTrainingUser&&Jm.get(Ht)===Qr()?
         (hero,learningStorage)=>settleLocalMvpLearning(game,hero,!!a,{fixed:true,plan:fixed.plan,environment:fixed.invalid?null:resolvedGemEnvironment(original,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),config:localPartyConfigKey(readPref("squad."+original.id,null)),ruleset:flowWeaponRules.learningRuleset(),storage:learningStorage,deferDone:true}):
         !e&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?
-        (hero,learningStorage)=>finishLocalFlowLearning(game,hero,!!a,{storage:ds,learningStorage,gemEnvironment:resolvedGemEnvironment(original,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:true}):null;
+        (hero,learningStorage,result)=>finishLocalFlowLearning(game,hero,!!a,{storage:ds,learningStorage,canMutate:()=>false,nativeOutcome:nativeLeijiSettlementOutcome(game,trainingTrialSnapshot(game,original),{hero,outcome,result,now:evidenceAt,atomic:true,parseJewel:na}),gemEnvironment:resolvedGemEnvironment(original,{artifact:game.guildArtifact?.id??game.guildArtifact??null,perks:game.perksMax,pet:game.loadout?.pet??null,seals:game.sealedSkills}),stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:trainingAuthorityAct(game)}):null;
       const merit=!e&&!y?.story&&!y?.storyOnly?{kind:W.raid?"raid":(y?.season||y?.arena||W.wbRun)?"event":"expedition",win:!!a,time:W.time,difficultyMult:Dr(W.difficulty??An)}:null;
       const operation=completeAtomicBattle(game,original,settlingHero,outcome,saleExclusions,removeCheckpoint,{learn,merit,arenaPrize:a&&!!y?.arena}).then(result=>{
         if(!result||W!==game||Ht!==original)return;
@@ -17194,7 +17568,7 @@ if (isStandaloneGame() && a && !e && W.stageId === Ou) {W.runCards.push(4147);W.
       pendingBattleSettlements.set(game,operation);
       return operation;
     }
-    s=Rw(Ht,outcome,saleExclusions,!e&&isStandaloneGame()&&!en()&&!W.serverDrops&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?()=>finishLocalFlowLearning(W,Ht,!!a,{storage:ds,gemEnvironment:resolvedGemEnvironment(Ht,{artifact:W.guildArtifact?.id??W.guildArtifact??null,perks:W.perksMax,pet:W.loadout?.pet??null,seals:W.sealedSkills}),stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:true}):null);
+    s=Rw(Ht,outcome,saleExclusions,!e&&isStandaloneGame()&&!en()&&!W.serverDrops&&W._m7Q&&!W.standaloneParty&&!W.coop&&!W.isStory&&!W.glastStory&&Jm.get(Ht)===Qr()?()=>finishLocalFlowLearning(W,Ht,!!a,{storage:ds,gemEnvironment:resolvedGemEnvironment(Ht,{artifact:W.guildArtifact?.id??W.guildArtifact??null,perks:W.perksMax,pet:W.loadout?.pet??null,seals:W.sealedSkills}),stats:K5,cardsRegistry:Zt,itemsRegistry:Ae,skillRegistry:we,cardName:jt,socketCard:vb,isOwner:trainingAuthorityAct(W)}):null);
     return complete();
   }
   return render();
@@ -17293,7 +17667,7 @@ function cW(a){return d({auth:"Tu sesión ha caducado: vuelve a entrar en tu cue
     u=result?Lp(result.progress):null;
     h=!!result&&i&&n.startWave+n.cleared<=Wc(st(o)??s);
     m(Math.max(l,n.startWave),n.cleared,n.points,result?S("Progreso guardado en este navegador.","Progress saved in this browser.","進度已儲存在這個瀏覽器。","Progresso salvo neste navegador.","このブラウザに進行を保存しました。"):localTowerMessage({code:"storage"}));return;
-  }const g=Math.max(l,n.startWave);m(g,n.cleared,n.points,d("Registrando la partida en el servidor…"));const y=Gg(n);f.finish(y).then(p=>{const b=i&&n.startWave+n.cleared>Wc(s);h=i&&!b&&(p==="pending"||p==="empty");const v=b&&(p==="pending"||p==="empty")?d("Has superado todos los pisos abiertos. Supera más stages para abrir los siguientes."):i&&h?d("Sigues en el piso {n} con tu Deity y tus cartas.",{n:n.startWave+n.cleared}):p==="pending"?d("Partida registrada: el servidor la comprobará a lo largo del día. Los puntos y el ladder se apuntan al comprobarla."):p==="cheat"?d("Partida anulada por el servidor"):p==="empty"?d("Partida sin jugar: no cuenta."):f.gone?d("La conexión con el servidor se cortó demasiado rato y cerró la partida: cuenta lo que le llegó antes del corte."):d("El servidor no ha confirmado el final: cuenta lo que le llegó antes de cortarse.");m(g,n.cleared,n.points,v),s1(o).then(x=>{u=x.progress.earned-x.progress.spent,m(g,n.cleared,n.points,v)},()=>{})})}function zv(a){return!a.dev&&a.id!=="dev"&&!!ws()}function R3(a,e){const t=pt[e],s=[];if(!t)return s;if(t.reward&&!a.promotion&&!(a.stagesCleared??[]).includes(e)){const n=xn(e);s.push({id:t.reward,quality:Fr,affixes:Sh(Fr,n,t.reward,a.job),ilvl:Ch(e),tier:n})}return t.jobWeapon&&s.push(...lC(a,e)),zv(a)?s.map(n=>({...n,affixes:[],unid:!0})):s}function cl(options){if(heldTraining&&heldTraining.game===W){heldTraining.dialog.remove();heldTraining=null}W?.soloSquad?.dispose?.();if(W?._m7Q&&Ht)$fr9.clear(Ht.id);document.getElementById("ro-alert")?.remove();$pX.z11(W);W?.raid?.effects.destroy();leaveBattleExtensions?.();leaveBattleExtensions=undefined;closeWorldBossRun();const preserve=options?.pvpRebuild===true&&!!W?.pvp&&!W.coop?.started;W?.pvp?.destroy?.();const modScene=W?.modScene;document.body.classList.remove("in-standalone-party-battle","in-shared-hunt");const party=standalonePartyLaunch;if(preserve){party.client.detachRun();if(Ot)Ot.link={...Ot.link,close:()=>{}};}else{standalonePartyLaunch=null;if(party?.room.mode!=="pvp"&&party?.client.backToLobby()){standalonePartyResume?.client.close();standalonePartyResume={client:party.client,characterId:party.characterId};}else party?.client.close();document.body.classList.remove("pvp-preparing");document.getElementById("pvp-opening-config").hidden=true;}ah("ok");const a=t=>{try{t()}catch(s){console.error("[endGame]",s)}};a(()=>modScene?.destroy?.());a(()=>Qt==null?void 0:Qt.close()),Qt=null,a(J1),a(W1),a(()=>Ot==null?void 0:Ot.destroy()),Ot=null,a(()=>mu==null?void 0:mu.close()),mu=null,a(()=>yt==null?void 0:yt.destroy()),yt=null;const e=W;W=null,Ht=null,e&&!Ko&&!preserve&&jR(),a(()=>e==null?void 0:e.destroy()),gi("picker")&&a(()=>rf()),ve("pause")}function _c(){var a;if(heldTraining)return;if(W){
+  }const g=Math.max(l,n.startWave);m(g,n.cleared,n.points,d("Registrando la partida en el servidor…"));const y=Gg(n);f.finish(y).then(p=>{const b=i&&n.startWave+n.cleared>Wc(s);h=i&&!b&&(p==="pending"||p==="empty");const v=b&&(p==="pending"||p==="empty")?d("Has superado todos los pisos abiertos. Supera más stages para abrir los siguientes."):i&&h?d("Sigues en el piso {n} con tu Deity y tus cartas.",{n:n.startWave+n.cleared}):p==="pending"?d("Partida registrada: el servidor la comprobará a lo largo del día. Los puntos y el ladder se apuntan al comprobarla."):p==="cheat"?d("Partida anulada por el servidor"):p==="empty"?d("Partida sin jugar: no cuenta."):f.gone?d("La conexión con el servidor se cortó demasiado rato y cerró la partida: cuenta lo que le llegó antes del corte."):d("El servidor no ha confirmado el final: cuenta lo que le llegó antes de cortarse.");m(g,n.cleared,n.points,v),s1(o).then(x=>{u=x.progress.earned-x.progress.spent,m(g,n.cleared,n.points,v)},()=>{})})}function zv(a){return!a.dev&&a.id!=="dev"&&!!ws()}function R3(a,e){const t=pt[e],s=[];if(!t)return s;if(t.reward&&!a.promotion&&!(a.stagesCleared??[]).includes(e)){const n=xn(e);s.push({id:t.reward,quality:Fr,affixes:Sh(Fr,n,t.reward,a.job),ilvl:Ch(e),tier:n})}return t.jobWeapon&&s.push(...lC(a,e)),zv(a)?s.map(n=>({...n,affixes:[],unid:!0})):s}function cl(options){if(options?.preserveTrainingAuthority!==true)revokeTrainingAuthority();if(heldTraining&&heldTraining.game===W){heldTraining.dialog.remove();heldTraining=null}W?.soloSquad?.dispose?.();if(W?._m7Q&&Ht)$fr9.clear(Ht.id);document.getElementById("ro-alert")?.remove();$pX.z11(W);W?.raid?.effects.destroy();leaveBattleExtensions?.();leaveBattleExtensions=undefined;closeWorldBossRun();const preserve=options?.pvpRebuild===true&&!!W?.pvp&&!W.coop?.started;W?.pvp?.destroy?.();const modScene=W?.modScene;document.body.classList.remove("in-standalone-party-battle","in-shared-hunt");const party=standalonePartyLaunch;if(preserve){party.client.detachRun();if(Ot)Ot.link={...Ot.link,close:()=>{}};}else{standalonePartyLaunch=null;if(party?.room.mode!=="pvp"&&party?.client.backToLobby()){standalonePartyResume?.client.close();standalonePartyResume={client:party.client,characterId:party.characterId};}else party?.client.close();document.body.classList.remove("pvp-preparing");document.getElementById("pvp-opening-config").hidden=true;}ah("ok");const a=t=>{try{t()}catch(s){console.error("[endGame]",s)}};a(()=>modScene?.destroy?.());a(()=>Qt==null?void 0:Qt.close()),Qt=null,a(J1),a(W1),a(()=>Ot==null?void 0:Ot.destroy()),Ot=null,a(()=>mu==null?void 0:mu.close()),mu=null,a(()=>yt==null?void 0:yt.destroy()),yt=null;const e=W;W=null,Ht=null,e&&!Ko&&!preserve&&jR(),a(()=>e==null?void 0:e.destroy()),gi("picker")&&a(()=>rf()),ve("pause")}function _c(){var a;if(heldTraining)return;if(W){
   if(W.guildWar||W.modScene){
     document.getElementById("btn-quit").textContent=W.modScene?.quitLabel??uiText("離開公會戰");
     ve("btn-endrun");
@@ -17301,4 +17675,4 @@ function cW(a){return d({auth:"Tu sesión ha caducado: vuelve a entrar en tu cue
     gi("pause")?ve("pause"):gt("pause");
     return;
   }
-  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?uiText("離開戰鬥並返回噴泉廣場"):uiText("離開戰鬥並返回南門"));document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){W.state="paused";W._m7Q?.clock?.sample();const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.raid?W.raid.rewards?uiText("結束大型遠征"):uiText("結束大型遠征測試"):W.isSkillTest?uiText("結束測試並返回廣場"):W.southGateReturn?W.story?uiText("結束遠征並返回南門"):uiText("儲存並返回南門"):d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(W.state="playing",W._m7Q?.clock?.sample(),ve("pause"))}}if(!customDirectoryPage)LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};
+  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?uiText("離開戰鬥並返回噴泉廣場"):uiText("離開戰鬥並返回南門"));document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){if(W._m7Q)trainingAuthorityPause(W);W.state="paused";W._m7Q?.clock?.sample();const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.raid?W.raid.rewards?uiText("結束大型遠征"):uiText("結束大型遠征測試"):W.isSkillTest?uiText("結束測試並返回廣場"):W.southGateReturn?W.story?uiText("結束遠征並返回南門"):uiText("儲存並返回南門"):d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(!W._m7Q||trainingAuthorityResume(W))&&(W.state="playing",W._m7Q?.clock?.sample(),ve("pause"))}}if(!customDirectoryPage)LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};

@@ -5,8 +5,42 @@
  */
 const artifact="ro-survivors.artifact-exchange.v1";
 const learning="ro.device.ai-learning.v1";
-const permitted=key=>key===learning||key===artifact||
+const planKey=key=>typeof key==="string"&&/^leiji\.plan\.v1\.[A-Za-z0-9_-]{1,80}$/.test(key);
+const permitted=key=>key===learning||key===artifact||planKey(key)||
   /^ro-survivors\.slot\.v1:(?:guest|[^:]+:[^:]+):ro-survivors\.artifact-exchange\.v1$/.test(key);
+
+const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
+const skill=x=>typeof x==="string"&&/^[A-Za-z0-9_@.-]{1,80}$/.test(x);
+const canonical=x=>x===null||typeof x!=="object"?JSON.stringify(x):Array.isArray(x)?JSON.stringify(x.map(canonical)):JSON.stringify(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));
+const fields=["skills","focus","deity","slots5"];
+function legalPlan(p){
+  return plain(p)&&Array.isArray(p.skills)&&p.skills.length>=1&&p.skills.length<=5&&new Set(p.skills).size===p.skills.length&&p.skills.every(skill)&&p.skills.includes(p.focus)&&p.skills.includes(p.deity)&&
+    (p.slots5===undefined||Array.isArray(p.slots5)&&p.slots5.length<=5&&p.slots5.every(x=>typeof x==="string"&&x.length<=128));
+}
+function validatePlanEffect(row){
+  if(typeof row.before!=="string"||row.before.length>32768||row.after.length>32768)return false;
+  try{
+    const before=JSON.parse(row.before),after=JSON.parse(row.after);if(!legalPlan(before)||!legalPlan(after)||before.stage!==after.stage)return false;
+    // Only the selected skill treatment may change. Never rewrite the user's
+    // movement, budget, route, settings, difficulty or other stage profiles.
+    const stage=before.stage,untouched=p=>{
+      const q={...p};for(const k of fields)delete q[k];
+      if(plain(q.profiles)&&typeof stage==="string"&&plain(q.profiles[stage])){
+        const profiles={...q.profiles},profile={...profiles[stage]};for(const k of fields)delete profile[k];
+        if(Object.keys(profile).length)profiles[stage]=profile;else delete profiles[stage];
+        if(Object.keys(profiles).length)q.profiles=profiles;else delete q.profiles;
+      }
+      return canonical(q);
+    };
+    if(untouched(before)!==untouched(after))return false;
+    if(plain(after.profiles?.[stage])){
+      const profile=after.profiles[stage];
+      if(fields.some(k=>Object.hasOwn(profile,k)&&canonical(profile[k])!==canonical(after[k])))return false;
+    }
+    return true;
+  }catch{return false}
+}
+
 // Before and after can each contain a full 96-KiB learning store; JSON
 // escaping can approximately double their serialized size. This temporary
 // local-only envelope is never exported or uploaded.
@@ -29,7 +63,8 @@ export function settlementEffects(storage){
 }
 export function validateSettlementEffects(rows){
   if(!Array.isArray(rows)||rows.length>2||new Set(rows.map(row=>row?.key)).size!==rows.length||
-    rows.some(row=>!row||!permitted(row.key)||!(row.before===null||typeof row.before==="string")||typeof row.after!=="string")||
+    rows.some(row=>!row||!permitted(row.key)||!(row.before===null||typeof row.before==="string")||typeof row.after!=="string"||planKey(row.key)&&!validatePlanEffect(row))||
+    rows.filter(row=>planKey(row.key)).length>1||rows.some(row=>planKey(row.key))&&rows.some(row=>row.key!==learning&&!planKey(row.key))||
     new TextEncoder().encode(JSON.stringify(rows)).length>maxBytes)
     throw Error("Invalid settlement effects");
   return rows;

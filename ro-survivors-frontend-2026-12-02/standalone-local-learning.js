@@ -1,10 +1,13 @@
 // Device-only learning. This key is deliberately outside cloud-profile and
 // save-transfer namespaces. Never write game saves, send requests or call an AI API here.
 import {BOSSES,WORLD_BOSS_PACE} from "./standalone-world-boss-protocol.js";
+import {LEIJI_TRIAL_MAX,validLeijiTrialReceipt,validLeijiSnapshot,sameLeijiSnapshot,prepareLeijiTrialReceipt,matchLeijiTrialRun,recordLeijiTrialProof,compareLeijiTrialReceipt,validLeijiRestoration} from "./standalone-leiji-trial.js";
 export const LOCAL_LEARNING_KEY="ro.device.ai-learning.v1";
 export const LOCAL_LEARNING_MAX=96*1024;
 const VERSION=1,MAX_GROUPS=120,MAX_SAMPLES=6,MAX_RESULTS=36,MIN_RUNS=3;
 const runs=new WeakMap();
+let runSequence=0;
+const ordinaryRunToken=(hero,stage)=>hash(["ordinary",hero.id,stage,Date.now(),++runSequence,Math.random()]);
 const storageOf=storage=>storage??globalThis.localStorage;
 const bounded=(value,max=64)=>String(value??"").slice(0,max);
 const num=(v,max=1e12)=>Number.isFinite(v)?Math.max(0,Math.min(max,v)):0;
@@ -17,7 +20,7 @@ const hash16=x=>typeof x==="string"&&/^[0-9a-f]{16}$/.test(x);
 const gemKey=x=>typeof x==="string"&&x.length<=100&&/^(?:[ogb]\.[\w]+|r\.[\w]+|y\.[\w]+\.[\w]+)\.4$/.test(x);
 const gemLocked=item=>!!(item?.locked||item?.socketLocked||item?.jewelLocked||item?.gemLocked);
 const recentAt=at=>Number.isFinite(at)&&at>0&&at<=Date.now()&&Date.now()-at<7*864e5;
-const blank=()=>({v:VERSION,settings:{},groups:[],trials:{},rangeTrials:{},gemGroups:[],gemTrials:{},results:[]});
+const blank=()=>({v:VERSION,settings:{},groups:[],trials:{},rangeTrials:{},gemGroups:[],gemTrials:{},autonomousTrials:{},autonomousHistory:[],results:[]});
 function read(storage){
   try{
     const raw=storageOf(storage)?.getItem(LOCAL_LEARNING_KEY);
@@ -37,6 +40,8 @@ function read(storage){
     d.gemGroups=(Array.isArray(d.gemGroups)?d.gemGroups:[]).filter(g=>obj(g)&&safeId(g.id)&&hash16(g.key)&&hash16(g.build)&&hash16(g.context)&&["clear","raid","boss"].includes(g.mode)&&typeof g.stage==="string"&&Array.isArray(g.samples)&&g.samples.every(validGemSample)).slice(0,MAX_GROUPS);
     d.gemTrials=Object.fromEntries(Object.entries(obj(d.gemTrials)?d.gemTrials:{})
       .filter(([id,t])=>safeId(id)&&obj(t)&&gemSlots.has(t.slot)&&typeof t.uid==="string"&&t.uid.length<=80&&Number.isSafeInteger(t.itemId)&&Number.isSafeInteger(t.index)&&t.index>=0&&t.index<8&&gemKey(t.base)&&gemKey(t.key)&&t.base!==t.key&&hash16(t.context)&&hash16(t.build)&&hash16(t.anchor)&&hash16(t.token)&&["trial","accepted"].includes(t.status)&&["clear","raid","boss"].includes(t.mode)&&typeof t.stage==="string"&&typeof t.focus==="string"&&typeof t.deity==="string"&&Number.isFinite(t.startedAt)).slice(0,32));
+    d.autonomousTrials=Object.fromEntries(Object.entries(obj(d.autonomousTrials)?d.autonomousTrials:{}).filter(([id,t])=>safeId(id)&&validLeijiTrialReceipt(t)&&t.after.hero===id));
+    d.autonomousHistory=(Array.isArray(d.autonomousHistory)?d.autonomousHistory:[]).filter(knownAutonomousHistory).slice(0,36);
     return d;
   }catch{return blank()}
 }
@@ -44,6 +49,7 @@ function write(d,storage){
   try{
     d.groups=d.groups.filter(g=>obj(g)&&Array.isArray(g.samples)).sort((a,b)=>b.at-a.at).slice(0,MAX_GROUPS);
     d.results=d.results.filter(obj).sort((a,b)=>b.at-a.at).slice(0,MAX_RESULTS);
+    d.autonomousHistory=(d.autonomousHistory??[]).filter(knownAutonomousHistory).sort((a,b)=>b.at-a.at).slice(0,36);
     for(const g of d.groups)g.samples=g.samples.slice(-MAX_SAMPLES);
     d.gemGroups=(d.gemGroups||[]).filter(g=>obj(g)&&Array.isArray(g.samples)).sort((a,b)=>b.at-a.at).slice(0,MAX_GROUPS);
     for(const g of d.gemGroups)g.samples=g.samples.slice(-MAX_SAMPLES);
@@ -53,6 +59,7 @@ function write(d,storage){
       value=JSON.stringify(d);
     }
     while(size(value)>LOCAL_LEARNING_MAX&&d.results.length){d.results.pop();value=JSON.stringify(d)}
+    while(size(value)>LOCAL_LEARNING_MAX&&d.autonomousHistory.length){d.autonomousHistory.pop();value=JSON.stringify(d)}
     if(size(value)>LOCAL_LEARNING_MAX)return false; // Never evict an active rollback.
     storageOf(storage).setItem(LOCAL_LEARNING_KEY,value);
     return true;
@@ -71,6 +78,7 @@ function hash(x){
   for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b,33)^c}
   return (a>>>0).toString(16).padStart(8,"0")+(b>>>0).toString(16).padStart(8,"0");
 }
+export const localLeijiHash=hash;
 const ordered=o=>Object.entries(o??{}).sort(([a],[b])=>a.localeCompare(b));
 function heroKey(hero,skip){
   const inventory=new Map((hero.inventory??[]).map(item=>[item.uid,item]));
@@ -114,7 +122,7 @@ export function localPartyConfigKey(config){
   return hash([!!config?.enabled,config?.count??1,!!config?.stance,
     (config?.members||[]).slice(0,Math.max(0,(config?.enabled?config.count:1)-1)).map(m=>[m.job,m.role,!!m.stance,m.kit??"auto",!!m.manualKit])]);
 }
-export function hasLocalPending(id,storage){const d=read(storage);return !!(d.trials[id]||d.rangeTrials[id]||d.gemTrials[id])}
+export function hasLocalPending(id,storage){const d=read(storage);return !!(d.trials[id]||d.rangeTrials[id]||d.gemTrials[id]||d.autonomousTrials[id])}
 // Raid accessory slots are governed by the class clear-card policy.
 const fixedRaidAccessoryTrial=t=>t?.mode==="raid"&&(t.slot==="acc1"||t.slot==="acc2");
 export function holdLocalTrial(hero,session,stage,diff,storage,config="",ruleset=""){
@@ -137,8 +145,8 @@ export function localAcceptedCard(hero,mode,stage,plan,config,storage,ruleset=""
     r.control===planKey(plan,{},stage)&&r.config===config&&r.ruleset===ruleset&&Date.now()-r.at<7*864e5&&
     heroKey(hero,r)===r.anchor&&currentCard(hero,r)===r.b)??null;
 }
-export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,environment="",gemEnvironment,config="",stageTitle="",ruleset=""}={}){
-  if(!enabled||!game?._m7Q||!hero?.id||game.time>.1||!["clear","boss","raid"].includes(flow?.mode)||!flow?.job)return;
+export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,environment="",gemEnvironment,config="",stageTitle="",ruleset="",autonomousTrial}={}){
+  if(!enabled||!game?._m7Q||runs.has(game)||!hero?.id||game.time>.1||!["clear","boss","raid"].includes(flow?.mode)||!flow?.job)return;
   const session=game._m7Q,stage=game.stageId,plan=planKey(session.plan,game.difficulty,stage),control=planKey(session.plan,{},stage),squad=squadKey(game);
   const d=read(storage),trial=d.trials[hero.id],gear=heroKey(hero);
   const key=hash([hero.id,flow.job,flow.mode,stage,plan,squad,gear,environment,config,ruleset]);
@@ -156,7 +164,10 @@ export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,en
   }
   const gemToken=gemTrial&&gemTrial.context===gemContext&&gemTrial.build===gemBuild&&matchesGemReceipt(hero,gemTrial,gemTrial.key)?gemTrial.token:null;
   const gemV2=gemBuild?{key:hash([hero.id,flow.job,flow.mode,stage,gemBuild,gemContext]),build:gemBuild,context:gemContext,focus:session.plan.focus,deity:session.plan.deity}:null;
-  runs.set(game,{id:hero.id,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,gemEnvironment,gemV2,gemToken,config,ruleset,key,build,round:session.round,
+  const common=leijiCommonEncounterContext(game,{environment:gemEnvironment,config,ruleset});
+  const autoBegun=nativeTrialSnapshot(autonomousTrial,hero.id,gemBuild,gemContext,common,flow.mode,stage,ruleset)?structuredClone(autonomousTrial):null;
+  const autoToken=matchLeijiTrialRun(d.autonomousTrials[hero.id],autoBegun,gemBuild,gemContext);
+  runs.set(game,{id:hero.id,runToken:ordinaryRunToken(hero,stage),autoToken,autoBegun,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,gemEnvironment,gemV2,gemToken,config,ruleset,key,build,round:session.round,
     level:hero.level,jobLevel:hero.jobLevel,...gemMeta,
     ...(matches(hero,trial,session.plan,game.difficulty,stage)&&trial.squad===squad&&trial.environment===environment&&trial.config===config&&trial.ruleset===ruleset?
       {trial:trial.id,variant:currentCard(hero,trial)===trial.b?"B":"A"}:{})});
@@ -248,7 +259,7 @@ export function recordRangeGemDecision(hero,move,storage){
     delete d.rangeTrials[hero.id];
   }else{
     if(move.rangeAction!=="start"||move.key!=="o.critDmg.4"||!/^[0-9a-f]{16}$/.test(move.context||"")||!move.focus||!move.deity)return false;
-    if(!d.rangeTrials[hero.id]&&Object.keys(d.rangeTrials).length>=32)return false;
+    if(d.autonomousTrials[hero.id]||!d.rangeTrials[hero.id]&&Object.keys(d.rangeTrials).length>=32)return false;
     d.rangeTrials[hero.id]={slot:move.slot,index:move.i,uid:item.uid,itemId:item.itemId,focus:move.focus,deity:move.deity,
       context:move.context,build:gemBuildKey(hero,move.focus,move.deity),base:"o.area.4",key:move.key};
   }
@@ -279,7 +290,7 @@ function completeGemHero(h){
       (!i.jewels||Array.isArray(i.jewels)&&i.jewels.every(c=>c==null||typeof c==="string"));
   });
 }
-function exactGemBuild(hero,focus,deity,skip){
+export function exactGemBuild(hero,focus,deity,skip){
   if(!completeGemHero(hero)||typeof focus!=="string"||typeof deity!=="string")return null;
   return hash(["gem-build-v2",heroKey(hero,skip),ordered(hero.equipped),hero.look?.gender??null,
     hero.sealedSkills??[],focus,deity]);
@@ -305,6 +316,33 @@ export function gemEvidenceContext(game,{environment,config,ruleset}={}){
     !completeGemTeam(game))return null;
   return hash(["gem-context-v2",planKey(p,d,stage),squadKey(game),environment,config,ruleset]);
 }
+// Common experiment context: remove only the treatment selection and
+// the old slots5 alias. Preserve every other policy field (including route,
+// remaining targets, round/quantity/time/death limits, movement, focus cap,
+// chest/loot and revive policy) and the complete native difficulty.
+const treatmentFields=new Set(["skills","slots5","focus","deity"]);
+function canonicalPolicy(x,depth=0){
+  if(depth>12)throw Error("policy depth");
+  if(x===null||typeof x==="boolean"||typeof x==="string"||typeof x==="number"&&Number.isFinite(x))return x;
+  if(Array.isArray(x))return ["array",x.map(v=>canonicalPolicy(v,depth+1))];
+  if(!obj(x)||Object.getPrototypeOf(x)!==Object.prototype&&Object.getPrototypeOf(x)!==null)throw Error("unknown policy");
+  return ["object",Object.entries(x).filter(([,v])=>v!==undefined).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,canonicalPolicy(v,depth+1)])];
+}
+export function leijiCommonEncounterContext(game,{environment,config,ruleset}={}){
+  if(!gemEvidenceContext(game,{environment,config,ruleset})||game.standaloneParty||game.coop||game.isStory||game.glastStory||game.serverDrops)return null;
+  const p=game._m7Q.plan,stage=game.stageId;
+  try{
+    // ui-session.At updates fails after each settled run; this is a transient
+    // counter, not the user-selected losses protection threshold.
+    const policy=Object.fromEntries(Object.entries(p).filter(([k])=>!treatmentFields.has(k)&&k!=="fails"));
+    // The active stage's stored profile may mirror the actual treatment.
+    // Other stage profiles remain unchanged; only the current treatment is excluded.
+    if(obj(policy.profiles)&&obj(policy.profiles[stage]))policy.profiles={...policy.profiles,[stage]:Object.fromEntries(Object.entries(policy.profiles[stage]).filter(([k])=>!treatmentFields.has(k)))};
+    const body=["leiji-common-v1",stage,canonicalPolicy(game.difficulty),canonicalPolicy(policy),squadKey(game),environment,config,ruleset];
+    if(size(JSON.stringify(body))>32768)return null;
+    return hash(body);
+  }catch{return null}
+}
 function validGemSample(r){
   return obj(r)&&Number.isFinite(r.at)&&r.at>0&&[0,1].includes(r.win)&&Number.isFinite(r.time)&&r.time>=30&&
     Number.isFinite(r.dps)&&r.dps>0&&Number.isSafeInteger(r.kills)&&r.kills>=0&&
@@ -312,20 +350,164 @@ function validGemSample(r){
     (!r.trial||hash16(r.trial))&&Array.isArray(r.top)&&r.top.every(x=>Array.isArray(x)&&typeof x[0]==="string"&&Number.isSafeInteger(x[1])&&x[1]>=0&&x[1]<=100);
 }
 const cleanGemSample=r=>validGemSample(r)&&r.win===1&&!r.deaths&&!r.revives&&!r.shield&&!r.allyDown;
-function gemGroup(d,run,hero,r,game,observedEnvironment){
+function gemGroup(d,run,hero,r,game,observedEnvironment,nativeOutcome,deferDone){
   const v=run.gemV2;if(!v)return;
   let g=d.gemGroups.find(x=>x.key===v.key);
   if(!g){g={...v,id:run.id,mode:run.flow.mode,stage:run.stage,samples:[]};d.gemGroups.push(g)}
-  g.at=Date.now();
+  if(g.lastRun===run.runToken||g.samples.some(x=>x.evidenceRun===run.runToken))return;
+  g.lastRun=run.runToken;g.at=Date.now();
   const allyDown=rangeAllyDown(game);
   const knownDamage=game.dmgLog instanceof Map&&game.dmgLog.size>0&&[...game.dmgLog.values()].every(m=>m instanceof Map&&[...m.values()].every(n=>Number.isFinite(n)&&n>=0));
   const valid=r&&knownDamage&&Number.isSafeInteger(game.kills)&&game.kills>=0&&typeof game.player?.dead==="boolean"&&
     (run.flow.mode!=="raid"||game.raid&&Number.isSafeInteger(game.raid.teamShieldMiss))&&
     allyDown!==null&&exactGemBuild(hero,v.focus,v.deity)===v.build&&
     observedEnvironment===run.gemEnvironment&&gemEvidenceContext(game,{environment:observedEnvironment,config:run.config,ruleset:run.ruleset})===v.context;
-  const sample=valid?{...r,at:g.at,allyDown,...(run.gemToken?{trial:run.gemToken}:{})}:null;
-  if(!validGemSample(sample)){g.samples=[];g.invalid=true;return}
+  const tagged=valid&&deferDone===true&&nativeOutcome?.provenance==="native-atomic-settlement"&&
+    ["clear","raid"].includes(run.flow.mode)&&!game.standaloneParty&&!game.coop&&!game.isStory&&!game.glastStory&&
+    Number.isSafeInteger(game.revivesUsed)&&game.revivesUsed>=0&&typeof run.ruleset==="string"&&run.ruleset.length>0&&
+    confirmedReviveCounters(game)&&[game.deaths,game.deathCount].every(v=>v==null||Number.isSafeInteger(v)&&v>=0);
+  const common=leijiCommonEncounterContext(game,{environment:observedEnvironment,config:run.config,ruleset:run.ruleset});
+  const observed=nativeTrialSnapshot(nativeOutcome?.autonomousTrial,run.id,v.build,v.context,common,run.flow.mode,run.stage,run.ruleset)?nativeOutcome.autonomousTrial:null;
+  const sample=valid?{...r,at:g.at,allyDown,evidenceRun:run.runToken,
+    ...(tagged?{nativeExact:true,...nativeMetrics(nativeOutcome,r),...nativeTrialScope(run.autoBegun,observed)}:{}),
+    ...(run.gemToken?{trial:run.gemToken}:{})}:null;
+  if(tagged)g.ruleset=run.ruleset;
+  if(!validGemSample(sample)){g.samples=[];g.invalid=true;if(run.autoToken)rememberAutonomousProof(d,run.id,run.autoToken,run.autoBegun,observed,v.build,v.context,null);return}
   delete g.invalid;g.samples.push(sample);g.samples=g.samples.slice(-MAX_SAMPLES);
+  if(run.autoToken)rememberAutonomousProof(d,run.id,run.autoToken,run.autoBegun,observed,v.build,v.context,tagged?sample:null);
+}
+// Native optional outcomes must come from the atomic settlement callback,
+// not guessed from cumulative stage totals, partial clocks or drop tables.
+function confirmedReviveCounters(game){
+  const max=game.perksMax?.revive,left=game.perksLeft?.revive;
+  return (max==null&&left==null)||Number.isSafeInteger(max)&&Number.isSafeInteger(left)&&max>=0&&left>=0&&left<=max;
+}
+function nativeMetrics(outcome,r){
+  const o={};
+  if(Number.isFinite(outcome.elapsed)&&outcome.elapsed>0&&outcome.elapsed<=86400)o.elapsed=outcome.elapsed;
+  if(Number.isFinite(outcome.loot)&&outcome.loot>=0&&outcome.loot<=1e12&&typeof outcome.lootUnit==="string"&&/^[\w-]{1,40}$/.test(outcome.lootUnit)){
+    o.loot=outcome.loot;o.lootUnit=outcome.lootUnit;
+  }
+  if(Number.isSafeInteger(outcome.shieldSeen)&&outcome.shieldSeen>=r.shield&&outcome.shieldSeen<=1000)o.shieldSeen=outcome.shieldSeen;
+  return o;
+}
+// Read-only native adapter for the LeiJi brain. Explicit build is for an
+// executor's receipt-bound baseline lookup; current kit is the default.
+// Legacy timestamps and aggregate rows cannot become native proof.
+// Generic trial operations share this bounded local learning document.
+// All write APIs require the caller's existing atomic transaction overlay.
+// The native adapter must inspect the actual draft, not return a predicted hash.
+const nativeTrialSnapshot=(s,id,build,context,common,mode,stage,ruleset)=>validLeijiSnapshot(s)&&s.hero===id&&s.build===build&&s.context===context&&(common===undefined||common===s.common)&&(mode===undefined||mode===s.mode)&&(stage===undefined||stage===s.stage)&&(ruleset===undefined||ruleset===s.ruleset)&&s.manualOverride===false&&s.locked===false;
+const nativeTrialScope=(begun,observed)=>sameLeijiSnapshot(begun,observed)?{accountScope:begun.account,commonScope:begun.common}:{};
+const legacyPending=(d,id)=>!!(d.trials[id]||d.rangeTrials[id]||d.gemTrials[id]);
+const adapterDraftOK=x=>obj(x)&&obj(x.draft)&&validLeijiSnapshot(x.snapshot)&&x.legal===true&&x.owned===true&&x.noSpend===true&&x.conservation===true&&x.atomicRestore===true;
+const trialStorageOK=o=>o?.atomic===true&&o.storage&&typeof o.storage.getItem==="function"&&typeof o.storage.setItem==="function";
+function knownAutonomousHistory(r){return obj(r)&&safeId(r.hero)&&hash16(r.account)&&hash16(r.common)&&hash16(r.before)&&hash16(r.after)&&typeof r.candidate==="string"&&r.candidate.length<=256&&typeof r.ruleset==="string"&&r.ruleset.length<=256&&["accepted","rejected"].includes(r.outcome)&&typeof r.reason==="string"&&r.reason.length<=100&&recentAt(r.at)}
+function rememberAutonomousHistory(d,t,outcome,reason){
+  const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,candidate:t.candidateId,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};
+  if(knownAutonomousHistory(row))d.autonomousHistory=[row,...(d.autonomousHistory??[]).filter(r=>!(r.account===row.account&&r.hero===row.hero&&r.common===row.common&&r.candidate===row.candidate))].slice(0,36);
+}
+function rejectedProposal(d,snapshot,proposal){
+  return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.outcome==="rejected"&&r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild));
+}
+export function localLeijiRejected(hero,snapshot,proposal,storage){return hero?.id===snapshot?.hero&&rejectedProposal(read(storage),snapshot,proposal)}
+export function localLeijiHistory(hero,account,storage){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account).slice(0,5).map(r=>({outcome:r.outcome,reason:r.reason,at:r.at}))}
+export function localLeijiTrial(hero,{account}={},storage){
+  if(!safeId(hero?.id)||!hash16(account))return null;
+  const t=read(storage).autonomousTrials[hero.id];
+  return t?.after.account===account?t:null;
+}
+export function beginLocalLeijiTrial(hero,proposal,options={}){
+  const {storage,adapter,permission}=options;
+  if(!trialStorageOK(options)||!safeId(hero?.id)||typeof adapter?.inspect!=="function"||typeof adapter?.prepare!=="function")return null;
+  try{
+    const d=read(storage);if(legacyPending(d,hero.id)||d.autonomousTrials[hero.id]||Object.keys(d.autonomousTrials).length>=LEIJI_TRIAL_MAX)return null;
+    const before=adapter.inspect(structuredClone(hero));
+    if(!validLeijiSnapshot(before)||before.hero!==hero.id||before.account!==options.account||rejectedProposal(d,before,proposal))return null;
+    const prepared=adapter.prepare(structuredClone(hero),structuredClone(proposal));
+    if(!adapterDraftOK(prepared)||prepared.draft.id!==hero.id)return null;
+    const after=adapter.inspect(structuredClone(prepared.draft));
+    if(!sameLeijiSnapshot(after,prepared.snapshot))return null;
+    const baseline=localBrainEvidence(hero,{mode:before.mode,stage:before.stage,bossKey:before.bossKey,context:before.context,ruleset:before.ruleset,build:before.build,account:before.account,common:before.common},storage)[0];
+    const t=prepareLeijiTrialReceipt({proposal,before,after,baseline,restoreRef:prepared.restoreRef,permission,
+      token:hash([hero.id,before.account,before.build,after.build,Date.now(),++runSequence,Math.random()])});
+    if(!t)return null;
+    d.autonomousTrials[hero.id]=t;
+    return write(d,storage)?{receipt:structuredClone(t),draft:prepared.draft}:null;
+  }catch{return null}
+}
+function rememberAutonomousProof(d,id,token,begun,observed,build,nativeContext,row){
+  const t=d.autonomousTrials[id];if(!t)return false;
+  const next=recordLeijiTrialProof(t,{token,begun,observed,build,nativeContext,row});
+  if(next!==t)d.autonomousTrials[id]=next;
+  return next!==t;
+}
+// Explicit native callback for a staged settled row. Cannot manufacture a
+// sample: it must be the already-recorded native run token and exact group.
+export function recordLocalLeijiTrialOutcome(game,hero,observed,options={}){
+  if(!trialStorageOK(options)||!safeId(hero?.id))return false;
+  const d=read(options.storage),run=runs.get(game),mvp=localMvpRuns.get(game),r=run?.autoToken?run:mvp?.autoToken?mvp:null;
+  if(!r||r.id!==hero.id)return false;
+  const token=r.autoToken,begun=r.autoBegun,t=d.autonomousTrials[hero.id];
+  if(!t||t.token!==token)return false;
+  const build=run?.autoToken?run.gemV2?.build:mvp.build,context=run?.autoToken?run.gemV2?.context:mvp.context;
+  const g=d.gemGroups.find(g=>g.id===hero.id&&g.build===build&&g.context===context&&g.samples.some(x=>x.evidenceRun===r.runToken));
+  const row=g?.samples.find(x=>x.evidenceRun===r.runToken);
+  if(!row||g.invalid||!g.localMvp&&row.nativeExact!==true)return false;
+  if(t.samples.some(x=>x.evidenceRun===row.evidenceRun)||(t.confirmations??[]).some(x=>x.evidenceRun===row.evidenceRun))return true;
+  return rememberAutonomousProof(d,hero.id,token,begun,observed,build,context,row)&&write(d,options.storage);
+}
+export function compareLocalLeijiTrial(hero,current,storage){
+  const t=localLeijiTrial(hero,{account:current?.account},storage);
+  return compareLeijiTrialReceipt(t,current);
+}
+// Recompute the decision from the mounted actual hero. Only an atomic native
+// rollback draft can clear a rollback receipt, and manual release never
+// changes gear. Acceptance keeps the receipt to handle later encounter drift.
+export function clearLocalLeijiTrial(hero,options={}){
+  const {storage,adapter,permission}=options;
+  if(!trialStorageOK(options)||!safeId(hero?.id)||typeof adapter?.inspect!=="function")return null;
+  try{
+    const d=read(storage),t=d.autonomousTrials[hero.id],current=adapter.inspect(structuredClone(hero));
+    if(!t||!validLeijiSnapshot(current)||current.hero!==hero.id||current.account!==options.account)return null;
+    const decision=compareLeijiTrialReceipt(t,current);
+    if(decision.action==="hold")return {decision,draft:null};
+    if(decision.action==="release"){
+      delete d.autonomousTrials[hero.id];
+      return write(d,storage)?{decision,draft:null}:null;
+    }
+    if(!permission?.autonomous||permission.safeBoundary!==true||permission.generation!==current.generation)return null;
+    if(decision.action==="accept"){
+      d.autonomousTrials[hero.id]={...t,status:"accepted",acceptedAt:Date.now(),confirmations:[]};
+      return write(d,storage)?{decision,draft:null}:null;
+    }
+    if(decision.action==="finalize"){rememberAutonomousHistory(d,t,"accepted",decision.reason);delete d.autonomousTrials[hero.id];return write(d,storage)?{decision,draft:null}:null}
+    if(decision.action!=="rollback"||typeof adapter.restore!=="function")return null;
+    const restored=adapter.restore(structuredClone(hero),structuredClone(t.restoreRef));
+    if(!adapterDraftOK(restored)||restored.draft.id!==hero.id)return null;
+    const snapshot=adapter.inspect(structuredClone(restored.draft));
+    if(!sameLeijiSnapshot(snapshot,restored.snapshot)||!validLeijiRestoration(t,current,snapshot))return null;
+    if(!["context-drift","candidate-invalid","baseline-lost","receipt-unverified"].includes(decision.reason))rememberAutonomousHistory(d,t,"rejected",decision.reason);
+    delete d.autonomousTrials[hero.id];
+    return write(d,storage)?{decision,draft:restored.draft}:null;
+  }catch{return null}
+}
+export function localBrainEvidence(hero,{mode,stage,focus,deity,context,ruleset,build,bossKey,account,common}={},storage){
+  if(!safeId(hero?.id)||!["clear","raid","boss"].includes(mode)||typeof stage!=="string"||!hash16(context)||
+    typeof ruleset!=="string"||!ruleset||mode==="boss"&&localMvpEvidenceStage(bossKey)!==stage)return [];
+  build=build??exactGemBuild(hero,focus,deity);if(!hash16(build)||((account!==undefined||common!==undefined)&&(!hash16(account)||!hash16(common))))return [];
+  return read(storage).gemGroups.filter(g=>g.id===hero.id&&g.mode===mode&&g.stage===stage&&g.context===context&&g.build===build&&
+    g.ruleset===ruleset&&recentAt(g.at)&&(mode!=="boss"||g.localMvp===true&&g.bossKey===bossKey))
+    .sort((a,b)=>b.at-a.at).map(g=>{
+      // Keep only the contiguous latest fully attested rows. Never mix
+      // earlier legacy or direct/non-atomic outcomes with durable evidence.
+      const samples=[];if(!g.invalid)for(let i=g.samples.length-1;i>=0;i--){
+        const row=g.samples[i];if(!hash16(row.evidenceRun)||(mode==="boss"?!validLocalMvpSample(row,bossKey):row.nativeExact!==true)||account!==undefined&&(row.accountScope!==account||row.commonScope!==common))break;
+        samples.unshift({...row});
+      }
+      const unique=new Set(samples.map(r=>r.evidenceRun)).size===samples.length;
+      return {mode,stage,context,ruleset,build,...(account!==undefined?{account,common}:{}),...(mode==="boss"?{bossKey}:{}),provenance:"native-exact",invalid:g.invalid===true||!unique,samples:unique?samples:[]};
+    });
 }
 export function localGemEvidence(hero,{mode,stage,focus,deity,context}={},storage){
   if(!safeId(hero?.id)||!["clear","raid","boss"].includes(mode)||typeof stage!=="string"||!hash16(context))return [];
@@ -386,7 +568,7 @@ export function recordGemDecision(hero,move,storage){
     if(!benefit&&!defense)return false;
     t.status="accepted";t.acceptedAt=Date.now();return write(d,storage);
   }
-  if(move.gemAction!=="start"||t||d.trials[hero.id]||d.rangeTrials[hero.id]||Object.keys(d.gemTrials).length>=32||
+  if(move.gemAction!=="start"||t||d.trials[hero.id]||d.rangeTrials[hero.id]||d.autonomousTrials[hero.id]||Object.keys(d.gemTrials).length>=32||
     !gemKey(move.base)||!gemKey(move.key)||move.base===move.key||!hash16(move.context)||
     !["clear","raid","boss"].includes(move.mode)||typeof move.stage!=="string"||typeof move.focus!=="string"||typeof move.deity!=="string")return false;
   const receipt={slot:move.slot,index:move.i,uid:item.uid,itemId:item.itemId,base:move.base,key:move.key,
@@ -428,7 +610,7 @@ function actualLocalMvp(game){
   const run=game?.wbRun,boss=run&&Object.hasOwn(BOSSES,run.bossKey)&&BOSSES[run.bossKey];
   return run?.localMvp===true&&run.mode==="dungeon"&&boss&&game.stageId===boss.stage&&!game.coop&&!game.standaloneParty&&!game.serverDrops?run:null;
 }
-export function beginLocalMvpLearning(game,hero,{fixed=false,plan,environment,config,ruleset,storage}={}){
+export function beginLocalMvpLearning(game,hero,{fixed=false,plan,environment,config,ruleset,storage,autonomousTrial}={}){
   const run=actualLocalMvp(game),stage=localMvpEvidenceStage(run?.bossKey);
   if(!fixed||!run||!safeId(hero?.id)||!Number.isFinite(game.time)||game.time<0||localMvpRuns.has(game))return null;
   const context=localMvpGemContext({bossKey:run.bossKey,balance:run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset});
@@ -443,7 +625,7 @@ export function beginLocalMvpLearning(game,hero,{fixed=false,plan,environment,co
   const key=hash([hero.id,"local-mvp",stage,build,context]);
   localMvpRuns.set(game,{id:hero.id,run,stage,bossKey:run.bossKey,context,build,key,focus:plan.focus,deity:plan.deity,
     environment,config,ruleset,token,start:game.time,player:0,team:0,parts:new Map(),bad:false,
-    runToken:hash([hero.id,stage,game.time,Date.now(),Math.random()])});
+    runToken:hash([hero.id,stage,game.time,Date.now(),Math.random()]),autoToken:matchLeijiTrialRun(read(storage).autonomousTrials[hero.id],autonomousTrial,build,context),autoBegun:nativeTrialSnapshot(autonomousTrial,hero.id,build,context,undefined,"boss",stage,ruleset)?structuredClone(autonomousTrial):null});
   return context;
 }
 // Called at the native effective HP subtraction site after clamping overkill.
@@ -506,13 +688,13 @@ function validLocalMvpSample(r,bossKey){
   return validGemSample(r)&&r.localMvp===true&&r.bossKey===bossKey&&hash16(r.evidenceRun)&&Number.isFinite(r.bossDamage)&&r.bossDamage>0&&
     Number.isFinite(r.squadDamage)&&r.squadDamage>=0&&Number.isFinite(r.unattributed)&&r.unattributed>=0&&r.unattributed<=r.bossDamage&&r.kills===r.win;
 }
-export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environment,config,ruleset,storage,deferDone=false}={}){
+export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environment,config,ruleset,storage,deferDone=false,autonomousTrial}={}){
   const t=localMvpRuns.get(game);
   if(!t||t.done||hero?.id!==t.id)return null;
   if(!deferDone)t.done=true;
   const d=read(storage);
   let g=d.gemGroups.find(x=>x.key===t.key);
-  if(!g){g={key:t.key,id:t.id,mode:"boss",stage:t.stage,bossKey:t.bossKey,localMvp:true,build:t.build,context:t.context,samples:[]};d.gemGroups.push(g)}
+  if(!g){g={key:t.key,id:t.id,mode:"boss",stage:t.stage,bossKey:t.bossKey,localMvp:true,build:t.build,context:t.context,ruleset:t.ruleset,samples:[]};d.gemGroups.push(g)}
   // A retried durable settlement may replay preparation, but a persisted
   // native run token may never count twice toward the five-run proof.
   if(g.lastRun===t.runToken||g.samples.some(r=>r.evidenceRun===t.runToken))return null;
@@ -521,15 +703,17 @@ export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environme
     localMvpGemContext({bossKey:t.bossKey,balance:t.run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset})===t.context&&
     exactGemBuild(hero,t.focus,t.deity)===t.build;
   const sample=current?localMvpOutcome(game,t,won,plan):null;
-  if(!sample){g.samples=[];g.invalid=true;write(d,storage);return null}
+  if(sample&&deferDone===true)Object.assign(sample,nativeTrialScope(t.autoBegun,autonomousTrial));
+  if(!sample){g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null}
   delete g.invalid;g.samples.push(sample);g.samples=g.samples.slice(-MAX_SAMPLES);
+  if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,deferDone===true?sample:null);
   return write(d,storage)?sample:null;
 }
 
 function remember(d,run,r,game){
   let g=d.groups.find(g=>g.key===run.key);
   if(!g){g={key:run.key,id:run.id,job:run.flow.job,mode:run.flow.mode,stage:run.stage,stageTitle:run.stageTitle,samples:[],at:0};d.groups.push(g)}
-  g.at=Date.now();attachGemProof(g,run,r,game);g.samples.push(r);g.samples=g.samples.slice(-MAX_SAMPLES);
+  g.lastRun=run.runToken;g.at=Date.now();attachGemProof(g,run,r,game);g.samples.push(r);g.samples=g.samples.slice(-MAX_SAMPLES);
   return g;
 }
 function swapDraft(hero,trial,id,api){
@@ -559,12 +743,17 @@ function result(d,t,status){
 }
 // Called once from the ordinary game settlement, immediately before its existing
 // character/stash save. No extra save, cloud checkpoint, gear issue, craft or API.
-export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,deferDone=false,gemEnvironment}={}){
+export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,deferDone=false,gemEnvironment,nativeOutcome}={}){
   const run=runs.get(game);
   if(!run||run.id!==hero?.id||run.done||!game._m7Q)return null;
   if(!deferDone)run.done=true;
-  const d=read(storage),r=sample(game,won);
-  gemGroup(d,run,hero,r,game,gemEnvironment);
+  const d=read(storage);
+  // The game transaction may discard an overlay after a failed write and
+  // replay this same run, but a committed token must never count/swap twice.
+  if(d.groups.some(g=>g.key===run.key&&g.lastRun===run.runToken)||
+    d.gemGroups.some(g=>g.key===run.gemV2?.key&&(g.lastRun===run.runToken||g.samples.some(x=>x.evidenceRun===run.runToken))))return null;
+  const r=sample(game,won);
+  gemGroup(d,run,hero,r,game,gemEnvironment,nativeOutcome,deferDone);
   const obsolete=d.trials[hero.id];
   if(fixedRaidAccessoryTrial(obsolete)){
     // Do not restore a legacy socket into a newly fixed raid configuration.
@@ -575,7 +764,7 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,defe
     if(run.gemBuild){
       let g=d.groups.find(g=>g.key===run.key);
       if(!g){g={key:run.key,id:run.id,job:run.flow.job,mode:run.flow.mode,stage:run.stage,stageTitle:run.stageTitle,samples:[],at:0};d.groups.push(g)}
-      g.at=Date.now();attachGemProof(g,run,null,game);write(d,storage);
+      g.lastRun=run.runToken;g.at=Date.now();attachGemProof(g,run,null,game);write(d,storage);
     }else if(run.gemV2)write(d,storage);
     const t=d.trials[hero.id];
     if(t&&run.trial===t.id&&run.variant==="B"&&matches(hero,t,game._m7Q.plan,game.difficulty,game.stageId)){
@@ -618,7 +807,7 @@ export function settleLocalLearning(game,hero,won,api,{storage,enabled=true,defe
     }
     write(d,storage);return null;
   }
-  if(!enabled||!d.settings[hero.id]||d.gemTrials[hero.id]||d.rangeTrials[hero.id]||!exact||!canNext(game,won)||g.samples.length<MIN_RUNS||!api.managed?.(hero,game)){
+  if(!enabled||!d.settings[hero.id]||d.gemTrials[hero.id]||d.rangeTrials[hero.id]||d.autonomousTrials[hero.id]||!exact||!canNext(game,won)||g.samples.length<MIN_RUNS||!api.managed?.(hero,game)){
     write(d,storage);return null;
   }
   const rejected=new Set(d.results.filter(x=>x.id===hero.id).map(x=>x.pair));
@@ -651,8 +840,8 @@ export function localLearningEvidence(id,storage){
   const d=read(storage),tokens=new Map();
   const trialLabel=token=>{if(!token)return undefined;if(!tokens.has(token))tokens.set(token,"trial-"+(tokens.size+1));return tokens.get(token)};
   const gemGroups=d.gemGroups.filter(g=>g.id===id).map(g=>({
-    mode:g.mode,stage:g.stage,bossKey:g.bossKey,localMvp:g.localMvp,contextHash:g.context,buildHash:g.build,focus:g.focus,deity:g.deity,invalid:!!g.invalid,at:g.at,
-    samples:g.samples.map(({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trial})=>({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trialGroup:trialLabel(trial)}))
+    mode:g.mode,stage:g.stage,bossKey:g.bossKey,localMvp:g.localMvp,ruleset:g.ruleset,contextHash:g.context,buildHash:g.build,focus:g.focus,deity:g.deity,invalid:!!g.invalid,at:g.at,
+    samples:g.samples.map(({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trial,nativeExact,elapsed,loot,lootUnit,shieldSeen})=>({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,nativeExact,elapsed,loot,lootUnit,shieldSeen,trialGroup:trialLabel(trial)}))
   }));
   const t=d.gemTrials[id],gemTrial=t?{mode:t.mode,stage:t.stage,slot:t.slot,index:t.index,base:t.base,key:t.key,status:t.status,startedAt:t.startedAt,acceptedAt:t.acceptedAt,contextHash:t.context,candidateBuildHash:t.build,focus:t.focus,deity:t.deity,defensiveBenefit:t.defensiveBenefit,trialGroup:trialLabel(t.token)}:null;
   return {gemEvidenceVersion:2,gemGroups,gemTrial,groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),

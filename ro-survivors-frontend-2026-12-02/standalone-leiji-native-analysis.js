@@ -1,0 +1,92 @@
+// Native battle analysis bridge. A scan is local, in memory, and cancellable.
+// Output is a diagnostic report, never permission or a claimed combat result.
+import {createNativeCatalogueDefinitions} from './standalone-leiji-native-catalog.js';
+import {createLeijiNativeEvaluator} from './standalone-leiji-native-evaluator.js';
+import {createLeijiAnalysisRuntime} from './standalone-leiji-autonomy.js';
+import {gemEvidenceContext,leijiCommonEncounterContext,exactGemBuild,localBrainEvidence,localLeijiHash} from './standalone-local-learning.js';
+const number=x=>typeof x==='number'&&Number.isFinite(x);
+const positive=x=>number(x)&&x>0;
+const canonical=x=>x===null||typeof x!=="object"?JSON.stringify(x):Array.isArray(x)?`[${x.map(canonical).join(",")}]`:`{${Object.keys(x).sort().map(k=>`${JSON.stringify(k)}:${canonical(x[k])}`).join(",")}}`;
+const hash16=x=>typeof x==='string'&&/^[0-9a-f]{16}$/.test(x);
+const statKeys=['atk','matk','powerMelee','powerRanged','powerMagic','powerHybrid','maxHp','damageReduction','flee','critChance','critMult','haste','castHaste','regen','regen5','regenPct5','area','damageMult'];
+const modKeys=['dmg','cd','area','duration','pierce','reach','splashR'];
+export function nativeLeijiPanel(stats,mods,focus){
+  const result={};for(const k of statKeys)if(number(stats?.[k]))result[k]=stats[k];
+  if(number(stats?.powerMelee)&&number(stats?.powerMagic))result.powerKick=Math.max(stats.powerMelee,stats.powerMagic);
+  const m=mods?.[focus];result.focusMods={};for(const k of modKeys)if(number(m?.[k]))result.focusMods[k]=m[k];
+  if(positive(stats?.maxHp)&&number(stats?.damageReduction)&&stats.damageReduction>=0&&stats.damageReduction<1)result.panelEhp=stats.maxHp/(1-stats.damageReduction);
+  result.unknown=['runtime-level-deity-artifact-buffs','enemy-race-size-element-shield','conditional-card-weapon-procs','real-cast-hit-coverage-and-movement'];
+  return result;
+}
+function gain(a,b){return positive(a)&&number(b)?(b-a)/a:null}
+export function nativeLeijiPanelProjection(before,after,{diagnosis,focusPower}={}){
+  const metrics={};
+  for(const k of [...statKeys,'panelEhp','powerKick']){const v=gain(before?.[k],after?.[k]);if(v!==null&&number(v))metrics[k]=v}
+  for(const k of modKeys){const a=before?.focusMods?.[k],b=after?.focusMods?.[k];if(number(a)&&number(b)&&a>=0&&b>=0)metrics['focusMod:'+k]=(1+b)/(1+a)-1;}
+  // Rank by observed issue only when a native panel axis describes it.
+  // Do not invent a weighted DPS/clear-rate or compare physical/magic powers.
+  const survival=diagnosis?.issues?.some(x=>['player-survival','team-survival','clear-failure'].includes(x));
+  const axisOrder=[focusPower,'focusMod:dmg','focusMod:cd','haste','castHaste','focusMod:area','area','damageMult'].filter(Boolean);
+  const metric=survival&&number(metrics.panelEhp)?'panelEhp':axisOrder.filter(k=>number(metrics[k])).sort((a,b)=>metrics[b]-metrics[a])[0]??null;
+  const safety={hp:gain(before?.maxHp,after?.maxHp),ehp:gain(before?.panelEhp,after?.panelEhp),dr:number(before?.damageReduction)&&number(after?.damageReduction)?after.damageReduction-before.damageReduction:null};
+  const value=metric?metrics[metric]:null;
+  const trialEligible=number(value)&&value>=.03&&Object.values(safety).every(v=>number(v)&&v>=-1e-9);
+  return {gain:value,metric,metrics,safety,trialEligible};
+}
+export function createNativeLeijiAnalysis(native){
+  const runtime=createLeijiAnalysisRuntime();let active=null,completedSignature=null;
+  const definitions=createNativeCatalogueDefinitions(native);
+  function cancel(reason){active=null;if(reason!=="settlement")completedSignature=null;runtime.cancel(reason)}
+  function evaluatorFor(hero,account,plan,ruleset){return createLeijiNativeEvaluator({definitions,items:native.items,cards:native.cards,account,version:ruleset,heroId:hero.id,job:native.job?.(hero),
+    allowedSlots:native.allowedSlots,usable:native.usable,equip:native.equip,compound:native.compound,parseGem:native.parseJewel,canUseGem:native.canUseGem,colorFits:native.colorFits,jewelHoles:native.jewelHoles,twoHand:native.twoHand,
+    stats:h=>nativeLeijiPanel(native.stats(h),native.mods(h),plan.focus),flowSkills:native.flowSkills,selectedSkills:plan.skills,focus:plan.focus,deity:plan.deity,
+    blockedUids:new Set(native.blockedUids?.(hero,account)??[]),reservedUids:new Set(native.reservedUids?.(hero,account)??[]),wornOther:new Set(native.wornOther?.(hero,account)??[]),reservedStock:native.reservedStock?.(hero,account)??{},sniperBow:native.sniperBow})}
+  function prepareTrial(raw,hero,account,{game,snapshot,inspect}={}){
+    try{
+      const plan=game?._m7Q?.plan,ctx=raw?.context,pair=raw?.row?.kind==='pair',pairOK=pair&&raw.row.changes?.length===2&&raw.row.changes.every(x=>x.kind==='gear'&&!x.unchanged&&['weapon','shield'].includes(x.slot))&&new Set(raw.row.changes.map(x=>x.slot)).size===2;
+      if(!plan||!snapshot||!ctx||typeof inspect!=='function'||(pair&&!pairOK)||snapshot.manualOverride||snapshot.locked||
+        !['gear','card','gem','pair'].includes(raw?.row?.kind)||!['account','generation','stage','mode','ruleset','build','context','common'].every(k=>snapshot[k]===ctx[k]))return null;
+      const current={...hero,inventory:account.inventory},catalog=evaluatorFor(current,account,plan,snapshot.ruleset);
+      const prepared=catalog.draftTrial(current,account,raw.row);if(!prepared.ok)return null;
+      const next=prepared.draft.hero,after=inspect(next);if(!after||after.build===snapshot.build)return null;
+      // Prove the exact inverse before the trial can start. If a prior item or
+      // socket cannot be legally restored, this candidate stays report-only.
+      const back=evaluatorFor(next,prepared.draft.account,plan,snapshot.ruleset).restoreTrial(next,prepared.draft.account,prepared.restoreRef);
+      if(!back.ok||canonical(back.draft.account)!==canonical(account)||canonical(back.draft.hero.equipped)!==canonical(current.equipped)||inspect(back.draft.hero)?.build!==snapshot.build)return null;
+      const beforePanel=catalog.baseline(current),afterPanel=catalog.baseline(next),projection=nativeLeijiPanelProjection(beforePanel,afterPanel,{focusPower:native.focusPower?.(current,plan.focus),diagnosis:raw.diagnosis});
+      // Recompute the nominated axis from actual fresh draft and original.
+      const gain=projection.metrics[raw.metric],safety=projection.safety;
+      if(!number(gain)||gain<.03||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
+      const proposal={id:localLeijiHash(['native-panel',snapshot.build,after.build,raw.row.kind,pair?raw.row.changes.map(x=>[x.slot,x.id,x.uid??null]):[raw.row.slot,raw.row.id,raw.row.hole??null]]),type:pair||raw.row.kind==='gear'?'equipment':raw.row.kind,beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,changes:pair?2:1,...(pair?{atomicPair:true,slots:['weapon','shield']}:{}),
+        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:raw.metric,gain,safety}}};
+      return {proposal,draft:prepared.draft,snapshot:after,restoreRef:{changes:prepared.restoreRef},legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true};
+    }catch{return null}
+  }
+  function restoreTrial(hero,account,restoreRef,{game,inspect,ruleset}={}){
+    try{const plan=game?._m7Q?.plan;if(!plan||typeof inspect!=='function')return null;const cur={...hero,inventory:account.inventory},r=evaluatorFor(cur,account,plan,ruleset).restoreTrial(cur,account,restoreRef);if(!r.ok)return null;const snapshot=inspect(r.draft.hero);if(!snapshot)return null;return {draft:r.draft,snapshot,restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true}}catch{return null}
+  }
+  async function start(game,hero,{environment,config,ruleset,accountScope,generation,flowCandidates,valid=()=>false}={}){
+    if(valid()!==true||!game?._m7Q?.plan||game.standaloneParty||game.coop||game.serverDrops||game.isStory||game.glastStory||!hero?.id)return {status:'cancelled',reason:'not-eligible-native-battle'};
+    const stage=game.stageId,plan=game._m7Q.plan,mode=game.raid?'raid':'clear',context=gemEvidenceContext(game,{environment,config,ruleset}),common=leijiCommonEncounterContext(game,{environment,config,ruleset});
+    // Incomplete resolved encounter cannot masquerade as evidence. Catalogue
+    // analysis may still run only when native explicit exact context exists.
+    if(!hash16(context)||!hash16(common))return {status:'incomplete',completed:false,reason:'native-encounter-context-incomplete'};
+    const account=native.readAccount?.();if(!Array.isArray(account?.inventory))return {status:'incomplete',completed:false,reason:'account-snapshot-unavailable'};
+    const snapshot=structuredClone({...hero,inventory:account.inventory}),stock={inventory:snapshot.inventory,cards:structuredClone(account.cards??{}),jewels:structuredClone(account.jewels??{})};
+    const build=exactGemBuild(snapshot,plan.focus,plan.deity);if(!hash16(build))return {status:'incomplete',completed:false,reason:'native-build-incomplete'};
+    const ctx={mode,stage,context,common,ruleset,build,account:accountScope,generation};
+    const found=hash16(accountScope)?localBrainEvidence(snapshot,{mode,stage,focus:plan.focus,deity:plan.deity,context,ruleset,build,account:accountScope,common},native.storage)?.[0]??null:null;
+    const baseline=found?{...found,samples:found.samples.slice(-5)}:null;
+    const risk=baseline?.samples?.map(r=>[r.win,r.deaths,r.revives,r.allyDown,r.shield])??[];
+    const signature=localLeijiHash(["scan-v1",ctx,stock.inventory,stock.cards,stock.jewels,risk]);
+    if(signature&&completedSignature===signature){const prior=runtime.snapshot();if(prior?.completed)return runtime.refreshDiagnosis(ctx,baseline)}
+    const task={};active=task;
+    const live=()=>active===task&&valid()===true;
+    const catalog=evaluatorFor(snapshot,stock,plan,ruleset);
+    const focusPower=native.focusPower?.(snapshot,plan.focus);
+    try{const report=await runtime.analyze({hero:snapshot,catalog,context:ctx,baseline,valid:live,flowCandidates,batchSize:native.batchSize??24,yieldTask:native.yieldTask,
+      modelGain:(before,after,row,diagnosis)=>nativeLeijiPanelProjection(before,after,{diagnosis,focusPower})});if(active===task&&report.completed)completedSignature=signature;return report}
+    finally{if(active===task)active=null}
+  }
+  return Object.freeze({start,cancel,snapshot:runtime.snapshot,candidate:runtime.candidate,candidates:runtime.candidates,prepareTrial,restoreTrial});
+}

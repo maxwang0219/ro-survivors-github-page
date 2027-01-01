@@ -140,12 +140,13 @@ test("real integration uses existing settlement save and does not expand cloud p
   const profile=readFileSync(new URL("cloud-profile.js",root),"utf8");
   const local=readFileSync(new URL("standalone-local-learning.js",root),"utf8");
   assert.match(main,/function Rw\(a,e,saleExclusions=null,localLearning=null\)/);
-  assert.match(main,/if\(learn\)try\{learn\(hero,local\)/);
+  assert.match(main,/if\(learn\)try\{learn\(hero,local,result\)/);
   assert.match(main,/effectRows=local\.entries\(\);[\s\S]*?buildCharacterStash\(hero,account/);
   assert.match(main,/await outfitStorage\.drainSettlementEffects/);
   assert.match(main,/const learn=!e&&fixed&&game\.wbRun\?\.localMvp[\s\S]*?settleLocalMvpLearning[\s\S]*?!e&&W\._m7Q/);
   assert.match(main,/!e&&isStandaloneGame\(\)&&!en\(\)&&!W\.serverDrops&&W\._m7Q/);
-  assert.match(main,/between && !localTrialHold/);
+  assert.match(main,/between && trialTask\?\.stageChanged && !localTrialHold/);
+  assert.match(main,/const localTrialHold=genericHold\|\|preservePlan/);
   assert.doesNotMatch(profile,/ro\.device\.ai-learning/);
   assert.doesNotMatch(local,/fetch\(|notifyCloudCheckpoint\(|saveCharacterWithStash\(/);
 });

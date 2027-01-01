@@ -3935,12 +3935,14 @@ export function trainingTrace(ctx,hero,session,stage,between){
 }
 // The local A/B phase changes at most one already-owned ordinary card. This
 // does not touch skills, gear, affixes, gems, attributes, locks or virtual teammates.
-function localFlow(hero,session,storage){
+function localFlow(hero,session,storage,exactMode=null){
   let rec;
   try{rec=JSON.parse(storage?.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}
   const synced=readPref("flow."+hero.id,null);
   if(!rec||synced&&(rec.jobId!==synced.jobId||rec.mode!==synced.mode))rec=synced;
-  const job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId&&j.id===resolveLoadoutJobId(hero)),mode=rec?.mode;
+  const currentJob=resolveLoadoutJobId(hero);
+  if((!rec||rec.jobId!==currentJob||rec.mode!==exactMode)&&["clear","raid"].includes(exactMode))rec={jobId:currentJob,mode:exactMode,manualPick:true};
+  const job=LOADOUT_JOBS.find(j=>j.id===rec?.jobId&&j.id===currentJob),mode=rec?.mode;
   if(!job?.modes[mode])return null;
   const stage=session?.plan?.stage;
   const entry=mode==="raid"?stageBuild(raidVariant(job,raidHands(hero)),mode,stage):job;
@@ -3948,10 +3950,10 @@ function localFlow(hero,session,storage){
   return {job:job.id,mode,rec,spec,managed:!!session?.plan&&!session.manualSkills&&!session.plan.editedSkills&&
     !rec.manualPick&&managedSkills({session},rec,spec)};
 }
-export function startLocalFlowLearning(game,hero,storage,environment,stageTitle,ruleset="",gemEnvironment){
-  if(!game?._m7Q||!hero?.id||!trainingLearningEnabled()&&!hasLocalPending(hero.id))return;
-  const flow=localFlow(hero,game._m7Q,storage);
-  if(flow)beginLocalLearning(game,hero,{job:flow.job,mode:flow.mode},{build:buildSignature(hero),environment,stageTitle,ruleset,gemEnvironment,config:localPartyConfigKey(readPref("squad."+hero.id,null))});
+export function startLocalFlowLearning(game,hero,storage,environment,stageTitle,ruleset="",gemEnvironment,autonomousTrial){
+  if(!game?._m7Q||!hero?.id||!trainingLearningEnabled()&&!hasLocalPending(hero.id)&&!autonomousTrial)return;
+  const flow=localFlow(hero,game._m7Q,storage,autonomousTrial?.mode);
+  if(flow)beginLocalLearning(game,hero,{job:flow.job,mode:flow.mode},{build:buildSignature(hero),environment,stageTitle,ruleset,gemEnvironment,autonomousTrial:autonomousTrial?.mode===flow.mode?autonomousTrial:null,config:localPartyConfigKey(readPref("squad."+hero.id,null))});
 }
 const localProtectedCards=new Set([4144,4384,4386,4109,4115,4318,4625,4166,4168,4299,4136,4146,4190]);
 const localReviewSlots=new Set(["head_top","head_mid","head_low","weapon","shield","armor","garment","shoes","acc1","acc2"]);
@@ -4079,15 +4081,16 @@ function activeRangeGemVariant(hero,flow,plan,stage){
   });
 }
 export function finishLocalFlowLearning(game,hero,won,ctx){
-  const flow=localFlow(hero,game?._m7Q,ctx.storage);
+  const flow=localFlow(hero,game?._m7Q,ctx.storage,ctx.nativeOutcome?.autonomousTrial?.mode);
   if(!game?._m7Q||!flow)return null;
+  const permitted=()=>ctx.canMutate?ctx.canMutate()===true:true;
   return settleLocalLearning(game,hero,won,{
-    socketCard:ctx.socketCard,
-    legal:(h,t,id)=>legalLocalCard({...ctx,session:game._m7Q},h,t,id),
-    managed:()=>flow.managed&&!localGemTrial(hero,{focus:game._m7Q.plan.focus,deity:game._m7Q.plan.deity},ctx.learningStorage??ctx.storage)&&!activeRangeGemVariant(hero,flow,game._m7Q.plan,game.stageId)&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
-    manualChanged:()=>!flow.managed,
+    socketCard:(...args)=>permitted()?ctx.socketCard(...args):"authority-revoked",
+    legal:(h,t,id)=>permitted()&&legalLocalCard({...ctx,session:game._m7Q},h,t,id),
+    managed:()=>permitted()&&flow.managed&&!localGemTrial(hero,{focus:game._m7Q.plan.focus,deity:game._m7Q.plan.deity},ctx.learningStorage??ctx.storage)&&!activeRangeGemVariant(hero,flow,game._m7Q.plan,game.stageId)&&trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner,
+    manualChanged:()=>!permitted()||!flow.managed,
     choose:(h,_,samples,allowed)=>chooseLocalCardTrial({...ctx,session:game._m7Q},h,flow,samples,allowed),
-  },{storage:ctx.learningStorage,gemEnvironment:ctx.gemEnvironment,deferDone:!!ctx.learningStorage,enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});
+  },{storage:ctx.learningStorage,gemEnvironment:ctx.gemEnvironment,nativeOutcome:ctx.nativeOutcome,deferDone:!!ctx.learningStorage,enabled:trainingLearningEnabled()&&readPref("autoSockets",true)&&ctx.isOwner});
 }
 function renderLocalLearning(host,id,node){
   const box=node(host,"details");
@@ -7354,4 +7357,75 @@ function skillChoiceMenu(ctx,key,m){
   if(m.raidMenu)return raidMenuHtml(ctx,key,m,name);
   const extra=m.extras.length?'<label class="lm-meta">替換副技能 · 保留主攻<select data-extra-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">沿用推薦</option>'+m.extras.map(id=>'<option value="'+esc(id)+'" '+(ctx.extraChoices?.[key]===id?'selected':'')+'>'+name(id)+'</option>').join("")+'</select></label>':"";
   return '<label class="lm-meta">主攻技能 · 連動專注、Lv20 神祈與天賦<select data-skill-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">AI 推薦 · '+name(m.alternatives[0])+'</option>'+(key.endsWith("/clear")?'<option value="custom">自訂五招</option>':"")+m.alternatives.map(id=>'<option value="'+esc(id)+'" '+(id===current?'selected':'')+'>固定 · '+name(id)+'</option>').join("")+'</select></label><div class="lm-meta">'+esc(m.calibration.skillReason)+' · 一鍵套用後生效</div>'+extra;
+}
+
+// Native current-kit autonomous flow candidates. This analysis intentionally
+// distinguishes a legal skill focus from an immediately executable complete
+// owned build. No NPC preset is a mandatory candidate, no inventory is minted,
+// and an unavailable talent/weapon/socket must be rebuilt before execution.
+export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
+  const jobId=resolveLoadoutJobId(hero),job=LOADOUT_JOBS.find(j=>j.id===jobId);
+  if(!job||!["clear","raid","boss"].includes(mode)||!ctx.flowSkills||!ctx.skillRegistry)return;
+  const active=ctx.flowSkills(hero),known=new Set([...active.keys(),...(ctx.inventorySkillsFor?.(hero)??[]),...(ctx.possibleSkills?.(hero)??[])]);
+  const mandatory=[...active].filter(([,row])=>row.starting).map(([id])=>id);
+  const focusIds=[...known].filter(id=>ctx.skillRegistry[id]?.kind==="weapon"||active.get(id)?.deity);
+  const slotDefs=Object.entries(hero.equipped??{}).map(([slot,uid])=>({slot,item:hero.inventory?.find(i=>i.uid===uid)})).filter(x=>x.item);
+  const isAttack=id=>!!skillPower(ctx,id),report=(id,reason,extra={})=>({focus:id,mode,ready:false,reason,...extra});
+  for(const focus of focusIds){
+    if(locks.flow&&focus!==plan.focus){yield report(focus,"player-flow-locked");continue}
+    if(jobId==="assassin_cross"&&raidHands(hero)===1&&focus!=="venom_knife"){
+      yield report(focus,"player-dual-venom-rule");continue;
+    }
+    if(jobId==="sniper"&&slotDefs.some(({slot,item})=>slot==="weapon"&&!sniperBow(ctx,item.itemId))){
+      yield report(focus,"player-bow-only");continue;
+    }
+    if(!active.get(focus)?.deity){yield report(focus,"native-unlock-or-weapon-required");continue}
+    if(!isAttack(focus)){yield report(focus,"native-attack-family-unresolved");continue}
+    const compatible=id=>active.has(id)&&compatibleWaveSkill(ctx,focus,id);
+    if(mandatory.some(id=>!compatible(id))){yield report(focus,"mandatory-skill-family-conflict");continue}
+    const selected=[...new Set([focus,...mandatory])];
+    for(const id of (plan.skills??[]).filter(compatible)){if(selected.length>=5)break;if(!selected.includes(id))selected.push(id)}
+    const rank=id=>{
+      const s=ctx.skillRegistry[id]??{},tags=s.tags??[];
+      // Only a deterministic candidate ordering, not a combat superiority claim.
+      return (!isAttack(id)?4:0)+(mode!=="boss"&&tags.some(t=>t==="area"||t==="aoe"||t==="multiTarget")?2:0)+(mode==="boss"&&tags.includes("singleTarget")?2:0);
+    };
+    for(const id of [...active.keys()].filter(compatible).sort((a,b)=>rank(b)-rank(a)||a.localeCompare(b))){
+      if(selected.length>=5)break;if(!selected.includes(id))selected.push(id);
+    }
+    if(!waveSkillLimit(selected)){yield report(focus,"native-five-slot-limit");continue}
+    const next={...plan,skills:selected,focus,deity:focus,mode};
+    const {inventory,cards,...character}=hero;
+    const draft={...structuredClone(character),inventory:slotDefs.map(x=>structuredClone(x.item)),cards:{...cards},talents:{...hero.talents}};
+    const base={...job.modes[mode],skill:focus,deity:focus,skillIds:selected.slice(),verifiedAttributes:null,verifiedAttributes70:null,verifiedTalents:null,verifiedGear:null,verifiedDefault:false,verifiedVitFloor:null};
+    const spec=waveAttributes(ctx,jobId,mode,base);
+    try{
+      if(locks.talents===true){
+        // Explicitly locked trees may be used only if the native plan is
+        // already legal; do not repair them behind the player's back.
+        const valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
+        if(talentSignature(valid)!==talentSignature(draft.talents)||attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("locked-tree");
+      }else fitSkillTree(ctx,draft,next);
+      const native=ctx.flowSkills(draft),valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
+      if(talentSignature(valid)!==talentSignature(draft.talents)||selected.some(id=>!native.has(id))||!native.get(focus)?.deity)throw Error("native-tree-or-skills");
+      if(attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("right-attack-path");
+      if(ctx.statRules&&ctx.stats){
+        const stats=planDynamicStats(ctx,draft,{...job,modes:{...job.modes,[mode]:spec}},mode,locks.stats??{});
+        draft.stats=stats.result.stats;
+      }else {yield report(focus,"native-attribute-model-unavailable",{skills:selected,talents:draft.talents});continue}
+      const unmatched=[];
+      for(const {slot,item} of slotDefs){
+        for(const affix of item.affixes??[])if(affix.stat==="skill"&&affix.value>=.2&&(!selected.includes(affixId(affix))||!nativeAffixPool(ctx,item.itemId,draft.job,item.tier).includes(affixId(affix))))unmatched.push(slot+":affix");
+        for(const key of item.jewels??[]){
+          const gem=ctx.parseJewel?.(key),skill=gem&&["r","y"].includes(gem.color)?ctx.skillJewels?.lookup(gem.what)?.skill??gem.what:null;
+          if(skill&&!selected.includes(skill))unmatched.push(slot+":jewel");
+        }
+      }
+      const model=equipmentFocusValue(ctx,ctx.stats(draft),spec,mode,scoringProfile(mode,activeParty(draft,mode,ctx),ctx.waveHistory),jobId);
+      const unchanged=focus===plan.focus&&focus===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats);
+      yield {focus,mode,skills:selected,deity:focus,stats:draft.stats,talents:draft.talents,primary:spec.primaryStats,secondary:spec.secondaryStats,
+        ready:!unmatched.length&&!!model,reason:unmatched.length?"owned-kit-rebuild-required":model?null:"native-model-unavailable",unmatched:[...new Set(unmatched)],unchanged,model,
+        proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
+    }catch(error){yield report(focus,"native-complete-flow-unverified",{skills:selected});}
+  }
 }

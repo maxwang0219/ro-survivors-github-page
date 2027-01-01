@@ -30,3 +30,17 @@ test("full-size device-only learning values fit the temporary escaped outbox",()
   const rows=draft.entries();assert.ok(JSON.stringify(rows).length>240*1024);
   replaySettlementEffects(rows,s);assert.equal(s.getItem(learning),after);
 });
+
+test("whole-flow plan effect permits only native skill treatment for same stage and preserves other controls",()=>{
+ const s=store(),key="leiji.plan.v1.testhero",before={stage:"abbey_03",skills:["bash","provoke"],focus:"bash",deity:"bash",slots5:[],rounds:50,autoRevive:false,profiles:{abbey_03:{skills:["bash","provoke"],focus:"bash",deity:"bash",slots5:[],strategy:"safe"},prontera:{skills:["bash"],focus:"bash",deity:"bash"}}};
+ const after={...before,skills:["bowling_bash","provoke"],focus:"bowling_bash",deity:"bowling_bash",profiles:{...before.profiles,abbey_03:{...before.profiles.abbey_03,skills:["bowling_bash","provoke"],focus:"bowling_bash",deity:"bowling_bash"}}};
+ s.setItem(key,JSON.stringify(before));const d=settlementEffects(s);d.setItem(key,JSON.stringify(after));d.setItem(learning,"receipt");const rows=d.entries();assert.equal(s.getItem(key),JSON.stringify(before));replaySettlementEffects(rows,s);assert.equal(JSON.parse(s.getItem(key)).focus,"bowling_bash");
+ for(const bad of [{...after,rounds:1},{...after,autoRevive:true},{...after,focus:"invalid"},{...after,profiles:{...after.profiles,prontera:{skills:["other"],focus:"other",deity:"other"}}}]){s.setItem(key,JSON.stringify(before));const x=settlementEffects(s);x.setItem(key,JSON.stringify(bad));assert.throws(()=>x.entries(),/Invalid/)}
+});
+
+test("flow plan replay and learning receipt recover idempotently if a local write fails",()=>{
+ const s=store(),key="leiji.plan.v1.hero",before={stage:"prontera",skills:["bash"],focus:"bash",deity:"bash",rounds:10},after={...before,skills:["bowling_bash"],focus:"bowling_bash",deity:"bowling_bash"};
+ s.setItem(key,JSON.stringify(before));const overlay=settlementEffects(s);overlay.setItem(learning,"receipt");overlay.setItem(key,JSON.stringify(after));const rows=overlay.entries();
+ s.fail(key);assert.throws(()=>replaySettlementEffects(rows,s),/quota/);assert.equal(s.getItem(learning),"receipt");assert.equal(s.getItem(key),JSON.stringify(before));
+ s.fail(null);replaySettlementEffects(rows,s);replaySettlementEffects(rows,s);assert.equal(s.getItem(key),JSON.stringify(after));
+});

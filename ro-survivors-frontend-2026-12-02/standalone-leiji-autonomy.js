@@ -1,0 +1,69 @@
+// Bounded, cancellable, device-memory-only battlefield decision report.
+// Full legal catalogue coverage and top model summaries are separate from
+// permission to mutate the hero. No save or NPC action is performed here.
+import {diagnoseLeijiBattlefield} from "./standalone-leiji-brain.js";
+const total=()=>({count:0,legal:0,owned:0,protected:0,unknown:0,modelled:0,partial:0,blocked:0});
+function observe(summary,row){
+  const c=row?.row??row;
+  summary.count++;summary.legal+=Number(c.legal===true);summary.owned+=Number(c.owned===true);
+  summary.protected+=Number(!!c.locked);summary.unknown+=Number(c.legal===null||row.status==="unknown");
+  summary.modelled+=Number(row.status==="modelled");summary.partial+=Number(row.status==="partial");summary.blocked+=Number(row.status==="blocked");
+}
+const better=(a,b)=>b.gain-a.gain||String(a.label).localeCompare(String(b.label));
+export function createLeijiAnalysisRuntime(){
+  let current=null,last=null,privateBest=[];
+  function cancel(reason="player-takeover"){if(reason!=="settlement"){privateBest=[];last=null}if(current){if(reason==="settlement"&&current.report){last=structuredClone({...current.report,status:"partial",completed:false,reason:"settlement-interrupted-scan"});privateBest=(current.best??[]).map(r=>({...r,context:structuredClone(current.context)}))}current.controller.abort();current.reason=reason;current=null}}
+  function snapshot(){const value=current?.report??last;return value?structuredClone(value):null}
+  function refreshDiagnosis(context,baseline){if(last){last.diagnosis=diagnoseLeijiBattlefield({context,baseline});for(const row of privateBest){row.context=structuredClone(context);row.diagnosis=structuredClone(last.diagnosis)}}return snapshot()}
+  async function analyze({hero,catalog,flowCandidates,context,baseline,valid=()=>false,modelGain=()=>null,pairSlots=[["weapon","shield"],["acc1","acc2"]],maxTop=12,batchSize=24,yieldTask=()=>new Promise(r=>setTimeout(r,0))}={}){
+    cancel("superseded");
+    const controller=new AbortController(),task={controller,reason:null};current=task;
+    const live=()=>current===task&&!controller.signal.aborted&&valid()===true;
+    if(!live())return {status:"cancelled",reason:"authority"};
+    const best=[];const report={status:"scanning",diagnosis:diagnoseLeijiBattlefield({context,baseline}),counts:{gear:total(),card:total(),gem:total(),pair:total()},pairCoverage:[],top:[],topByMetric:{},flows:[],context:{mode:context?.mode,stage:context?.stage},completed:false};task.report=report;task.context=context;
+    const summaries=(r,kind)=>{
+      observe(report.counts[kind],r);
+      if(r.status!=="modelled"&&r.status!=="partial")return;
+      const projected=modelGain(r.before,r.after,r.row,report.diagnosis),gain=typeof projected==="number"?projected:projected?.gain;
+      const c=r.row;
+      const candidate={kind,label:kind==="pair"?c.changes.map(x=>x.name).join(" + "):c.name,slot:c.slot??c.changes?.map(x=>x.slot).join("+"),gain,metric:projected?.metric??null,metrics:projected?.metrics??null,model:r.status,unknown:r.unknown??[]};
+      for(const [metric,value] of Object.entries(projected?.metrics??{}))if(Number.isFinite(value)&&value>0){const top=report.topByMetric[metric]??=[];top.push({...candidate,metric,gain:value});top.sort(better);if(top.length>maxTop)top.length=maxTop}
+      if(!Number.isFinite(gain))return;report.top.push(candidate);
+      if(projected?.trialEligible===true&&(c.kind!=="pair"||c.changes?.length===2&&c.changes.every(x=>x.kind==="gear"&&!x.unchanged&&["weapon","shield"].includes(x.slot))&&new Set(c.changes.map(x=>x.slot)).size===2)&&gain>0){best.push({row:structuredClone(c),before:structuredClone(r.before),after:structuredClone(r.after),gain,metric:candidate.metric,model:r.status,unknown:candidate.unknown,diagnosis:structuredClone(report.diagnosis)});best.sort((a,b)=>b.gain-a.gain);if(best.length>24)best.length=24}task.best=best;
+      report.top.sort(better);if(report.top.length>maxTop)report.top.length=maxTop;
+    };
+    try{
+      const scanned=await catalog.scan(hero,{batchSize,signal:controller.signal,evaluateRows:true,yieldTask,onBatch:batch=>{
+        if(!live()){controller.abort();return}
+        for(const r of batch){const k=(r.row??r).kind;if(report.counts[k])summaries(r,k)}
+      }});
+      if(!live()||scanned.aborted)return {status:"cancelled",reason:task.reason??"authority"};
+      const pairBaseline=catalog.baseline?.(hero);
+      for(const slots of pairSlots){
+        if(catalog.scanPairs){
+          const coverage=await catalog.scanPairs(hero,{slots,kinds:["gear"],includeUnavailable:false,distinctModel:true,evaluateRows:true,batchSize,signal:controller.signal,
+            yieldTask:async()=>{await yieldTask();if(!live())controller.abort()},onBatch:batch=>{if(!live()){controller.abort();return}for(const r of batch)summaries(r,"pair")}});
+          report.pairCoverage.push({slots,...coverage});
+          if(!live()||coverage.aborted)return {status:"cancelled",reason:task.reason??"authority"};
+        }else{
+          let n=0;
+          for(const pair of catalog.pairs(hero,{slots,kinds:["gear"],includeUnavailable:false,distinctModel:true})){
+            if(!live())return {status:"cancelled",reason:task.reason??"authority"};
+            if(pair.legal===true&&pair.owned===true&&!pair.locked&&!pair.unchanged)summaries(catalog.evaluate(hero,pair,{baselineStats:pairBaseline}), "pair");
+            else summaries(pair,"pair");
+            if(++n%batchSize===0)await yieldTask();
+          }
+        }
+      }
+      for(const row of flowCandidates?.()??[]){
+        if(!live())return {status:"cancelled",reason:task.reason??"authority"};
+        report.flows.push({focus:row.focus,skills:row.skills,primary:row.primary,secondary:row.secondary,ready:row.ready,reason:row.reason,model:row.model??null,requiresAtomicFlowReceipt:row.requiresAtomicFlowReceipt===true});
+        await yieldTask();
+      }
+      if(!live())return {status:"cancelled",reason:task.reason??"authority"};
+      report.status="ready";report.completed=true;last=structuredClone(report);privateBest=best.map(r=>({...r,context:structuredClone(context)}));return report;
+    }catch(error){if(live()){last={...report,status:"incomplete",completed:false,reason:"native-analysis-failed"};return structuredClone(last)}return {status:"cancelled",reason:task.reason??"authority"}}
+    finally{if(current===task)current=null}
+  }
+  return Object.freeze({analyze,cancel,snapshot,refreshDiagnosis,candidate:()=>privateBest[0]?structuredClone(privateBest[0]):null,candidates:()=>structuredClone(privateBest)});
+}

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX,beginLocalLearning,settleLocalLearning,localGemEvidence,
+import {LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX,beginLocalLearning,settleLocalLearning,localGemEvidence,localBrainEvidence,
   gemEvidenceContext,localGemTrial,recordGemDecision,hasLocalPending,localPartyConfigKey,setLocalTrialEnabled,localLearningSummary,localLearningEvidence}
   from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
+import {diagnoseLeijiBattlefield} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-brain.js";
 import {withProfile,isProfileKey} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
 const storage=()=>{const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}};
 const hero=(gem="o.crit.4",slot="head_top",id="gem-test")=>({id,job:"monk",advancedJob:"champion",level:99,jobLevel:100,spec:1,secondarySpec:2,
@@ -170,4 +171,53 @@ test("manual selected-character export includes exact gem proof without raw rece
   for(const secret of [h.id,"other-private-hero",raw.gemTrials[h.id].token])assert.ok(!serialized.includes(secret));
   assert.ok(!Object.hasOwn(out.gemTrial,"uid"));assert.ok(!Object.hasOwn(out.gemTrial,"token"));assert.ok(out.gemGroups.every(g=>!Object.hasOwn(g,"id")));assert.equal(s.getItem(LOCAL_LEARNING_KEY),before);
   assert.deepEqual(localLearningEvidence("absent",s).gemGroups,[]);
+});
+
+test("atomic ordinary native proof has unique settlement IDs and excludes old/direct rows",()=>{
+ const h=hero(),s=storage(),opts={...scope(),ruleset};
+ const settle=(g,store=s,extra={})=>settleLocalLearning(g,h,true,{managed:()=>false},{storage:store,deferDone:true,gemEnvironment:environment,nativeOutcome:{provenance:"native-atomic-settlement",...extra}});
+ const begin=(store=s)=>{const g=game();beginLocalLearning(g,h,flow,{storage:store,gemEnvironment:environment,config,ruleset});return g};
+ learn5(h,s);assert.deepEqual(localBrainEvidence(h,opts,s),[]);
+ for(let n=0;n<5;n++){
+  const g=begin();
+  // A repeated start notification must keep the same actual run identity.
+  beginLocalLearning(g,h,flow,{storage:s,gemEnvironment:environment,config,ruleset});
+  g.time=600;settle(g,s,{elapsed:120,loot:2,lootUnit:"retained-t4",shieldSeen:3});
+  settle(g,s,{elapsed:120,loot:2,lootUnit:"retained-t4",shieldSeen:3});
+ }
+ const proof=localBrainEvidence(h,opts,s)[0];
+ assert.equal(proof.samples.length,5);assert.equal(proof.provenance,"native-exact");assert.equal(proof.invalid,false);
+ assert.equal(new Set(proof.samples.map(x=>x.evidenceRun)).size,5);
+ assert.equal(proof.samples[0].elapsed,120);assert.equal(proof.samples[0].loot,2);assert.equal(proof.samples[0].lootUnit,"retained-t4");
+ assert.equal(proof.samples[0].shieldSeen,3);
+ assert.equal(diagnoseLeijiBattlefield({context:proof,baseline:proof}).status,"ready");
+ assert.equal(localGemEvidence(h,scope(),s)[0].samples.length,6);
+ assert.equal(localLearningSummary(h.id,s).groups[0].n,5);
+ assert.deepEqual(localBrainEvidence(h,{...opts,ruleset:"wrong"},s),[]);
+ const exported=JSON.stringify(localLearningEvidence(h.id,s));
+ assert.ok(!exported.includes(proof.samples[0].evidenceRun),"raw run token never exported");
+ run(h,s);assert.equal(localBrainEvidence(h,opts,s)[0].samples.length,0,"direct/non-atomic last row cannot extend proof");
+});
+test("failed atomic overlay can replay without duplicate live evidence; missing optional metrics stay unknown",()=>{
+ const h=hero(),s=storage(),overlay=storage(),opts={...scope(),ruleset};
+ const g=game();beginLocalLearning(g,h,flow,{storage:s,gemEnvironment:environment,config,ruleset});g.time=600;
+ const settle=target=>settleLocalLearning(g,h,true,{managed:()=>false},{storage:target,deferDone:true,gemEnvironment:environment,
+   nativeOutcome:{provenance:"native-atomic-settlement",elapsed:NaN,loot:0,lootUnit:"retained-t4",shieldSeen:-1}});
+ settle(overlay);
+ const attempted=localBrainEvidence(h,opts,overlay)[0].samples[0];
+ assert.equal(attempted.elapsed,undefined);assert.equal(attempted.loot,0);assert.equal(attempted.shieldSeen,undefined);
+ assert.deepEqual(localBrainEvidence(h,opts,s),[]);
+ settle(s);settle(s);
+ const actual=localBrainEvidence(h,opts,s)[0].samples;
+ assert.equal(actual.length,1);assert.equal(actual[0].evidenceRun,attempted.evidenceRun);
+ assert.equal(localLearningSummary(h.id,s).groups[0].n,1);
+});
+test("brain proof excludes malformed native revive counters, unknown ally telemetry and generic boss outcomes",()=>{
+ const h=hero(),s=storage(),opts={...scope(),ruleset};
+ const g=game({perksMax:{revive:1},perksLeft:{revive:2}});beginLocalLearning(g,h,flow,{storage:s,gemEnvironment:environment,config,ruleset});g.time=600;
+ settleLocalLearning(g,h,true,{managed:()=>false},{storage:s,deferDone:true,gemEnvironment:environment,nativeOutcome:{provenance:"native-atomic-settlement"}});
+ assert.deepEqual(localBrainEvidence(h,opts,s),[]);
+ const game2=game();beginLocalLearning(game2,h,{...flow,mode:"boss"},{storage:s,gemEnvironment:environment,config,ruleset});game2.time=600;
+ settleLocalLearning(game2,h,true,{managed:()=>false},{storage:s,deferDone:true,gemEnvironment:environment,nativeOutcome:{provenance:"native-atomic-settlement"}});
+ assert.deepEqual(localBrainEvidence(h,{...opts,mode:"boss"},s),[]);
 });

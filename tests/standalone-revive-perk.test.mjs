@@ -68,6 +68,7 @@ function run(options = {}) {
     W: game, Ht: { id: options.hero ?? "hero", level: 30, jobLevel: 20 }, Js: false, Ot: options.Ot ?? null,
     Ko: null, er: false,
     en: () => options.online ?? false,
+    trainingAuthorityAct: candidate => candidate === game && options.authority !== false,
     vg: hero => hero.jobLevel,
     Ho: () => account.kafra,
     Pt: () => ({ ...account }),
@@ -250,4 +251,9 @@ test("training exhausts card and talent charges before Kafra, even with paid rev
   const noPerk=run({_m7Q:true,free:1,revive:0,kafra:0});
   assert.equal(noPerk.offered,true);
   assert.equal(noPerk.game.revivesUsed,1);
+});
+
+
+test("revoked LeiJi authority cannot spend Kafra or a free revive",()=>{
+  for(const free of [0,1]){const r=run({_m7Q:true,authority:false,free,used:0});assert.equal(r.offered,false);assert.equal(r.account.kafra,3000);assert.equal(r.game.revivesUsed,0);assert.equal(r.game.perksLeft.revive,1);assert.deepEqual(r.calls,[])}
 });
