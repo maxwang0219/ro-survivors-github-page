@@ -91,7 +91,7 @@ function candidateEligible(c,current){
 const nativePanelAxes=new Set(["statSkillProxy","powerMelee","powerMagic","powerRanged","powerHybrid","powerKick","atk","matk","critChance","critMult","haste","castHaste","area","damageMult","focusMod:dmg","focusMod:cd","focusMod:area","focusMod:pierce","focusMod:reach","focusMod:splashR"]);
 function rankedPanel(c,m,mode){
   const p=c.model.panel,q=p?.safety,finite=v=>typeof v==="number"&&Number.isFinite(v);
-  const skillExploration=c.type==="flow"&&(p?.crossFocus===true||p?.crossModule===true)&&p?.skillExploration===true&&m.failures===0&&m.deaths===0&&m.revives===0&&m.shield===0;
+  const skillExploration=c.type==="flow"&&(p?.crossFocus===true||p?.crossModule===true||p?.namedComparison===true&&p?.completeOwnedKit===true)&&p?.skillExploration===true&&m.failures===0&&m.deaths===0&&m.revives===0&&m.shield===0;
   const crossFamilySafe=skillExploration&&c.completeFlow===true&&p?.crossFamilySafe===true&&p?.sameFamily===false&&p.axis==="skillExploration"&&p.gain===0;
   if(c.type==="flow"&&!(c.completeFlow===true&&(p?.sameFamily===true||crossFamilySafe))||mode==="boss"||!p||!q||!finite(p.gain)||p.gain<(skillExploration?0:c.type==="pet"?.01:.03)||!(c.type==="pet"&&p.petVerified===true?finite(q.ehp)&&q.ehp>=-.005&&finite(q.hp)&&q.hp>=-.10&&finite(q.dr)&&q.dr>=-.05:["hp","ehp","dr"].every(k=>finite(q[k])&&q[k]>=-.005)))return null;
   if(c.type==="pet"&&p.petVerified!==true)return null;

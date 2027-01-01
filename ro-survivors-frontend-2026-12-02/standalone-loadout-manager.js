@@ -185,7 +185,7 @@ function professorAbyssPriorChoice(key,stage,rec,plan){
 const sniperBowIds=new Set([1701,1702,1704,1707,1708,1710,1711,1718,1722,1724,1734]);
 const sniperBow=(ctx,id)=>sniperBowIds.has(id)&&(!ctx.itemsRegistry?.[id]?.wtype||ctx.itemsRegistry[id].wtype==="활");
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
-import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision,localGemEvidence,localGemTrial,recordGemDecision,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY} from "./standalone-local-learning.js";
+import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision,localGemEvidence,localGemTrial,recordGemDecision,localLeijiRecommendation,localLeijiHash,exactGemBuild,LOCAL_LEARNING_KEY} from "./standalone-local-learning.js";
 export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
   if(!trainingLearningEnabled()&&!hasLocalPending(hero.id))return false;
   return holdLocalTrial(hero,session,stage,diff,undefined,localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset);
@@ -7606,7 +7606,7 @@ export function leijiNamedSkillModules(ctx,hero,mode,plan){
   for(const {source,row} of rows){
     const v=row&&{source,skills:row.skills?.slice(),focus:row.focus??row.skill,deity:row.deity,talents:row.talents,specs:row.specs??(row.spec==null?undefined:[row.spec,row.secondarySpec].filter(Number.isInteger)),...(source==="npc"?{reference:row}:{})};
     if(!waveSkillLimit(v?.skills)||!v.skills.includes(v.focus)||!v.skills.includes(v.deity))continue;
-    const id=leijiSkillModuleId(v);if(seen.has(id))continue;seen.add(id);out.push(v);
+    const id=JSON.stringify([source,leijiSkillModuleId(v),v.talents?Object.entries(v.talents).sort():null,v.specs??null]);if(seen.has(id))continue;seen.add(id);out.push(v);
   }
   return out;
 }
@@ -7614,7 +7614,7 @@ export function leijiNamedSkillModules(ctx,hero,mode,plan){
 // a different level, socket build or tree is useful locally but not proof
 // that the published level-99 full preset was actually beaten.
 function matchesPublishedNpcKit(hero,plan,reference){
-  if(!reference||hero.level!==99||hero.jobLevel!==100||!sameSkills(plan,reference)||talentSignature(hero.talents)!==talentSignature(reference.talents)||JSON.stringify(Object.entries(hero.stats??{}).sort())!==JSON.stringify(Object.entries(reference.attributes??{}).sort()))return false;
+  if(!reference||hero.level!==99||hero.jobLevel!==100||leijiSkillModuleId(plan)!==leijiSkillModuleId(reference)||talentSignature(hero.talents)!==talentSignature(reference.talents)||JSON.stringify(Object.entries(hero.stats??{}).sort())!==JSON.stringify(Object.entries(reference.attributes??{}).sort()))return false;
   const gear=reference.gear??{},items=new Map((hero.inventory??[]).map(i=>[i.uid,i]));
   if(Object.keys(gear).length!==Object.values(hero.equipped??{}).filter(Boolean).length)return false;
   return Object.entries(gear).every(([slot,g])=>{const i=items.get(hero.equipped?.[slot]);return i?.itemId===g.id&&i.tier===4&&i.quality===5&&i.refine===10&&
@@ -7643,7 +7643,11 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
   const focusIds=[...known].filter(id=>ctx.skillRegistry[id]?.kind==="weapon"||initial.get(id)?.deity);
   const slotDefs=Object.entries(hero.equipped??{}).map(([slot,uid])=>({slot,item:hero.inventory?.find(i=>i.uid===uid)})).filter(x=>x.item);
   const isAttack=id=>!!skillPower(ctx,id);
-  const named=leijiNamedSkillModules(ctx,hero,mode,plan),baselineSource=named.find(s=>leijiSkillModuleId(s)===leijiSkillModuleId(plan))?.source??"generated",npcReference=named.find(s=>s.source==="npc")?.reference,baselineNpcExact=matchesPublishedNpcKit(hero,plan,npcReference);
+  const named=leijiNamedSkillModules(ctx,hero,mode,plan),npcReference=named.find(s=>s.source==="npc")?.reference,
+    referenceId=npcReference?localLeijiHash([jobId,mode,plan.stage,npcReference.focus,npcReference.deity,npcReference.skills,Object.entries(npcReference.talents??{}).sort(),Object.entries(npcReference.attributes??{}).sort(),Object.entries(npcReference.gear??{}).sort()]):null,
+    baselineNpcExact=matchesPublishedNpcKit(hero,plan,npcReference);
+  const sameNamed=s=>leijiSkillModuleId(s)===leijiSkillModuleId(plan)&&(!s.talents||talentSignature(s.talents)===talentSignature(hero.talents))&&(!s.specs||JSON.stringify(s.specs)===JSON.stringify([hero.spec,hero.secondarySpec].filter(Number.isInteger)));
+  const baselineSource=baselineNpcExact?"npc":named.find(s=>s.source==="player"&&sameNamed(s))?.source??named.find(sameNamed)?.source??"generated";
   const requests=[...named,...focusIds.map(focus=>({source:"generated",focus}))],seen=new Set();
   for(const request of requests){
     const focus=request.focus,report=(id,reason,extra={})=>({focus:id,mode,ready:false,reason,source:request.source,...extra});
@@ -7680,8 +7684,6 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
     }
     const deity=locks.flow?plan.deity:request.deity??focus;
     const next={...plan,skills:selected,focus,deity,mode};
-    const moduleKey=leijiSkillModuleId(next);
-    if(seen.has(moduleKey))continue;seen.add(moduleKey);
     const {inventory,cards,...character}=source;
     const draft={...structuredClone(character),inventory:slotDefs.map(x=>structuredClone(x.item)),cards:{...cards},talents:{...source.talents}};
     const base={...job.modes[mode],skill:focus,deity,skillIds:selected.slice(),verifiedAttributes:null,verifiedAttributes70:null,verifiedTalents:null,verifiedGear:null,verifiedDefault:false,verifiedVitFloor:null};
@@ -7714,8 +7716,10 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       }else {yield report(focus,"native-attribute-model-unavailable",{skills:selected,talents:draft.talents});continue}
       const model=equipmentFocusValue(ctx,ctx.stats(draft),spec,mode,scoringProfile(mode,activeParty(draft,mode,ctx),ctx.waveHistory),jobId);
       const specs=[draft.spec,draft.secondarySpec].filter(Number.isInteger);
+      const treatment=JSON.stringify([leijiSkillModuleId(next),Object.entries(draft.talents).sort(),specs,Object.entries(draft.equipped).sort(),Object.entries(draft.stats).sort()]);
+      if(seen.has(treatment)){yield report(focus,"identical-complete-treatment");continue}seen.add(treatment);
       const unchanged=focus===plan.focus&&deity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats)&&JSON.stringify(specs)===JSON.stringify([hero.spec,hero.secondarySpec].filter(Number.isInteger))&&JSON.stringify(draft.equipped)===JSON.stringify(hero.equipped);
-      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,specs,equipped:draft.equipped,completeOwnedKit:true,source:request.source,baselineSource,baselineNpcExact,candidateNpcExact:request.source==="npc"&&matchesPublishedNpcKit(draft,next,npcReference),primary:spec.primaryStats,secondary:spec.secondaryStats,
+      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,specs,equipped:draft.equipped,completeOwnedKit:true,source:request.source,baselineSource,baselineNpcExact,candidateNpcExact:request.source==="npc"&&matchesPublishedNpcKit(draft,next,npcReference),referenceId,primary:spec.primaryStats,secondary:spec.secondaryStats,
         ready:!!model,reason:model?null:"native-model-unavailable",unmatched:[],unchanged,model,
         proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
     }catch(error){yield report(focus,"native-complete-flow-unverified",{skills:selected});}

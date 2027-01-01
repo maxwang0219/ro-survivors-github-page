@@ -83,17 +83,18 @@ export function makeNativeLeijiFlow(native){
       if(!sameFamily&&!crossFamilySafe)return null;
       const projection=nativeLeijiPanelProjection(panel(original,plan.focus),panel(draft,nextPlan.focus),{diagnosis,focusPower:priorPower});
       const survival=diagnosis?.issues?.some(k=>['player-survival','clear-failure'].includes(k));
+      const namedComparison=row.source!==undefined&&row.source!=="generated"&&(after.build!==snapshot.build||after.context!==snapshot.context);
       const nativeAxis=survival&&projection.metric==='panelEhp'?'panelEhp':plan.focus===nextPlan.focus?projection.metric:priorPower;
-      const nativeGain=projection.metrics[nativeAxis],neutralModule=crossModule&&stable&&row.completeOwnedKit===true&&(crossFamilySafe||!number(nativeGain)||nativeGain<.03);
+      const nativeGain=projection.metrics[nativeAxis],neutralModule=(crossModule||namedComparison)&&stable&&row.completeOwnedKit===true&&(crossFamilySafe||!number(nativeGain)||nativeGain<.03);
       const axis=neutralModule?"skillExploration":nativeAxis,gain=neutralModule?0:nativeGain,safety=projection.safety;
-      const explore=crossModule&&stable&&gain>=0;
+      const explore=(crossModule||namedComparison)&&stable&&gain>=0;
       if(!number(gain)||gain<(explore?0:.03)||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
-      const restoreRef={kind:'flow',stage:snapshot.stage,stats:clone(original.stats),talents:clone(original.talents),prior,next:capturePlan(nextPlan,snapshot.stage),comparison:{baselineSource:row.baselineSource??"generated",candidateSource:row.source??"generated",baselineNpcExact:row.baselineNpcExact===true,candidateNpcExact:row.candidateNpcExact===true},...(!eq(specs(original),specs(draft))?{specs:{prior:specs(original),next:specs(draft)}}:{}),...(changes.length?{changes}:{})};
+      const restoreRef={kind:'flow',stage:snapshot.stage,stats:clone(original.stats),talents:clone(original.talents),prior,next:capturePlan(nextPlan,snapshot.stage),comparison:{baselineSource:row.baselineSource??"generated",candidateSource:row.source??"generated",baselineNpcExact:row.baselineNpcExact===true,candidateNpcExact:row.candidateNpcExact===true,referenceId:row.referenceId??null},...(!eq(specs(original),specs(draft))?{specs:{prior:specs(original),next:specs(draft)}}:{}),...(changes.length?{changes}:{})};
       if(new TextEncoder().encode(JSON.stringify(restoreRef)).length>4096)return null;
       const inverse=restore(draft,account,nextPlan,restoreRef,{inspect,snapshot:after});
       if(!inverse||inverse.snapshot.build!==snapshot.build||inverse.snapshot.anchor!==snapshot.anchor||!eq(inverse.draft.plan,plan)||!eq(inverse.draft.account,account)||!eq(inverse.draft.hero.stats,original.stats)||!eq(inverse.draft.hero.talents,original.talents)||!eq(inverse.draft.hero.equipped,original.equipped)||!eq(specs(inverse.draft.hero),specs(original)))return null;
       const proposal={id:localLeijiHash(['native-panel-flow',snapshot.build,snapshot.context,after.build,after.context]),type:'flow',beforeBuild:snapshot.build,afterBuild:after.build,beforeContext:snapshot.context,afterContext:after.context,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,changes:1+Number(!eq(original.stats,draft.stats))+Number(!eq(original.talents,draft.talents))+Number(!eq(specs(original),specs(draft)))+changes.length,completeFlow:true,
-        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis,gain,safety,sameFamily,crossFocus,crossModule,skillExploration:explore,crossFamilySafe,completeOwnedKit:row.completeOwnedKit===true}}};
+        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis,gain,safety,sameFamily,crossFocus,crossModule,namedComparison,skillExploration:explore,crossFamilySafe,completeOwnedKit:row.completeOwnedKit===true}}};
       return {proposal,draft:{hero:draft,account:clone(account),plan:nextPlan},snapshot:after,restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true,exploration:true,source:row.source??"generated"};
     }catch{return null}
   }
@@ -103,7 +104,7 @@ export function makeNativeLeijiFlow(native){
       for(const row of native.candidates(hero,opts.snapshot.mode,plan,opts.locks??{})){
         if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};count++;const source=row.source??"generated",summary=sources[source]??=({count:0,ready:0,eligible:0});summary.count++;
         if(!validRow(row)){if(row?.reason)reasons[row.reason]=(reasons[row.reason]??0)+1;}
-        else{ready++;summary.ready++;const p=stage(hero,account,plan,row,opts);if(p&&(!opts.allowedProposal||opts.allowedProposal(p.proposal)===true)){explorable++;summary.eligible++;const a=p.proposal.model.panel,b=best?.proposal.model.panel,rank=x=>({npc:0,player:1,"npc-learned":2,"npc-alternative":3,generated:4}[x?.source]??5);if(!best||Number(a.crossModule)>Number(b.crossModule)||a.crossModule===b.crossModule&&(rank(p)<rank(best)||rank(p)===rank(best)&&a.gain>b.gain))best=p}}
+        else{ready++;summary.ready++;const p=stage(hero,account,plan,row,opts);if(p&&(!opts.allowedProposal||opts.allowedProposal(p.proposal)===true)){explorable++;summary.eligible++;const a=p.proposal.model.panel,b=best?.proposal.model.panel,rank=x=>({npc:0,player:1,"npc-learned":2,"npc-alternative":3,generated:4}[x?.source]??5);const important=x=>!!(x.crossModule||x.namedComparison);if(!best||Number(important(a))>Number(important(b))||important(a)===important(b)&&(rank(p)<rank(best)||rank(p)===rank(best)&&a.gain>b.gain))best=p}}
         await yieldTask();
       }
       return {candidate:valid()===true?best:null,count,ready,explorable,reasons,sources,completed:valid()===true};

@@ -465,7 +465,7 @@ function wireAdviceRow(row){
     talents:Object.fromEntries(Object.entries(row.talents).filter(([k,n])=>/^[A-Za-z0-9_.-]{1,100}$/.test(k)&&Number.isSafeInteger(n)&&n>=0&&n<=100)),
     gear:row.gear.map(g=>({...pickAdvice(g,["slot","uid","itemId","tier","quality","refine"]),affixes:g.affixes.map(a=>pickAdvice(a,["stat","skill","value"])),cards:g.cards.slice(),jewels:g.jewels.slice()})),
     team:row.team.map(m=>pickAdvice(m,["job","role","kit"])),
-    baseline:pickAdvice(row.baseline,["runs","wins","deaths","down","shield","dps","time","source","focus","deity","module","npcExact"]),
+    baseline:pickAdvice(row.baseline,["runs","wins","deaths","down","shield","dps","time","source","focus","deity","module","npcExact","referenceId"]),
     confirmed:pickAdvice(row.confirmed,["runs","wins","deaths","down","shield","dps","time","source"])};
 }
 export function portableLeijiRecommendations(scope,heroes,storage){
@@ -513,7 +513,7 @@ function rememberLeijiRecommendation(d,t,hero,feedback,storage){
       difficulty:feedback.difficulty?.raid??feedback.difficulty?.easy??0,teamConfig:feedback.config??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
     const comparison=t.restoreRef?.comparison,prior=t.restoreRef?.prior?.top;
     if(comparison&&prior?.skills?.length){
-      row.baseline={...row.baseline,source:comparison.baselineSource,focus:prior.focus,deity:prior.deity,module:JSON.stringify(prior.skills),npcExact:comparison.baselineNpcExact===true?"yes":"no"};
+      row.baseline={...row.baseline,source:comparison.baselineSource,focus:prior.focus,deity:prior.deity,module:JSON.stringify(prior.skills),npcExact:comparison.baselineNpcExact===true?"yes":"no",referenceId:comparison.referenceId??null};
       row.confirmed={...row.confirmed,source:comparison.candidateSource};
     }
     // The confirmation record must be exact for the selected skill set as well.
@@ -607,7 +607,7 @@ function reverseNpcComparison(t,hero,snapshot){
     if(t.type!=="flow"||c?.candidateSource!=="npc"||c.baselineSource==="npc"||t.samples.length!==5||t.baseline.length!==5)return null;
     const token=hash(["npc-lost",t.token,snapshot.anchor]),noTrial=r=>{const {trial,...rest}=r;return rest};
     const reverse={token,candidateId:hash(["npc-lost",t.candidateId,snapshot.context]),type:"flow",status:"trial",before:t.after,after:snapshot,startedAt:Date.now(),
-      baseline:t.samples.map(noTrial),samples:t.baseline.map(r=>({...noTrial(r),trial:token})),restoreRef:{...ref,stats:{...hero.stats},talents:{...hero.talents},prior:ref.next,next:ref.prior,comparison:{baselineSource:"npc",candidateSource:c.baselineSource,baselineNpcExact:c.candidateNpcExact===true,candidateNpcExact:c.baselineNpcExact===true,reverse:true},...(ref.specs?{specs:{prior:ref.specs.next,next:ref.specs.prior}}:{}),...(ref.changes?{changes:ref.changes.map(r=>({...r,prior:r.next,next:r.prior}))}:{})}};
+      baseline:t.samples.map(noTrial),samples:t.baseline.map(r=>({...noTrial(r),trial:token})),restoreRef:{...ref,stats:{...hero.stats},talents:{...hero.talents},prior:ref.next,next:ref.prior,comparison:{baselineSource:"npc",candidateSource:c.baselineSource,baselineNpcExact:c.candidateNpcExact===true,candidateNpcExact:c.baselineNpcExact===true,referenceId:c.referenceId??null,reverse:true},...(ref.specs?{specs:{prior:ref.specs.next,next:ref.specs.prior}}:{}),...(ref.changes?{changes:ref.changes.map(r=>({...r,prior:r.next,next:r.prior}))}:{})}};
     if(!validLeijiTrialReceipt(reverse)||compareLeijiTrialReceipt(reverse,snapshot).action!=="accept")return null;
     return {...reverse,status:"accepted",acceptedAt:Date.now(),confirmations:[]};
   }catch{return null}

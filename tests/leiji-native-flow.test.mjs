@@ -93,3 +93,19 @@ test("named NPC and player candidates get a turn before generated panel leaders"
  const next=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,allowedProposal:p=>p.afterContext!==r.candidate.proposal.afterContext});
  assert.equal(next.candidate?.source,"generated");
 });
+
+test("same five skills and focus but different trees are not merged as one named recommendation",()=>{
+ const h={job:"knight",level:99,jobLevel:100,spec:1,secondarySpec:2,talents:{}};
+ const npc=leijiNamedSkillModules({},h,"clear",{stage:"prontera"}).find(x=>x.source==="npc");
+ const p={stage:"prontera",playerRecommendations:{prontera:{skills:npc.skills.slice(),focus:npc.focus,deity:npc.deity,talents:{different:1},specs:[0,1]}}};
+ const named=leijiNamedSkillModules({},h,"clear",p);
+ assert.ok(named.some(x=>x.source==="npc"));assert.ok(named.some(x=>x.source==="player"&&x.talents.different===1&&x.specs[0]===0));
+});
+
+test("same skills with two different named talent treatments can be experimentally compared even at panel parity",async()=>{
+ const {native,flow}=fixture();native.stats=()=>({powerMelee:400,maxHp:1000,damageReduction:.2});
+ native.candidates=function*(){yield {...row,focus:"a",deity:"a",skills:["a","buff"],stats:{...stats},talents:{rightB:5},completeOwnedKit:true,source:"player"}};
+ const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+ const r=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,diagnosis});
+ assert(r.candidate);assert.equal(r.candidate.proposal.model.panel.namedComparison,true);assert.equal(r.candidate.proposal.model.panel.gain,0);
+});
