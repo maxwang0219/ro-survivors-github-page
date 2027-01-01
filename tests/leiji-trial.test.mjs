@@ -157,3 +157,13 @@ test("confirmed worse experiment is locally remembered, not repeated on identica
  assert.equal(localLeijiHistory(h,account,s)[0].outcome,"rejected");
  assert.equal(localLeijiHistory(h,"9999999999999999",s).length,0);
 });
+
+test("persisted stat receipt on new authority is released explicitly unaccepted, never overwriting current allocation",()=>{
+ const h=hero(),s=storage(),c=prepare(h,s),d=JSON.parse(s.getItem(LOCAL_LEARNING_KEY));d.autonomousTrials[h.id].type="stats";s.setItem(LOCAL_LEARNING_KEY,JSON.stringify(d));
+ // A new process/authority reads the same durable local receipt, not a memory-only cache.
+ assert.equal(localLeijiTrial(c,{account},s).type,"stats");
+ c.generation="new-authority";const before=structuredClone(c.stats);
+ const result=clearLocalLeijiTrial(c,opts(s,{permission:{...permission,generation:c.generation}}));
+ assert.equal(result.decision.action,"release");assert.equal(result.draft,null);assert.deepEqual(c.stats,before);
+ assert.equal(localLeijiTrial(c,{account},s),null);assert.equal(localLeijiHistory(c,account,s)[0].outcome,"released");
+});

@@ -5,7 +5,7 @@ const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const hash=x=>typeof x==="string"&&/^[0-9a-f]{16}$/.test(x);
 const str=x=>typeof x==="string"&&x.length>0&&x.length<=256;
 const id=x=>typeof x==="string"&&/^[\w-]{1,80}$/.test(x)&&!["__proto__","constructor","prototype"].includes(x);
-const modes=new Set(["clear","raid","boss"]),types=new Set(["card","gem","equipment","flow"]);
+const modes=new Set(["clear","raid","boss"]),types=new Set(["card","gem","equipment","flow","stats"]);
 export const LEIJI_TRIAL_MAX=8;
 const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
 function safeRef(x,depth=0){
