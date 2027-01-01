@@ -52,3 +52,8 @@ test("native stat draft is transactional and inverse cannot overwrite manual or 
  assert.equal(p.pick(hero,account,plan,{snapshot:{...inspect(hero),locked:true},inspect,baseline:evidence}).candidate,null);
  assert.equal(p.pick(hero,account,plan,{snapshot:{...inspect(hero),manualOverride:true},inspect,baseline:evidence}).candidate,null);
 });
+test("team-only downings preserve player HP and optimize the actual dominant skill before measured trial",()=>{
+ const base=structuredClone(evidence);base.samples.forEach(r=>r.allyDown=3);
+ const x=run({baseline:base});assert.equal(x.eligible,true);assert.equal(x.axis,"statSkillProxy");assert.ok(x.after.hp>=x.before.hp);
+ base.samples[0].deaths=1;const risk=run({baseline:base});assert.equal(risk.axis,"panelEhp");
+});
