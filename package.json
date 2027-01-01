@@ -99,7 +99,9 @@
     "test:new-year:party": "node tests/new-year-party-browser.mjs",
     "test:xmas:party": "node tests/standalone-xmas-party-browser.mjs",
     "test:leiji-native": "node tests/leiji-authority-native-browser.mjs && node tests/leiji-maintenance-native-browser.mjs && node tests/leiji-native-trial-journey-browser.mjs && node tests/leiji-native-trial-journey-browser.mjs --accept && node tests/leiji-native-flow-journey-browser.mjs && node tests/leiji-native-pair-journey-browser.mjs && node tests/leiji-native-stat-matrix-browser.mjs && node tests/leiji-native-stat-journey-browser.mjs && node tests/leiji-native-stat-journey-browser.mjs --accept && node tests/leiji-native-pet-journey-browser.mjs",
-    "test:leiji-real": "node tests/leiji-native-trial-journey-browser.mjs --real-battle --manual-pick"
+    "test:leiji-real": "node tests/leiji-native-trial-journey-browser.mjs --real-battle --manual-pick",
+    "test:leiji-npc-feedback": "node tests/leiji-native-trial-journey-browser.mjs --accept --manual-pick --npc-feedback",
+    "test:leiji-real-sockets": "node tests/leiji-native-trial-journey-browser.mjs --real-gear --manual-pick && node tests/leiji-native-trial-journey-browser.mjs --real-card --manual-pick && node tests/leiji-native-trial-journey-browser.mjs --real-gem --manual-pick"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
