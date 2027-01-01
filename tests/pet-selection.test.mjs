@@ -17,3 +17,9 @@ test("actual ownership and usable native effects; unknown probe and invalid acce
  assert.deepEqual(petTrialChoices(r,"dps",{deaths:0,revives:0,allyDown:0,failures:0},"raid"),[]);
 });
 test("no owned or model unavailable is a nonblocking hold",()=>{assert.equal(rankNativePets({...fixture,owned:{},mode:"clear"}).chosen,null);assert.equal(rankNativePets({...fixture,probe:()=>null}),null);assert.deepEqual(petTrialChoices(null,"old",{},"clear"),[])});
+
+test("team-only downings do not force personal EHP pet when a safety-preserving output pet exists",()=>{
+ const r=rankNativePets({...fixture,mode:"raid"});
+ assert.equal(petTrialChoices(r,"old",{deaths:0,revives:0,allyDown:3,failures:0},"raid")[0].row.id,"dps");
+ assert.equal(petTrialChoices(r,"old",{deaths:1,revives:0,allyDown:3,failures:0},"raid")[0].row.id,"safety");
+});
