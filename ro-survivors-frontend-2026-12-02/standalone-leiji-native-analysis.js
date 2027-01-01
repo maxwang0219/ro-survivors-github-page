@@ -25,7 +25,7 @@ export function nativeLeijiPanelProjection(before,after,{diagnosis,focusPower}={
   for(const k of modKeys){const a=before?.focusMods?.[k],b=after?.focusMods?.[k];if(number(a)&&number(b)&&a>=0&&b>=0)metrics['focusMod:'+k]=(1+b)/(1+a)-1;}
   // Rank by observed issue only when a native panel axis describes it.
   // Do not invent a weighted DPS/clear-rate or compare physical/magic powers.
-  const survival=diagnosis?.issues?.some(x=>['player-survival','team-survival','clear-failure'].includes(x));
+  const survival=diagnosis?.issues?.some(x=>['player-survival','clear-failure'].includes(x));
   const axisOrder=[focusPower,'focusMod:dmg','focusMod:cd','haste','castHaste','focusMod:area','area','damageMult'].filter(Boolean);
   const metric=survival&&number(metrics.panelEhp)?'panelEhp':axisOrder.filter(k=>number(metrics[k])).sort((a,b)=>metrics[b]-metrics[a])[0]??null;
   const safety={hp:gain(before?.maxHp,after?.maxHp),ehp:gain(before?.panelEhp,after?.panelEhp),dr:number(before?.damageReduction)&&number(after?.damageReduction)?after.damageReduction-before.damageReduction:null};
