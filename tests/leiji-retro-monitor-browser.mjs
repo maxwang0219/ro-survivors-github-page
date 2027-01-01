@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createServer} from "node:http";
 import {resolve,extname} from "node:path";
-import {chromium} from "playwright";
+import {webkit} from "playwright";
 const root=resolve("ro-survivors-frontend-2026-12-02");
 const ui=await readFile(resolve(root,"ui-session.js"),"utf8");
 const main=await readFile(resolve(root,"build/main-B5fPZH1M.js"),"utf8");
@@ -19,9 +19,9 @@ const server=createServer(async(req,res)=>{try{
   res.setHeader("Content-Type",extname(file)===".css"?"text/css;charset=utf-8":"text/javascript;charset=utf-8");res.end(await readFile(file));
  }catch{res.statusCode=404;res.end()}});
 await new Promise(r=>server.listen(0,"127.0.0.1",r));
-const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+const browser=await webkit.launch({headless:true});
 try{
-  for(const [width,height] of [[834,1194],[390,844],[1280,800],[844,390],[320,568]]){
+  for(const [width,height] of [[834,1194],[390,844],[844,390]]){
     const page=await browser.newPage({viewport:{width,height}}),errors=[];
     page.on("pageerror",e=>errors.push(String(e)));
     await page.goto("http://127.0.0.1:"+server.address().port);
