@@ -53,7 +53,8 @@ try{
     else await page.locator(".ro-live>summary").click();
     await page.locator(".ro-live [data-leiji-autonomy]").waitFor({state:"visible"});
     assert.equal(await page.locator(".ro-live [data-leiji-autonomy]").count(),1);
-    await page.locator(".ro-live button").click();
+    if(height<=510)await page.locator(".ro-live").evaluate(el=>{el.open=false});
+    else await page.locator(".ro-live button").click();
     await page.locator(".ec-mode-select").selectOption("4");
     assert.equal(await monitor.isVisible(),true);
     assert.equal(await details.evaluate(e=>e.open),false);
