@@ -10,7 +10,7 @@ const seed=(s,rows)=>s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows
 const query={mode,stage,ruleset,difficulty:0,teamConfig};
 const reverseKeys=x=>Array.isArray(x)?x.map(reverseKeys):x&&typeof x==="object"?Object.fromEntries(Object.keys(x).reverse().map(k=>[k,reverseKeys(x[k])])):x;
 test("two verified devices carry only confirmed advice across local slot prefixes; raw battle memory never moves",async()=>{
- const a=storage(),b=storage(),r=row(account);seed(a,[r,row(other)]);
+ const a=storage(),b=storage(),r=row(account);seed(a,[{...r,rawBattleLogs:[1,2,3]},row(other)]);
  const raw=JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],autonomousTrials:{fixture:"do-not-send"}});
  a.setItem(LOCAL_LEARNING_KEY,raw);b.setItem(LOCAL_LEARNING_KEY,raw);
  let revision=0,remote=[],calls=[];
@@ -19,7 +19,7 @@ test("two verified devices carry only confirmed advice across local slot prefixe
   return {revision,rows:args.known===revision?null:remote.map(reverseKeys)}};
  const device=(s,scope)=>createLeijiAdviceSync({request,scope:()=>({account:scope,heroes:[hero]}),storage:s});
  const first=device(a,account),second=device(b,other);
- assert.equal((await first.sync()).sent,1);assert.equal(remote[0].account,"0000000000000000");assert.equal(calls[0].upload[0].autonomousTrials,undefined);
+ assert.equal((await first.sync()).sent,1);assert.equal(remote[0].account,"0000000000000000");assert.equal(calls[0].upload[0].autonomousTrials,undefined);assert.equal(calls[0].upload[0].rawBattleLogs,undefined);
  assert.equal((await second.sync()).received,1);assert.equal(localLeijiRecommendation({id:hero},{...query,account:other},b).matchedContext,true);
  assert.equal(b.getItem(LOCAL_LEARNING_KEY),raw);assert.equal(a.getItem(LOCAL_LEARNING_KEY),raw);
  assert.equal((await second.sync({force:true})).sent,0,"JSONB key reorder is not a new recommendation");
@@ -44,4 +44,13 @@ test("normal cloud/official save schema never enumerates device learning or advi
  const profile=read("cloud-profile.js"),transfer=read("save-transfer.js");
  assert.doesNotMatch(profile,/ro\.device\.ai-(?:learning|recommendations)/);
  assert.match(transfer,/adviceScope\(owner\)/);assert.match(read("google-cloud-save.js"),/config\.npcAdviceSync===true/);
+});
+
+test("advice sync throttles polling and caps full responses per day without touching raw memory",async()=>{
+ const s=storage();let now=Date.now(),revision=0,calls=0;
+ const a=createLeijiAdviceSync({storage:s,now:()=>now,scope:()=>({account,heroes:[hero]}),request:async()=>{calls++;return {revision:++revision,rows:[]}}});
+ assert.equal((await a.sync()).status,"ok");assert.equal((await a.sync()).status,"throttled");
+ for(let i=1;i<24;i++)assert.equal((await a.sync({force:true})).status,"ok");
+ assert.equal((await a.sync({force:true})).status,"daily-budget");assert.equal(calls,24);
+ now+=86400000;assert.equal((await a.sync({force:true})).status,"ok");assert.equal(calls,25);
 });
