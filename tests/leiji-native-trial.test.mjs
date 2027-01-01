@@ -168,6 +168,7 @@ test("verified NPC archive keeps prior professions after more than eight context
  s.setItem(LOCAL_LEARNING_KEY,JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],recommendations:rows.slice(0,8)}));
  const q={account,mode,stage,ruleset,difficulty:3,teamConfig:config};
  assert.equal(localLeijiRecommendation(h,q,s).matchedContext,true);
+ const history=localLeijiRecommendation(h,{...q,stage:null},s);assert.equal(history.matchedContext,false);assert.equal(history.stage,stage);
  assert.equal(localLeijiRecommendation(h,{...q,account:"0000000000000000"},s),null);
  rows[84]={...base,at:Date.now()-8*864e5};s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows}));
  const old=localLeijiRecommendation(h,q,s);assert.equal(old.matchedContext,false);assert.equal(old.staleReason,"age");

@@ -474,15 +474,16 @@ function rememberLeijiRecommendation(d,t,hero,feedback,storage){
     // The confirmation record must be exact for the selected skill set as well.
     if(knownLeijiRecommendation(row)){
       rememberRecommendationArchive(row,d.recommendations??[],storage);
-      d.recommendations=mergeRecommendations([row,...(d.recommendations??[])]).slice(0,8);
+      // The archive is authoritative; keep only the newest compatibility row in rolling memory.
+      d.recommendations=[row];
     }
   }catch{}
 }
 export function localLeijiRecommendation(hero,{account,mode,stage,ruleset,difficulty,teamConfig}={},storage){
-  if(!safeId(hero?.id)||!hash16(account)||!stage||!ruleset)return null;
-  const rows=mergeRecommendations([...readRecommendationArchive(storage),...read(storage).recommendations]).filter(r=>r.hero===hero.id&&r.account===account&&r.stage===stage&&r.mode===mode);
+  if(!safeId(hero?.id)||!hash16(account)||!["clear","raid","boss"].includes(mode)||!ruleset)return null;
+  const rows=mergeRecommendations([...readRecommendationArchive(storage),...read(storage).recommendations]).filter(r=>r.hero===hero.id&&r.account===account&&(!stage||r.stage===stage)&&r.mode===mode);
   const sameContext=r=>Number.isInteger(difficulty)&&hash16(teamConfig)&&r.difficulty===difficulty&&r.teamConfig===teamConfig;
-  const current=rows.find(r=>r.ruleset===ruleset&&recentAt(r.at)&&sameContext(r));
+  const current=stage?rows.find(r=>r.ruleset===ruleset&&recentAt(r.at)&&sameContext(r)):null;
   if(current)return {...current,matchedContext:true};
   const old=rows.find(r=>r.ruleset===ruleset&&sameContext(r))??rows.find(r=>r.ruleset===ruleset)??rows.find(sameContext)??rows[0];
   return old?{...old,matchedContext:false,staleReason:old.ruleset!==ruleset?"ruleset":!recentAt(old.at)?"age":"context"}:null;
