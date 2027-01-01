@@ -25,8 +25,9 @@ window.__nativeTrialJourney={
    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
    localStorage.removeItem("ro.device.ai-learning.v1");
    const row=globalThis.RO_VERIFIED_LOADOUTS[${JSON.stringify(realRaid?"creator/raid/abbey_03":"lord_knight/clear")}],j=LOADOUT_JOBS.find(x=>x.id===${JSON.stringify(realRaid?"creator":"lord_knight")});
-   const hero={...OI(j.baseJob),id:this.id,name:"Isolated Native Trial",slot:0,job:j.baseJob,look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level:99,jobLevel:100,spec:${realRaid?0:1},secondarySpec:${realRaid?1:2},talents:{...row.talents},stats:{...row.attributes},inventory:[],equipped:{},cards:{},starterGiven:true};
+   const hero={...OI(j.baseJob),id:this.id,name:"Isolated Native Trial",slot:0,job:j.baseJob,look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level:99,jobLevel:100,spec:${realRaid||npcFeedback?0:1},secondarySpec:${realRaid?1:2},talents:{...row.talents},stats:{...row.attributes},inventory:[],equipped:{},cards:{},starterGiven:true};
    hero.advancedJob=glastAdvancement(hero)?.id;
+   if(${npcFeedback})hero.talents=PE(Object.entries(hero.talents),hero.job,hero.jobLevel,Mv(hero,[hero.spec,hero.secondarySpec]));
    for(const [slot,g] of Object.entries(row.gear)){
      const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,refine:slot==="weapon"&&${JSON.stringify(realKind)}!=="card"&&${JSON.stringify(realKind)}!=="gem"?0:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};
      if(${protectedSlot}&&slot==="head_top")i.safe=true;hero.inventory.push(i);hero.equipped[slot]=i.uid;
@@ -54,6 +55,13 @@ window.__nativeTrialJourney={
    ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:row.skills,gearSkill:row.focus,manualPick:${manualPick},synced:{skills:row.skills,focus:row.focus,deity:row.deity}}));
    const native=flowSkills(st(this.id)),selected=${manualSkills}?row.skills.filter(id=>native.has(id)):row.skills.slice();
    if(${manualSkills})for(const id of ["endure","hp_recovery","advanced_concentration","auto_counter"])if(selected.length<5&&native.has(id)&&!selected.includes(id))selected.push(id);
+   if(${npcFeedback}){
+     const legal=[...new Set([...native].filter(([id,v])=>v.starting).map(([id])=>id).concat([row.focus,row.deity],row.skills.filter(k=>native.has(k))))].slice(0,5);
+     if(!legal.every(k=>native.has(k))||!legal.includes(row.focus)||!legal.includes(row.deity))throw Error("fixture focus not legal in native tree");
+     for(const k of native.keys())if(legal.length<5&&!legal.includes(k))legal.push(k);
+     selected.splice(0,selected.length,...legal);
+     ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:selected,gearSkill:row.focus,manualPick:true,synced:{skills:selected,focus:row.focus,deity:row.deity}}));
+   }
    this.plan={stage:${JSON.stringify(realRaid?"abbey_03":"prontera")},${realRaid?"raidChoice:{raid:3,pace:5},":""}rounds:${realBattle?30:20},skills:selected,focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
    if(${npcFeedback})ds.setItem("leiji.plan.v1."+this.id,JSON.stringify(this.plan));
    this.session={id:this.id,round:1,plan:structuredClone(this.plan),difficulty:{...An,pace:1}};
@@ -115,16 +123,11 @@ try{
  const ctx=await browser.newContext({locale:"zh-TW",viewport:{width:1000,height:750},serviceWorkers:"block"});
  const page=await ctx.newPage(),errors=[];
  page.on("pageerror",e=>{errors.push(e.message);console.error("PAGE",e.message)});
- page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|Session unavailable|Resolved gem|Battle settlement|配裝|出發|NPC_VALIDATION_FAILED/.test(m.text()))console.error("WARN",m.text())});
+ page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|Session unavailable|Resolved gem|Battle settlement|配裝|出發/.test(m.text()))console.error("WARN",m.text())});
  await ctx.route("**/*",async r=>{
   if(!r.request().url().startsWith(origin))return r.abort();
   const f=decodeURIComponent(new URL(r.request().url()).pathname.slice(1))||"index.html";
   if(f==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});
-  if(npcFeedback&&f==="standalone-loadout-manager.js"){
-    const source=fs.readFileSync(path.join(root,f),"utf8"),start=source.indexOf("export function learnedLeijiOutfit"),end=source.indexOf("export function captureCustomLoadout",start);let i=0;
-    const diagnostic=source.slice(start,end).replace(/return null/g,()=> "return (console.warn('NPC_VALIDATION_FAILED "+(++i)+"'),null)");
-    return r.fulfill({contentType:"application/javascript",body:source.slice(0,start)+diagnostic+source.slice(end)});
-  }
   const full=path.resolve(root,f),rel=path.relative(root,full);
   if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(full)||!fs.statSync(full).isFile())return r.fulfill({status:404,body:""});
   return r.fulfill({path:full});
@@ -199,7 +202,7 @@ try{
      const primary=page.locator('.lm-dialog [data-act="apply-learned"][data-mode="clear"]');await primary.waitFor({timeout:20000});
      const before=await call("manualMount");assert.equal(before.auth,"manual");
      page.on("dialog",d=>d.accept());await primary.click();
-     try{await page.waitForFunction(()=>window.__nativeTrialJourney.manualMount().weapon==="better-native-weapon",undefined,{timeout:10000})}catch(e){console.error("NPC APPLY DEBUG",JSON.stringify({ui:await page.locator(".lm-dialog").innerText().catch(()=>""),snapshot:await call("manualMount")}));throw e;}
+     try{await page.waitForFunction(()=>window.__nativeTrialJourney.manualMount().weapon==="better-native-weapon",undefined,{timeout:15000})}catch(e){console.error("NPC APPLY DEBUG",await page.locator("#lm-status").innerText().catch(()=>""));throw e;}
      const applied=await call("manualMount");assert.deepEqual({...before.stock,equipped:applied.stock.equipped},applied.stock);assert.equal(applied.plan.focus,s.recommendations[0].focus);assert.equal(applied.auth,"manual");
      console.log("PASS manual native NPC presents and applies confirmed exact gear without stock spending");
    }

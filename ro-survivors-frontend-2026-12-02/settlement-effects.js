@@ -89,4 +89,5 @@ export function replaySettlementEffects(rows,storage){
     storage.setItem(key,after);
     if(storage.getItem(key)!==after)throw Error("Local settlement effect did not persist");
   }
+  if(rows.some(row=>row.key===recommendations))globalThis.window?.dispatchEvent?.(new Event("ro-leiji-advice-confirmed"));
 }

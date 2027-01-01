@@ -432,7 +432,7 @@ const legacyPending=(d,id)=>!!(d.trials[id]||d.rangeTrials[id]||d.gemTrials[id])
 const adapterDraftOK=x=>obj(x)&&obj(x.draft)&&validLeijiSnapshot(x.snapshot)&&x.legal===true&&x.owned===true&&x.noSpend===true&&x.conservation===true&&x.atomicRestore===true;
 const trialStorageOK=o=>o?.atomic===true&&o.storage&&typeof o.storage.getItem==="function"&&typeof o.storage.setItem==="function";
 function knownAutonomousHistory(r){return obj(r)&&safeId(r.hero)&&hash16(r.account)&&hash16(r.common)&&hash16(r.before)&&hash16(r.after)&&typeof r.candidate==="string"&&r.candidate.length<=256&&typeof r.ruleset==="string"&&r.ruleset.length<=256&&["accepted","rejected","released"].includes(r.outcome)&&typeof r.reason==="string"&&r.reason.length<=100&&recentAt(r.at)}
-const historicalAt=at=>Number.isFinite(at)&&at>0&&at<=Date.now();
+const historicalAt=at=>Number.isFinite(at)&&at>0&&at<=Date.now()+300000;
 function knownLeijiRecommendation(r){
   try{return obj(r)&&safeId(r.hero)&&hash16(r.account)&&hash16(r.build)&&hash16(r.common)&&["clear","raid","boss"].includes(r.mode)&&typeof r.stage==="string"&&typeof r.ruleset==="string"&&historicalAt(r.at)&&
     Array.isArray(r.skills)&&r.skills.length>0&&r.skills.length<=5&&r.skills.every(safeId)&&r.skills.includes(r.focus)&&r.skills.includes(r.deity)&&obj(r.stats)&&obj(r.talents)&&Array.isArray(r.gear)&&r.gear.length>0&&r.gear.length<=10&&
@@ -448,10 +448,37 @@ function readRecommendationArchive(storage){
   }catch{return []}
 }
 function mergeRecommendations(rows){
-  const seen=new Set();return rows.filter(knownLeijiRecommendation).sort((a,b)=>b.at-a.at).filter(r=>{
+  const seen=new Set();return rows.filter(knownLeijiRecommendation).sort((a,b)=>b.at-a.at||b.build.localeCompare(a.build)).filter(r=>{
     const k=recommendationIdentity(r);if(seen.has(k))return false;seen.add(k);return true;
   }).slice(0,MAX_RECOMMENDATIONS);
 }
+// Cloud advice is a separate, optional record. It contains validated summaries only,
+// never rolling combat observations or an outstanding rollback transaction.
+export const LEIJI_ADVICE_WIRE_MAX=240*1024;
+const wireAccount="0000000000000000";
+export function portableLeijiRecommendations(scope,heroes,storage){
+  if(!hash16(scope)||!Array.isArray(heroes))return [];
+  const ids=new Set(heroes.filter(safeId)),rows=[];let bytes=2;
+  for(const row of mergeRecommendations([...readRecommendationArchive(storage),...read(storage).recommendations])){
+    if(row.account!==scope||!ids.has(row.hero))continue;
+    const next={...row,account:wireAccount},extra=size(JSON.stringify(next))+(rows.length?1:0);
+    if(bytes+extra<=LEIJI_ADVICE_WIRE_MAX){rows.push(next);bytes+=extra;}
+  }
+  return rows;
+}
+export function importLeijiRecommendations(scope,heroes,rows,storage){
+  if(!hash16(scope)||!Array.isArray(heroes)||!Array.isArray(rows)||rows.length>MAX_RECOMMENDATIONS||
+    size(JSON.stringify(rows))>LOCAL_RECOMMENDATION_MAX||
+    rows.some(r=>!knownLeijiRecommendation(r)||r.account!==wireAccount))return false;
+  const ids=new Set(heroes.filter(safeId)),local=readRecommendationArchive(storage);
+  const imported=rows.filter(r=>ids.has(r.hero)).map(r=>({...r,account:scope}));
+  if(!imported.length)return true;
+  const merged=mergeRecommendations([...local,...read(storage).recommendations,...imported]);
+  let value=JSON.stringify({v:1,rows:merged});
+  while(size(value)>LOCAL_RECOMMENDATION_MAX&&merged.length){merged.pop();value=JSON.stringify({v:1,rows:merged})}
+  try{if(storageOf(storage).getItem(LOCAL_RECOMMENDATION_KEY)!==value)storageOf(storage).setItem(LOCAL_RECOMMENDATION_KEY,value);return true}catch{return false}
+}
+export function leijiAdviceIdentity(row){return hash([row.hero,row.mode,row.stage,row.difficulty,row.teamConfig,row.ruleset])}
 function rememberRecommendationArchive(row,legacy,storage){
   const rows=mergeRecommendations([row,...legacy,...readRecommendationArchive(storage)]);
   let raw=JSON.stringify({v:1,rows});

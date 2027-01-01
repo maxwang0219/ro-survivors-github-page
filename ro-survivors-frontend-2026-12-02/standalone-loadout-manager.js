@@ -6175,6 +6175,7 @@ function trainingEvidence(hero,jobId,mode){
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
+  globalThis.window?.dispatchEvent?.(new Event("ro-leiji-npc-opened"));
   const scan=indexCardUpdates(ctx.cardsRegistry||{});
   ctx={...ctx,cardSelections:{},pendingWeapons:{},raidCustom:{},skillChoices:{},extraChoices:{}};
   const raids=ctx.floorRaids||[];
@@ -6933,6 +6934,9 @@ export function openLoadoutManager(ctx) {
 
   dialog.querySelector("#lm-filter").addEventListener("input",event=>{searchTerm=event.target.value;render();const field=dialog.querySelector("#lm-filter");field.focus();field.setSelectionRange(searchTerm.length,searchTerm.length)});
   dialog.querySelector("#lm-sync-leiji").addEventListener("change",event=>{dialog.querySelector("#lm-sync-state").textContent=event.target.checked?"開啟":"關閉"});
+  const refreshAdvice=()=>{if(dialog.open){const top=dialog.scrollTop;render();dialog.scrollTop=top;showStatus("已更新跨裝置雷基實戰建議。");}};
+  globalThis.window?.addEventListener?.("ro-leiji-advice-synced",refreshAdvice);
+  dialog.addEventListener("close",()=>globalThis.window?.removeEventListener?.("ro-leiji-advice-synced",refreshAdvice),{once:true});
   render();
   dialog.showModal();
 }
