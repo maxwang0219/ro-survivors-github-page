@@ -589,7 +589,8 @@ test("missing telemetry does not authorize safety changes, and a known risky tea
 });
 test("the real LeiJi between-round entry invokes team safety review but preserves active exact trials",()=>{
   const code=moonSource.slice(moonSource.indexOf("const trialTask=trainingAuthorityFor(e,\"preflight\",n)"),moonSource.indexOf("const flowTrace=trainingTrace("));
-  assert.match(code,/if\(!genericHold&&!legacyTrialHold&&isStandaloneGame\(\)&&!en\(\)&&!ce\)/);
+  assert.match(code,/const teamTrialHold=genericHold\|\|.*hasLocalPending\(t.id,localStorage\)/);
+  assert.match(code,/if\(!teamTrialHold&&isStandaloneGame\(\)&&!en\(\)&&!ce\)/);
   assert.match(code,/prepareTrainingTeam\(t,n,diff,.*between&&!trialTask\?\.stageChanged\)/);
   assert.doesNotMatch(code,/!between\|\|trialTask\?\.stageChanged/);
 });
