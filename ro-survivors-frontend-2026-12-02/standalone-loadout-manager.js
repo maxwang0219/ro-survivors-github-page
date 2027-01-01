@@ -5617,6 +5617,35 @@ function applyCustomLoadoutInner(ctx, jobEntry, preset, target) {
   };
 }
 
+// Reuse only the exact previously proven kit, never substitute a different roll
+// or mint stock. A player edit remains the current baseline unless they click
+// the explicit learned-kit action.
+export function learnedLeijiOutfit(ctx,hero,row){
+  try{
+    if(!hero||row.hero!==hero.id||hero.level!==row.level||hero.jobLevel!==row.jobLevel||!ctx.equipItem||!ctx.validateTalents||!ctx.flowSkills)return null;
+    const draft=structuredClone(hero),map=new Map(draft.inventory.map(i=>[i.uid,i])),expected=Object.fromEntries(row.gear.map(g=>[g.slot,g.uid]));
+    if(!expected.weapon||new Set(Object.values(expected)).size!==row.gear.length||row.gear.some(g=>!SLOTS.includes(g.slot)))return null;
+    const blocked=ctx.bagBlocked?.(hero)??new Set(),protectedItem=i=>i&&(i.safe||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.owner&&i.owner!==hero.id||blocked.has(i.uid));
+    for(const [slot,uid] of Object.entries(hero.equipped??{}))if(uid&&expected[slot]!==uid&&protectedItem(map.get(uid)))return null;
+    draft.equipped={};draft.stats={...row.stats};draft.talents={...row.talents};
+    if(row.spec===undefined)delete draft.spec;else draft.spec=row.spec;
+    if(row.secondarySpec===undefined)delete draft.secondarySpec;else draft.secondarySpec=row.secondarySpec;
+    if(row.pet){if(!ctx.readPets?.()?.pets?.[row.pet])return null;draft.pet=row.pet}else if(draft.pet)delete draft.pet;
+    if(!validStats(ctx.statRules,draft.level,draft.stats))return null;
+    const affixes=i=>(i.affixes??[]).map(x=>[x.stat,x.skill??null,x.value]);
+    for(const slot of SLOTS){
+      const g=row.gear.find(x=>x.slot===slot);if(!g)continue;
+      const item=map.get(g.uid);
+      if(!item||item.itemId!==g.itemId||item.tier!==g.tier||item.quality!==g.quality||item.refine!==g.refine||JSON.stringify(affixes(item))!==JSON.stringify(affixes(g))||JSON.stringify(item.cards??[])!==JSON.stringify(g.cards)||JSON.stringify(item.jewels??[])!==JSON.stringify(g.jewels)||ctx.unequipHolder?.(hero,item.uid)||hero.equipped?.[slot]!==item.uid&&protectedItem(item))return null;
+      if(!trySlot(ctx,draft,draft.equipped,slot,[item]))return null;
+    }
+    if(Object.keys(draft.equipped).length!==row.gear.length)return null;
+    const selected=[draft.spec,draft.secondarySpec].filter(Number.isInteger),legal=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,selected));
+    if(talentSignature(legal)!==talentSignature(draft.talents))return null;
+    const skills=ctx.flowSkills(draft);if(!(skills instanceof Map)||!row.skills.every(k=>skills.has(k))||!skills.get(row.deity)?.deity||[...skills].some(([k,v])=>v.starting&&!row.skills.includes(k)))return null;
+    return exactGemBuild(draft,row.focus,row.deity)===row.build?draft:null;
+  }catch{return null}
+}
 export function captureCustomLoadout(target, name, storage = globalThis.localStorage) {
   const equipped = {};
   const cards = {};
@@ -6169,13 +6198,21 @@ export function openLoadoutManager(ctx) {
     }
   }catch{}
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
-  const recommendationFor=(target,mode)=>localLeijiRecommendation(target,{account:ctx.learningAccount,mode,stage:mode==="raid"?ctx.raidStage||savedStage:savedStage,ruleset:ctx.learningRuleset},globalThis.localStorage);
+  const recommendationFor=(target,mode)=>{
+    let p;try{p=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
+    const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;if(!stage)return null;
+    const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
+    const difficulty=mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
+    const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
+    return localLeijiRecommendation(target,{account:ctx.learningAccount,mode,stage,ruleset:ctx.learningRuleset,difficulty,teamConfig},globalThis.localStorage);
+  };
   const recommendationPanel=(row,target)=>{
     if(!row)return "";
-    const current=exactGemBuild(target,row.focus,row.deity)===row.build;
+    let plan;try{plan=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
+    const current=row.matchedContext&&sameSkills(plan,row)&&exactGemBuild(target,row.focus,row.deity)===row.build;
     const names=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
-    return '<div class="lm-meta" style="border:1px solid #4ade80;border-radius:8px;padding:8px"><b style="color:#86efac">雷基實戰優先推薦 · '+esc(ctx.stageCatalog?.[row.stage]?.name||row.stage)+'</b><div>'+
-      (current?'已在目前角色採用':'歷史驗證配置；你已修改機體，不會覆蓋，交雷基重新驗證')+
+    return '<div class="lm-meta" style="border:1px solid #4ade80;border-radius:8px;padding:8px"><b style="color:#86efac">'+(row.matchedContext?"雷基實戰優先推薦":"雷基歷史驗證（不同或未確認難度／隊伍）")+' · '+esc(ctx.stageCatalog?.[row.stage]?.name||row.stage)+'</b><div>'+
+      (current?'目前已穿戴此驗證配置':'保留目前設定，不會自動覆蓋；可交雷基重新驗證')+
       '</div><div>專注 '+esc(names(row.focus))+' · 神祈 '+esc(names(row.deity))+' · '+row.confirmed.runs+' 場確認，'+row.confirmed.wins+' 場通關，死亡 '+row.confirmed.deaths+'</div>'+
       '<details><summary>實戰驗證裝備、技能、卡片、寶石與天賦</summary><p>'+esc(row.skills.map(names).join("、"))+'</p><p>'+esc(Object.entries(row.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" / "))+'</p>'+
       row.gear.map(g=>'<p>'+esc((SLOT_LABELS[g.slot]||g.slot)+"：+"+(g.refine||0)+" "+(ctx.gearName?.(g.itemId)||g.itemId)+" · "+g.cards.filter(Boolean).map(id=>ctx.cardName?.(id)||id).join("、")+" · "+g.jewels.filter(Boolean).map(id=>ctx.jewelName?.(id)||id).join("、"))+'</p>').join("")+
@@ -6528,7 +6565,8 @@ export function openLoadoutManager(ctx) {
             ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
             <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
-              <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>${verified?"手動套用原始預設":"一鍵套用"}</button>
+              ${verified?.matchedContext?`<button type="button" class="lm-btn primary" data-act="apply-learned" data-job="${job.id}" data-mode="${mode}">沿用雷基實戰配置</button>`:""}
+              <button type="button" class="lm-btn ${verified?.matchedContext?"":"primary"}" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>${verified?"手動套用原始預設":"一鍵套用"}</button>
               <button type="button" class="lm-btn" data-act="talents-only" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>只補天賦</button>
             </div>
           </div>
@@ -6707,6 +6745,27 @@ export function openLoadoutManager(ctx) {
     }
 
     try {
+      if(act==="apply-learned"){
+        const row=recommendationFor(target,btn.dataset.mode);if(!row?.matchedContext)throw Error("沒有目前版本、關卡、難度及隊伍相符的實戰確認紀錄。");
+        if(!dialog.querySelector("#lm-sync-leiji").checked)throw Error("要沿用完整雷基實戰方案，請勾選同步雷基。");
+        ctx.refreshInventory?.(target);
+        if(!learnedLeijiOutfit(ctx,target,row))throw Error("已驗證的完整機體已變更，保留你的目前設定，請交雷基重新驗證。");
+        if(!confirm("沿用雷基已驗證的完整配裝與技能？只使用原有完整裝備，不發放、不製作、不消耗材料。"))return;
+        const prior=captureCustomLoadout(target,"上次穿戴",ctx.storage);prior.job=job.id;prior.beforeStats={...target.stats};
+        const learnedResult=await withLoadoutDraft(ctx,target,(safe,draft)=>{
+          const next=learnedLeijiOutfit(safe,draft,row);if(!next)throw Error("原配置已變更，取消套用。");
+          const account=safe.readAccount();
+          safe.saveCharacterWithStash(next,account);
+          const key="leiji.loadout.v1."+draft.id,plan=JSON.parse(safe.storage.getItem("leiji.plan.v1."+draft.id)||"{}");
+          const prefs={skills:row.skills.slice(),slots5:row.skills.map(id=>ctx.skillName?.(id)||SKILL_ZH[id]||id),focus:row.focus,deity:row.deity,strategy:plan.strategy||"boss",raidStage:row.stage};
+          safe.storage.setItem(key,JSON.stringify({jobId:job.id,mode:row.mode,raidStage:row.stage,label:"雷基實戰驗證配置",manualPick:false,skill:row.focus,gearSkill:row.focus,deity:row.deity,skills:row.skills,slots5:prefs.slots5,at:Date.now()}));
+          syncTraining(safe.storage,draft.id,prefs,null);
+          safe.refreshAvatar?.(draft.id);return {};
+        });
+        previousGear.set(target.id,prior);setActiveLoadoutKey(target,row.mode);
+        if(learnedResult?.syncFailed){showStatus("穿戴已更新，但雷基偏好未同步。請檢查裝置空間。",true);render();return}
+        showStatus("已沿用雷基實戰驗證配置，未消耗材料。");render();return;
+      }
       if (act === "talents-only") {
         const copy=structuredClone(target);
         const hands=job.id==="assassin_cross"&&btn.dataset.mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;

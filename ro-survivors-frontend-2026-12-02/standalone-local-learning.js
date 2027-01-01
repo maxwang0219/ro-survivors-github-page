@@ -443,14 +443,16 @@ function rememberLeijiRecommendation(d,t,hero,feedback){
     });
     const metric=rows=>({runs:rows.length,wins:rows.filter(r=>r.win).length,deaths:rows.reduce((n,r)=>n+r.deaths,0),down:rows.reduce((n,r)=>n+r.allyDown,0),shield:rows.reduce((n,r)=>n+r.shield,0),dps:median(rows,"dps"),time:median(rows,"time")});
     const row={hero:hero.id,account:t.after.account,build:t.after.build,common:t.after.common,mode:t.after.mode,stage:t.after.stage,ruleset:t.after.ruleset,at:Date.now(),type:t.type,level:hero.level,jobLevel:hero.jobLevel,spec:hero.spec,secondarySpec:hero.secondarySpec,skills:p.skills.slice(),focus:p.focus,deity:p.deity,stats:{...hero.stats},talents:{...hero.talents},gear,pet:typeof hero.pet==="string"?hero.pet:null,
-      difficulty:feedback.difficulty?.raid??feedback.difficulty?.easy??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
+      difficulty:feedback.difficulty?.raid??feedback.difficulty?.easy??0,teamConfig:feedback.config??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
     // The confirmation record must be exact for the selected skill set as well.
     if(knownLeijiRecommendation(row))d.recommendations=[row,...(d.recommendations??[]).filter(x=>!(x.hero===row.hero&&x.account===row.account&&x.stage===row.stage&&x.mode===row.mode&&x.ruleset===row.ruleset&&x.common===row.common))].slice(0,8);
   }catch{}
 }
-export function localLeijiRecommendation(hero,{account,mode,stage,ruleset}={},storage){
+export function localLeijiRecommendation(hero,{account,mode,stage,ruleset,difficulty,teamConfig}={},storage){
   if(!safeId(hero?.id)||!hash16(account)||!stage||!ruleset)return null;
-  return read(storage).recommendations.find(r=>r.hero===hero.id&&r.account===account&&r.stage===stage&&r.mode===mode&&r.ruleset===ruleset)??null;
+  const rows=read(storage).recommendations.filter(r=>r.hero===hero.id&&r.account===account&&r.stage===stage&&r.mode===mode&&r.ruleset===ruleset);
+  const same=Number.isInteger(difficulty)&&hash16(teamConfig)?rows.find(r=>r.difficulty===difficulty&&r.teamConfig===teamConfig):null;
+  return same?{...same,matchedContext:true}:rows[0]?{...rows[0],matchedContext:false}:null;
 }
 function rememberAutonomousHistory(d,t,outcome,reason){
   const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,candidate:t.candidateId,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};

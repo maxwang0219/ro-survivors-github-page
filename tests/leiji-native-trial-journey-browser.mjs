@@ -35,7 +35,9 @@ window.__nativeTrialJourney={
    writePref("squad."+this.id,${JSON.stringify(realBattle?{enabled:true,count:5,stance:false,strategy:"raid",members:[{job:"high_priest",role:"heal",kit:"raid"},{job:"paladin",role:"tank",stance:true,kit:"raid"},{job:"sniper",role:"strike",kit:"boss"},{job:"gunslinger",role:"strike",kit:"boss"}]}:{enabled:false,count:1,stance:false,strategy:"safe",members:[]})});
    writePref("learning",true);writePref("autoSockets",true);writePref("flow."+this.id,{jobId:j.id,mode:"clear"});
    ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"clear",skill:row.focus,focus:row.focus,deity:row.deity,skills:row.skills,gearSkill:row.focus,manualPick:${manualPick},synced:{skills:row.skills,focus:row.focus,deity:row.deity}}));
-   this.plan={stage:${JSON.stringify(realBattle?"abbey_03":"prontera")},${realBattle?"raidChoice:{raid:3,pace:5},":""}rounds:20,skills:row.skills.slice(),focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
+   const native=flowSkills(st(this.id)),selected=${manualSkills}?row.skills.filter(id=>native.has(id)):row.skills.slice();
+   if(${manualSkills})for(const id of ["endure","hp_recovery","advanced_concentration","auto_counter"])if(selected.length<5&&native.has(id)&&!selected.includes(id))selected.push(id);
+   this.plan={stage:${JSON.stringify(realBattle?"abbey_03":"prontera")},${realBattle?"raidChoice:{raid:3,pace:5},":""}rounds:20,skills:selected,focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
    this.session={id:this.id,round:1,plan:structuredClone(this.plan),difficulty:{...An,pace:1}};
    this.initialStock=this.stock();
    $uP0Q=true;verifiedTrainingUser="isolated-owner";

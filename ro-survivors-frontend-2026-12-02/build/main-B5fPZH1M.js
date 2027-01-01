@@ -16329,7 +16329,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
     const p=pending?.proposal,candidate=p&&(["equipment","card","gem","stats","pet"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
     const adapter={inspect,prepare:(h,p)=>candidate&&p.id===candidate.id?adapt(pending):null,
       restore:(h,restoreRef)=>adapt(restoreRef?.kind==="pet"?nativePetRestore(h,Pt(),restoreRef,inspect):restoreRef?.kind==="stats"?stats.restore(h,structuredClone(Pt()),session.plan,restoreRef,{inspect}):restoreRef?.kind==="flow"?flow.restore(h,structuredClone(Pt()),session.plan,restoreRef,{snapshot:inspect(h),inspect}):provider?.restoreTrial?.(h,structuredClone(Pt()),restoreRef,nativeOptions))};
-    const result=await runLeijiNativeTrialPreflight({hero,account,storage:localStorage,permission,adapter,makeOverlay:settlementEffects,active,readCurrent:()=>st(hero.id),candidate,feedback:{plan:session.plan,difficulty:probe.difficulty,team:probe.soloSquad},
+    const result=await runLeijiNativeTrialPreflight({hero,account,storage:localStorage,permission,adapter,makeOverlay:settlementEffects,active,readCurrent:()=>st(hero.id),candidate,feedback:{plan:session.plan,difficulty:probe.difficulty,team:probe.soloSquad,config},
       commit:async({draft,effects,validate})=>{
         const stock=draft?accounts.get(draft):Pt(),target=draft??structuredClone(hero),{__leijiTrialPlan:nextPlan,...clean}=target;
         if(!stock||!validate()||!trainingDraftSafe(hero,clean,stock))return false;
@@ -16563,7 +16563,15 @@ if(!genericHold&&isStandaloneGame()&&!ce&&!en()&&Array.isArray(e.plan.skills)){
       const saved=rec?.synced||rec;
       if(!manual&&!between&&(!saved?.skills||p.skills.some(id=>!saved.skills.includes(id))||p.focus!==(saved.focus??saved.skill)||p.deity!==saved.deity))edited=true;
       const tools={storage:ds,mode:isRaidStage(n)?"raid":"clear",talentsRegistry:It,activeAdvancedTalents,lineage:ao,talentSelection:Mv,canRankTalent:ob,validateTalents:PE,flowSkills,skillRegistry:we};
-      check=prepareSkillPlan(tools,draft,p,manual||rec?.mode!==tools.mode?null:rec,manual);
+      const available=flowSkills(draft),valid=Array.isArray(p.skills)&&p.skills.length>0&&p.skills.length<=5&&new Set(p.skills).size===p.skills.length&&p.skills.every(id=>available.has(id))&&p.skills.includes(p.focus)&&p.skills.includes(p.deity)&&available.get(p.deity)?.deity&&[...available].every(([id,v])=>!v.starting||p.skills.includes(id));
+      // A legal player edit is the new baseline; only an explicitly locked
+      // incompatible plan blocks selection. Unlocked incompatible gear/skills
+      // may be repaired by the native job/weapon-aware legal selector.
+      if(!valid&&p.lockSkills===true)throw Error("已鎖定的技能與目前武器或專精不相容，請解除技能鎖定或修改技能。");
+      const currentRec=rec?.mode===tools.mode&&rec?.jobId===resolveLoadoutJobId(t)?rec:null;
+      const samePreset=valid&&currentRec&&p.focus===(currentRec.focus??currentRec.skill)&&p.deity===currentRec.deity&&Array.isArray(currentRec.skills)&&p.skills.length===currentRec.skills.length&&p.skills.every(id=>currentRec.skills.includes(id));
+      const repairRec=valid?(samePreset&&!manual?currentRec:null):(currentRec??{jobId:resolveLoadoutJobId(t),mode:tools.mode});
+      check=prepareSkillPlan(tools,draft,p,repairRec,manual);
     }
     const seals=syncCharacterSkillSeals(draft,p.skills,[p.focus,p.deity,flowTrace.meta.spec?.calibration?.top],flowTrace.meta.history,{});
     if(check?.n||seals.changed){
