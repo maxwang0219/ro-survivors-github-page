@@ -150,7 +150,7 @@ test("real integration uses existing settlement save and does not expand cloud p
   assert.match(nextStage,/使用目前實際配置作為新關卡基準/);
   assert.doesNotMatch(nextStage,/adjustTrainingSockets\(/);
   assert.match(main,/const localTrialHold=genericHold\|\|preservePlan/);
-  assert.doesNotMatch(profile,/ro\.device\.ai-learning/);
+  assert.doesNotMatch(profile,/ro\.device\.ai-(?:learning|recommendations)/);
   assert.doesNotMatch(local,/fetch\(|notifyCloudCheckpoint\(|saveCharacterWithStash\(/);
 });
 

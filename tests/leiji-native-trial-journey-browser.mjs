@@ -14,6 +14,7 @@ const protectedSlot=process.argv.includes("--protected-slot");
 const manualPick=process.argv.includes("--manual-pick");
 const manualSkills=process.argv.includes("--manual-skills");
 const lockSkills=process.argv.includes("--lock-skills");
+const npcFeedback=process.argv.includes("--npc-feedback");
 const realRaid=process.argv.includes("--real-battle");
 const realKind=process.argv.includes("--real-gear")?"equipment":process.argv.includes("--real-card")?"card":process.argv.includes("--real-gem")?"gem":null;
 const realBattle=realRaid||!!realKind;
@@ -54,6 +55,7 @@ window.__nativeTrialJourney={
    const native=flowSkills(st(this.id)),selected=${manualSkills}?row.skills.filter(id=>native.has(id)):row.skills.slice();
    if(${manualSkills})for(const id of ["endure","hp_recovery","advanced_concentration","auto_counter"])if(selected.length<5&&native.has(id)&&!selected.includes(id))selected.push(id);
    this.plan={stage:${JSON.stringify(realRaid?"abbey_03":"prontera")},${realRaid?"raidChoice:{raid:3,pace:5},":""}rounds:${realBattle?30:20},skills:selected,focus:row.focus,deity:row.deity,focusCap:30,strategy:"safe",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:${manualSkills},lockSkills:${lockSkills}};
+   if(${npcFeedback})ds.setItem("leiji.plan.v1."+this.id,JSON.stringify(this.plan));
    this.session={id:this.id,round:1,plan:structuredClone(this.plan),difficulty:{...An,pace:1}};
    this.initialStock=this.stock();
    $uP0Q=true;verifiedTrainingUser="isolated-owner";
@@ -89,6 +91,19 @@ window.__nativeTrialJourney={
    await Pc(true);await outfitStorage.flush();
    return this.status();
  },
+ async manualNpc(){
+   W?._m7Q?.button?.click();if(leijiAuthority.snapshot().mode!=="manual")throw Error("manual handoff failed");
+   const h=st(this.id),prior=structuredClone(h),ok=X5(prior,this.baseUid,"weapon");if(!ok)throw Error("manual native equip failed");
+   saveCharacterWithStash(prior,Pt());await outfitStorage.flush();
+   const archive=JSON.parse(localStorage.getItem("ro.device.ai-recommendations.v1")||"{}");
+   const key=localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]);
+   const {localLeijiRecommendation}=await import("../standalone-local-learning.js");
+   const row=localLeijiRecommendation(st(this.id),{account:key,mode:"clear",stage:"prontera",ruleset:flowWeaponRules.learningRuleset(),difficulty:0,teamConfig:localPartyConfigKey(readPref("squad."+this.id,null))},localStorage);
+   await os(this.id);if(ce?.world3d?.whenReady)await ce.world3d.whenReady();
+   return {archive:archive.rows?.length??0,matched:row?.matchedContext,weapon:st(this.id).equipped.weapon,better:this.betterUid,base:this.baseUid};
+ },
+ launchNpc(){const n=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!n)return false;n.onTalk();return !!document.querySelector(".lm-dialog[open]")},
+ manualMount(){return {weapon:st(this.id)?.equipped.weapon,stock:this.stock(),plan:JSON.parse(ds.getItem("leiji.plan.v1."+this.id)||"null"),auth:leijiAuthority.snapshot().mode}},
  stop(){W?._m7Q?.button?.click();return this.status()}
 };
 `;
@@ -169,6 +184,16 @@ try{
      s=await waitRound(n+1);assert.equal(s.weapon,setup.better);assert.equal(s.stockSame,true);
    }
    assert.equal(s.receipt,null);assert.equal(s.rollbackReserved,false);assert.equal(s.recommendations.length,1);assert.equal(s.recommendations[0].runs,10);assert.ok(s.recommendations[0].gear.some(g=>g[0]==="weapon"&&g[1]===setup.better));
+   if(npcFeedback){
+     const restored=await call("manualNpc");console.log("NPC MANUAL",JSON.stringify(restored));assert.equal(restored.archive,1);assert.equal(restored.matched,true);assert.equal(restored.weapon,restored.base);
+     await page.waitForFunction(()=>window.__nativeTrialJourney.launchNpc(),undefined,{timeout:60000,polling:500});
+     const primary=page.locator('.lm-dialog [data-act="apply-learned"][data-mode="clear"]');await primary.waitFor({timeout:20000});
+     const before=await call("manualMount");assert.equal(before.auth,"manual");
+     page.on("dialog",d=>d.accept());await primary.click();
+     await page.waitForFunction(()=>window.__nativeTrialJourney.manualMount().weapon==="better-native-weapon",undefined,{timeout:30000});
+     const applied=await call("manualMount");assert.deepEqual({...before.stock,equipped:applied.stock.equipped},applied.stock);assert.equal(applied.plan.focus,s.recommendations[0].focus);assert.equal(applied.auth,"manual");
+     console.log("PASS manual native NPC presents and applies confirmed exact gear without stock spending");
+   }
    console.log("PASS native accepted 5+5 confirmation and receipt-only finalize");
  }else{ const degraded=await call("settle",{dps:120,deaths:1});console.log("CANDIDATE DEATH",JSON.stringify(degraded));
  assert.equal(degraded.receipt?.samples,1);

@@ -44,3 +44,14 @@ test("flow plan replay and learning receipt recover idempotently if a local writ
  s.fail(key);assert.throws(()=>replaySettlementEffects(rows,s),/quota/);assert.equal(s.getItem(learning),"receipt");assert.equal(s.getItem(key),JSON.stringify(before));
  s.fail(null);replaySettlementEffects(rows,s);replaySettlementEffects(rows,s);assert.equal(s.getItem(key),JSON.stringify(after));
 });
+
+test("long-lived NPC recommendation and rolling proof commit together, retry without losing prior recommendations",()=>{
+ const s=store(),archive="ro.device.ai-recommendations.v1";
+ const initial=JSON.stringify({v:1,rows:[{hero:"existing"}]}),next=JSON.stringify({v:1,rows:[{hero:"existing"},{hero:"new"}]});
+ s.setItem(archive,initial);const draft=settlementEffects(s);draft.setItem(archive,next);draft.setItem(learning,"finalized");
+ const rows=draft.entries();assert.equal(s.getItem(archive),initial);
+ s.fail(learning);assert.throws(()=>replaySettlementEffects(rows,s),/quota/);assert.equal(s.getItem(archive),next);
+ s.fail(null);replaySettlementEffects(rows,s);assert.equal(s.getItem(learning),"finalized");assert.equal(s.getItem(archive),next);
+ const bad=settlementEffects(s);bad.setItem(archive,"x".repeat(512*1024+1));assert.throws(()=>bad.entries(),/Invalid/);
+ const unrelated=settlementEffects(s);unrelated.setItem(archive,next+" ");unrelated.setItem(artifact,"x");assert.throws(()=>unrelated.entries(),/Invalid/);
+});
