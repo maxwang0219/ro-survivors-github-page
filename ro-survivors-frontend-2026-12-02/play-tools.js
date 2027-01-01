@@ -1956,6 +1956,10 @@ export function planTeam(config,job,mode,options={}){
       }
     }
   }
+  // Keep a dedicated damage dealer when boss exposure itself is the risk.
+  // The individual kit may still become protective if that member actually falls.
+  if(raid&&signal==="danger"&&batch.length===5&&batch.every(r=>Number.isFinite(r.mvpSeconds)&&r.mvpSeconds>0)&&batch.reduce((n,r)=>n+r.mvpSeconds,0)/5>30)
+    priority=["heal","wall","cover","burst"];
   if(same&&!priority.length){
     tuneMembers(cfg,batch,mode,raid,"");
     return done("依個別倒地紀錄檢查配裝");
