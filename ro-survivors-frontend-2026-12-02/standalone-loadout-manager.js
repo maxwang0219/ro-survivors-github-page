@@ -185,7 +185,7 @@ function professorAbyssPriorChoice(key,stage,rec,plan){
 const sniperBowIds=new Set([1701,1702,1704,1707,1708,1710,1711,1718,1722,1724,1734]);
 const sniperBow=(ctx,id)=>sniperBowIds.has(id)&&(!ctx.itemsRegistry?.[id]?.wtype||ctx.itemsRegistry[id].wtype==="활");
 import { buildSignature, readPref, trainingLearningEnabled, scoreParty, squadPanel, planTeam, kitModes, displayFlowLabel,raidRecord,raidReason } from "./play-tools.js";
-import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision,localGemEvidence,localGemTrial,recordGemDecision,LOCAL_LEARNING_KEY} from "./standalone-local-learning.js";
+import {beginLocalLearning,settleLocalLearning,holdLocalTrial,localLearningSummary,setLocalTrialEnabled,localPartyConfigKey,hasLocalPending,localAcceptedCard,abbeyRangeGemProfile,localRangeGemEvidence,localRangeGemTrial,recordRangeGemDecision,localGemEvidence,localGemTrial,recordGemDecision,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY} from "./standalone-local-learning.js";
 export function holdLocalFlowTrial(hero,session,stage,diff,ruleset=""){
   if(!trainingLearningEnabled()&&!hasLocalPending(hero.id))return false;
   return holdLocalTrial(hero,session,stage,diff,undefined,localPartyConfigKey(readPref("squad."+hero.id,null)),ruleset);
@@ -4111,7 +4111,7 @@ function renderLocalLearning(host,id,node){
   const box=node(host,"details");
   box.dataset.localLearning="";
   box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #467697;border-radius:9px;padding:10px;margin:7px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere";
-  node(box,"summary","本機 AI 自我學習 · 不上傳雲端").style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";
+  node(box,"summary","本機 AI 自我學習 · 原始戰報不上傳雲端").style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";
   const content=node(box,"section");content.style.cssText="display:grid;gap:8px;margin-top:8px";
   function show(){
     content.replaceChildren();
@@ -5617,6 +5617,35 @@ function applyCustomLoadoutInner(ctx, jobEntry, preset, target) {
   };
 }
 
+// Reuse only the exact previously proven kit, never substitute a different roll
+// or mint stock. A player edit remains the current baseline unless they click
+// the explicit learned-kit action.
+export function learnedLeijiOutfit(ctx,hero,row){
+  try{
+    if(!hero||row.hero!==hero.id||hero.level!==row.level||hero.jobLevel!==row.jobLevel||!ctx.equipItem||!ctx.validateTalents||!ctx.flowSkills)return null;
+    const draft=structuredClone(hero),map=new Map(draft.inventory.map(i=>[i.uid,i])),expected=Object.fromEntries(row.gear.map(g=>[g.slot,g.uid]));
+    if(!expected.weapon||new Set(Object.values(expected)).size!==row.gear.length||row.gear.some(g=>!SLOTS.includes(g.slot)))return null;
+    const blocked=ctx.bagBlocked?.(hero)??new Set(),protectedItem=i=>i&&(i.safe||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.owner&&i.owner!==hero.id||blocked.has(i.uid));
+    for(const [slot,uid] of Object.entries(hero.equipped??{}))if(uid&&expected[slot]!==uid&&protectedItem(map.get(uid)))return null;
+    draft.equipped={};draft.stats={...row.stats};draft.talents={...row.talents};
+    if(row.spec===undefined)delete draft.spec;else draft.spec=row.spec;
+    if(row.secondarySpec===undefined)delete draft.secondarySpec;else draft.secondarySpec=row.secondarySpec;
+    if(row.pet){if(!ctx.readPets?.()?.pets?.[row.pet])return null;draft.pet=row.pet}else if(draft.pet)delete draft.pet;
+    if(!validStats(ctx.statRules,draft.level,draft.stats))return null;
+    const affixes=i=>(i.affixes??[]).map(x=>[x.stat,x.skill??null,x.value]);
+    for(const slot of SLOTS){
+      const g=row.gear.find(x=>x.slot===slot);if(!g)continue;
+      const item=map.get(g.uid);
+      if(!item||item.itemId!==g.itemId||item.tier!==g.tier||item.quality!==g.quality||item.refine!==g.refine||JSON.stringify(affixes(item))!==JSON.stringify(affixes(g))||JSON.stringify(item.cards??[])!==JSON.stringify(g.cards)||JSON.stringify(item.jewels??[])!==JSON.stringify(g.jewels)||ctx.unequipHolder?.(hero,item.uid)||hero.equipped?.[slot]!==item.uid&&protectedItem(item))return null;
+      if(!trySlot(ctx,draft,draft.equipped,slot,[item]))return null;
+    }
+    if(Object.keys(draft.equipped).length!==row.gear.length)return null;
+    const selected=[draft.spec,draft.secondarySpec].filter(Number.isInteger),legal=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,selected));
+    if(talentSignature(legal)!==talentSignature(draft.talents))return null;
+    const skills=ctx.flowSkills(draft);if(!(skills instanceof Map)||!row.skills.every(k=>skills.has(k))||!skills.get(row.deity)?.deity||[...skills].some(([k,v])=>v.starting&&!row.skills.includes(k)))return null;
+    return exactGemBuild(draft,row.focus,row.deity)===row.build?draft:null;
+  }catch{return null}
+}
 export function captureCustomLoadout(target, name, storage = globalThis.localStorage) {
   const equipped = {};
   const cards = {};
@@ -6110,7 +6139,7 @@ function trainingEvidence(hero,jobId,mode){
   const alternatives=[...groups.entries()].filter(([build,group])=>build!==signature&&group.length>=5)
     .sort((a,b)=>rate(b[1])-rate(a[1])||(avgRevives(a[1])??Infinity)-(avgRevives(b[1])??Infinity)||average(b[1])-average(a[1]));
   if(!rows.length)return all.length<5
-    ? "相同配裝尚無實戰樣本；完成此流派的關卡後會累積本機資料並隨雲端存檔同步。"
+    ? "相同配裝尚無實戰樣本；戰報累積於本機，已確認配裝結論才可跨裝置同步。"
     : `目前配裝尚無同條件樣本；至少累積 5 場才會比較，不會混用不同關卡、距離或隊伍資料。`;
   const sampleRows=latest?rows.filter(row=>contextKey(row)===contextKey(latest)):rows;
   const wins=sampleRows.reduce((n,row)=>n+Number(!!row.win),0);
@@ -6146,6 +6175,7 @@ function trainingEvidence(hero,jobId,mode){
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
+  globalThis.window?.dispatchEvent?.(new Event("ro-leiji-npc-opened"));
   const scan=indexCardUpdates(ctx.cardsRegistry||{});
   ctx={...ctx,cardSelections:{},pendingWeapons:{},raidCustom:{},skillChoices:{},extraChoices:{}};
   const raids=ctx.floorRaids||[];
@@ -6169,6 +6199,29 @@ export function openLoadoutManager(ctx) {
     }
   }catch{}
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
+  const recommendationFor=(target,mode)=>{
+    let p;try{p=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
+    const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;
+    const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
+    const difficulty=mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
+    const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
+    const q={account:ctx.learningAccount,mode,stage,ruleset:ctx.learningRuleset,difficulty,teamConfig};
+    // Other flows remain visible when the last LeiJi plan refers to a different stage.
+    return localLeijiRecommendation(target,q,globalThis.localStorage)??localLeijiRecommendation(target,{...q,stage:null,difficulty:null},globalThis.localStorage);
+  };
+  const recommendationPanel=(row,target)=>{
+    if(!row)return "";
+    let plan;try{plan=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
+    const current=row.matchedContext&&sameSkills(plan,row)&&exactGemBuild(target,row.focus,row.deity)===row.build;
+    const names=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
+    return '<div class="lm-meta" style="border:1px solid #4ade80;border-radius:8px;padding:8px"><b style="color:#86efac">'+(row.matchedContext?"雷基實戰優先推薦":row.staleReason==="ruleset"?"雷基歷史驗證（上游版本已更新，需重新驗證）":row.staleReason==="age"?"雷基歷史驗證（已超過七天，需重新驗證）":"雷基歷史驗證（不同或未確認難度／隊伍）")+' · '+esc(ctx.stageCatalog?.[row.stage]?.name||row.stage)+'</b><div>'+
+      (current?'目前已穿戴此驗證配置':'保留目前設定，不會自動覆蓋；可交雷基重新驗證')+
+      '</div><div>專注 '+esc(names(row.focus))+' · 神祈 '+esc(names(row.deity))+' · '+row.confirmed.runs+' 場確認，'+row.confirmed.wins+' 場通關，死亡 '+row.confirmed.deaths+'</div>'+
+      '<details><summary>實戰驗證裝備、技能、卡片、寶石與天賦</summary><p>'+esc(row.skills.map(names).join("、"))+'</p><p>'+esc(Object.entries(row.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" / "))+'</p>'+
+      row.gear.map(g=>'<p>'+esc((SLOT_LABELS[g.slot]||g.slot)+"：+"+(g.refine||0)+" "+(ctx.gearName?.(g.itemId)||g.itemId)+" · "+g.cards.filter(Boolean).map(id=>ctx.cardName?.(id)||id).join("、")+" · "+g.jewels.filter(Boolean).map(id=>ctx.jewelName?.(id)||id).join("、"))+'</p>').join("")+
+      '<p>'+esc(Object.entries(row.talents).map(([id,n])=>id+" "+n).join("、"))+'</p><p>驗證時隊伍：'+esc(row.team.map(m=>m.job+"/"+m.role+"/"+(m.kit||"")).join("、")||"單人")+'</p></details>'+
+      '<small>原始預設僅供手動選用，未經相同實戰條件驗證的配置不會自動取代此結果。</small></div>';
+  };
   const raidSelector=()=>raids.length?'<label class="lm-meta">大型遠征關卡<select data-raid-stage style="width:100%;font-size:16px;padding:8px;color:#132643;background:white"><option value="">自動 · 保留雷基關卡</option>'+raids.map(r=>'<option value="'+esc(r.id)+'" '+(ctx.raidStage===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join("")+'</select></label>':"";
   function handSelector(choice,dual){
     return '<label class="lm-meta">特殊副本武器<select data-raid-weapon style="display:block;width:100%;min-height:44px;font-size:16px;padding:8px;color:#132643;background:white">'+
@@ -6474,12 +6527,15 @@ export function openLoadoutManager(ctx) {
         const petChoices = [...petGuide.pets.map(pet=>petButton(pet)),...petGuide.budgetPets.map(pet=>petButton(pet,true))].join("")
           || `<span class="lm-badge">無法比對持有狀態，請查看攻略並於角色寵物頁手動切換</span>`;
         const learned=job.id===activeJobId?trainingEvidence(target,job.id,mode):"";
+        const verified=job.id===activeJobId?recommendationFor(target,mode):null;
         return `
           <div class="lm-card${isEquipped ? " equipped" : ""}">
             ${m.calibration?.samples?'<div class="lm-meta">依同條件 '+m.calibration.samples+' 場校準 · 傷害接近時參考技能倍率</div>':""}
             ${mode==="clear"&&target?supplyHistory(ctx,target):""}
             <h4><span>${esc(mode==="raid"&&raids.length?"特殊副本推圖流":m.label)}</span>${isEquipped ? '<span class="lm-eq-tag">目前裝備中</span>' : ""}</h4>
             <div class="lm-meta"><b>專精：</b>${esc(hands!=null?raidBuildText(hands===1):raidInfo || m.spec || "標準雙專精")}</div>
+            ${verified?recommendationPanel(verified,target):""}
+            ${verified?'<div class="lm-meta"><b>原始預設（手動備用）</b></div>':""}
             ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
             <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
             <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
@@ -6512,7 +6568,8 @@ export function openLoadoutManager(ctx) {
             ${learned?`<div class="lm-meta"><b>實戰校準：</b>${esc(learned)}</div>`:""}
             <div class="lm-actions">${petChoices}</div>
             <div class="lm-actions">
-              <button type="button" class="lm-btn primary" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>一鍵套用</button>
+              ${verified?.matchedContext?`<button type="button" class="lm-btn primary" data-act="apply-learned" data-job="${job.id}" data-mode="${mode}">沿用雷基實戰配置</button>`:""}
+              <button type="button" class="lm-btn ${verified?.matchedContext?"":"primary"}" data-act="apply-builtin" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>${verified?"手動套用原始預設":"一鍵套用"}</button>
               <button type="button" class="lm-btn" data-act="talents-only" data-job="${job.id}" data-mode="${mode}" ${target ? "" : "disabled"}>只補天賦</button>
             </div>
           </div>
@@ -6691,6 +6748,27 @@ export function openLoadoutManager(ctx) {
     }
 
     try {
+      if(act==="apply-learned"){
+        const row=recommendationFor(target,btn.dataset.mode);if(!row?.matchedContext)throw Error("沒有目前版本、關卡、難度及隊伍相符的實戰確認紀錄。");
+        if(!dialog.querySelector("#lm-sync-leiji").checked)throw Error("要沿用完整雷基實戰方案，請勾選同步雷基。");
+        ctx.refreshInventory?.(target);
+        if(!learnedLeijiOutfit(ctx,target,row))throw Error("已驗證的完整機體已變更，保留你的目前設定，請交雷基重新驗證。");
+        if(!confirm("沿用雷基已驗證的完整配裝與技能？只使用原有完整裝備，不發放、不製作、不消耗材料。"))return;
+        const prior=captureCustomLoadout(target,"上次穿戴",ctx.storage);prior.job=job.id;prior.beforeStats={...target.stats};
+        const learnedResult=await withLoadoutDraft(ctx,target,(safe,draft)=>{
+          const next=learnedLeijiOutfit(safe,draft,row);if(!next)throw Error("原配置已變更，取消套用。");
+          const account=safe.readAccount();
+          safe.saveCharacterWithStash(next,account);
+          const key="leiji.loadout.v1."+draft.id,plan=JSON.parse(safe.storage.getItem("leiji.plan.v1."+draft.id)||"{}");
+          const prefs={skills:row.skills.slice(),slots5:row.skills.map(id=>ctx.skillName?.(id)||SKILL_ZH[id]||id),focus:row.focus,deity:row.deity,strategy:plan.strategy||"boss",raidStage:row.stage};
+          safe.storage.setItem(key,JSON.stringify({jobId:job.id,mode:row.mode,raidStage:row.stage,label:"雷基實戰驗證配置",manualPick:false,skill:row.focus,gearSkill:row.focus,deity:row.deity,skills:row.skills,slots5:prefs.slots5,at:Date.now()}));
+          syncTraining(safe.storage,draft.id,prefs,null);
+          safe.refreshAvatar?.(draft.id);return {};
+        });
+        previousGear.set(target.id,prior);setActiveLoadoutKey(target,row.mode);
+        if(learnedResult?.syncFailed){showStatus("穿戴已更新，但雷基偏好未同步。請檢查裝置空間。",true);render();return}
+        showStatus("已沿用雷基實戰驗證配置，未消耗材料。");render();return;
+      }
       if (act === "talents-only") {
         const copy=structuredClone(target);
         const hands=job.id==="assassin_cross"&&btn.dataset.mode==="raid"?pickRaid(target,ctx.cardSelections?.["assassin_cross/raid"],ctx):null;
@@ -6856,6 +6934,9 @@ export function openLoadoutManager(ctx) {
 
   dialog.querySelector("#lm-filter").addEventListener("input",event=>{searchTerm=event.target.value;render();const field=dialog.querySelector("#lm-filter");field.focus();field.setSelectionRange(searchTerm.length,searchTerm.length)});
   dialog.querySelector("#lm-sync-leiji").addEventListener("change",event=>{dialog.querySelector("#lm-sync-state").textContent=event.target.checked?"開啟":"關閉"});
+  const refreshAdvice=()=>{if(dialog.open){const top=dialog.scrollTop;render();dialog.scrollTop=top;showStatus("已更新跨裝置雷基實戰建議。");}};
+  globalThis.window?.addEventListener?.("ro-leiji-advice-synced",refreshAdvice);
+  dialog.addEventListener("close",()=>globalThis.window?.removeEventListener?.("ro-leiji-advice-synced",refreshAdvice),{once:true});
   render();
   dialog.showModal();
 }
@@ -7467,10 +7548,17 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       if(selected.length>=5)break;if(!selected.includes(id))selected.push(id);
     }
     if(!waveSkillLimit(selected)){yield report(focus,"native-five-slot-limit");continue}
-    const next={...plan,skills:selected,focus,deity:focus,mode};
+    // A manually selected kit is an immutable skill treatment, not a ban on
+    // repairing its talent tree or optimizing its attributes.
+    if(locks.flow){
+      if(!waveSkillLimit(plan.skills??[])||!plan.skills.includes(plan.focus)||!plan.skills.includes(plan.deity)||!active.get(plan.deity)?.deity||plan.skills.some(id=>!compatible(id))||mandatory.some(id=>!plan.skills.includes(id))){yield report(focus,"manual-plan-unverified");continue}
+      selected.splice(0,selected.length,...plan.skills);
+    }
+    const deity=locks.flow?plan.deity:focus;
+    const next={...plan,skills:selected,focus,deity,mode};
     const {inventory,cards,...character}=hero;
     const draft={...structuredClone(character),inventory:slotDefs.map(x=>structuredClone(x.item)),cards:{...cards},talents:{...hero.talents}};
-    const base={...job.modes[mode],skill:focus,deity:focus,skillIds:selected.slice(),verifiedAttributes:null,verifiedAttributes70:null,verifiedTalents:null,verifiedGear:null,verifiedDefault:false,verifiedVitFloor:null};
+    const base={...job.modes[mode],skill:focus,deity,skillIds:selected.slice(),verifiedAttributes:null,verifiedAttributes70:null,verifiedTalents:null,verifiedGear:null,verifiedDefault:false,verifiedVitFloor:null};
     const spec=waveAttributes(ctx,jobId,mode,base);
     try{
       if(locks.talents===true){
@@ -7489,7 +7577,8 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       const native=ctx.flowSkills(draft),valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
       if(talentSignature(valid)!==talentSignature(draft.talents)||selected.some(id=>!native.has(id))||!native.get(focus)?.deity)throw Error("native-tree-or-skills");
       if(attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("right-attack-path");
-      if(ctx.statRules&&ctx.stats){
+      if(locks.flow){draft.stats={...hero.stats};}
+      else if(ctx.statRules&&ctx.stats){
         const stats=planDynamicStats(ctx,draft,{...job,modes:{...job.modes,[mode]:spec}},mode,locks.stats??{});
         draft.stats=stats.result.stats;
       }else {yield report(focus,"native-attribute-model-unavailable",{skills:selected,talents:draft.talents});continue}
@@ -7502,8 +7591,8 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
         }
       }
       const model=equipmentFocusValue(ctx,ctx.stats(draft),spec,mode,scoringProfile(mode,activeParty(draft,mode,ctx),ctx.waveHistory),jobId);
-      const unchanged=focus===plan.focus&&focus===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats);
-      yield {focus,mode,skills:selected,deity:focus,stats:draft.stats,talents:draft.talents,primary:spec.primaryStats,secondary:spec.secondaryStats,
+      const unchanged=focus===plan.focus&&deity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats);
+      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,primary:spec.primaryStats,secondary:spec.secondaryStats,
         ready:!unmatched.length&&!!model,reason:unmatched.length?"owned-kit-rebuild-required":model?null:"native-model-unavailable",unmatched:[...new Set(unmatched)],unchanged,model,
         proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
     }catch(error){yield report(focus,"native-complete-flow-unverified",{skills:selected});}

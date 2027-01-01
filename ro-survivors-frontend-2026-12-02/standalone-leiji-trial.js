@@ -19,14 +19,15 @@ const validRef=x=>obj(x)&&safeRef(x)&&bytes(x)<=4096;
 export function validLeijiSnapshot(s){
   return obj(s)&&hash(s.account)&&id(s.hero)&&hash(s.build)&&hash(s.context)&&hash(s.common)&&hash(s.anchor)&&
     str(s.generation)&&str(s.ruleset)&&str(s.stage)&&modes.has(s.mode)&&(s.mode!=="boss"||str(s.bossKey))&&
-    typeof s.manualOverride==="boolean"&&typeof s.locked==="boolean";
+    typeof s.manualOverride==="boolean"&&typeof s.locked==="boolean"&&(s.flowLocked===undefined||typeof s.flowLocked==="boolean");
 }
 const encounterKeys=["account","hero","common","mode","stage","ruleset","bossKey","generation"];
-const snapKeys=[...encounterKeys,"build","context","anchor","locked","manualOverride"];
+const snapKeys=[...encounterKeys,"build","context","anchor","locked","manualOverride","flowLocked"];
 const copySnap=s=>Object.fromEntries(snapKeys.filter(k=>s[k]!==undefined).map(k=>[k,s[k]]));
 export const sameLeijiEncounter=(a,b)=>validLeijiSnapshot(a)&&validLeijiSnapshot(b)&&encounterKeys.every(k=>a[k]===b[k]);
-export const sameLeijiSnapshot=(a,b)=>sameLeijiEncounter(a,b)&&["build","context","anchor","locked","manualOverride"].every(k=>a[k]===b[k]);
+export const sameLeijiSnapshot=(a,b)=>sameLeijiEncounter(a,b)&&["build","context","anchor","locked","manualOverride"].every(k=>a[k]===b[k])&&!!a.flowLocked===!!b.flowLocked;
 const safeSnapshot=s=>s.locked===false&&s.manualOverride===false;
+const allowedFlow=(before,after,type)=>!!before.flowLocked===!!after.flowLocked&&(!before.flowLocked||type!=="flow"||before.context===after.context);
 function context(s){return {context:s.common,ruleset:s.ruleset,mode:s.mode,stage:s.stage,bossKey:s.bossKey,build:s.build}}
 function group(s,samples=[]){return {...context(s),provenance:"native-exact",invalid:false,samples}}
 function nativeGroup(g,s){
@@ -45,7 +46,7 @@ function validReceiptSample(r){
 }
 export function validLeijiTrialReceipt(t){
   try{return obj(t)&&hash(t.token)&&str(t.candidateId)&&types.has(t.type)&&["trial","accepted","invalid"].includes(t.status)&&
-    validLeijiSnapshot(t.before)&&validLeijiSnapshot(t.after)&&sameLeijiEncounter(t.before,t.after)&&safeSnapshot(t.before)&&safeSnapshot(t.after)&&t.before.build!==t.after.build&&
+    validLeijiSnapshot(t.before)&&validLeijiSnapshot(t.after)&&sameLeijiEncounter(t.before,t.after)&&safeSnapshot(t.before)&&safeSnapshot(t.after)&&allowedFlow(t.before,t.after,t.type)&&t.before.build!==t.after.build&&
     validRef(t.restoreRef)&&Number.isFinite(t.startedAt)&&t.startedAt>0&&
     Array.isArray(t.baseline)&&t.baseline.length===LEIJI_BRAIN_MIN_RUNS&&t.baseline.every(r=>validReceiptSample(r)&&r.trial==null)&&
     Array.isArray(t.samples)&&t.samples.length<=LEIJI_BRAIN_MIN_RUNS&&t.samples.every(r=>validReceiptSample(r)&&r.trial===t.token)&&
@@ -56,7 +57,7 @@ export function validLeijiTrialReceipt(t){
 }
 export function prepareLeijiTrialReceipt({proposal,before,after,baseline,restoreRef,permission,token,now=Date.now()}={}){
   if(!validLeijiSnapshot(before)||!validLeijiSnapshot(after)||!sameLeijiEncounter(before,after)||!safeSnapshot(before)||!safeSnapshot(after)||
-    before.build===after.build||!hash(token)||!validRef(restoreRef)||!nativeGroup(baseline,before)||
+    before.build===after.build||!allowedFlow(before,after,proposal?.type)||!hash(token)||!validRef(restoreRef)||!nativeGroup(baseline,before)||
     proposal?.beforeBuild!==before.build||proposal?.afterBuild!==after.build)return null;
   const base=baseline.samples.slice(-LEIJI_BRAIN_MIN_RUNS).map(compact);
   if(base.length!==LEIJI_BRAIN_MIN_RUNS||!base.every(validReceiptSample))return null;
@@ -94,7 +95,7 @@ export function recordLeijiTrialProof(t,{token,begun,observed,build,nativeContex
 export function compareLeijiTrialReceipt(t,current){
   const hold=reason=>({action:"hold",reason});
   if(!validLeijiTrialReceipt(t)||!validLeijiSnapshot(current)||current.account!==t.after.account||current.hero!==t.after.hero)return hold("receipt-or-scope-unverified");
-  if(current.manualOverride||current.locked||current.generation!==t.after.generation||current.anchor!==t.after.anchor||current.build!==t.after.build)
+  if(current.manualOverride||current.locked||!!current.flowLocked!==!!t.after.flowLocked||current.generation!==t.after.generation||current.anchor!==t.after.anchor||current.build!==t.after.build)
     return {action:"release",reason:"manual-or-mounted-anchor-changed"};
   if(!sameLeijiEncounter(current,t.after)||current.context!==t.after.context)return {action:"rollback",reason:"context-drift"};
   if(t.status==="invalid")return {action:"rollback",reason:"candidate-invalid"};

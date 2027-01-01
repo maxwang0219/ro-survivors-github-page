@@ -145,9 +145,12 @@ test("real integration uses existing settlement save and does not expand cloud p
   assert.match(main,/await outfitStorage\.drainSettlementEffects/);
   assert.match(main,/const learn=!e&&fixed&&game\.wbRun\?\.localMvp[\s\S]*?settleLocalMvpLearning[\s\S]*?!e&&W\._m7Q/);
   assert.match(main,/!e&&isStandaloneGame\(\)&&!en\(\)&&!W\.serverDrops&&W\._m7Q/);
-  assert.match(main,/between && trialTask\?\.stageChanged && !localTrialHold/);
+  assert.match(main,/between&&trialTask\?\.stageChanged&&isStandaloneGame\(\)/);
+  const nextStage=main.slice(main.indexOf("if(between&&trialTask?.stageChanged&&isStandaloneGame()"),main.indexOf("if((!bagChecked||traceError)"));
+  assert.match(nextStage,/使用目前實際配置作為新關卡基準/);
+  assert.doesNotMatch(nextStage,/adjustTrainingSockets\(/);
   assert.match(main,/const localTrialHold=genericHold\|\|preservePlan/);
-  assert.doesNotMatch(profile,/ro\.device\.ai-learning/);
+  assert.doesNotMatch(profile,/ro\.device\.ai-(?:learning|recommendations)/);
   assert.doesNotMatch(local,/fetch\(|notifyCloudCheckpoint\(|saveCharacterWithStash\(/);
 });
 
