@@ -849,6 +849,10 @@ export function localLearningEvidence(id,storage){
     samples:g.samples.map(({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,trial,nativeExact,protectedEvidence,accountScope,commonScope,elapsed,loot,lootUnit,shieldSeen})=>({at,win,time,dps,kills,deaths,revives,shield,allyDown,top,bossDamage,squadDamage,unattributed,nativeExact,protectedEvidence:protectedEvidence===true,scopeVerified:hash16(accountScope)&&hash16(commonScope),elapsed,loot,lootUnit,shieldSeen,trialGroup:trialLabel(trial)}))
   }));
   const t=d.gemTrials[id],gemTrial=t?{mode:t.mode,stage:t.stage,slot:t.slot,index:t.index,base:t.base,key:t.key,status:t.status,startedAt:t.startedAt,acceptedAt:t.acceptedAt,contextHash:t.context,candidateBuildHash:t.build,focus:t.focus,deity:t.deity,defensiveBenefit:t.defensiveBenefit,trialGroup:trialLabel(t.token)}:null;
-  return {gemEvidenceVersion:2,gemGroups,gemTrial,groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),
+  // Diagnostic exports remain read-only and device-local, and deliberately
+  // omit account IDs, native run tokens, inventory UIDs and restoration refs.
+  const active=d.autonomousTrials[id],autonomousTrial=active?{type:active.type,status:active.status,mode:active.after.mode,stage:active.after.stage,startedAt:active.startedAt,acceptedAt:active.acceptedAt??null,baselineCount:active.baseline.length,sampleCount:active.samples.length,confirmationCount:active.confirmations?.length??0,trialGroup:trialLabel(active.token)}:null;
+  const autonomousHistory=(d.autonomousHistory??[]).filter(r=>r.hero===id).map(({outcome,reason,at})=>({outcome,reason,at}));
+  return {gemEvidenceVersion:2,gemGroups,gemTrial,autonomousTrial,autonomousHistory,groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),
     results:d.results.filter(r=>r.id===id).map(({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at})=>({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at}))};
 }
