@@ -2,6 +2,7 @@ import {archive,archivePair,monitor,inspectProgress,compareProgress} from "./loc
 import {createClient} from "./vendor/cloud-supabase.js";
 import {cloudConfig as privateCloud} from "./cloud-config.js";
 import {direction, fingerprint, progress, regression, checkedCloud, encodeCloud} from "./cloud-state.js";
+import {createLeijiAdviceSync} from "./standalone-leiji-advice-sync.js";
 
 const deviceType = () => /iPad/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1)
   ? "iPad" : /iPhone/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "電腦";
@@ -116,6 +117,37 @@ export async function installCloud(config, game, makeClient = createClient) {
     flowType: "pkce", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true,
   }});
   const peers=monitor(client);
+  // Only this separately enabled, authenticated RPC may move NPC conclusions.
+  // A missing endpoint, offline device or quota issue never blocks the game save.
+  let adviceTimer=null;
+  const adviceScope=()=>config.npcAdviceSync===true&&game.adviceScope&&ownerVerified&&verifiedId?game.adviceScope(verifiedId):null;
+  const advice=createLeijiAdviceSync({
+    scope:adviceScope,
+    active:()=>config.npcAdviceSync===true&&ownerVerified&&!!verifiedId&&navigator.onLine&&!document.hidden,
+    request:async args=>{
+      const who=verifiedId,user=await session();
+      if(!ownerVerified||verifiedId!==who||user?.id!==who)throw Error("Owner changed");
+      const {data,error}=await client.rpc("ro_npc_advice_sync",{player_id:who,...args});if(error)throw error;return data;
+    }
+  });
+  const queueAdvice=(immediate=false)=>{
+    if(config.npcAdviceSync!==true)return;
+    clearTimeout(adviceTimer);adviceTimer=setTimeout(async()=>{
+      const outcome=await advice.sync({force:immediate});
+      if(outcome.status==="ok"&&outcome.received>0)window.dispatchEvent(new Event("ro-leiji-advice-synced"));
+    },immediate?0:30000);
+  };
+  if(config.npcAdviceSync===true){
+    watchCloudOwner(ok=>{if(ok)queueAdvice(true)});
+    window.addEventListener("ro-leiji-advice-confirmed",()=>queueAdvice());
+    window.addEventListener("ro-leiji-npc-opened",()=>queueAdvice());
+    window.addEventListener("ro-prefs-applied",()=>queueAdvice(true));
+    window.addEventListener("online",()=>queueAdvice());
+    window.addEventListener("pageshow",()=>queueAdvice());
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueAdvice()});
+    setInterval(()=>queueAdvice(),300000);
+  }
+
   const key = "ro.cloud.v1." + config.url;
   const trigger = document.createElement("button");
   trigger.setAttribute("aria-live", "polite");

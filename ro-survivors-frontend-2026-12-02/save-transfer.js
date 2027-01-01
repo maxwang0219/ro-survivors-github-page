@@ -8,6 +8,7 @@ import {saveHistory} from "./save-history.js";
 import {officialExport} from "./official-export.js";
 import {encodeLocal, decodeLocal} from "./tower-storage.js";
 import {guestPrefix, savePrefix, writeSaveJSON} from "./save-slots.js";
+import {localLeijiHash} from "./standalone-local-learning.js";
 import {isProgressKey, mailKey, validMailState, progressStorage, progressSaved} from "./save-storage.js";
 
 import {installCloudSave} from "./cloud-save.js";
@@ -388,6 +389,13 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       actions, openPanel, isSelecting, checkedSave, backupIssue,
       ensureSaved:progressSaved,
       officialFile,
+      adviceScope(owner){
+        try{
+          const prefix=savePrefix(),raw=progressStorage.getItem(prefix+charactersKey);
+          const roster=JSON.parse(decodeLocal(charactersKey,raw)||"[]");
+          return {account:localLeijiHash(["account-v1",owner,[prefix+accountKey,prefix+charactersKey]]),heroes:Array.isArray(roster)?roster.map(c=>c.id).filter(Boolean):[]};
+        }catch{return null}
+      },
       stamp: () => [...readProgress(progressStorage), ...Object.keys(localStorage).filter(isProfileKey)
         .map(key => [key, localStorage.getItem(key)])].sort(([a],[b])=>a.localeCompare(b)),
       read: recovery => runPreferences(withProfile(checkedSave(JSON.stringify(makeSave(readProgress(progressStorage)))),localStorage,recovery)),

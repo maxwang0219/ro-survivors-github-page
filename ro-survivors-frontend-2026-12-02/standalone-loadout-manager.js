@@ -4111,7 +4111,7 @@ function renderLocalLearning(host,id,node){
   const box=node(host,"details");
   box.dataset.localLearning="";
   box.style.cssText="color:#d6e7ff;background:#101e35;border:1px solid #467697;border-radius:9px;padding:10px;margin:7px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere";
-  node(box,"summary","本機 AI 自我學習 · 不上傳雲端").style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";
+  node(box,"summary","本機 AI 自我學習 · 原始戰報不上傳雲端").style.cssText="color:#91e8ff;font-weight:700;cursor:pointer";
   const content=node(box,"section");content.style.cssText="display:grid;gap:8px;margin-top:8px";
   function show(){
     content.replaceChildren();
@@ -6139,7 +6139,7 @@ function trainingEvidence(hero,jobId,mode){
   const alternatives=[...groups.entries()].filter(([build,group])=>build!==signature&&group.length>=5)
     .sort((a,b)=>rate(b[1])-rate(a[1])||(avgRevives(a[1])??Infinity)-(avgRevives(b[1])??Infinity)||average(b[1])-average(a[1]));
   if(!rows.length)return all.length<5
-    ? "相同配裝尚無實戰樣本；完成此流派的關卡後會累積本機資料並隨雲端存檔同步。"
+    ? "相同配裝尚無實戰樣本；戰報累積於本機，已確認配裝結論才可跨裝置同步。"
     : `目前配裝尚無同條件樣本；至少累積 5 場才會比較，不會混用不同關卡、距離或隊伍資料。`;
   const sampleRows=latest?rows.filter(row=>contextKey(row)===contextKey(latest)):rows;
   const wins=sampleRows.reduce((n,row)=>n+Number(!!row.win),0);
@@ -6175,6 +6175,7 @@ function trainingEvidence(hero,jobId,mode){
 globalThis.window?.addEventListener?.("ro-prefs-applied",()=>{previousGear.clear();previousPets.clear()});
 globalThis.window?.addEventListener?.("ro-local-save-imported",()=>{previousGear.clear();previousPets.clear()});
 export function openLoadoutManager(ctx) {
+  globalThis.window?.dispatchEvent?.(new Event("ro-leiji-npc-opened"));
   const scan=indexCardUpdates(ctx.cardsRegistry||{});
   ctx={...ctx,cardSelections:{},pendingWeapons:{},raidCustom:{},skillChoices:{},extraChoices:{}};
   const raids=ctx.floorRaids||[];
@@ -6200,18 +6201,20 @@ export function openLoadoutManager(ctx) {
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
   const recommendationFor=(target,mode)=>{
     let p;try{p=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
-    const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;if(!stage)return null;
+    const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;
     const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
     const difficulty=mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
     const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
-    return localLeijiRecommendation(target,{account:ctx.learningAccount,mode,stage,ruleset:ctx.learningRuleset,difficulty,teamConfig},globalThis.localStorage);
+    const q={account:ctx.learningAccount,mode,stage,ruleset:ctx.learningRuleset,difficulty,teamConfig};
+    // Other flows remain visible when the last LeiJi plan refers to a different stage.
+    return localLeijiRecommendation(target,q,globalThis.localStorage)??localLeijiRecommendation(target,{...q,stage:null,difficulty:null},globalThis.localStorage);
   };
   const recommendationPanel=(row,target)=>{
     if(!row)return "";
     let plan;try{plan=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
     const current=row.matchedContext&&sameSkills(plan,row)&&exactGemBuild(target,row.focus,row.deity)===row.build;
     const names=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
-    return '<div class="lm-meta" style="border:1px solid #4ade80;border-radius:8px;padding:8px"><b style="color:#86efac">'+(row.matchedContext?"雷基實戰優先推薦":"雷基歷史驗證（不同或未確認難度／隊伍）")+' · '+esc(ctx.stageCatalog?.[row.stage]?.name||row.stage)+'</b><div>'+
+    return '<div class="lm-meta" style="border:1px solid #4ade80;border-radius:8px;padding:8px"><b style="color:#86efac">'+(row.matchedContext?"雷基實戰優先推薦":row.staleReason==="ruleset"?"雷基歷史驗證（上游版本已更新，需重新驗證）":row.staleReason==="age"?"雷基歷史驗證（已超過七天，需重新驗證）":"雷基歷史驗證（不同或未確認難度／隊伍）")+' · '+esc(ctx.stageCatalog?.[row.stage]?.name||row.stage)+'</b><div>'+
       (current?'目前已穿戴此驗證配置':'保留目前設定，不會自動覆蓋；可交雷基重新驗證')+
       '</div><div>專注 '+esc(names(row.focus))+' · 神祈 '+esc(names(row.deity))+' · '+row.confirmed.runs+' 場確認，'+row.confirmed.wins+' 場通關，死亡 '+row.confirmed.deaths+'</div>'+
       '<details><summary>實戰驗證裝備、技能、卡片、寶石與天賦</summary><p>'+esc(row.skills.map(names).join("、"))+'</p><p>'+esc(Object.entries(row.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" / "))+'</p>'+
@@ -6931,6 +6934,9 @@ export function openLoadoutManager(ctx) {
 
   dialog.querySelector("#lm-filter").addEventListener("input",event=>{searchTerm=event.target.value;render();const field=dialog.querySelector("#lm-filter");field.focus();field.setSelectionRange(searchTerm.length,searchTerm.length)});
   dialog.querySelector("#lm-sync-leiji").addEventListener("change",event=>{dialog.querySelector("#lm-sync-state").textContent=event.target.checked?"開啟":"關閉"});
+  const refreshAdvice=()=>{if(dialog.open){const top=dialog.scrollTop;render();dialog.scrollTop=top;showStatus("已更新跨裝置雷基實戰建議。");}};
+  globalThis.window?.addEventListener?.("ro-leiji-advice-synced",refreshAdvice);
+  dialog.addEventListener("close",()=>globalThis.window?.removeEventListener?.("ro-leiji-advice-synced",refreshAdvice),{once:true});
   render();
   dialog.showModal();
 }
