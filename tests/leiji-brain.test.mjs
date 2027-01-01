@@ -113,3 +113,15 @@ test("pet hypotheses require same encounter, attestation and sufficient verified
  assert.equal(decide({candidates:[{...pet,model:{...pet.model,context:"other"}}]}).action,"hold");
  assert.equal(decide({candidates:[{...pet,model:{...pet.model,panel:{...pet.model.panel,petVerified:false}}}]}).action,"hold");
 });
+
+test("team-only risk may test safe output; the five-plus-five gate still rejects worse downings or shield misses",()=>{
+ const base=group(context,"build-A",{allyDown:3});
+ const p=candidate({model:{provenance:"native-panel",ruleset:context.ruleset,context:context.context,panel:{axis:"powerMelee",gain:.08,safety:{hp:0,ehp:0,dr:0}}}});
+ assert.deepEqual(diagnoseLeijiBattlefield({context,baseline:base}).issues,["team-survival"]);
+ assert.equal(decide({baseline:base,candidates:[p]}).action,"propose");
+ assert.equal(decide({baseline:group(context,"build-A",{allyDown:3,deaths:1}),candidates:[p]}).action,"hold");
+ assert.equal(compare({baseline:base,trial:trialGroup({allyDown:2,dps:120})}).action,"accept");
+ assert.equal(compare({baseline:base,trial:trialGroup({allyDown:4,dps:120})}).action,"rollback");
+ assert.equal(compare({baseline:base,trial:trialGroup({allyDown:2,dps:120,shield:1})}).action,"rollback");
+ assert.equal(compare({baseline:base,trial:trialGroup({allyDown:2,dps:120,deaths:1})}).action,"rollback");
+});
