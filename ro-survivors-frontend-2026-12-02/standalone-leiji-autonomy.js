@@ -20,7 +20,7 @@ export function createLeijiAnalysisRuntime(){
     const controller=new AbortController(),task={controller,reason:null};current=task;
     const live=()=>current===task&&!controller.signal.aborted&&valid()===true;
     if(!live())return {status:"cancelled",reason:"authority"};
-    const best=[];const report={status:"scanning",diagnosis:diagnoseLeijiBattlefield({context,baseline}),counts:{gear:total(),card:total(),gem:total(),pair:total()},pairCoverage:[],top:[],topByMetric:{},flows:[],context:{mode:context?.mode,stage:context?.stage,manualOverride:context?.manualOverride===true,locked:context?.locked===true},completed:false};task.report=report;task.context=context;
+    const best=[];const report={status:"scanning",diagnosis:diagnoseLeijiBattlefield({context,baseline}),counts:{gear:total(),card:total(),gem:total(),pair:total()},pairCoverage:[],top:[],topByMetric:{},flows:[],context:{mode:context?.mode,stage:context?.stage,manualOverride:context?.manualOverride===true,locked:context?.locked===true,flowLocked:context?.flowLocked===true},completed:false};task.report=report;task.context=context;
     const summaries=(r,kind)=>{
       observe(report.counts[kind],r);
       if(r.status!=="modelled"&&r.status!=="partial")return;

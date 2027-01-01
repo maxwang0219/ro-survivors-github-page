@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {prepareLeijiTrialReceipt} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-trial.js";
 import test from "node:test";
-import {nativeLeijiProtection,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
+import {nativeLeijiProtection,nativeLeijiFlowLock,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
 import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,LOCAL_LEARNING_KEY} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
 import {settlementEffects,effectsStillCurrent,replaySettlementEffects} from "../ro-survivors-frontend-2026-12-02/settlement-effects.js";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))}};
@@ -103,4 +103,26 @@ test("native preflight dry-run policy preserves an eligible candidate when anoth
  assert.equal(eligible(p),true);assert.equal(eligible(wrong),false);
  let pending=p;if(eligible(wrong))pending=wrong;assert.equal(pending.type,"equipment");
  assert.equal(!!prepareLeijiTrialReceipt({proposal:p,before,after,baseline:{...baseline,samples:baseline.samples.slice(0,4)},restoreRef:{uid:"a"},permission,token:"0000000000000000",now:1}),false);
+});
+
+test("a selected NPC alternative or edited skill plan protects only skills; exact prior observations authorize an unrelated reversible trial",async()=>{
+ const h=hero(),device=storage(),g=game();
+ for(const [session,rec] of [[{manualSkills:true},null],[{plan:{editedSkills:true}},null],[{}, {manualPick:true}]]){
+   assert.equal(nativeLeijiFlowLock(session,rec),true);
+ }
+ assert.equal(nativeLeijiFlowLock({},{}),false);
+ for(let i=0;i<5;i++)settle(h,device,100,0,{manualOverride:true});
+ const lockedPlan=x=>nativeLeijiBattleSnapshot(game(),x,{...settings,flowLocked:true});
+ const before=lockedPlan(h),after=lockedPlan(candidate(h));
+ assert.equal(before.manualOverride,false);assert.equal(before.flowLocked,true);
+ assert.notEqual(before.anchor,inspect(h).anchor);assert.equal(before.common,inspect(h).common);
+ const query={...before,includeProtected:true};
+ const baseline=localBrainEvidence(h,query,device)[0];assert.equal(baseline.samples.length,5);
+ const p=proposal(h),mk=(type,shot=after)=>prepareLeijiTrialReceipt({proposal:{...p,type,...(type==="flow"?{completeFlow:true}:{}),afterBuild:shot.build},before,after:shot,baseline,restoreRef:{uid:"a"},permission,token:"0000000000000000",now:1});
+ for(const type of ["equipment","card","gem","stats","pet","flow"])assert.ok(mk(type),type);
+ assert.equal(mk("flow",{...after,context:"cccccccccccccccc"}),null,"manual plan cannot be changed by flow trial");
+ const lockedAdapter={...adapter,inspect:lockedPlan,prepare:x=>({...draftProof(candidate(x)),snapshot:lockedPlan(candidate(x))})};
+ let mounted=h;
+ const result=await runLeijiNativeTrialPreflight({hero:h,account,storage:device,permission,adapter:lockedAdapter,makeOverlay:settlementEffects,active:()=>true,readCurrent:()=>mounted,candidate:p,commit:async({draft,effects,validate})=>{assert.ok(validate());replaySettlementEffects(effects,device);mounted=draft;return true}});
+ assert.equal(result.action,"start");assert.equal(mounted.equipped.head_top,"b");assert.equal(localLeijiTrial(mounted,{account},device).before.flowLocked,true);
 });

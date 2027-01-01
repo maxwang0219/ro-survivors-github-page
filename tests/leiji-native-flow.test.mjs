@@ -10,3 +10,15 @@ test('complete current-kit same-family flow draft retains unrelated plan/profile
 test('cross-family, illegal tree, unsafe HP and manual lock stay report-only',async()=>{const f=fixture(),opts={snapshot:inspect(hero,plan),inspect,valid:()=>true};f.native.focusPower=(h,focus)=>focus==='a'?'powerMelee':'powerMagic';assert.equal((await f.flow.pick(hero,account,plan,opts)).candidate,null);f.native.focusPower=()=> 'powerMelee';f.native.stats=h=>({powerMelee:h.stats.str*10,maxHp:h.stats.str===50?900:1000,damageReduction:.2});assert.equal((await f.flow.pick(hero,account,plan,opts)).candidate,null);assert.equal((await f.flow.pick(hero,account,plan,{...opts,locks:{talents:true}})).candidate,null);});
 test('flow rollback fails if current plan treatment was manually changed',async()=>{const {flow}=fixture(),c=(await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true})).candidate;const changed={...c.draft.plan,focus:'a'};assert.equal(flow.restore(c.draft.hero,c.draft.account,changed,c.restoreRef,{snapshot:c.snapshot,inspect}),null);});
 test('previously rejected flow proposal is excluded from selection',async()=>{const {flow}=fixture();const r=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,allowedProposal:()=>false});assert.equal(r.explorable,0);assert.equal(r.candidate,null);});
+
+test('manual selected skills do not forbid a talent-only candidate; the original skill order and profile are unchanged',async()=>{
+ const f=fixture(),lockedPlan={...plan},lockedInspect=(h,p)=>({...inspect(h,p),flowLocked:true});
+ const opts={snapshot:lockedInspect(hero,lockedPlan),inspect:lockedInspect,valid:()=>true,locks:{flow:true}};
+ assert.equal((await f.flow.pick(hero,account,lockedPlan,opts)).candidate,null,"different skill set is still protected");
+ f.native.candidates=function*(){yield {...row,focus:plan.focus,deity:plan.deity,skills:plan.skills.slice(),stats:{...stats},talents:{rightA:10}}};
+ f.native.stats=h=>({powerMelee:400+(h.talents.rightA??0)*20,maxHp:1000,damageReduction:.2});
+ const c=(await f.flow.pick(hero,account,lockedPlan,opts)).candidate;
+ assert.ok(c);assert.deepEqual(c.draft.plan,lockedPlan);assert.deepEqual(c.draft.hero.stats,stats);assert.deepEqual(c.draft.hero.talents,{rightA:10});
+ const old=f.flow.restore(c.draft.hero,c.draft.account,c.draft.plan,c.restoreRef,{snapshot:c.snapshot,inspect:lockedInspect});
+ assert.deepEqual(old.draft.hero.talents,hero.talents);assert.deepEqual(old.draft.plan,lockedPlan);
+});

@@ -18,15 +18,20 @@ export function nativeLeijiProtection(hero,reserved=new Set()){
   }
   return {locked,protection:slots.length?localLeijiHash(["protected-slots-v1",slots]):null,protectedCount:slots.length};
 }
-export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked,protection=null}={}){
+// NPC/hand-picked skill plans constrain only the skill treatment, not ownership
+// of the other reversible optimizations during an explicitly authorized run.
+export function nativeLeijiFlowLock(session,record){
+  return !!(session?.manualSkills||session?.plan?.editedSkills||record?.manualPick);
+}
+export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked,flowLocked=false,protection=null}={}){
   if(authorized!==true||!hero?.id||!hash(account)||!nonempty(generation)||!["clear","raid"].includes(mode)||
-    typeof manualOverride!=="boolean"||typeof locked!=="boolean"||protection!==null&&!hash(protection))return null;
+    typeof manualOverride!=="boolean"||typeof locked!=="boolean"||typeof flowLocked!=="boolean"||protection!==null&&!hash(protection))return null;
   const plan=game?._m7Q?.plan,context=gemEvidenceContext(game,{environment,config,ruleset});
   const common=leijiCommonEncounterContext(game,{environment,config,ruleset});
   const build=exactGemBuild(hero,plan?.focus,plan?.deity);
   if(!context||!common||!build)return null;
-  const anchor=localLeijiHash(["native-kit-v1",build,plan.skills,plan.slots5??null,plan.focus,plan.deity,...(protection?[protection]:[])]);
-  const snapshot={account,hero:hero.id,build,context,common,anchor,generation,mode,stage:game.stageId,ruleset,manualOverride,locked};
+  const anchor=localLeijiHash(["native-kit-v1",build,plan.skills,plan.slots5??null,plan.focus,plan.deity,...(protection?[protection]:[]),...(flowLocked?["manual-skill-plan-v1"]:[])]);
+  const snapshot={account,hero:hero.id,build,context,common,anchor,generation,mode,stage:game.stageId,ruleset,manualOverride,locked,...(flowLocked?{flowLocked:true}:{})};
   return validLeijiSnapshot(snapshot)?snapshot:null;
 }
 // The receipt is attested only by the *atomic settlement* path. Loot is

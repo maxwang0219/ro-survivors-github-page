@@ -7467,10 +7467,17 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       if(selected.length>=5)break;if(!selected.includes(id))selected.push(id);
     }
     if(!waveSkillLimit(selected)){yield report(focus,"native-five-slot-limit");continue}
-    const next={...plan,skills:selected,focus,deity:focus,mode};
+    // A manually selected kit is an immutable skill treatment, not a ban on
+    // repairing its talent tree or optimizing its attributes.
+    if(locks.flow){
+      if(!waveSkillLimit(plan.skills??[])||!plan.skills.includes(plan.focus)||!plan.skills.includes(plan.deity)||!active.get(plan.deity)?.deity||plan.skills.some(id=>!compatible(id))||mandatory.some(id=>!plan.skills.includes(id))){yield report(focus,"manual-plan-unverified");continue}
+      selected.splice(0,selected.length,...plan.skills);
+    }
+    const deity=locks.flow?plan.deity:focus;
+    const next={...plan,skills:selected,focus,deity,mode};
     const {inventory,cards,...character}=hero;
     const draft={...structuredClone(character),inventory:slotDefs.map(x=>structuredClone(x.item)),cards:{...cards},talents:{...hero.talents}};
-    const base={...job.modes[mode],skill:focus,deity:focus,skillIds:selected.slice(),verifiedAttributes:null,verifiedAttributes70:null,verifiedTalents:null,verifiedGear:null,verifiedDefault:false,verifiedVitFloor:null};
+    const base={...job.modes[mode],skill:focus,deity,skillIds:selected.slice(),verifiedAttributes:null,verifiedAttributes70:null,verifiedTalents:null,verifiedGear:null,verifiedDefault:false,verifiedVitFloor:null};
     const spec=waveAttributes(ctx,jobId,mode,base);
     try{
       if(locks.talents===true){
@@ -7489,7 +7496,8 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       const native=ctx.flowSkills(draft),valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
       if(talentSignature(valid)!==talentSignature(draft.talents)||selected.some(id=>!native.has(id))||!native.get(focus)?.deity)throw Error("native-tree-or-skills");
       if(attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("right-attack-path");
-      if(ctx.statRules&&ctx.stats){
+      if(locks.flow){draft.stats={...hero.stats};}
+      else if(ctx.statRules&&ctx.stats){
         const stats=planDynamicStats(ctx,draft,{...job,modes:{...job.modes,[mode]:spec}},mode,locks.stats??{});
         draft.stats=stats.result.stats;
       }else {yield report(focus,"native-attribute-model-unavailable",{skills:selected,talents:draft.talents});continue}
@@ -7502,8 +7510,8 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
         }
       }
       const model=equipmentFocusValue(ctx,ctx.stats(draft),spec,mode,scoringProfile(mode,activeParty(draft,mode,ctx),ctx.waveHistory),jobId);
-      const unchanged=focus===plan.focus&&focus===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats);
-      yield {focus,mode,skills:selected,deity:focus,stats:draft.stats,talents:draft.talents,primary:spec.primaryStats,secondary:spec.secondaryStats,
+      const unchanged=focus===plan.focus&&deity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats);
+      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,primary:spec.primaryStats,secondary:spec.secondaryStats,
         ready:!unmatched.length&&!!model,reason:unmatched.length?"owned-kit-rebuild-required":model?null:"native-model-unavailable",unmatched:[...new Set(unmatched)],unchanged,model,
         proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
     }catch(error){yield report(focus,"native-complete-flow-unverified",{skills:selected});}

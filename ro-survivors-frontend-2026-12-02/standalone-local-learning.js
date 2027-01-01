@@ -432,7 +432,7 @@ export function beginLocalLeijiTrial(hero,proposal,options={}){
     if(!adapterDraftOK(prepared)||prepared.draft.id!==hero.id)return null;
     const after=adapter.inspect(structuredClone(prepared.draft));
     if(!sameLeijiSnapshot(after,prepared.snapshot))return null;
-    const baseline=localBrainEvidence(hero,{mode:before.mode,stage:before.stage,bossKey:before.bossKey,context:before.context,ruleset:before.ruleset,build:before.build,account:before.account,common:before.common},storage)[0];
+    const baseline=localBrainEvidence(hero,{mode:before.mode,stage:before.stage,bossKey:before.bossKey,context:before.context,ruleset:before.ruleset,build:before.build,account:before.account,common:before.common,includeProtected:before.flowLocked===true&&!before.locked&&!before.manualOverride},storage)[0];
     const t=prepareLeijiTrialReceipt({proposal,before,after,baseline,restoreRef:prepared.restoreRef,permission,
       token:hash([hero.id,before.account,before.build,after.build,Date.now(),++runSequence,Math.random()])});
     if(!t)return null;

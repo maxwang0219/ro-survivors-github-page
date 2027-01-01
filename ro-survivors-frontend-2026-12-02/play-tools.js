@@ -925,7 +925,7 @@ export function realRun(game,hero,win,api,points){
     const live=game.soloSquad;
     const party=scoreParty({enabled:!!live,count:1+(live?.members?.length||0),members:live?.members,stance:!!live?.selfTank||d.raidTank===true});
     if(party.key)row.party=party.key;
-    Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(loadout?.mode??""),build:localRunBuild(game)||buildSignature(hero),
+    Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(game._m7Q&&game.raid?"raid":loadout?.mode??""),build:localRunBuild(game)||buildSignature(hero),
       auto:Boolean(game._m7Q),distance:["melee","ranged","auto"].includes(plan?.distance)?plan.distance:"auto",
       squad:party.count,
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
@@ -947,7 +947,7 @@ export function realRun(game,hero,win,api,points){
   }
   if(row.auto&&game.soloSquad?.members?.length){
     const {job,mode}=teamFlow(hero),cfg=readPref("squad."+hero.id,null);
-    if(job){row.job=job.id;row.mode=mode}
+    if(job){row.job=job.id;row.mode=game.raid?"raid":mode==="raid"?"clear":mode}
     row.teamMode=teamStrategy(cfg);
     row.kitLog=game.soloSquad.members.map(m=>[m.job,m.role,m.build?.kit||"auto",m.falls||0,Math.round(m.dealt||0),Math.round(m.healed||0),m.crits||0,m.avoided||0,m.resets||0]);
     row.allyDown=game.soloSquad.members.reduce((n,m)=>n+(m.falls||0),0);
@@ -1816,11 +1816,11 @@ function restoreSaferTeam(cfg,job,mode,batch,history){
   if(batch.length!==5||!batch.every(r=>completeTeamSafety(r)&&teamKitKey(r.kitLog)===currentTeamKitKey(cfg,mode))||cfg.autoJob===false||cfg.autoRole===false||cfg.autoTank===false||
     cfg.members.slice(0,cfg.count-1).some((m,i)=>cfg.locks?.[i]||m.manualKit))return false;
   const skills=r=>Array.isArray(r.activeSkills)&&r.activeSkills.length?[...r.activeSkills].sort().join(","):"";
-  const control=skills(batch[0]),distance=batch[0].distance;
-  if(!control||!batch.every(r=>skills(r)===control&&r.distance===distance))return false;
+  const control=skills(batch[0]),distance=batch[0].distance,build=batch[0].build;
+  if(!control||!batch.every(r=>skills(r)===control&&r.distance===distance&&r.build===build))return false;
   const current=scoreParty(cfg).key+"|"+currentTeamKitKey(cfg,mode),risk=teamSafety(batch),eff=teamEfficiency(batch),groups=new Map();
   for(const r of history){
-    if(!completeTeamSafety(r)||skills(r)!==control||r.distance!==distance||!Array.isArray(r.kitLog)||r.kitLog.length!==cfg.count-1||
+    if(!completeTeamSafety(r)||skills(r)!==control||r.distance!==distance||r.build!==build||!Array.isArray(r.kitLog)||r.kitLog.length!==cfg.count-1||
       r.kitLog.some(a=>!Array.isArray(a)||!teamJobs.has(a[0])||!Object.hasOwn(squadRoles,a[1])||!Object.hasOwn(kitModes,a[2])||a[2]==="auto")||
       new Set(r.kitLog.map(a=>a[0])).size!==cfg.count-1||r.kitLog.some(a=>a[0]===job.id))continue;
     const k=r.party+"|"+teamKitKey(r.kitLog);
@@ -2012,7 +2012,7 @@ export function planTeam(config,job,mode,options={}){
 export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false,safetyOnly=false){
   const key="squad."+hero.id,saved=readPref(key,null);
   if(!saved||blocked)return "";
-  const {job,mode}=teamFlow(hero);
+  const {job,mode:preferredMode}=teamFlow(hero),mode=raid?"raid":preferredMode==="raid"?"clear":preferredMode;
   const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
   const result=planTeam(saved,job,mode,{stage,difficulty,raid,rows:readPref("combat."+hero.id,[]),learning:trainingLearningEnabled(),safetyOnly});
   if(JSON.stringify(saved)!==JSON.stringify(result.config)&&!writePref(key,result.config))return "隊伍未儲存，保留現有設定";
@@ -2099,6 +2099,8 @@ export function squadPanel(parent,hero,jobs,build){
   for(const [field,title] of Object.entries({autoJob:"自動職業",autoRole:"自動分工",autoTank:"自動姿態",adapt:"結算後最佳化"})){
     boxes[field]=toggle(options,title,config[field]!==false,v=>{config[field]=v;refresh()});
   }
+  const autoAll=el("button",area,"交由雷基全自動配團","inv-chip");autoAll.type="button";
+  autoAll.onclick=()=>{config.strategy="auto";formation.value="auto";config.locks=[false,false,false,false];for(const m of config.members){delete m.manualKit;delete m.kit}for(const [key,box] of Object.entries(boxes)){if(key!=="stance"){config[key]=true;box.checked=true}}refresh()};
   const hint=el("small",area);
   formation.onchange=()=>{
     if(config.strategy==="manual")config.manual={stance:config.stance,members:config.members.map(m=>({...m}))};
@@ -2118,7 +2120,7 @@ export function squadPanel(parent,hero,jobs,build){
     Object.assign(config,planTeam(config,job,mode).config);
     draw();save();
   }
-  function edited(i){if(i>=0&&config.strategy!=="manual"){config.locks[i]=true;config.members[i].kit=memberKit(config.members[i],config,hero)}delete config.context;draw();save()}
+  function edited(i){delete config.context;delete config.reviewed;draw();save()}
   const group=el("div",area,null,"squad-count");
   function stance(parent,row,name){
     const label=el("label",parent,null,"squad-stance"),input=el("input",label);
@@ -2147,7 +2149,7 @@ export function squadPanel(parent,hero,jobs,build){
     if(summary)summary.textContent="虛擬隊友設定（"+config.count+" 人含自己｜"+teamModes[config.strategy]+"）";
     options.hidden=config.strategy==="manual";options.style.display=options.hidden?"none":"flex";
     boxes.stance.checked=!!config.stance;
-    hint.textContent=options.hidden?"手動配置會保留。":"調整職業或分工會鎖定該隊友。相同條件每 5 場評估一次。";
+    hint.textContent=options.hidden?"手動配置會保留。":"只有勾選「鎖定隊友」才固定該隊友；相同條件每 5 場評估一次。";
     [...group.children].forEach((b,i)=>{b.classList.toggle("active",config.count===i+1);b.setAttribute("aria-pressed",String(config.count===i+1))});
     list.replaceChildren();
     readiness();

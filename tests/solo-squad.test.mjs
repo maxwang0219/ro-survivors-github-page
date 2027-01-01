@@ -604,3 +604,9 @@ test("a merely less fragile but much slower historical team cannot replace an ot
   const fast=goodBatch.map(r=>({...r,seconds:590,mvpSeconds:25}));
   assert.match(planTeam(cfg,teamCreator,"raid",teamOptions([...survived,...fast])).reason,/較安全的歷史隊伍/);
 });
+
+test("historical team efficiency is not attributed to a different player build",()=>{
+ const cfg=teamConfig(),now=badBatch.map(r=>({...r,build:"player-build-a"})),old=goodBatch.map(r=>({...r,build:"player-build-b"}));
+ assert.doesNotMatch(planTeam(cfg,teamCreator,"raid",teamOptions([...now,...old])).reason,/較安全的歷史隊伍/);
+ assert.match(planTeam(cfg,teamCreator,"raid",teamOptions([...now,...old.map(r=>({...r,build:"player-build-a"}))])).reason,/較安全的歷史隊伍/);
+});
