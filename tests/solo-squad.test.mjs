@@ -532,3 +532,64 @@ test("Tracking healer covers leader between bosses and critical tank during comb
   squad.step(.1);
   assert.ok(guard.hp>10);
 });
+
+
+import {planTeam} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {LOADOUT_JOBS} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
+const teamCreator=LOADOUT_JOBS.find(j=>j.id==="creator");
+const riskyTeam=[{job:"high_priest",role:"heal",kit:"raid"},{job:"paladin",role:"tank",stance:true,kit:"raid"},{job:"sniper",role:"strike",kit:"boss"},{job:"gunslinger",role:"strike",kit:"boss"}];
+const shelteredTeam=[{job:"high_priest",role:"heal",kit:"safe"},{job:"paladin",role:"tank",stance:true,kit:"safe"},{job:"lord_knight",role:"cover",kit:"safe"},{job:"sniper",role:"strike",kit:"safe"}];
+const teamConfig=()=>({enabled:true,count:5,strategy:"raid",members:structuredClone(riskyTeam),locks:[false,false,false,false],adapt:true});
+const telemetry=(members,at,{win=true,deaths=0,revives=deaths,shieldMiss=0,allyDown=0,teamMode="raid",stage="abbey_03",difficulty="副本等級 3",skills=["acid_terror","mammonite"]}={})=>({
+  auto:true,job:"creator",mode:"raid",stage,squad:5,cardDifficulty:difficulty,seconds:600,at,teamMode,win,deaths,revives,shieldMiss,allyDown,activeSkills:skills,distance:"auto",
+  party:members.map(m=>[m.job,m.role,m.stance?1:0].join("/")).sort().join(","),
+  kitLog:members.map((m,i)=>[m.job,m.role,m.kit,i===0?allyDown:0,0,0,0,0,0])
+});
+const teamOptions=rows=>({stage:"abbey_03",difficulty:"副本等級 3",raid:true,rows,safetyOnly:true});
+const badBatch=Array.from({length:5},(_,i)=>telemetry(riskyTeam,20-i,{win:i!==0,deaths:1,allyDown:20}));
+const goodBatch=Array.from({length:5},(_,i)=>telemetry(shelteredTeam,10-i,{allyDown:1,teamMode:"auto"}));
+
+test("LeiJi recovers a materially safer prior team and its exact kits across automatic strategies",()=>{
+  const cfg=teamConfig(),before=structuredClone(cfg);
+  const result=planTeam(cfg,teamCreator,"raid",teamOptions([...badBatch,...goodBatch]));
+  assert.match(result.reason,/較安全的歷史隊伍/);
+  assert.deepEqual(result.config.members.map(({job,role,kit})=>({job,role,kit})),shelteredTeam.map(({job,role,kit})=>({job,role,kit})));
+  assert.equal(result.config.strategy,"raid"); assert.equal(result.config.reviewed,20); assert.deepEqual(cfg,before);
+  // After switching, old rows cannot count as new observations, so the safe team remains.
+  const next=planTeam(result.config,teamCreator,"raid",teamOptions([...badBatch,...goodBatch]));
+  assert.deepEqual(next.config.members,result.config.members);
+});
+test("between-round team review keeps a stable team and excludes other difficulties or kit variants",()=>{
+  const rows=Array.from({length:5},(_,i)=>telemetry(riskyTeam,20-i));
+  const cfg=teamConfig(),stable=planTeam(cfg,teamCreator,"raid",teamOptions(rows));
+  assert.deepEqual(stable.config.members,cfg.members);
+  const sameRosterOtherKits=riskyTeam.map(m=>({...m,kit:"safe"}));
+  const mismatched=Array.from({length:5},(_,i)=>telemetry(sameRosterOtherKits,20-i,{deaths:2,allyDown:30}));
+  assert.deepEqual(planTeam(cfg,teamCreator,"raid",teamOptions(mismatched)).config.members,cfg.members);
+  const otherDifficulty=goodBatch.map(r=>({...r,cardDifficulty:"副本等級 2"}));
+  assert.doesNotMatch(planTeam(cfg,teamCreator,"raid",teamOptions([...badBatch,...otherDifficulty])).reason,/較安全的歷史隊伍/);
+});
+test("team recovery respects manually selected kit, locked slots, manual strategy and disabled adaptation",()=>{
+  for(const override of [{autoJob:false},{autoRole:false},{autoTank:false},{locks:[true,false,false,false]},{adapt:false},{strategy:"manual"}]){
+    const cfg={...teamConfig(),...override};
+    const result=planTeam(cfg,teamCreator,"raid",teamOptions([...badBatch,...goodBatch]));
+    assert.doesNotMatch(result.reason,/較安全的歷史隊伍/);
+    if(override.locks||override.adapt===false||override.strategy==="manual")assert.deepEqual(result.config.members[0],cfg.members[0]);
+  }
+  const cfg=teamConfig();cfg.members[0].manualKit=true;
+  const result=planTeam(cfg,teamCreator,"raid",teamOptions([...badBatch,...goodBatch]));
+  assert.doesNotMatch(result.reason,/較安全的歷史隊伍/);
+  assert.equal(result.config.members[0].kit,"raid");
+});
+test("missing telemetry does not authorize safety changes, and a known risky team can still be tuned without old candidates",()=>{
+  const cfg=teamConfig(),unknown=badBatch.map(({allyDown,...r})=>r);
+  assert.deepEqual(planTeam(cfg,teamCreator,"raid",teamOptions(unknown)).config.members,cfg.members);
+  const result=planTeam(cfg,teamCreator,"raid",teamOptions(badBatch));
+  assert.ok(result.config.members.every(m=>m.kit==="safe"));
+});
+test("the real LeiJi between-round entry invokes team safety review but preserves active exact trials",()=>{
+  const code=moonSource.slice(moonSource.indexOf("const trialTask=trainingAuthorityFor(e,\"preflight\",n)"),moonSource.indexOf("const flowTrace=trainingTrace("));
+  assert.match(code,/if\(!genericHold&&!legacyTrialHold&&isStandaloneGame\(\)&&!en\(\)&&!ce\)/);
+  assert.match(code,/prepareTrainingTeam\(t,n,diff,.*between&&!trialTask\?\.stageChanged\)/);
+  assert.doesNotMatch(code,/!between\|\|trialTask\?\.stageChanged/);
+});
