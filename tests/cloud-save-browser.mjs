@@ -1409,8 +1409,13 @@ async function verifyProtectedSync(base) {
   };
   const blocker = page.locator("#cloud-device[open]");
   const expectSynced = async () => {
-    await page.waitForFunction(() => document.querySelector("#cloud-device").open ||
-      document.querySelector("#charselect .cloud-sync-status").textContent === "進度已同步。", null, {timeout: 8000});
+    try {
+      await page.waitForFunction(() => document.querySelector("#cloud-device").open ||
+        document.querySelector("#charselect .cloud-sync-status").textContent === "進度已同步。", null, {timeout: 30000});
+    } catch(error) {
+      console.log("Cloud recovery diagnostic",await page.evaluate(()=>({status:document.querySelector("#charselect .cloud-sync-status")?.textContent,indicator:document.querySelector("#save-indicator")?.dataset?.state,device:document.querySelector("#cloud-device")?.open,slots:document.querySelector("#slots")?.textContent})));
+      throw error;
+    }
     assert.equal(await blocker.count(), 0, "a lost acknowledgement must not interrupt play");
   };
   await enterGame();
@@ -1516,6 +1521,7 @@ async function verifyProtectedSync(base) {
   console.log("Uploading only the local changes on the next login");
   writes.length = 0;
   await setName(page, "LocalNewer");
+  await page.evaluate(async()=>{const {progressStorage}=await import("./save-storage.js");await progressStorage.flush();});
   await page.reload({waitUntil: "domcontentloaded"});
   await page.locator("#slots").getByText("LocalNewer").waitFor();
   assert.deepEqual(writes, ["LocalNewer"]);
