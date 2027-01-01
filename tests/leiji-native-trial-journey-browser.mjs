@@ -188,6 +188,8 @@ try{
    assert.equal(s.receipt,null);assert.equal(s.rollbackReserved,false);assert.equal(s.recommendations.length,1);assert.equal(s.recommendations[0].runs,10);assert.ok(s.recommendations[0].gear.some(g=>g[0]==="weapon"&&g[1]===setup.better));
    if(npcFeedback){
      const restored=await call("manualNpc");console.log("NPC MANUAL",JSON.stringify(restored));assert.equal(restored.archive,1);assert.equal(restored.matched,true);assert.equal(restored.weapon,restored.base);
+     // Manual stop correctly leaves the ordinary settlement popup; dismiss it as a player would.
+     const settlement=page.locator(".pt-modal[open]");if(await settlement.count())await settlement.getByRole("button",{name:"關閉",exact:true}).click();
      try{await page.waitForFunction(()=>window.__nativeTrialJourney.launchNpc(),undefined,{timeout:30000,polling:500})}catch(e){console.error("NPC OPEN DEBUG",JSON.stringify(await call("townDebug")));throw e;}
      const primary=page.locator('.lm-dialog [data-act="apply-learned"][data-mode="clear"]');await primary.waitFor({timeout:20000});
      const before=await call("manualMount");assert.equal(before.auth,"manual");
