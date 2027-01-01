@@ -6136,9 +6136,25 @@ export function openLoadoutManager(ctx) {
   const scan=indexCardUpdates(ctx.cardsRegistry||{});
   ctx={...ctx,cardSelections:{},pendingWeapons:{},raidCustom:{},skillChoices:{},extraChoices:{}};
   const raids=ctx.floorRaids||[];
+  // A confirmed weapon-specific preset remains selected when reopening the NPC.
+  // Restore only the exact saved plan and currently worn weapon/shield; never
+  // infer a choice from the profession or overwrite a manually changed plan.
+  let restoredKnightChoice=null;
   let savedStage;
   try{savedStage=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+ctx.hero.id))?.stage}catch{}
   if(raids.some(r=>r.id===savedStage))ctx.raidStage=savedStage;
+  if(resolveLoadoutJobId(ctx.hero)==="lord_knight")try{
+    const rec=JSON.parse(ctx.storage.getItem("leiji.loadout.v1."+ctx.hero.id)||"null"),plan=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+ctx.hero.id)||"null");
+    if(rec?.jobId==="lord_knight"&&rec.manualPick===true&&["clear","raid","boss"].includes(rec.mode)&&
+      (rec.mode!=="raid"||rec.raidStage===ctx.raidStage&&plan?.stage===ctx.raidStage)){
+      const key="lord_knight/"+rec.mode,weapon=ctx.hero.inventory?.find(i=>i.uid===ctx.hero.equipped?.weapon)?.itemId,shield=ctx.hero.inventory?.find(i=>i.uid===ctx.hero.equipped?.shield)?.itemId;
+      const recorded={focus:rec.skill,deity:rec.deity,skills:rec.skills};
+      const match=measuredChoices(key,ctx.raidStage).find(({row})=>row.weaponPlan&&sameSkills(recorded,row)&&sameSkills(rec.synced,row)&&sameSkills(plan,row)&&weapon===row.gear.weapon.id&&shield===row.gear.shield?.id);
+      if(match&&savedWeapon(ctx,weaponKey(ctx.hero,"lord_knight",rec.mode))==="auto"){
+        ctx.skillChoices[key]=match.value;restoredKnightChoice=key;
+      }
+    }
+  }catch{}
   const raidTitle=()=>raids.find(r=>r.id===ctx.raidStage)?.name;
   const raidSelector=()=>raids.length?'<label class="lm-meta">大型遠征關卡<select data-raid-stage style="width:100%;font-size:16px;padding:8px;color:#132643;background:white"><option value="">自動 · 保留雷基關卡</option>'+raids.map(r=>'<option value="'+esc(r.id)+'" '+(ctx.raidStage===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join("")+'</select></label>':"";
   function handSelector(choice,dual){
@@ -6284,6 +6300,7 @@ export function openLoadoutManager(ctx) {
         }
       }
       if(selected&&choiceMode==="raid"&&!ctx.raidStage)ctx.raidStage="abyss_03";
+      if(choiceKey===restoredKnightChoice)restoredKnightChoice=null;
       ctx.skillChoices[choiceKey]=event.target.value;
       render();return;
     }
@@ -6305,7 +6322,9 @@ export function openLoadoutManager(ctx) {
       render();dialog.querySelector("[data-raid-weapon]")?.focus({preventScroll:true});return;
     }
     if(event.target.matches("[data-raid-stage]")){
-      ctx.raidStage=raids.find(r=>r.id===event.target.value)?.id;
+      const nextStage=raids.find(r=>r.id===event.target.value)?.id;
+      if(restoredKnightChoice==="lord_knight/raid"&&ctx.raidStage!==nextStage){delete ctx.skillChoices[restoredKnightChoice];restoredKnightChoice=null;}
+      ctx.raidStage=nextStage;
       for(const key of Object.keys(ctx.skillChoices))if(key.endsWith("/raid")&&["clear-kit","tiger","advanced-original"].includes(ctx.skillChoices[key]))delete ctx.skillChoices[key];
       delete ctx.cardSelections[activeJobId+"/raid"];
       render();return;
