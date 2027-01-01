@@ -584,9 +584,9 @@ test("team recovery respects manually selected kit, locked slots, manual strateg
 test("missing telemetry does not authorize safety changes, and a known risky team can still be tuned without old candidates",()=>{
   const cfg=teamConfig(),unknown=badBatch.map(({allyDown,...r})=>r);
   assert.deepEqual(planTeam(cfg,teamCreator,"raid",teamOptions(unknown)).config.members,cfg.members);
-  const result=planTeam(cfg,teamCreator,"raid",teamOptions(badBatch));
+  const result=planTeam(cfg,teamCreator,"raid",teamOptions(badBatch.map(r=>({...r,mvpSeconds:40}))));
   assert.ok(result.config.members.filter(m=>m.role!=="strike").every(m=>m.kit==="safe"));
-  assert.ok(result.config.members.some(m=>m.role==="strike"&&m.kit!=="safe"));
+  assert.ok(result.config.members.some(m=>m.role==="strike"&&m.kit==="boss"));
 });
 test("the real LeiJi between-round entry invokes team safety review but preserves active exact trials",()=>{
   const code=moonSource.slice(moonSource.indexOf("const trialTask=trainingAuthorityFor(e,\"preflight\",n)"),moonSource.indexOf("const flowTrace=trainingTrace("));
