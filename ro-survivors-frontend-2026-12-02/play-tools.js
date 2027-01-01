@@ -1,4 +1,5 @@
 import {retireMixedFlow} from './cloud-profile.js';
+import {requestManualLeijiAdviceSync} from "./standalone-leiji-advice-sync.js";
 import {localRunBuild,localLearningEvidence} from "./standalone-local-learning.js";
 try{retireMixedFlow(globalThis.localStorage)}catch{}
 // Custom published edition. Portable exports remain separate from cloud preferences.
@@ -1020,6 +1021,19 @@ function analytics(hero,api){
   const limits={readCaps:true},stats=api.stats(hero,limits),warnings=overflow({...stats,...limits});
   el("b",body,"素質檢查");note(body,warnings.length?warnings.join("、")+"。可優先換下超額詞綴，再比較輸出及生存。":"目前未偵測到爆擊、迴避、減傷等常駐屬性溢出。");
 
+  el("b",body,"雷基結論 · 獨立雲端同步");
+  const syncButton=el("button",body,"立即同步雷基結論");syncButton.type="button";syncButton.className="inv-chip active pt-leiji-export";
+  const syncStatus=el("div",body,"只同步已驗證的配裝結論；不會匯入、覆蓋或備份遊戲存檔。","pt-note");
+  syncStatus.setAttribute("role","status");
+  syncButton.onclick=async()=>{
+    syncButton.disabled=true;syncStatus.textContent="正在同步雷基結論…";
+    try{
+      const result=await requestManualLeijiAdviceSync();
+      const notices={idle:"目前無法同步，請確認遊戲已開啟。",busy:"自動同步正在進行，稍後再試。",offline:"未連線，已保留本機結論。",login:"請先登入遊戲雲端帳號。","no-roster":"角色資料尚未就緒，請稍後再試。","daily-budget":"今日免費同步額度已達上限，結論保留本機；明日會自動重試。","changed-account":"帳號已切換，請重新同步。",invalid:"同步資料驗證未通過，未覆蓋本機結論。","local-error":"本機雷基資料無法讀取。",unavailable:"同步暫時無法使用，請稍後再試。"};
+      syncStatus.textContent=result.status==="ok"?(result.sent||result.received?"同步完成 · 上傳 "+result.sent+" 筆，更新本機 "+result.received+" 筆":"已是最新雷基結論，沒有新增變更。"):notices[result.status]||notices.unavailable;
+    }catch{syncStatus.textContent="同步暫時無法使用，請稍後再試。";}
+    finally{syncButton.disabled=false;}
+  };
   el("b",body,"最近 10 場實戰 · 遊戲內時間");
   const exportButton=el("button",body,"匯出雷基分析 JSON");exportButton.type="button";exportButton.className="inv-chip active pt-leiji-export";
   exportButton.onclick=()=>downloadLeijiEvidence(leijiEvidence(hero),"ro-leiji-analysis-");

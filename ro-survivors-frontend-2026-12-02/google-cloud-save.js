@@ -2,7 +2,7 @@ import {archive,archivePair,monitor,inspectProgress,compareProgress} from "./loc
 import {createClient} from "./vendor/cloud-supabase.js";
 import {cloudConfig as privateCloud} from "./cloud-config.js";
 import {direction, fingerprint, progress, regression, checkedCloud, encodeCloud} from "./cloud-state.js";
-import {createLeijiAdviceSync} from "./standalone-leiji-advice-sync.js";
+import {createLeijiAdviceSync,LEIJI_ADVICE_MANUAL_EVENT} from "./standalone-leiji-advice-sync.js";
 
 const deviceType = () => /iPad/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1)
   ? "iPad" : /iPhone/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "電腦";
@@ -130,14 +130,27 @@ export async function installCloud(config, game, makeClient = createClient) {
       const {data,error}=await client.rpc("ro_npc_advice_sync",{player_id:who,...args});if(error)throw error;return data;
     }
   });
+  const runAdvice=async(force=false)=>{
+    const outcome=await advice.sync({force});
+    if(outcome.status==="ok"&&outcome.received>0)window.dispatchEvent(new Event("ro-leiji-advice-synced"));
+    return outcome;
+  };
   const queueAdvice=(immediate=false)=>{
     if(config.npcAdviceSync!==true)return;
     clearTimeout(adviceTimer);adviceTimer=setTimeout(async()=>{
-      const outcome=await advice.sync({force:immediate});
-      if(outcome.status==="ok"&&outcome.received>0)window.dispatchEvent(new Event("ro-leiji-advice-synced"));
+      await runAdvice(immediate);
     },immediate?0:30000);
   };
   if(config.npcAdviceSync===true){
+    // This button does not call the normal save uploader or importer.
+    window.addEventListener(LEIJI_ADVICE_MANUAL_EVENT,event=>{
+      const detail=event.detail;if(typeof detail?.complete!=="function")return;
+      detail.handled=true;
+      if(!navigator.onLine){detail.complete({status:"offline"});return;}
+      if(!ownerVerified||!verifiedId){detail.complete({status:"login"});return;}
+      if(!adviceScope()?.heroes?.length){detail.complete({status:"no-roster"});return;}
+      void runAdvice(true).then(detail.complete,()=>detail.complete({status:"unavailable"}));
+    });
     watchCloudOwner(ok=>{if(ok)queueAdvice(true)});
     window.addEventListener("ro-leiji-advice-confirmed",()=>queueAdvice());
     window.addEventListener("ro-leiji-npc-opened",()=>queueAdvice());

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {LOCAL_LEARNING_KEY,LOCAL_RECOMMENDATION_KEY,portableLeijiRecommendations,localLeijiRecommendation,importLeijiRecommendations,leijiAdviceIdentity} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
-import {createLeijiAdviceSync} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-advice-sync.js";
+import {createLeijiAdviceSync,requestManualLeijiAdviceSync,LEIJI_ADVICE_MANUAL_EVENT,LEIJI_ADVICE_SYNC_KEY} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-advice-sync.js";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))}};
 const account="1111111111111111",other="2222222222222222",hero="hero",teamConfig="3333333333333333",ruleset="native",mode="clear",stage="prontera";
 const row=(scope,at=Date.now()-1000,build="4444444444444444")=>({hero,account:scope,at,build,common:"5555555555555555",mode,stage,ruleset,skills:["bowling_bash"],focus:"bowling_bash",deity:"bowling_bash",stats:{str:99},talents:{},gear:[{slot:"weapon",uid:"native-weapon",itemId:1101,affixes:[],cards:[],jewels:[]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:0,teamConfig});
@@ -61,4 +61,51 @@ test("account-wide server budget pauses the feature locally until the following 
  assert.equal((await a.sync()).status,"daily-budget");
  assert.equal((await a.sync({force:true})).status,"daily-budget");assert.equal(calls,1);
  now+=86400000;assert.equal((await a.sync({force:true})).status,"daily-budget");assert.equal(calls,2);
+});
+
+test("manual sync after partial roster restoration refetches a still-current server head once, without changing game saves or raw evidence",async()=>{
+ const s=storage(),remote=[{...row(account),account:"0000000000000000",hero:"otherHero"}];
+ const save="game-save-bytes",raw="raw-evidence-bytes";
+ s.setItem("ro.cloud.v1.test",save);s.setItem(LOCAL_LEARNING_KEY,raw);
+ let heroes=[hero],calls=[];
+ const client=createLeijiAdviceSync({storage:s,scope:()=>({account,heroes}),request:async args=>{calls.push(args);return {revision:7,rows:args.known===7?null:remote}}});
+ assert.equal((await client.sync()).received,0,"filtered remote rows are not installed");
+ assert.equal(JSON.parse(s.getItem(LEIJI_ADVICE_SYNC_KEY)).revision,7);
+ heroes=[hero,"otherHero"];
+ const target=new EventTarget();
+ target.addEventListener(LEIJI_ADVICE_MANUAL_EVENT,e=>{e.detail.handled=true;void client.sync({force:true}).then(e.detail.complete)});
+ assert.equal((await requestManualLeijiAdviceSync(target)).received,1);
+ assert.equal(calls.at(-1).known,0);
+ assert.equal(localLeijiRecommendation({id:"otherHero"},{...query,account},s).matchedContext,true);
+ assert.equal((await requestManualLeijiAdviceSync(target)).received,0);
+ assert.equal(calls.at(-1).known,7);
+ assert.equal(calls.at(-1).upload.length,0);
+ assert.equal(s.getItem("ro.cloud.v1.test"),save);assert.equal(s.getItem(LOCAL_LEARNING_KEY),raw);
+ // Lost local archive is also repaired at the unchanged remote revision.
+ seed(s,[]);
+ assert.equal((await requestManualLeijiAdviceSync(target)).received,1);
+ assert.equal(calls.at(-1).known,0);
+ assert.equal((await requestManualLeijiAdviceSync(target)).received,0);
+ assert.equal(calls.at(-1).known,7);
+ assert.equal((await requestManualLeijiAdviceSync(new EventTarget())).status,"unavailable");
+});
+test("manual refetch does not reset quota or acknowledge a paused partial-roster download",async()=>{
+ const s=storage();let heroes=[hero],calls=0,now=Date.now();
+ const client=createLeijiAdviceSync({storage:s,now:()=>now,scope:()=>({account,heroes}),request:async args=>{
+  calls++;if(calls===1)return {revision:7,rows:[]};
+  if(calls===2)return {revision:args.known,rows:null,paused:true};
+  return {revision:7,rows:[{...row(account),hero:"otherHero",account:"0000000000000000"}]};
+ }});
+ assert.equal((await client.sync()).status,"ok");heroes.push("otherHero");
+ assert.equal((await client.sync({force:true})).status,"daily-budget");
+ assert.equal(JSON.parse(s.getItem(LEIJI_ADVICE_SYNC_KEY)).revision,7);
+ assert.equal((await client.sync({force:true})).status,"daily-budget");assert.equal(calls,2);
+ now+=86400000;assert.equal((await client.sync({force:true})).received,1);
+});
+test("manual sync event is handled by the existing advisory RPC, not the main save path",()=>{
+ const read=name=>readFileSync(new URL("../ro-survivors-frontend-2026-12-02/"+name,import.meta.url),"utf8");
+ const ui=read("play-tools.js"),cloud=read("google-cloud-save.js");
+ assert.match(ui,/立即同步雷基結論/);assert.match(ui,/await requestManualLeijiAdviceSync\(\)/);
+ const handler=cloud.slice(cloud.indexOf("window.addEventListener(LEIJI_ADVICE_MANUAL_EVENT"),cloud.indexOf("watchCloudOwner(ok=>"));
+ assert.match(handler,/runAdvice\(true\)/);assert.match(handler,/ownerVerified/);assert.doesNotMatch(handler,/ro_sync|uploadSave|applySave/);
 });
