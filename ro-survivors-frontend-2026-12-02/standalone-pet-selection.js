@@ -27,7 +27,7 @@ export function petTrialChoices(report,current,metrics,mode){
   if(!report?.rows?.length||!metrics)return [];
   const before=current?report.rows.find(x=>x.id===current):report.base;
   if(!before||!finite(before.output)||!(before.output>0)||!(before.ehp>0))return [];
-  const survival=metrics.deaths>0||metrics.revives>0||metrics.allyDown>0||metrics.failures>0;
+  const survival=metrics.deaths>0||metrics.revives>0||metrics.failures>0;
   // No provable decrease to HP/DR/EHP; actual tests decide whether a candidate
   // is kept. Never force a swap solely because a pet is new or rarer.
   const eligible=report.rows.filter(c=>c.id!==current&&c.ehp>=before.ehp*.995&&c.flee>=before.flee-.005&&c.regen>=before.regen-.005&&(survival?c.hp>=before.hp*.90&&c.dr>=before.dr-.05:c.hp>=before.hp*.995&&c.dr>=before.dr-.005));
