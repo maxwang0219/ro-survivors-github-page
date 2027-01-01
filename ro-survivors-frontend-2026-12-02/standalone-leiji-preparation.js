@@ -7,7 +7,7 @@ export function prepareLeijiCandidate(state,request,adapter){
   if(adapter.valid()!==true||!request?.slots?.length||request.slots.length>10||new Set(request.slots.map(s=>s.slot)).size!==request.slots.length)return fail("candidate-preparation-invalid");
   const draft=structuredClone(state),h=draft.hero,a=draft.account;
   a.cards??={};a.jewels??={};
-  const worn=new Set(Object.values(h.equipped??{})),used=new Set(),unique=new Set(),looseNeed={cards:{},jewels:{}},report={gear:0,cards:0,refined:0,crafts:0,legendary:0},changed=new Set();
+  const worn=new Set(Object.values(h.equipped??{})),used=new Set(),unique=new Set(),looseNeed={cards:{},jewels:{}},work=[],report={gear:0,cards:0,refined:0,crafts:0,legendary:0},changed=new Set();
   const all=()=>a.inventory,counts=(obj,k)=>obj[k]??0;
   try{
     for(const s of request.slots){
@@ -34,6 +34,20 @@ export function prepareLeijiCandidate(state,request,adapter){
       if(s.gems.some(k=>!adapter.gemLegal(draft,s.id,k,request)))return fail("candidate-gem-illegal");
       if(full(item))continue;
       if(worn.has(item.uid))return fail("candidate-worn-protected");
+      item.jewels??=Array(2).fill(null);
+      if(item.jewels.length!==2)return fail("candidate-jewel-slots");
+      work.push({s,item,full});
+    }
+    // Select and validate the complete editable kit first. Return every
+    // replaceable socket before testing shortages: two spare pieces may
+    // already contain one another's desired cards/gems. Never touch worn,
+    // explicitly protected, foreign or rollback gear in this pass.
+    for(const {s,item} of work){
+      for(let i=0;i<s.cards.length;i++)if(item.cards[i]&&item.cards[i]!==s.cards[i]&&!adapter.cardSet(draft,item,i,null))return fail("candidate-card-return-failed");
+      for(let i=0;i<2;i++)if(item.jewels[i]!==s.gems[i]&&item.jewels[i]){const k=item.jewels[i];a.jewels[k]=counts(a.jewels,k)+1;item.jewels[i]=null;}
+    }
+    for(const {s,item,full} of work){
+      if(adapter.valid()!==true)return fail("candidate-authority-revoked");
       if(adapter.refinable(s.id)){
         if((item.refine??0)>10)return fail("candidate-refine-over-cap");
         while((item.refine??0)<10){if(!adapter.valid()||!adapter.refine(draft,item,(item.refine??0)+1))return fail("candidate-refine-material-shortage");report.refined++;}
@@ -43,11 +57,8 @@ export function prepareLeijiCandidate(state,request,adapter){
         if(id){const reserve=state.rollback?.cards?.[id]??0;if(counts(a.cards,id)<reserve)return fail("candidate-card-reserve-corrupt");if(counts(a.cards,id)===reserve){a.cards[id]=reserve+1;report.cards++;}}
         if(!adapter.cardSet(draft,item,i,id))return fail("candidate-card-set-failed");
       }
-      item.jewels??=Array(2).fill(null);
-      if(item.jewels.length!==2)return fail("candidate-jewel-slots");
-      // Return removed gems, and only craft the exact number of unreserved
-      // legendary gems needed. Craft rolls are native (including failures).
-      for(let i=0;i<2;i++)if(item.jewels[i]!==s.gems[i]&&item.jewels[i]){const k=item.jewels[i];a.jewels[k]=counts(a.jewels,k)+1;item.jewels[i]=null;}
+      // All safely returnable gems were credited above; only actual net
+      // shortages trigger the native legendary crafting operation.
       for(let i=0;i<2;i++){
         const key=s.gems[i];if(item.jewels[i]===key)continue;
         const reserve=state.rollback?.jewels?.[key]??0;

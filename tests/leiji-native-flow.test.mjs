@@ -164,3 +164,12 @@ test("full flow socket swap keeps same affix gear UID and restores exact card/ge
 });
 
 test("queued skill preparation has precedence over team and ordinary maintenance",async()=>{const fs=await import("node:fs/promises");const main=await fs.readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");assert(main.includes("const teamTrialHold=genericHold||!!trialTask?.prepareCandidate"));assert(main.includes("preparedThisRound?{ok:true}:await runNativeLeijiMaintenance"));assert(main.includes("skipLegacy:!!existing||changed||!!task.prepareCandidate"));});
+
+test("whole candidate kit returns eligible spare sockets before dispatch or craft and never consumes protected stock",()=>{
+ const f=prepFixture(),base=f.state.account.inventory[1],aff=[{stat:"skill",skill:"ordinary",value:.2},{stat:"cd",value:.04}];
+ const make=(uid,card,gem)=>({uid,itemId:10,tier:4,quality:5,refine:10,affixes:structuredClone(aff),cards:[card,5],jewels:[gem,"g.str.4"]});
+ const left=make("left",1,"r.x.4"),right=make("right",2,"r.y.4"),worn=make("w",9,"r.z.4"),protectedGear=make("locked",8,"r.q.4");
+ f.state.hero.equipped={weapon:"w"};f.state.account={...f.state.account,inventory:[worn,left,right,protectedGear],cards:{},jewels:{},materials:{},dust:0,kafra:0};f.state.rollback={cards:{},jewels:{},gear:["locked"]};f.adapter.protected=(s,i)=>i.uid==="locked";
+ f.request.slots=[{slot:"weapon",id:10,affix:"ordinary",uid:"left",cards:[2,5],gems:["r.y.4","g.str.4"]},{slot:"shield",id:10,affix:"ordinary",uid:"right",cards:[1,5],gems:["r.x.4","g.str.4"]}];
+ const before=structuredClone(f.state),r=prepareLeijiCandidate(f.state,f.request,f.adapter);assert(r.ok,r.reason);assert.equal(r.report.gear,0);assert.equal(r.report.cards,0);assert.equal(r.report.crafts,0);assert.equal(r.costs.dust,0);assert.equal(r.costs.kafra,0);assert.deepEqual(r.draft.account.inventory[0],worn);assert.deepEqual(r.draft.account.inventory[3],protectedGear);assert.deepEqual(r.draft.account.inventory[1].cards,[2,5]);assert.deepEqual(r.draft.account.inventory[1].jewels,["r.y.4","g.str.4"]);assert.deepEqual(r.draft.account.inventory[2].cards,[1,5]);assert.deepEqual(r.draft.account.inventory[2].jewels,["r.x.4","g.str.4"]);assert.deepEqual(f.state,before);
+});
