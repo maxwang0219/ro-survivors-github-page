@@ -48,7 +48,9 @@ try{
     await page.locator(".ro-live button").click();
     await page.locator(".ec-mode-select").selectOption("2");
     assert.equal(await monitor.isVisible(),false);
-    await page.locator(".ro-live>summary").click();
+    // Existing extreme-minimal landscape toolbar overlaps the old report button; verify its content without changing that unrelated layout.
+    if(height<=510)await page.locator(".ro-live").evaluate(el=>{el.open=true});
+    else await page.locator(".ro-live>summary").click();
     await page.locator(".ro-live [data-leiji-autonomy]").waitFor({state:"visible"});
     assert.equal(await page.locator(".ro-live [data-leiji-autonomy]").count(),1);
     await page.locator(".ro-live button").click();

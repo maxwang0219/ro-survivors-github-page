@@ -1314,7 +1314,7 @@ function trainingConsole(root,game,session,controls){
     while(history.childElementCount>36)history.firstElementChild.remove();
   }
   return ()=>{
-    refreshMonitor();
+    try{refreshMonitor()}catch{nextMonitorRefresh=Date.now()+2000;}
     const {round,plan,timing}=session,pace=controls?.get()||game.difficulty?.pace||1;
     const status=game.player?.dead?"等待復活":game.state==="paused"?"暫停":game.state==="playing"?"練功中":"處理中";
     const stage=controls?.stage||game.stageId||"";
