@@ -458,14 +458,14 @@ export function localLeijiRecommendation(hero,{account,mode,stage,ruleset,diffic
   return same?{...same,matchedContext:true}:rows[0]?{...rows[0],matchedContext:false}:null;
 }
 function rememberAutonomousHistory(d,t,outcome,reason){
-  const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,candidate:t.candidateId,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};
+  const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,candidate:t.candidateId,type:t.type,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};
   if(knownAutonomousHistory(row))d.autonomousHistory=[row,...(d.autonomousHistory??[]).filter(r=>!(r.account===row.account&&r.hero===row.hero&&r.common===row.common&&r.candidate===row.candidate))].slice(0,36);
 }
 function rejectedProposal(d,snapshot,proposal){
   return !!snapshot&&!!proposal&&(d.autonomousHistory??[]).some(r=>r.outcome==="rejected"&&r.account===snapshot.account&&r.hero===snapshot.hero&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset&&r.before===snapshot.build&&(r.candidate===proposal.id||r.after===proposal.afterBuild));
 }
 export function localLeijiRejected(hero,snapshot,proposal,storage){return hero?.id===snapshot?.hero&&rejectedProposal(read(storage),snapshot,proposal)}
-export function localLeijiHistory(hero,account,storage){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account).slice(0,5).map(r=>({outcome:r.outcome,reason:r.reason,at:r.at}))}
+export function localLeijiHistory(hero,account,storage){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
 export function localLeijiTrial(hero,{account}={},storage){
   if(!safeId(hero?.id)||!hash16(account))return null;
   const t=read(storage).autonomousTrials[hero.id];
@@ -902,7 +902,7 @@ export function localLearningEvidence(id,storage){
   // Diagnostic exports remain read-only and device-local, and deliberately
   // omit account IDs, native run tokens, inventory UIDs and restoration refs.
   const active=d.autonomousTrials[id],autonomousTrial=active?{type:active.type,status:active.status,mode:active.after.mode,stage:active.after.stage,startedAt:active.startedAt,acceptedAt:active.acceptedAt??null,baselineCount:active.baseline.length,sampleCount:active.samples.length,confirmationCount:active.confirmations?.length??0,trialGroup:trialLabel(active.token)}:null;
-  const autonomousHistory=(d.autonomousHistory??[]).filter(r=>r.hero===id).map(({outcome,reason,at})=>({outcome,reason,at}));
+  const autonomousHistory=(d.autonomousHistory??[]).filter(r=>r.hero===id).map(({type,outcome,reason,at})=>({type,outcome,reason,at}));
   return {gemEvidenceVersion:2,gemGroups,gemTrial,autonomousTrial,autonomousHistory,groups:d.groups.filter(g=>g.id===id).map(({key,job,mode,stage,stageTitle,samples,at})=>({key,job,mode,stage,stageTitle,samples,at})),
     results:d.results.filter(r=>r.id===id).map(({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at})=>({stage,stageTitle,mode,slot,index,a,b,status,aSamples,bSamples,aWins,bWins,aDeaths,bDeaths,aTime,bTime,aDps,bDps,at}))};
 }

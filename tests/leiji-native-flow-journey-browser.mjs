@@ -10,7 +10,7 @@ const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.m
 const origin="http://localhost/";
 // Isolate the full-flow family for this fixture: the separately tested stat-only
 // provider would otherwise correctly prioritize the deliberately empty stats.
-const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))").replace("if(eligible(sc.candidate))pending=sc.candidate;","/* fixture isolates full-flow candidate, native stat journey tested separately */");
+const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))").replace("consider(sc.candidate);","/* fixture isolates full-flow candidate, native stat journey tested separately */");
 const hook=`
 window.__nativeTrialJourney={
  id:"native-flow-trial-fixture",

@@ -1830,7 +1830,9 @@ function restoreSaferTeam(cfg,job,mode,batch,history){
   }
   const candidates=[...groups.values()].filter(a=>a.length>=5).map(a=>a.slice(0,5)).filter(a=>{
     const b=teamSafety(a);
-    if(!(b[0]===0&&b.every((n,i)=>n<=risk[i])&&(b.slice(0,4).some((n,i)=>n<risk[i])||b[4]+3<=risk[4]&&b[4]<=risk[4]*.8)))return false;
+    const rescuesPlayer=b.slice(0,4).every((n,i)=>n<=risk[i])&&b.slice(0,4).some((n,i)=>n<risk[i]);
+    const savesTeam=b.every((n,i)=>n<=risk[i])&&b[4]+3<=risk[4]&&b[4]<=risk[4]*.8;
+    if(!(b[0]===0&&(rescuesPlayer||savesTeam)))return false;
     // Survival gains must not merely come from making an already safe
     // player fight much longer; allow a rescue from failed/dead runs.
     const e=teamEfficiency(a),rescues=b.slice(0,4).some((n,i)=>n<risk[i]);
@@ -1854,6 +1856,10 @@ function restoreSaferTeam(cfg,job,mode,batch,history){
   return false;
 }
 function tuneMembers(cfg,batch,mode,raid,signal){
+  // The observed all-safe experiment can lower ally knockdowns yet increase
+  // player deaths and failed clears. Preserve one actual high-output striker.
+  const strikes=cfg.members.slice(0,cfg.count-1).map((m,i)=>({m,i,damage:batch.reduce((n,r)=>n+(r.kitLog?.find(x=>x?.[0]===m?.job&&x[1]===m.role)?.[4]??0),0)})).filter(({m,i})=>m?.role==="strike"&&!cfg.locks?.[i]&&!m.manualKit).sort((a,b)=>b.damage-a.damage||a.i-b.i);
+  const dedicated=raid&&strikes.length&&(signal==="danger"||signal==="burst"||batch.some(r=>r.shieldMiss>0)||batch.length===5&&batch.every(r=>Number.isFinite(r.mvpSeconds))&&batch.reduce((n,r)=>n+r.mvpSeconds,0)/5>30)?strikes[0].i:-1;
   for(let i=0;i<cfg.count-1;i++){
     const m=cfg.members[i];
     if(!m||cfg.locks?.[i]||m.manualKit)continue;
@@ -1862,7 +1868,8 @@ function tuneMembers(cfg,batch,mode,raid,signal){
     const personal=batch.map(r=>r.kitLog?.find(a=>a?.[0]===m.job&&a[1]===m.role)).filter(Boolean);
     const downs=personal.reduce((s,a)=>s+a[3],0);
     const pressure=personal.filter(a=>a[7]>0&&a[3]>0).length;
-    if(personal.length===5&&(downs>=2||pressure&&signal==="danger"))next="safe";
+    if(i===dedicated)next="boss";
+    else if(personal.length===5&&(downs>=2||pressure&&signal==="danger"))next=raid&&m.role==="strike"?"raid":"safe";
     else if(signal==="danger"&&m.role!=="strike")next="safe";
     else if(m.role==="strike"&&(signal==="burst"||signal==="danger"&&raid&&batch.length===5&&batch.every(r=>Number.isFinite(r.mvpSeconds)&&r.mvpSeconds>0)&&batch.reduce((n,r)=>n+r.mvpSeconds,0)/5>30))next="boss";
     else if(m.role==="strike"&&signal==="wave")next="clear";

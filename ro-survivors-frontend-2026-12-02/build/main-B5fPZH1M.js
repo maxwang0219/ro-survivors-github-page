@@ -16301,9 +16301,10 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       // the eventual atomic transaction before replacing another candidate.
       // This is a dry-run only: no storage, gear or permissions are changed.
       const eligible=p=>!!p&&!localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage)&&!!prepareLeijiTrialReceipt({proposal:p.proposal,before:currentSnapshot,after:p.snapshot,baseline,restoreRef:p.restoreRef,permission,token:"0000000000000000",now:1});
+      const options=new Map(),consider=p=>{if(!eligible(p))return false;const prior=options.get(p.proposal.type);if(!prior||p.proposal.model.panel?.gain>prior.proposal.model.panel?.gain)options.set(p.proposal.type,p);return true};
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
         const choices=provider?.candidates?.()??[provider?.candidate?.()].filter(Boolean);
-        for(const raw of choices){if(!active())break;const p=provider.prepareTrial(raw,structuredClone(hero),structuredClone(Pt()),nativeOptions);if(eligible(p)){pending=p;break}}
+        for(const raw of choices){if(!active())break;const type=["gear","pair"].includes(raw?.row?.kind)?"equipment":raw?.row?.kind;if(!type||options.has(type))continue;const p=provider.prepareTrial(raw,structuredClone(hero),structuredClone(Pt()),nativeOptions);consider(p)}
       }
       // A full current-kit flow must have a complete native legal plan, a
       // measured panel hypothesis, same selected user controls, and durable
@@ -16311,20 +16312,28 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
         const sc=stats.pick(hero,structuredClone(Pt()),session.plan,{snapshot:currentSnapshot,inspect,baseline,environment});
         trainingStatReport={id:hero.id,build:currentSnapshot.build,focus:session.plan.focus,report:sc.report};
-        if(eligible(sc.candidate))pending=sc.candidate;
+        consider(sc.candidate);
       }
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
-        try{const choice=nativePetTrial(hero,Pt(),session.plan,currentSnapshot,inspect,diagnosis).find(eligible);if(choice)pending=choice;}catch(error){console.warn("Optional native pet evaluation skipped",error)}
+        try{const choice=nativePetTrial(hero,Pt(),session.plan,currentSnapshot,inspect,diagnosis).find(eligible);if(choice)consider(choice);}catch(error){console.warn("Optional native pet evaluation skipped",error)}
       }
-      if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked&&!["stats","pet"].includes(pending?.proposal.type)&&localStorage.getItem("leiji.plan.v1."+hero.id)){
+      if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked&&localStorage.getItem("leiji.plan.v1."+hero.id)){
         const panel=document.createElement("div"),stop=document.createElement("button");
         panel.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#161b2b;color:white;padding:10px;border:1px solid #646f8e;border-radius:9px";
         panel.append(document.createTextNode("雷基正在確認流派與天賦　"));stop.type="button";stop.className="inv-chip";stop.textContent="停止並交還主控";stop.onclick=()=>revokeTrainingAuthority();panel.append(stop);document.body.append(panel);
         try{const p=await flow.pick(hero,structuredClone(Pt()),session.plan,{snapshot:currentSnapshot,inspect,diagnosis,locks:{flow:currentSnapshot.flowLocked===true,talents:currentSnapshot.locked,stats:nativeLeijiStatLocks(hero)},allowedProposal:p=>!localLeijiRejected(hero,currentSnapshot,p,localStorage),valid:active,yieldTask:()=>new Promise(r=>setTimeout(r,12))});
           const candidate=p.candidate;
-          if(eligible(candidate)&&trainingDraftSafe(hero,candidate.draft.hero,candidate.draft.account)&&(JSON.stringify(session.plan)===JSON.stringify(candidate.draft.plan)||trainingPlanEffect(hero,session.plan,candidate.draft.plan))&&(!pending||candidate.proposal.model.panel.gain>pending.proposal.model.panel.gain))pending=candidate;
+          if(eligible(candidate)&&trainingDraftSafe(hero,candidate.draft.hero,candidate.draft.account)&&(JSON.stringify(session.plan)===JSON.stringify(candidate.draft.plan)||trainingPlanEffect(hero,session.plan,candidate.draft.plan)))consider(candidate);
         }finally{panel.remove()}
       }
+      // Real evidence decides survival risk, not incomparable proxy axes.
+      // When multiple legal candidates exist, rotate families rather than
+      // allowing stats/pet priorities to indefinitely starve gear/sockets.
+      const priority=["equipment","card","gem","flow","stats","pet"],recent=localLeijiHistory(hero,account,localStorage);
+      const risk=diagnosis.metrics&&(diagnosis.metrics.failures>0||diagnosis.metrics.deaths>0||diagnosis.metrics.revives>0);
+      const pool=[...options.values()],defensive=risk?pool.filter(p=>p.proposal.model.panel?.axis==="panelEhp"):[];
+      const age=p=>{const i=recent.findIndex(r=>r.type===p.proposal.type);return i<0?999:i};
+      pending=(defensive.length?defensive:pool).sort((a,b)=>age(b)-age(a)||priority.indexOf(a.proposal.type)-priority.indexOf(b.proposal.type))[0]??null;
     }
     const p=pending?.proposal,candidate=p&&(["equipment","card","gem","stats","pet"].includes(p.type)&&p.changes===1||p.type==="equipment"&&p.atomicPair===true&&p.changes===2||p.type==="flow"&&p.completeFlow===true)?p:null;
     const adapter={inspect,prepare:(h,p)=>candidate&&p.id===candidate.id?adapt(pending):null,

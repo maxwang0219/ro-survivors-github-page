@@ -618,3 +618,16 @@ test("after changing an unsafe team, one native player trial opportunity occurs 
  const second=planTeam(first.config,teamCreator,"raid",teamOptions([...fresh,...badBatch,...goodBatch]));
  assert.match(second.reason,/先讓雷基試配角色/);assert.deepEqual(second.config.members,first.config.members);assert.equal(second.config.playerCheckBeforeNextTeam,undefined);assert.equal(second.config.reviewed,first.config.reviewed);
 });
+
+test("fewer ally falls cannot justify a team that has more failed clears and player deaths",()=>{
+ const allSafe=riskyTeam.map(m=>({...m,kit:"safe"})),cfg={...teamConfig(),members:allSafe};
+ const now=Array.from({length:5},(_,i)=>telemetry(allSafe,30-i,{win:i>=2,deaths:i<2?2:0,shieldMiss:i===0?6:0,allyDown:2}));
+ const previous=Array.from({length:5},(_,i)=>telemetry(riskyTeam,20-i,{allyDown:19,teamMode:"raid"}));
+ const picked=planTeam(cfg,teamCreator,"raid",teamOptions([...now,...previous]));
+ assert.match(picked.reason,/較安全的歷史隊伍/);assert.deepEqual(picked.config.members.map(m=>m.kit),riskyTeam.map(m=>m.kit));
+});
+test("raid adaptation does not downgrade every strike to a tank when all teammates have fallen",()=>{
+ const rows=Array.from({length:5},(_,i)=>({...telemetry(riskyTeam,20-i,{allyDown:20,shieldMiss:1}),mvpSeconds:45,kitLog:riskyTeam.map((m,j)=>[m.job,m.role,m.kit,5,(j+1)*100,0,0,0,0])}));
+ const r=planTeam(teamConfig(),teamCreator,"raid",teamOptions(rows));
+ assert.ok(r.config.members.some(m=>m.role==="strike"&&m.kit==="boss"));assert.ok(r.config.members.some(m=>m.role!=="strike"&&m.kit==="safe"));
+});

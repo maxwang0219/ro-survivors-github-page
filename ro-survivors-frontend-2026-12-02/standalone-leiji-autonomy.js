@@ -20,7 +20,7 @@ export function createLeijiAnalysisRuntime(){
     const controller=new AbortController(),task={controller,reason:null};current=task;
     const live=()=>current===task&&!controller.signal.aborted&&valid()===true;
     if(!live())return {status:"cancelled",reason:"authority"};
-    const best=[];const report={status:"scanning",diagnosis:diagnoseLeijiBattlefield({context,baseline}),counts:{gear:total(),card:total(),gem:total(),pair:total()},pairCoverage:[],top:[],topByMetric:{},flows:[],context:{mode:context?.mode,stage:context?.stage,manualOverride:context?.manualOverride===true,locked:context?.locked===true,flowLocked:context?.flowLocked===true},completed:false};task.report=report;task.context=context;
+    const best=[],familyBest=new Map();const report={status:"scanning",diagnosis:diagnoseLeijiBattlefield({context,baseline}),counts:{gear:total(),card:total(),gem:total(),pair:total()},pairCoverage:[],top:[],topByMetric:{},flows:[],context:{mode:context?.mode,stage:context?.stage,manualOverride:context?.manualOverride===true,locked:context?.locked===true,flowLocked:context?.flowLocked===true},completed:false};task.report=report;task.context=context;
     const summaries=(r,kind)=>{
       observe(report.counts[kind],r);
       if(r.status!=="modelled"&&r.status!=="partial")return;
@@ -29,7 +29,7 @@ export function createLeijiAnalysisRuntime(){
       const candidate={kind,label:kind==="pair"?c.changes.map(x=>x.name).join(" + "):c.name,slot:c.slot??c.changes?.map(x=>x.slot).join("+"),gain,metric:projected?.metric??null,metrics:projected?.metrics??null,model:r.status,unknown:r.unknown??[]};
       for(const [metric,value] of Object.entries(projected?.metrics??{}))if(Number.isFinite(value)&&value>0){const top=report.topByMetric[metric]??=[];top.push({...candidate,metric,gain:value});top.sort(better);if(top.length>maxTop)top.length=maxTop}
       if(!Number.isFinite(gain))return;report.top.push(candidate);
-      if(projected?.trialEligible===true&&(c.kind!=="pair"||c.changes?.length===2&&c.changes.every(x=>x.kind==="gear"&&!x.unchanged&&["weapon","shield"].includes(x.slot))&&new Set(c.changes.map(x=>x.slot)).size===2)&&gain>0){best.push({row:structuredClone(c),before:structuredClone(r.before),after:structuredClone(r.after),gain,metric:candidate.metric,model:r.status,unknown:candidate.unknown,diagnosis:structuredClone(report.diagnosis)});best.sort((a,b)=>b.gain-a.gain);if(best.length>24)best.length=24}task.best=best;
+      if(projected?.trialEligible===true&&(c.kind!=="pair"||c.changes?.length===2&&c.changes.every(x=>x.kind==="gear"&&!x.unchanged&&["weapon","shield"].includes(x.slot))&&new Set(c.changes.map(x=>x.slot)).size===2)&&gain>0){const entry={row:structuredClone(c),before:structuredClone(r.before),after:structuredClone(r.after),gain,metric:candidate.metric,model:r.status,unknown:candidate.unknown,diagnosis:structuredClone(report.diagnosis)};best.push(entry);best.sort((a,b)=>b.gain-a.gain);if(best.length>24)best.length=24;const family=familyBest.get(kind)??[];family.push(entry);family.sort((a,b)=>b.gain-a.gain);if(family.length>4)family.length=4;familyBest.set(kind,family)}task.best=[...new Set([...best,...[...familyBest.values()].flat()])].sort((a,b)=>b.gain-a.gain);
       report.top.sort(better);if(report.top.length>maxTop)report.top.length=maxTop;
     };
     try{
@@ -61,7 +61,7 @@ export function createLeijiAnalysisRuntime(){
         await yieldTask();
       }
       if(!live())return {status:"cancelled",reason:task.reason??"authority"};
-      report.status="ready";report.completed=true;last=structuredClone(report);privateBest=best.map(r=>({...r,context:structuredClone(context)}));return report;
+      report.status="ready";report.completed=true;last=structuredClone(report);privateBest=(task.best??best).map(r=>({...r,context:structuredClone(context)}));return report;
     }catch(error){if(live()){last={...report,status:"incomplete",completed:false,reason:"native-analysis-failed"};return structuredClone(last)}return {status:"cancelled",reason:task.reason??"authority"}}
     finally{if(current===task)current=null}
   }
