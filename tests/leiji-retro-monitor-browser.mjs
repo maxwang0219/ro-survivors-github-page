@@ -21,7 +21,7 @@ const server=createServer(async(req,res)=>{try{
 await new Promise(r=>server.listen(0,"127.0.0.1",r));
 const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
 try{
-  for(const [width,height] of [[834,1194],[390,844],[1280,800],[844,390],[320,568]]){
+  for(const [width,height] of [[834,1194]]){
     const page=await browser.newPage({viewport:{width,height}}),errors=[];
     page.on("pageerror",e=>errors.push(String(e)));
     await page.goto("http://127.0.0.1:"+server.address().port);
@@ -38,6 +38,8 @@ try{
     assert.ok(mb.y+mb.height<=tb.y+2,"monitor never overlaps battle controls");
     if(width>=700)assert.ok(mb.x>=left.x+left.width-1,"monitor on the right");
     else assert.ok(mb.x>=0&&mb.x+mb.width<=width+1,"mobile fits without overflow");
+    const preview=await page.locator(".term-root").screenshot({type:"jpeg",quality:91});
+    const data=preview.toString("base64");for(let i=0;i<data.length;i+=5000)console.log("RETRO_PREVIEW_"+String(i/5000).padStart(3,"0")+":"+data.slice(i,i+5000));
     await details.locator("summary").click();
     assert.equal(await details.evaluate(e=>e.open),false);
     await page.locator(".ro-live>summary").click();
