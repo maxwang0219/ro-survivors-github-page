@@ -99,15 +99,15 @@ export function makeNativeLeijiFlow(native){
     }catch{return null}
   }
   async function pick(hero,account,plan,opts={}){
-    const valid=opts.valid??(()=>false),yieldTask=opts.yieldTask??(()=>Promise.resolve());let best=null,count=0,ready=0,explorable=0;const reasons={},sources={};
+    const valid=opts.valid??(()=>false),yieldTask=opts.yieldTask??(()=>Promise.resolve());let best=null,count=0,ready=0,explorable=0;const reasons={},sources={},preparations=[];
     try{if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};
       for(const row of native.candidates(hero,opts.snapshot.mode,plan,opts.locks??{})){
         if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};count++;const source=row.source??"generated",summary=sources[source]??=({count:0,ready:0,eligible:0});summary.count++;
-        if(!validRow(row)){if(row?.reason)reasons[row.reason]=(reasons[row.reason]??0)+1;}
+        if(!validRow(row)){if(row?.reason)reasons[row.reason]=(reasons[row.reason]??0)+1;if(row?.preparation&&preparations.length<32)preparations.push(row.preparation);}
         else{ready++;summary.ready++;const p=stage(hero,account,plan,row,opts);if(p&&(!opts.allowedProposal||opts.allowedProposal(p.proposal)===true)){explorable++;summary.eligible++;const a=p.proposal.model.panel,b=best?.proposal.model.panel,rank=x=>({npc:0,player:1,"npc-learned":2,"npc-alternative":3,generated:4}[x?.source]??5);const important=x=>!!(x.crossModule||x.namedComparison);if(!best||Number(important(a))>Number(important(b))||important(a)===important(b)&&(rank(p)<rank(best)||rank(p)===rank(best)&&a.gain>b.gain))best=p}}
         await yieldTask();
       }
-      return {candidate:valid()===true?best:null,count,ready,explorable,reasons,sources,completed:valid()===true};
+      return {candidate:valid()===true?best:null,count,ready,explorable,reasons,sources,preparations,completed:valid()===true};
     }catch{return {candidate:null,count,ready,explorable,completed:false}}
   }
   return Object.freeze({pick,restore});

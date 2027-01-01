@@ -7596,6 +7596,50 @@ export function leijiOwnedFlowKit(ctx,hero,draft,selected,focus,allowRebuild=tru
   }
   return {equipped,inventory:chosen.map(i=>structuredClone(i))};
 }
+// Owner-only candidate preparation is a demand, not a mutation. Native
+// preflight independently validates and fulfills it on an atomic save boundary.
+export function leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,reference=null){
+  const equipped=hero.equipped??{},items=new Map((hero.inventory??[]).map(i=>[i.uid,i]));
+  const slots=[],used=new Set(),worn=new Set(Object.values(equipped)),unique=new Set();
+  const eq=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+  const available=i=>i&&!i.safe&&!i.locked&&!i.cardLocked&&!i.jewelLocked&&!i.socketLocked&&!i.unid&&(!i.owner||i.owner===hero.id)&&!ctx.gearProtected?.(hero,i);
+  const sameRoll=(i,skill)=>i?.tier===4&&i.quality===5&&(i.affixes??[]).some(x=>x.stat==="cd"&&x.value>=.04)&&(i.affixes??[]).some(x=>x.stat==="skill"&&affixId(x)===skill&&x.value>=.2)&&(i.affixes??[]).every(x=>x.stat!=="skill"||selected.includes(affixId(x))&&nativeAffixPool(ctx,i.itemId,draft.job,4).includes(affixId(x)));
+  for(const [slot,uid] of Object.entries(equipped)){
+    const old=items.get(uid),def=ctx.itemsRegistry?.[old?.itemId],expected=reference?.gear?.[slot];
+    if(!old||!def)return {reason:"candidate-missing-native-slot"};
+    const target=expected?.id??old.itemId,d=ctx.itemsRegistry?.[target];
+    if(!d||d.slot!==def.slot||d.wtype!==def.wtype||ctx.canUseWeapon?.(draft,d)===false||ctx.preparationItemLegal?.(draft,target,slot)===false)return {reason:"candidate-native-weapon-layout"};
+    const pool=nativeAffixPool(ctx,target,draft.job,4);
+    // An unaffixed advanced focus MUST use an ordinary actual module skill.
+    // Never use a fake advanced roll or an unrelated class skill.
+    const ordinary=selected.filter(id=>!id.startsWith("advanced_")&&pool.includes(id)&&!!skillPower(ctx,id)&&compatibleWaveSkill(ctx,focus,id));
+    const affix=pool.includes(focus)?focus:focus.startsWith("advanced_")?(expected&&ordinary.includes(expected.affix)?expected.affix:ordinary[0]):null;
+    if(!affix)return {reason:"candidate-no-legal-20-percent-affix"};
+    const cardHoles=ctx.preparationCardHoles?.(target)??old.cards?.length??0;
+    const cards=Array.from({length:cardHoles},(_,i)=>(expected?.cards??old.cards??[])[i]??null);
+    for(let i=0;i<cards.length;i++){const id=cards[i];if(!id)continue;
+      if(ctx.preparationCardLegal?.(target,id)===false)return {reason:"candidate-illegal-card"};
+      if((ctx.cardsRegistry?.[id]?.uniquePerCharacter||id===4128)&&unique.has(id))cards[i]=null;
+      else unique.add(id);
+    }
+    const gems=expected?.jewels?.length===2&&expected.jewels.every(k=>ctx.preparationGemLegal?.(draft,target,k)!==false&&(!/^[ry]\\./.test(k)||k.split(".")[1]===focus))?expected.jewels.slice():recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels,affix);
+    if(gems.length!==2||gems.some(k=>!k||!k.endsWith(".4")||ctx.preparationGemLegal?.(draft,target,k)===false))return {reason:"candidate-no-legal-legendary-gems"};
+    const full=i=>sameRoll(i,affix)&&leijiItemMatches(ctx,draft,i,selected)&&(!ctx.preparationRefinable?.(target)||i.refine===10)&&eq(i.cards??[],cards)&&eq(i.jewels??[],gems);
+    // Match distinct UIDs, including two weapons and two accessories. Only
+    // use current equipment in its actual slot, never another hero's stock.
+    const choices=(hero.inventory??[]).filter(i=>i.itemId===target&&!used.has(i.uid)&&(i.uid===uid?available(i):!worn.has(i.uid)&&available(i))&&sameRoll(i,affix)).sort((x,y)=>Number(full(y))-Number(full(x))||Number(y.uid===uid)-Number(x.uid===uid)||(y.refine??0)-(x.refine??0)||x.uid.localeCompare(y.uid));
+    const existing=choices.find(full);
+    const spare=existing??choices.find(i=>!worn.has(i.uid));
+    if(spare)used.add(spare.uid);
+    slots.push({slot,id:target,affix,cards,gems,uid:spare?.uid??null,ready:!!existing});
+  }
+  if(!slots.length||!slots.some(s=>s.slot==="weapon"))return {reason:"candidate-incomplete-slots"};
+  const result={focus,skills:selected.slice(),mode,talents:{...draft.talents},specs:[draft.spec,draft.secondarySpec].filter(Number.isInteger),primary:spec.primaryStats,secondary:spec.secondaryStats,slots};
+  if(slots.every(s=>s.ready))return {kit:{equipped:Object.fromEntries(slots.map(s=>[s.slot,s.uid])),inventory:slots.map(s=>structuredClone(items.get(s.uid)))}};
+  if(slots.some(s=>!s.ready&&(!available(items.get(equipped[s.slot])))))return {reason:"candidate-player-equipment-locked"};
+  return {preparation:result};
+}
+
 function leijiSkillModuleId(p){return JSON.stringify([p?.skills,p?.focus,p?.deity]);}
 export function leijiNamedSkillModules(ctx,hero,mode,plan){
   const jobId=resolveLoadoutJobId(hero),stage=plan.stage||ctx.raidStage||ctx.flowStage||"abyss_03",key=jobId+"/"+mode;
@@ -7705,7 +7749,13 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       const native=ctx.flowSkills(draft),valid=ctx.validateTalents(Object.entries(draft.talents),draft.job,draft.jobLevel,ctx.talentSelection(draft,[draft.spec,draft.secondarySpec].filter(Number.isInteger)));
       if(talentSignature(valid)!==talentSignature(draft.talents)||selected.some(id=>!native.has(id))||!native.get(focus)?.deity)throw Error("native-tree-or-skills");
       if(attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("right-attack-path");
-      const kit=leijiOwnedFlowKit(ctx,hero,draft,selected,focus,!locks.flow,request.reference);
+      let kit;
+      if(ctx.ownerPreparation===true&&!locks.flow){
+        const demand=leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,request.reference);
+        if(demand.preparation){yield report(focus,"candidate-kit-needs-preparation",{skills:selected,preparation:demand.preparation});continue}
+        if(!demand.kit){yield report(focus,demand.reason??"candidate-native-kit-unverified",{skills:selected});continue}
+        kit=demand.kit;
+      }else kit=leijiOwnedFlowKit(ctx,hero,draft,selected,focus,!locks.flow,request.reference);
       if(!kit){yield report(focus,"owned-kit-rebuild-required",{skills:selected});continue}
       draft.equipped=kit.equipped;draft.inventory=kit.inventory;
       if(locks.flow){draft.stats={...hero.stats};}

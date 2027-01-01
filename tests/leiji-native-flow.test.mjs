@@ -109,3 +109,43 @@ test("same skills with two different named talent treatments can be experimental
  const r=await flow.pick(hero,account,plan,{snapshot:inspect(hero,plan),inspect,valid:()=>true,diagnosis});
  assert(r.candidate);assert.equal(r.candidate.proposal.model.panel.namedComparison,true);assert.equal(r.candidate.proposal.model.panel.gain,0);
 });
+
+import {prepareLeijiCandidate} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-preparation.js';
+import {leijiPreparationDemand} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
+import {createLeijiAuthority} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-authority.js';
+function prepFixture(){
+  const a={inventory:[{uid:"w",itemId:10,tier:4,quality:5,refine:10,affixes:[{stat:"skill",skill:"old",value:.2},{stat:"cd",value:.04}],cards:[1,1],jewels:["r.old.4","r.old.4"]},{uid:"spare",itemId:10,tier:4,quality:5,refine:8,affixes:[{stat:"skill",skill:"ordinary",value:.2},{stat:"cd",value:.04}],cards:[3,null],jewels:["r.old.4",null]}],cards:{1:1},jewels:{"r.advanced_new.4":1},materials:{ore:20},kafra:500,dust:100,unlocks:["unchanged"]};
+  const state={hero:{id:"h",equipped:{weapon:"w",shield:"w2"}},account:a,characters:[],rollback:{cards:{1:1},jewels:{},gear:[]}};
+  const slots=[{slot:"weapon",id:10,affix:"ordinary",cards:[1,1],gems:["r.advanced_new.4","r.advanced_new.4"],uid:"spare"},{slot:"shield",id:10,affix:"ordinary",cards:[1,1],gems:["r.advanced_new.4","r.advanced_new.4"],uid:null}];
+  const request={focus:"advanced_new",skills:["ordinary","advanced_new"],slots};
+  let calls=0;
+  const adapter={valid:()=>true,slotLegal:(s,r)=>r.affix==="ordinary",itemLegal:()=>true,protected:()=>false,refinable:()=>true,cardLegal:()=>true,cardUnique:()=>false,gemLegal:()=>true,issue:()=>({uid:"issued"+(++calls),itemId:10,tier:4,quality:5,refine:0,affixes:[{stat:"skill",skill:"ordinary",value:.2},{stat:"cd",value:.04}],cards:[null,null]}),
+  refine:(d,i,n)=>{if(d.account.materials.ore<=0)return false;d.account.materials.ore--;i.refine=n;return true},
+  cardSet:(d,i,j,id)=>{if(i.cards[j])d.account.cards[i.cards[j]]=(d.account.cards[i.cards[j]]??0)+1;if(id){if(!d.account.cards[id])return false;d.account.cards[id]--;}i.cards[j]=id;return true},
+  craft:(d,key)=>{if(d.account.dust<1||d.account.kafra<5)return false;d.account.dust--;d.account.kafra-=5;d.account.jewels[key]=(d.account.jewels[key]??0)+1;return true}};
+  return {state,request,adapter};
+}
+test("owner candidate preparation consumes only native costs, supplies shortage, uses distinct dual hands, and conserves worn kit and released jewels",()=>{
+ const {state,request,adapter}=prepFixture(),before=structuredClone(state),r=prepareLeijiCandidate(state,request,adapter);
+ assert.equal(r.ok,true,r.reason);assert.deepEqual(state,before);assert.equal(r.report.gear,1);assert.equal(r.report.refined,12);assert.equal(r.report.cards,4);assert.equal(r.report.crafts,3);assert.equal(r.draft.account.cards[1],1);assert.equal(r.draft.account.cards[3],1);assert.equal(r.draft.account.jewels["r.old.4"],1);assert.equal(r.costs.dust,3);assert.equal(r.costs.kafra,15);assert.equal(r.costs["material:ore"],12);assert.deepEqual(r.draft.account.inventory[0],state.account.inventory[0]);assert.deepEqual(r.draft.hero,state.hero);assert.equal(new Set(r.chosen).size,2);
+ const again=prepareLeijiCandidate(r.draft,request,adapter);assert.equal(again.ok,true,again.reason);assert.equal(again.report.gear,0);assert.equal(again.report.cards,0);assert.equal(again.report.crafts,0);assert.equal(again.report.refined,0);
+});
+test("candidate prep is atomic on material shortage, illegal affix, full account or revoked authority",()=>{
+ for(const change of [f=>{f.state.account.materials.ore=0},f=>{f.state.account.dust=0},f=>{f.request.slots[0].affix="illegal"},f=>{f.adapter.storageCount=()=>6000},f=>{f.adapter.valid=()=>false}]){
+   const f=prepFixture();change(f);const before=structuredClone(f.state);assert.equal(prepareLeijiCandidate(f.state,f.request,f.adapter).ok,false);assert.deepEqual(f.state,before);
+ }
+});
+test("advanced candidate can demand only compatible ordinary +20% affix; complete matching dual equipment selected exactly twice",()=>{
+ const {state,request}=prepFixture(),h={...state.hero,job:"assassin",inventory:state.account.inventory};h.inventory=[...h.inventory,{...h.inventory[0],uid:"w2"}];h.equipped={weapon:"w",shield:"w2"}; // two slots require distinct stock
+ const ctx={itemsRegistry:{10:{slot:"weapon",wtype:"dagger"}},gearRules:{pool:()=>["ordinary"]},skillRegistry:{ordinary:{tags:["physical"]},advanced_new:{tags:["physical"]}},cardsRegistry:{},preparationRefinable:()=>true,preparationCardHoles:()=>2,preparationGemLegal:()=>true,preparationItemLegal:()=>true,skillJewels:{lookup:()=>({dmg:true})}};
+ const spec={skill:"advanced_new",skillIds:request.skills,primaryStats:["str"],secondaryStats:["vit"]};
+ const r=leijiPreparationDemand(ctx,h,h,request.skills,request.focus,spec,"clear",{gear:{weapon:{id:10,cards:[1,1],jewels:["r.advanced_new.4","r.advanced_new.4"]},shield:{id:10,cards:[1,1],jewels:["r.advanced_new.4","r.advanced_new.4"]}}});
+ assert(r.preparation);assert(r.preparation.slots.every(s=>s.affix==="ordinary"));assert.equal(r.preparation.slots.filter(s=>s.uid==="spare").length,1);
+ assert.equal(leijiPreparationDemand(ctx,h,h,["advanced_new"],request.focus,spec,"clear").reason,"candidate-no-legal-20-percent-affix");
+});
+test("separate preparation authorization is owner opt in, safe boundary only, virtual budget checked",()=>{
+ const c={accountId:"a",heroId:"h",stageId:"s",runEpoch:1},action={kind:"prepare",operation:"candidate-kit",quantity:1},guard=()=>({nativeLegal:true,safeBoundary:true,unlocked:true,owned:true,stockAvailable:true,protected:false,cash:false,budgetVerified:true,irreversible:true,units:1,costs:{dust:2},balances:{dust:3}});
+ const a=createLeijiAuthority();assert(a.start("leiji",c));assert.equal(a.issue(c,action,guard),null);a.takeover();
+ assert(a.start("leiji",c,{maintenance:{prepare:{enabled:true,operations:["candidate-kit"],maxActions:1,allowIrreversible:true,budget:{dust:3},reserve:{dust:0}}}}));
+ const token=a.issue(c,action,guard);assert(token);assert(a.consume(token,c,action,guard));assert(a.validate(token,c,action,guard));a.retire(token);assert.equal(a.issue(c,action,guard),null);assert(a.advance("battle",c));assert.equal(a.issue(c,action,guard),null);
+});
