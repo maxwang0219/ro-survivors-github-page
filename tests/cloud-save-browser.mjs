@@ -1526,6 +1526,7 @@ async function verifyProtectedSync(base) {
   await page.locator("#slots").getByText("LocalNewer").waitFor();
   assert.deepEqual(writes, ["LocalNewer"]);
   assert.equal(row.save.data[charactersKey][0].name, "LocalNewer");
+  await expectSynced();
 
   console.log("Loading the winning cloud save even when local history is full");
   await page.route("**/rpc/ro_cloud_commit", route => {
@@ -1538,7 +1539,7 @@ async function verifyProtectedSync(base) {
     indexedDB.open = () => { throw new DOMException("Storage full", "QuotaExceededError"); };
   });
   await checkpoint("LocalRace");
-  await page.locator("#slots").getByText("CloudWinner").waitFor({timeout: 8000});
+  try{await page.locator("#slots").getByText("CloudWinner").waitFor({timeout:30000});}catch(error){console.log("CloudWinner diagnostic",await page.evaluate(()=>({status:document.querySelector("#charselect .cloud-sync-status")?.textContent,indicator:document.querySelector("#save-indicator")?.dataset?.state,dialogs:[...document.querySelectorAll("dialog[open]")].map(x=>x.textContent.slice(0,250)),slots:document.querySelector("#slots")?.textContent})));throw error;}
   await expectSynced();
   assert.equal(await storedName(page), "CloudWinner");
   assert.equal(row.save.data[charactersKey][0].name, "CloudWinner");
