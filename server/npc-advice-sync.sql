@@ -6,8 +6,12 @@ create table if not exists ro_private.npc_advice (
   revision bigint not null check (revision >= 0),
   advice jsonb not null check (jsonb_typeof(advice)='array' and jsonb_array_length(advice)<=128
     and octet_length(advice::text)<=262144),
-  updated_at timestamptz not null default clock_timestamp()
+  updated_at timestamptz not null default clock_timestamp(),
+  sent_day date not null default (timezone('UTC',now())::date),
+  sent_bytes bigint not null default 0 check(sent_bytes>=0 and sent_bytes<=8388608)
 );
+alter table ro_private.npc_advice add column if not exists sent_day date not null default (timezone('UTC',now())::date);
+alter table ro_private.npc_advice add column if not exists sent_bytes bigint not null default 0;
 alter table ro_private.npc_advice enable row level security;
 revoke all on ro_private.npc_advice from public, anon, authenticated;
 create or replace function public.ro_npc_advice_sync(player_id uuid, known bigint default 0, upload jsonb default '[]'::jsonb)
@@ -20,6 +24,10 @@ declare
   merged jsonb := '[]'::jsonb;
   row jsonb;
   candidate jsonb;
+  today date := timezone('UTC',clock_timestamp())::date;
+  budget_day date;
+  sent bigint;
+  response_bytes bigint;
 begin
   if who is null or who is distinct from player_id then
     raise exception 'Access denied' using errcode = '42501';
@@ -56,8 +64,9 @@ begin
       or jsonb_array_length(row->'skills') not between 1 and 5
       or jsonb_array_length(row->'gear') not between 1 and 10 then raise exception 'Invalid advice'; end if;
   end loop;
-  select revision,advice into head,previous from ro_private.npc_advice where player=who;
-  if not found then head:=0;previous:='[]'::jsonb; end if;
+  select revision,advice,sent_day,sent_bytes into head,previous,budget_day,sent from ro_private.npc_advice where player=who;
+  if not found then head:=0;previous:='[]'::jsonb;sent:=0;budget_day:=today; end if;
+  if budget_day is distinct from today then sent:=0;end if;
   if known>head then raise exception 'Unknown advice revision'; end if;
   if jsonb_array_length(upload)>0 then
     -- Merge independent devices by exact encounter identity, keeping newest
@@ -81,6 +90,15 @@ begin
       on conflict(player) do update set revision=excluded.revision,advice=excluded.advice,updated_at=clock_timestamp();
       previous:=merged;
     end if;
+  end if;
+  if known is distinct from head then
+    response_bytes:=octet_length(previous::text)+512;
+    -- Account-wide 8 MiB/day egress guard; all devices share this limit.
+    -- Ordinary saves never consume this separate advice allowance.
+    if sent+response_bytes>8388608 then
+      return jsonb_build_object('revision',known,'rows',null,'paused',true);
+    end if;
+    update ro_private.npc_advice set sent_day=today,sent_bytes=sent+response_bytes where player=who;
   end if;
   return jsonb_build_object('revision',head,'rows',case when known is distinct from head then previous else null end);
 end $$;

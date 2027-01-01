@@ -15,7 +15,7 @@ export function createLeijiAdviceSync({request,scope,storage=globalThis.localSto
     const initial=scope?.();if(running||!active()||!validScope(initial)||!initial.heroes.length)return {status:"idle"};
     const account=initial.account,s=state(account),timestamp=now(),day=new Date(timestamp).toISOString().slice(0,10);
     const downloads=s.day===day&&Number.isSafeInteger(s.downloads)?s.downloads:0;
-    if(downloads>=maxDailyDownloads)return {status:"daily-budget"};
+    if(downloads>=maxDailyDownloads||s.pauseDay===day)return {status:"daily-budget"};
     if(!force&&lastAttempt?.account===account&&timestamp-lastAttempt.at<minPoll)return {status:"throttled"};
     let rows;try{rows=portableLeijiRecommendations(account,initial.heroes,storage)}catch{return {status:"local-error"}}
     const stamp=row=>[leijiAdviceIdentity(row),localLeijiHash(canonical(row))];
@@ -24,6 +24,7 @@ export function createLeijiAdviceSync({request,scope,storage=globalThis.localSto
     try{
       const out=await request({known:s.revision,upload:dirty});
       const current=scope?.();if(!active()||!validScope(current)||current.account!==account)return {status:"changed-account"};
+      if(out?.paused===true&&out.revision===s.revision&&out.rows===null){storage.setItem(LEIJI_ADVICE_SYNC_KEY,JSON.stringify({...s,pauseDay:day}));return {status:"daily-budget"};}
       if(!validRevision(out?.revision)||out.revision<s.revision||!(out.rows===null||Array.isArray(out.rows)))return {status:"invalid"};
       // A newer revision must return its merged archive; missing data never marks it complete.
       if(out.revision!==s.revision&&!Array.isArray(out.rows))return {status:"invalid"};

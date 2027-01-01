@@ -54,3 +54,11 @@ test("advice sync throttles polling and caps full responses per day without touc
  assert.equal((await a.sync({force:true})).status,"daily-budget");assert.equal(calls,24);
  now+=86400000;assert.equal((await a.sync({force:true})).status,"ok");assert.equal(calls,25);
 });
+
+test("account-wide server budget pauses the feature locally until the following day",async()=>{
+ const s=storage();let now=Date.now(),calls=0;
+ const a=createLeijiAdviceSync({storage:s,now:()=>now,scope:()=>({account,heroes:[hero]}),request:async()=>{calls++;return {revision:0,rows:null,paused:true}}});
+ assert.equal((await a.sync()).status,"daily-budget");
+ assert.equal((await a.sync({force:true})).status,"daily-budget");assert.equal(calls,1);
+ now+=86400000;assert.equal((await a.sync({force:true})).status,"daily-budget");assert.equal(calls,2);
+});
