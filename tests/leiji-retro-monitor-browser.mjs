@@ -41,6 +41,7 @@ try{
     await details.locator("summary").click();
     assert.equal(await details.evaluate(e=>e.open),false);
     await page.locator(".ro-live>summary").click();
+    await page.locator(".ro-live").getByText("本機 AI 自我學習",{exact:false}).waitFor({state:"visible"});
     assert.equal(await page.locator(".ro-live").getByText("本機 AI 自我學習",{exact:false}).count(),1);
     assert.equal(await page.locator(".ro-live").getByText("AI 動態分析紀錄",{exact:true}).count(),1);
     assert.equal(await page.locator(".ro-live [data-leiji-autonomy]").count(),0);
@@ -48,6 +49,7 @@ try{
     await page.locator(".ec-mode-select").selectOption("2");
     assert.equal(await monitor.isVisible(),false);
     await page.locator(".ro-live>summary").click();
+    await page.locator(".ro-live [data-leiji-autonomy]").waitFor({state:"visible"});
     assert.equal(await page.locator(".ro-live [data-leiji-autonomy]").count(),1);
     await page.locator(".ro-live button").click();
     await page.locator(".ec-mode-select").selectOption("4");
