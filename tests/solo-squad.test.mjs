@@ -585,7 +585,8 @@ test("missing telemetry does not authorize safety changes, and a known risky tea
   const cfg=teamConfig(),unknown=badBatch.map(({allyDown,...r})=>r);
   assert.deepEqual(planTeam(cfg,teamCreator,"raid",teamOptions(unknown)).config.members,cfg.members);
   const result=planTeam(cfg,teamCreator,"raid",teamOptions(badBatch));
-  assert.ok(result.config.members.every(m=>m.kit==="safe"));
+  assert.ok(result.config.members.filter(m=>m.role!=="strike").every(m=>m.kit==="safe"));
+  assert.ok(result.config.members.some(m=>m.role==="strike"&&m.kit!=="safe"));
 });
 test("the real LeiJi between-round entry invokes team safety review but preserves active exact trials",()=>{
   const code=moonSource.slice(moonSource.indexOf("const trialTask=trainingAuthorityFor(e,\"preflight\",n)"),moonSource.indexOf("const flowTrace=trainingTrace("));
@@ -593,4 +594,13 @@ test("the real LeiJi between-round entry invokes team safety review but preserve
   assert.match(code,/if\(!teamTrialHold&&isStandaloneGame\(\)&&!en\(\)&&!ce\)/);
   assert.match(code,/prepareTrainingTeam\(t,n,diff,.*between&&!trialTask\?\.stageChanged\)/);
   assert.doesNotMatch(code,/!between\|\|trialTask\?\.stageChanged/);
+});
+
+test("a merely less fragile but much slower historical team cannot replace an otherwise surviving team",()=>{
+  const cfg=teamConfig();
+  const survived=badBatch.map(r=>({...r,win:true,deaths:0,revives:0,mvpSeconds:30}));
+  const slow=goodBatch.map(r=>({...r,seconds:900,mvpSeconds:60}));
+  assert.doesNotMatch(planTeam(cfg,teamCreator,"raid",teamOptions([...survived,...slow])).reason,/較安全的歷史隊伍/);
+  const fast=goodBatch.map(r=>({...r,seconds:590,mvpSeconds:25}));
+  assert.match(planTeam(cfg,teamCreator,"raid",teamOptions([...survived,...fast])).reason,/較安全的歷史隊伍/);
 });
