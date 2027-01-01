@@ -2,15 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LOADOUT_JOBS } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
 import vm from "node:vm";
+import {NEW_YEAR} from "../ro-survivors-frontend-2026-12-02/extensions/new-year/index.js";
 import {readFileSync} from "node:fs";
 const file = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", import.meta.url),"utf8");
 const src = file.slice(file.indexOf("const parcelKey="),file.indexOf("async function hT()"));
-function fixture(){
-  const store=new Map([["account",JSON.stringify({inventory:[],cards:{4318:3},unlocks:["old"],kafra:93})],["pets",JSON.stringify({pets:{poring:{intimacy:810,acc:true}}})]]);
+function fixture(includeNewYear=false){
+  const store=new Map([["account",JSON.stringify({inventory:[],cards:{4318:3},unlocks:["old",...(includeNewYear?[]:["parcel-v2171-amatsu-headwear18-v1","parcel-v2171-amatsu-cards3x100-v1"])],kafra:93})],["pets",JSON.stringify({pets:{poring:{intimacy:810,acc:true}}})]]);
   const get=k=>JSON.parse(store.get(k));
-  const ctx={Ir:"account",bw:"pets",xa:k=>k,ds:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},Lw:get,
+  const ctx={LOADOUT_JOBS,Ir:"account",bw:"pets",xa:k=>k,ds:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},Lw:get,
     encodeLocal:(_,v)=>v,$wQ0Z:()=>true,D5:250,Aa:k=>k,d:k=>k,notifyCloudCheckpoint(){},
-    Zt:new Proxy({},{get:()=>true}),Fo:[{id:"poring",egg:9001},{id:"mastering",egg:9069},{id:"garm",egg:9150},{id:"later",egg:99999}]};
+    festivalOfStage:stage=>stage==="newyear"?NEW_YEAR:null,_a:Object.fromEntries(NEW_YEAR.cosmetics.map(x=>[x.id,x])),Zt:new Proxy({},{get:()=>true}),Fo:[{id:"poring",egg:9001},{id:"mastering",egg:9069},{id:"garm",egg:9150},{id:"later",egg:99999}]};
   vm.runInNewContext(src,ctx);
   return {get,ctx,store};
 }
@@ -2169,4 +2170,36 @@ test("owner v2.17.1 Professor Abyss Heavens Drive x7 parcel delivers 7 exact unr
   assert.ok(get("account").unlocks.includes("parcel-v2171-professor-abyss-heavens7-v1"));
   assert.deepEqual(Array.from(ctx.customInbox().mail,m=>m.id),oldIds);
   assert.throws(()=>ctx.claimV2171ProfAbyss());
+});
+
+test("owner Tianjin New Year cosmetic parcel unlocks exact 18 native headwear, only missing pieces, and preserves worn",()=>{
+  const {ctx,get,store}=fixture(true);
+  const key="ro-survivors.cosmetics.v1",before={owned:[99999,20262],worn:{hero:{head_top:20262}}};
+  store.set(key,JSON.stringify(before));
+  const inbox=ctx.customInbox(),letter=inbox.mail.find(m=>m.id===-21710018);
+  assert.ok(letter);assert.equal(letter.attach.cosmetics.length,17);
+  assert.deepEqual(new Set(Array.from(letter.attach.cosmetics,x=>x.id)),new Set(NEW_YEAR.cosmetics.map(x=>x.id).filter(id=>id!==20262)));
+  ctx.$wQ0Z=()=>false;assert.equal(ctx.customInbox().pending,0);assert.throws(()=>ctx.claimV2171NewYearHeadwear(letter));ctx.$wQ0Z=()=>true;
+  const initial=new Map(store),save=ctx.ds.setItem;
+  ctx.ds.setItem=(k,v)=>{if(k===key)throw Error("quota");save(k,v)};
+  assert.throws(()=>ctx.claimV2171NewYearHeadwear(letter));assert.deepEqual(store,initial);ctx.ds.setItem=save;
+  const acct=get("account"),pets=get("pets");
+  ctx.claimV2171NewYearHeadwear(letter);
+  const next=get(key);assert.deepEqual(next.worn,before.worn);assert.equal(next.owned.length,19);
+  assert.deepEqual(new Set(next.owned),new Set([99999,...NEW_YEAR.cosmetics.map(x=>x.id)]));
+  assert.deepEqual(get("account"),acct);assert.deepEqual(get("pets"),pets);
+  assert.ok(!ctx.customInbox().mail.some(m=>m.id===-21710018));assert.throws(()=>ctx.claimV2171NewYearHeadwear(letter));
+});
+test("owner Tianjin New Year card bonus is exactly 100 additional cards each, one-time and isolated",()=>{
+  const {ctx,get,store}=fixture(true),account=get("account");
+  account.cards={...account.cards,4175:50,4160:53,4231:1};store.set("account",JSON.stringify(account));
+  const letter=ctx.customInbox().mail.find(m=>m.id===-21710019);assert.ok(letter);
+  assert.deepEqual({...letter.attach.cards},{4175:100,4160:100,4231:100});
+  ctx.$wQ0Z=()=>false;assert.throws(()=>ctx.claimV2171NewYearExtraCards());ctx.$wQ0Z=()=>true;
+  const before=new Map(store),save=ctx.ds.setItem;ctx.ds.setItem=(k,v)=>{if(k==="account")throw Error("quota");save(k,v)};
+  assert.throws(()=>ctx.claimV2171NewYearExtraCards());assert.deepEqual(store,before);ctx.ds.setItem=save;
+  ctx.claimV2171NewYearExtraCards();const after=get("account");
+  assert.deepEqual(after.cards,{4318:3,4175:150,4160:153,4231:101});
+  assert.deepEqual(after.inventory,account.inventory);assert.equal(after.kafra,account.kafra);
+  assert.ok(!ctx.customInbox().mail.some(m=>m.id===-21710019));assert.throws(()=>ctx.claimV2171NewYearExtraCards());
 });
