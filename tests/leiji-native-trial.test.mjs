@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {prepareLeijiTrialReceipt} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-trial.js";
 import test from "node:test";
 import {nativeLeijiProtection,nativeLeijiFlowLock,nativeLeijiBattleSnapshot,nativeLeijiSettlementOutcome,runLeijiNativeTrialPreflight} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js";
-import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
+import {localLeijiHash,localPartyConfigKey,beginLocalLearning,settleLocalLearning,localLeijiTrial,localBrainEvidence,localLearningEvidence,localLeijiRecommendation,exactGemBuild,LOCAL_LEARNING_KEY,LOCAL_RECOMMENDATION_KEY,LOCAL_RECOMMENDATION_MAX} from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
 import {settlementEffects,effectsStillCurrent,replaySettlementEffects} from "../ro-survivors-frontend-2026-12-02/settlement-effects.js";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))}};
 const account=localLeijiHash(["account",1]),ruleset="native",mode="raid",stage="abbey_03",config=localPartyConfigKey(null),environment="native-gem-env";
@@ -134,7 +134,7 @@ test("NPC feedback only prioritizes matching stage, ruleset, difficulty and team
  const q={account,mode,stage,ruleset,difficulty:3,teamConfig:config};
  const match=localLeijiRecommendation(h,q,s);assert.equal(match.matchedContext,true);assert.equal(match.difficulty,3);
  assert.equal(localLeijiRecommendation(h,{...q,difficulty:1},s).matchedContext,false);
- assert.equal(localLeijiRecommendation(h,{...q,ruleset:"new-upstream"},s),null);
+ const previous=localLeijiRecommendation(h,{...q,ruleset:"new-upstream"},s);assert.equal(previous.matchedContext,false);assert.equal(previous.staleReason,"ruleset");
  assert.equal(localLeijiRecommendation(h,{...q,account:"0000000000000000"},s),null);
 });
 
@@ -159,4 +159,17 @@ test("two five-run memory blocks survive the decision boundary, evict oldest blo
  assert.deepEqual(list(),Array.from({length:10},(_,i)=>106+i));
  settle(h,device,116);assert.deepEqual(list(),[111,112,113,114,115,116]);
  assert.ok(new TextEncoder().encode(device.getItem(LOCAL_LEARNING_KEY)).length<=96*1024);
+});
+
+test("verified NPC archive keeps prior professions after more than eight contexts and after seven days, but stale advice is not applicable",()=>{
+ const h=hero(),s=storage(),base={hero:h.id,account,build:inspect(h).build,common:inspect(h).common,mode,stage,ruleset,at:Date.now()-1000,skills:plan.skills,focus:plan.focus,deity:plan.deity,stats:h.stats,talents:h.talents,gear:[{slot:"head_top",uid:"a",itemId:5038,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:["o.crit.4"]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:3,teamConfig:config};
+ const rows=Array.from({length:84},(_,i)=>({...base,hero:"hero_"+i,at:Date.now()-i}));rows.push(base);
+ s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows}));
+ s.setItem(LOCAL_LEARNING_KEY,JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],recommendations:rows.slice(0,8)}));
+ const q={account,mode,stage,ruleset,difficulty:3,teamConfig:config};
+ assert.equal(localLeijiRecommendation(h,q,s).matchedContext,true);
+ assert.equal(localLeijiRecommendation(h,{...q,account:"0000000000000000"},s),null);
+ rows[84]={...base,at:Date.now()-8*864e5};s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows}));
+ const old=localLeijiRecommendation(h,q,s);assert.equal(old.matchedContext,false);assert.equal(old.staleReason,"age");
+ assert.ok(new TextEncoder().encode(s.getItem(LOCAL_RECOMMENDATION_KEY)).length<=LOCAL_RECOMMENDATION_MAX);
 });
