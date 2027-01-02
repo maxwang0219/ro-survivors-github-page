@@ -126,6 +126,71 @@ export function sharedStorageCounts(stash,worn=new Set()){
   counts.overflow=Math.max(0,counts.total-ACCOUNT_GEAR_LIMIT);
   return counts;
 }
+// A native equip swap is only a location change, even when retiring a
+// shield or second weapon increases the *loose* count at the official cap.
+// Do not apply the issuance cap to the same physical inventory. Route excess
+// references from the current character's personal bag to the existing vault
+// (and, if necessary, the lossless official export reserve); preserve other
+// characters' lists and every item UID.
+export function fitLoadoutCapacity(before,after,beforeWorn,afterWorn,heroId){
+  const uidSet=stash=>{
+    if(!Array.isArray(stash?.inventory))return null;
+    const ids=new Set();
+    for(const i of stash.inventory){
+      if(typeof i?.uid!=="string"||!i.uid||ids.has(i.uid))return null;
+      ids.add(i.uid);
+    }
+    return ids;
+  };
+  const oldIds=uidSet(before),newIds=uidSet(after);
+  if(!oldIds||!newIds||[...afterWorn].some(uid=>uid&&!newIds.has(uid)))return null;
+  const old=sharedStorageCounts(before,beforeWorn),next=sharedStorageCounts(after,afterWorn);
+  const totalCap=Math.max(ACCOUNT_GEAR_LIMIT,old.total),bagCap=Math.max(BAG_LIMIT,old.bag);
+  if(next.total<=totalCap&&next.bag<=bagCap)return after;
+  // Keep the exact previously enforced limits for any transaction that
+  // issues/removes a physical item. Existing stock must be identical by UID.
+  if(oldIds.size!==newIds.size||[...newIds].some(uid=>!oldIds.has(uid)))return null;
+  if(next.bag<=bagCap)return after; // the existing reserve retains loose overflow
+
+  const bag=structuredClone(after.kafraBag??{}),own=bag.byHero?.[heroId];
+  const previousOwn=new Set(before.kafraBag?.byHero?.[heroId]??before.kafraBag?.gear??[]);
+  const others=new Set(Object.entries(bag.byHero??{}).filter(([id])=>id!==heroId).flatMap(([,uids])=>Array.isArray(uids)?uids:[]));
+  const legacy=new Set(Array.isArray(bag.gear)?bag.gear:[]);
+  let excess=next.bag-bagCap;
+  const eligible=uid=>newIds.has(uid)&&!afterWorn.has(uid)&&!others.has(uid);
+  // Keep previously carried non-worn stock when possible. Drop optional new
+  // reservations first, then newly retired gear (formerly free worn slots),
+  // then any remaining current-character locations if necessary.
+  if(Array.isArray(own)){
+    const candidates=[...new Set(own)].filter(uid=>eligible(uid)&&(!legacy.has(uid)||beforeWorn.has(uid)));
+    const priority=uid=>!previousOwn.has(uid)?0:beforeWorn.has(uid)?1:2;
+    candidates.sort((a,b)=>priority(a)-priority(b));
+    const remove=new Set();
+    for(const uid of candidates){
+      if(excess<=0)break;
+      remove.add(uid);legacy.delete(uid);excess--;
+    }
+    if(remove.size){
+      bag.byHero[heroId]=own.filter(uid=>!remove.has(uid));
+      if(Array.isArray(bag.gear)){bag.gear=bag.gear.filter(uid=>!remove.has(uid));if(!bag.gear.length)delete bag.gear;}
+    }
+    if(!bag.byHero[heroId].length)delete bag.byHero[heroId];
+  }
+  // Legacy shared bag data is not a personal reservation list. Only route
+  // items newly retired in this very equip operation, never unrelated gear.
+  if(excess>0&&Array.isArray(bag.gear)){
+    const claimed=new Set(Object.values(bag.byHero??{}).flatMap(uids=>Array.isArray(uids)?uids:[]));
+    const remove=new Set();
+    for(const uid of legacy){if(excess<=0)break;if(eligible(uid)&&beforeWorn.has(uid)&&!claimed.has(uid)){remove.add(uid);excess--;}}
+    bag.gear=bag.gear.filter(uid=>!remove.has(uid));
+    if(!bag.gear.length)delete bag.gear;
+  }
+  if(excess>0)return null; // cannot safely reduce another hero's bag usage
+  if(bag.byHero&&!Object.keys(bag.byHero).length)delete bag.byHero;
+  const result={...after};
+  if(Object.keys(bag).length)result.kafraBag=bag;else delete result.kafraBag;
+  return sharedStorageCounts(result,afterWorn).bag<=bagCap?result:null;
+}
 export function canCarryForJob(item,{eligible,skills}){
   if(!eligible(item))return false;
   const ids=(item.affixes??[]).filter(a=>a.stat==="skill"&&a.skill).map(a=>a.skill);

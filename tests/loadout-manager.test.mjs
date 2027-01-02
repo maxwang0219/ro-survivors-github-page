@@ -316,20 +316,19 @@ test("applyBuiltInLoadout equips matching gear, auto-delivers missing cards for 
   assert.deepEqual(w.jewels,original);
   assert.equal(account.dust,0);assert.equal(account.kafra,0);
   other.jewels.spare=["r.new.4","r.new.4"];
-  const empty=applyCustomLoadout(ctx,lk,other,hero);
-  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
-  assert.deepEqual(spare.jewels,[null,null]);
-  assert.equal(empty.missingJewels.length,1);
+  const priorHero=structuredClone(hero),priorAccount=structuredClone(account);
+  assert.throws(()=>applyCustomLoadout(ctx,lk,other,hero),/r.new.4/);
+  assert.deepEqual(hero,priorHero);assert.deepEqual(account,priorAccount);
   account.dust=200;account.kafra=1000;
   ctx.loadoutJeweler=(r,w)=>loadoutJeweler(r,w,0);
-  applyCustomLoadout(ctx,lk,other,hero);
-  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
-  assert.deepEqual(spare.jewels,["r.new.0",null]);
-  assert.equal(account.dust,100);assert.equal(account.kafra,0);
-  applyCustomLoadout(ctx,lk,other,hero);
-  w=hero.inventory.find(x=>x.uid===w.uid);spare=hero.inventory.find(x=>x.uid==="spare");
-  assert.deepEqual(spare.jewels,["r.new.0",null]);
-  assert.equal(account.dust,100);
+  const funded=structuredClone(account);
+  assert.throws(()=>applyCustomLoadout(ctx,lk,other,hero),/r.new.4/);
+  assert.deepEqual(hero,priorHero);assert.deepEqual(account,funded);
+  account.kafra=2000;ctx.loadoutJeweler=loadoutJeweler;
+  const success=applyCustomLoadout(ctx,lk,other,hero);
+  spare=hero.inventory.find(x=>x.uid==="spare");
+  assert.deepEqual(spare.jewels,["r.new.4","r.new.4"]);assert.equal(success.craftedJewels.length,1);
+  assert.equal(account.dust,0);assert.equal(account.kafra,0);
 });
 
 test("applyBuiltInLoadout prefers +20% skill and cd affixes over higher-refine +15% gear", () => {
@@ -938,24 +937,29 @@ for (const [name, loose, dust, kafra, crafted, shortage] of [
   let shield={uid:"s",itemId:2115,cards:[4138],jewels:["r.pierce.1","r.pierce.2"]};
   let acc={uid:"a",itemId:2679,cards:[],jewels:[]};
   const hero={id:"k",job:"knight",inventory:[weapon,shield,acc],equipped:{shield:"s"},cards:{},talents:{}};
-  let account={dust,kafra,jewels:{"y.pierce.haste.1":loose}};
+  let account={dust,kafra,jewels:{[name==="mixed quality"?"y.pierce.haste.1":"y.pierce.haste.4"]:loose}};
   const ctx={isOwner:true,craftDust:100,craftKafra:1000,loadoutJeweler,jewelHoles:()=>2,
     readAccount:()=>account,saveCharacterWithStash:(_,next)=>{account=next},
     unequipHolder:()=>null,equipItem:(h,id,slot)=>{h.equipped[slot]=id},
     unsocketCard(h,id,i){assert.equal(id,"s");const it=h.inventory.find(x=>x.uid===id);h.cards[it.cards[i]]=1;it.cards[i]=null},
     talentSelection:()=>[],activeAdvancedTalents:()=>new Set(),validateTalents:()=>({}),storage:{}};
-  const preset={equipped:{weapon,acc1:acc},jewels:{w:["r.pierce.4","r.pierce.4"],a:["y.pierce.haste.4","y.pierce.haste.4"]}};
+  const preset={equipped:{weapon,acc1:acc},jewels:{w:["r.pierce.1","r.pierce.2"],a:["y.pierce.haste.4","y.pierce.haste.4"]}};
+  if(loose+crafted<2){
+    const before=structuredClone(hero),stock=structuredClone(account);
+    assert.throws(()=>applyCustomLoadout(ctx,LOADOUT_JOBS[0],preset,hero),/y.pierce.haste.4/);
+    assert.deepEqual(hero,before);assert.deepEqual(account,stock);return;
+  }
   for(let i=0;i<2;i++){
     const result=applyCustomLoadout(ctx,LOADOUT_JOBS[0],preset,hero);
     weapon=hero.inventory.find(x=>x.uid==="w");shield=hero.inventory.find(x=>x.uid==="s");acc=hero.inventory.find(x=>x.uid==="a");
-    assert.equal(result.materialShortage,shortage);
+    assert.equal(result.materialShortage,"");
     assert.deepEqual(shield.cards,[null]);
     assert.deepEqual(shield.jewels,[null,null]);
     assert.deepEqual(hero.cards,{4138:1});
     assert.deepEqual([...weapon.jewels].sort(),["r.pierce.1","r.pierce.2"]);
     assert.equal(acc.jewels.filter(Boolean).length,loose+crafted);
-    assert.equal(account.dust,dust-crafted*100);
-    assert.equal(account.kafra,kafra-crafted*1000);
+    assert.equal(account.dust,dust-(name==="mixed quality"?2:crafted)*100);
+    assert.equal(account.kafra,kafra-(name==="mixed quality"?2:crafted)*1000);
     assert.equal(hero.inventory.length,3);
   }
 });

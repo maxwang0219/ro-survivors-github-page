@@ -128,24 +128,27 @@ test("a selected NPC alternative or edited skill plan protects only skills; exac
 });
 
 test("NPC feedback only prioritizes matching stage, ruleset, difficulty and team, and rejects other accounts",()=>{
- const h=hero(),s=storage(),base={hero:h.id,account,build:inspect(h).build,common:inspect(h).common,mode,stage,ruleset,at:Date.now()-100,skills:plan.skills,focus:plan.focus,deity:plan.deity,stats:h.stats,talents:h.talents,gear:[{slot:"head_top",uid:"a",itemId:5038,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:["o.crit.4"]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:3,teamConfig:config};
+ const h=hero(),s=storage(),base={hero:h.id,account,level:h.level,jobLevel:h.jobLevel,build:inspect(h).build,common:inspect(h).common,mode,stage,ruleset,at:Date.now()-100,skills:plan.skills,focus:plan.focus,deity:plan.deity,stats:h.stats,talents:h.talents,gear:[{slot:"head_top",uid:"a",itemId:5038,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:["o.crit.4"]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:3,teamConfig:config};
  const other={...base,at:Date.now(),difficulty:2,teamConfig:localPartyConfigKey({enabled:true,count:2,members:[{job:"high_priest",role:"heal"}]})};
  s.setItem(LOCAL_LEARNING_KEY,JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],recommendations:[other,base]}));
  const q={account,mode,stage,ruleset,difficulty:3,teamConfig:config};
  const match=localLeijiRecommendation(h,q,s);assert.equal(match.matchedContext,true);assert.equal(match.difficulty,3);
+ const leveled=localLeijiRecommendation({...h,level:h.level+1},q,s);assert.equal(leveled.matchedContext,false);assert.equal(leveled.staleReason,"level");
+ assert.equal(localLeijiRecommendation({...h,jobLevel:h.jobLevel-1},q,s).matchedContext,false);
  assert.equal(localLeijiRecommendation(h,{...q,difficulty:1},s).matchedContext,false);
  const previous=localLeijiRecommendation(h,{...q,ruleset:"new-upstream"},s);assert.equal(previous.matchedContext,false);assert.equal(previous.staleReason,"ruleset");
  assert.equal(localLeijiRecommendation(h,{...q,account:"0000000000000000"},s),null);
 });
 
-import {learnedLeijiOutfit} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+import {learnedLeijiOutfit,prepareLearnedLeijiOutfit} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 test("NPC learned recommendation mounts the exact owned kit only, without minting stock or overriding locks",()=>{
  const h=hero();h.inventory.push({uid:"weapon",itemId:1813,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:[]});h.equipped.weapon="weapon";
  const row={hero:h.id,level:h.level,jobLevel:h.jobLevel,spec:h.spec,secondarySpec:h.secondarySpec,stats:h.stats,talents:h.talents,focus:plan.focus,deity:plan.deity,skills:plan.skills,pet:null,build:exactGemBuild(h,plan.focus,plan.deity),gear:Object.entries(h.equipped).map(([slot,uid])=>({slot,...h.inventory.find(i=>i.uid===uid)}))};
  const ctx={statRules:{min:1,max:99,left:()=>0},equipItem:(draft,uid,slot)=>{draft.equipped[slot]=uid;return true},talentSelection:()=>[],validateTalents:entries=>Object.fromEntries(entries),flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:true}]))};
  const edited=structuredClone(h);edited.equipped.head_top="b";
  const after=learnedLeijiOutfit(ctx,edited,row);assert.ok(after);assert.equal(after.equipped.head_top,"a");assert.deepEqual(edited.inventory,after.inventory);assert.equal(edited.equipped.head_top,"b");
- edited.inventory.find(i=>i.uid==="b").safe=true;assert.equal(learnedLeijiOutfit(ctx,edited,row),null);
+ edited.inventory.find(i=>i.uid==="b").safe=true;assert.ok(learnedLeijiOutfit(ctx,edited,row),"sale protection is not an equipment lock");
+ edited.inventory.find(i=>i.uid==="b").locked=true;assert.equal(learnedLeijiOutfit(ctx,edited,row),null);edited.inventory.find(i=>i.uid==="b").locked=false;
  edited.inventory.find(i=>i.uid==="b").safe=false;edited.inventory.find(i=>i.uid==="a").jewels=["o.area.4"];assert.equal(learnedLeijiOutfit(ctx,edited,row),null);
 });
 
@@ -162,7 +165,7 @@ test("two five-run memory blocks survive the decision boundary, evict oldest blo
 });
 
 test("verified NPC archive keeps prior professions after more than eight contexts and after seven days, but stale advice is not applicable",()=>{
- const h=hero(),s=storage(),base={hero:h.id,account,build:inspect(h).build,common:inspect(h).common,mode,stage,ruleset,at:Date.now()-1000,skills:plan.skills,focus:plan.focus,deity:plan.deity,stats:h.stats,talents:h.talents,gear:[{slot:"head_top",uid:"a",itemId:5038,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:["o.crit.4"]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:3,teamConfig:config};
+ const h=hero(),s=storage(),base={hero:h.id,account,level:h.level,jobLevel:h.jobLevel,build:inspect(h).build,common:inspect(h).common,mode,stage,ruleset,at:Date.now()-1000,skills:plan.skills,focus:plan.focus,deity:plan.deity,stats:h.stats,talents:h.talents,gear:[{slot:"head_top",uid:"a",itemId:5038,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:["o.crit.4"]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:3,teamConfig:config};
  const rows=Array.from({length:84},(_,i)=>({...base,hero:"hero_"+i,at:Date.now()-i}));rows.push(base);
  s.setItem(LOCAL_RECOMMENDATION_KEY,JSON.stringify({v:1,rows}));
  s.setItem(LOCAL_LEARNING_KEY,JSON.stringify({v:1,settings:{},groups:[],trials:{},results:[],recommendations:rows.slice(0,8)}));
@@ -181,4 +184,50 @@ test("a confirmed winning treatment does not re-test its exact reverse in the sa
  const inverse={id:"reverse",beforeBuild:after.build,afterBuild:before.build};
  assert.equal(localLeijiRejected(h,after,inverse,s),true);
  assert.equal(localLeijiRejected(h,{...after,common:localLeijiHash("new encounter")},inverse,s),false);
+});
+
+test("rapid flow switch can restore the historical same-UID sockets from owned moved stock",()=>{
+ const h=hero();h.inventory.push({uid:"weapon",itemId:1813,tier:4,quality:5,refine:10,affixes:[],cards:[4001],jewels:["g.str.4"]});h.equipped.weapon="weapon";
+ const row={hero:h.id,level:h.level,jobLevel:h.jobLevel,spec:h.spec,secondarySpec:h.secondarySpec,stats:h.stats,talents:h.talents,focus:plan.focus,deity:plan.deity,skills:plan.skills,pet:null,build:exactGemBuild(h,plan.focus,plan.deity),gear:Object.entries(h.equipped).map(([slot,uid])=>({slot,...structuredClone(h.inventory.find(i=>i.uid===uid))}))};
+ const edited=structuredClone(h);edited.inventory.find(i=>i.uid==="weapon").cards=[null];edited.inventory.find(i=>i.uid==="weapon").jewels=[null];edited.cards={4001:1};
+ const stock={jewels:{"g.str.4":1}};
+ const ctx={statRules:{min:1,max:99,left:()=>0},equipItem:(draft,uid,slot)=>{draft.equipped[slot]=uid;return true},talentSelection:()=>[],validateTalents:entries=>Object.fromEntries(entries),flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:true}])),readAccount:()=>stock,
+  socketCard:(d,uid,i,key)=>{d.inventory.find(x=>x.uid===uid).cards[i]=key;d.cards[key]--;return null},
+  unsocketCard:(d,uid,i)=>{const it=d.inventory.find(x=>x.uid===uid),key=it.cards[i];it.cards[i]=null;d.cards[key]=(d.cards[key]||0)+1},
+  parseJewel:key=>({color:key[0]}),colorFits:()=>true,jewelHoles:(tier,quality)=>2,itemsRegistry:{1813:{slot:"weapon"},5038:{slot:"head_top"}},cardsRegistry:{4001:{compound:"weapon"}},skillJewels:{official:{canUse:()=>true}}};
+ const before=structuredClone(edited),after=prepareLearnedLeijiOutfit(ctx,edited,row);
+ assert.ok(after.draft,"same-UID sockets may be safely restored without minting");
+ assert.equal(exactGemBuild(after.draft,row.focus,row.deity),row.build);assert.deepEqual(edited,before);
+ assert.equal(after.draft.cards[4001]??0,0);assert.equal(after.account.jewels["g.str.4"]??0,0);
+ assert.deepEqual(stock,{jewels:{"g.str.4":1}},"preview is side-effect free");
+ // Recreate the next-flow outfit, with the same card/gem on a different
+ // current piece, then with the same resources on an own reserved spare.
+ const donor={uid:"retired",itemId:1813,tier:4,quality:5,refine:10,affixes:[],cards:[4001],jewels:["g.str.4"]};
+ for(const worn of [true,false]){
+   const next=structuredClone(edited);next.cards={};next.inventory.push(structuredClone(donor));if(worn)next.equipped.weapon=donor.uid;
+   const a={jewels:{},kafraBag:{byHero:{[h.id]:[donor.uid]}}};
+   const c={...ctx,readAccount:()=>a};
+   const snapshot=structuredClone(next),result=prepareLearnedLeijiOutfit(c,next,row);
+   assert.ok(result.draft,result.reason);assert.equal(exactGemBuild(result.draft,row.focus,row.deity),row.build);assert.deepEqual(next,snapshot);
+   assert.deepEqual(result.draft.inventory.find(i=>i.uid===donor.uid).cards,[null]);assert.deepEqual(result.draft.inventory.find(i=>i.uid===donor.uid).jewels,[null]);
+   next.inventory.find(i=>i.uid===donor.uid).locked=true;
+   const blocked=prepareLearnedLeijiOutfit(c,next,row);assert.equal(blocked.draft,null);assert.match(blocked.reason,/鎖定|缺少/);
+ }
+ // A prior flow may have sealed a skill needed by this archived flow.
+ // Official stageSeals may reconstruct the exact historical state before
+ // active-skill validation. Hash mismatch still refuses the draft.
+ const sealed=structuredClone(h);sealed.sealedSkills=["invalid-current-seal"];
+ const sealCtx={...ctx,flowSkills:d=>new Map(plan.skills.filter(k=>!d.sealedSkills?.length||k!==plan.focus).map(id=>[id,{deity:true}])),stageSeals:d=>{d.sealedSkills=[]}};
+ assert.ok(prepareLearnedLeijiOutfit(sealCtx,sealed,row).draft);
+ assert.equal(prepareLearnedLeijiOutfit({...sealCtx,stageSeals:d=>{d.sealedSkills=["wrong-seal"]}},sealed,row).draft,null);
+ // A higher-level historical replay proves the normalized previous kit,
+ // never pretends the old BaseLv remains current; no earned level is lost.
+ const leveled={...structuredClone(edited),level:h.level+1};
+ assert.equal(prepareLearnedLeijiOutfit(ctx,leveled,row).draft,null);
+ const historical=prepareLearnedLeijiOutfit(ctx,leveled,row,{historical:true});
+ assert.ok(historical.draft,historical.reason);assert.equal(historical.draft.level,leveled.level);
+ assert.equal(historical.historical,true);assert.notEqual(historical.build,row.build);
+ const missing=structuredClone(edited);missing.inventory=missing.inventory.filter(i=>i.uid!=="weapon");
+ assert.match(prepareLearnedLeijiOutfit(ctx,missing,row).reason,/原裝備|不在背包/);
+ assert.equal(prepareLearnedLeijiOutfit(ctx,{...edited,level:h.level-1},row,{historical:true}).draft,null);
 });
