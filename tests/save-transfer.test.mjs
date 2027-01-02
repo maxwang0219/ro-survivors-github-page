@@ -61,3 +61,46 @@ test("the decompressed byte limit applies before JSON parsing", async () => {
   await assert.rejects(decodeSaveCode("ROS1-" + gzipSync(big).toString("base64url")));
   await assert.rejects(compressSave(big));
 });
+
+import {replaceCustom} from "../ro-survivors-frontend-2026-12-02/save-transfer.js";
+test("a profile rollback failure cannot prevent restoration of committed game progress",async()=>{
+ const key="ro-survivors.account.v1",old=JSON.stringify({inventory:[],kafra:99}),fresh={inventory:[],kafra:42};
+ const rows=new Map([[key,old]]),progress={keys:()=>rows.keys(),getItem:k=>rows.get(k)??null,replace:async(changes,check)=>{assert.ok(check());for(const [k,v] of changes)v===null?rows.delete(k):rows.set(k,v)}};
+ const current=new Map([["one","original larger value"],["two","previous"]]);
+ const prefs={getItem:k=>current.get(k)??null,setItem(k,v){if(k==="two"||k==="one"&&v==="original larger value")throw Object.assign(Error("storage temporarily full"),{name:"QuotaExceededError"});current.set(k,v)},removeItem:k=>current.delete(k)};
+ await assert.rejects(replaceCustom(new Map(rows),{[key]:fresh},()=>true,[["one","short"],["two","new"]],progress,prefs));
+ assert.equal(rows.get(key),old,"the original core account must be recovered even when one device preference cannot roll back");
+});
+
+test("profile rollback does not overwrite new changes from another tab",async()=>{
+ const key="ro-survivors.account.v1",old=JSON.stringify({inventory:[],kafra:99}),fresh={inventory:[],kafra:42};
+ const rows=new Map([[key,old]]),progress={keys:()=>rows.keys(),getItem:k=>rows.get(k)??null,replace:async(changes,check)=>{assert.ok(check());for(const [k,v] of changes)v===null?rows.delete(k):rows.set(k,v)}};
+ const current=new Map([["one","original"],["two","previous"]]);
+ const prefs={getItem:k=>current.get(k)??null,setItem(k,v){if(k==="two"){current.set("one","other tab");throw Error("write interrupted")}current.set(k,v)},removeItem:k=>current.delete(k)};
+ await assert.rejects(replaceCustom(new Map(rows),{[key]:fresh},()=>true,[["one","new"],["two","new"]],progress,prefs),/復原不完整/);
+ assert.equal(rows.get(key),old);assert.equal(current.get("one"),"other tab");
+});
+
+test("rollback refuses to overwrite core progress updated concurrently",async()=>{
+ const key="ro-survivors.account.v1",old=JSON.stringify({inventory:[],kafra:99}),fresh={inventory:[],kafra:42},later=JSON.stringify({inventory:[],kafra:43});
+ const rows=new Map([[key,old]]),progress={keys:()=>rows.keys(),getItem:k=>rows.get(k)??null,replace:async(changes,check)=>{assert.ok(check());for(const [k,v] of changes)v===null?rows.delete(k):rows.set(k,v)}};
+ const current=new Map([["one","original"],["two","previous"]]);
+ const prefs={getItem:k=>current.get(k)??null,setItem(k,v){if(k==="two"){rows.set(key,later);throw Error("write interrupted")}current.set(k,v)},removeItem:k=>current.delete(k)};
+ await assert.rejects(replaceCustom(new Map(rows),{[key]:fresh},()=>true,[["one","new"],["two","new"]],progress,prefs),/復原不完整/);
+ assert.equal(rows.get(key),later);assert.equal(current.get("one"),"original");
+});
+
+import {selectSaveSlot,savePrefix} from "../ro-survivors-frontend-2026-12-02/save-slots.js";
+test("account switch during restore cannot write another account's settings or roll back its core data",async()=>{
+ const key="ro-survivors.account.v1",a=JSON.stringify({inventory:[],kafra:99}),incoming={inventory:[],kafra:42},b=JSON.stringify(incoming);
+ const first=selectSaveSlot("test-cloud","accountA").id;
+ const second=selectSaveSlot("test-cloud","accountB").id;
+ selectSaveSlot("test-cloud","accountA");
+ const rows=new Map([[first+key,a],[second+key,b]]);let committed=0;
+ const progress={keys:()=>rows.keys(),getItem:k=>rows.get(k)??null,replace:async(changes,check)=>{assert.ok(check());for(const [k,v] of changes)v===null?rows.delete(k):rows.set(k,v);if(++committed===1)selectSaveSlot("test-cloud","accountB")}};
+ const current=new Map([["shared","original"]]);const prefs={getItem:k=>current.get(k)??null,setItem:(k,v)=>current.set(k,v),removeItem:k=>current.delete(k)};
+ try{
+   await assert.rejects(replaceCustom(new Map([[key,a]]),{[key]:incoming},()=>true,[["shared","new"]],progress,prefs));
+   assert.equal(savePrefix(),second);assert.equal(rows.get(first+key),a);assert.equal(rows.get(second+key),b);assert.equal(current.get("shared"),"original");
+ }finally{selectSaveSlot(null,null)}
+});
