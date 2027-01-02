@@ -310,7 +310,29 @@ function alternateUpgrade(game,hand,focus,planned){
   const pool=wanted.length?wanted:upgrades;
   return pool.slice().sort((a,b)=>LvOf(game,a.id)-LvOf(game,b.id)||(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity)||(b.rarity||0)-(a.rarity||0))[0];
 }
+// An authentic boss trial must acquire its planned skills and deity rather
+// than fill an empty slot with an unrelated fallback whenever a legal
+// planned upgrade/potion is available. Native rerolls remain bounded.
+export function localMvpPlannedSkill(game,hand){
+  const plan=game._m7Q?.plan;if(!plan||!Array.isArray(hand))return null;
+  const slots=game.slots??[],inside=id=>plan.skills.includes(id),desired=[...new Set([plan.deity,plan.focus,...plan.skills])];
+  if(slots.some(id=>!inside(id)))return null;
+  const fresh=cards=>cards.filter(c=>c.isNew&&inside(c.id)&&!slots.includes(c.id));
+  const early=game.level<=20&&!slots.includes(plan.deity);
+  let cards=hand;
+  // Spend native rerolls sparingly to obtain the selected deity before Lv20.
+  while(slots.length<plan.skills.length&&game.perksLeft?.reroll>0&&
+    (!fresh(cards).length||early&&game.perksLeft.reroll>1&&!fresh(cards).some(c=>c.id===plan.deity))){
+    const next=game.rerollDeck(cards);if(!next?.length||next===cards)break;cards=next;
+  }
+  if(slots.length<plan.skills.length)for(const id of desired){const c=fresh(cards).find(x=>x.id===id);if(c)return c;}
+  const cap=normalizeFocusCap(plan.focusCap),focus=cap>0&&LvOf(game,plan.focus)>=cap?null:plan.focus;
+  const order=[...new Set([focus,...plan.skills.filter(id=>id!==plan.focus),plan.focus].filter(Boolean))];
+  for(const id of order){const c=cards.find(x=>!x.isNew&&x.id===id&&slots.includes(id));if(c){if(id===focus&&game.perksLeft?.focus>0&&!game.focused?.has(id))game.focusCard?.(c);return c}}
+  return cards.find(x=>x.id==="potion")??cards[0]??null;
+}
 function Lt(t,e){
+  if(String(t._m7Q.plan.stage).startsWith("local-mvp:")){const selected=localMvpPlannedSkill(t,e);if(selected)return selected;}
   const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,full=t.slots.length>=t.maxSkills;
   const cap=normalizeFocusCap(n.focusCap),reached=!!(focus&&cap>0&&LvOf(t,focus)>=cap);
   const learned=!!(focus&&(t.slots.includes(focus)||focus===t.basicAttack));
