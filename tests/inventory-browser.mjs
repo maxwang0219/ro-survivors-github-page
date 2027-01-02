@@ -185,6 +185,14 @@ try {
             stance: !!parts.shield,
           };
         },
+        oreState() {
+          const {kafra,materials}=Pt();
+          return {kafra,materials:Object.fromEntries(UU.map(id=>[id,materials[id]??0]))};
+        },
+        oreSeed(kafra,materials) {
+          const stash=Pt();
+          Yo({...stash,kafra,materials:{...stash.materials,...materials}});
+        },
         snapshot() {
           const { inventory, cards, kafra } = Pt();
           return { count: inventory.length, first: inventory.slice(0, 3).map(item => item.uid),
@@ -210,6 +218,48 @@ try {
   await page.locator("#shop:not(.hidden)").waitFor();
   assert.ok(await page.locator("#charselect").isHidden());
   assert.ok(await page.locator("#lobby-ui").isHidden());
+  const oreOriginal=await page.evaluate(()=>window.stockTest.oreState());
+  const oreSeed={kafra:100_000,materials:{1010:3,1011:4,984:5,985:6}};
+  await page.evaluate(v=>window.stockTest.oreSeed(v.kafra,v.materials),oreSeed);
+  await click('#shop [data-shop="buy"]');
+  const orePrices={1010:15,1011:40,984:350,985:250};
+  const oreState=()=>page.evaluate(()=>window.stockTest.oreState());
+  assert.equal(await count('#shop-buy .ore-row-bulk'),4);
+  const expected=structuredClone(oreSeed);
+  for(const [id,price] of Object.entries(orePrices)){
+    assert.equal(await count(`#shop-buy [data-ore="${id}"]`),2);
+    assert.equal(await count(`#shop-buy [data-ore="${id}"][data-n="1"]`),0);
+    for(const qty of [10,100]){
+      const btn=page.locator(`#shop-buy [data-ore="${id}"][data-n="${qty}"]`);
+      assert.ok(await btn.isEnabled());
+      assert.match(await btn.innerText(),new RegExp(`^×${qty} · `));
+      await btn.click();
+      expected.kafra-=price*qty;expected.materials[id]+=qty;
+      assert.deepEqual(await oreState(),expected,'purchase must debit the exact price and add exact ore amount');
+    }
+  }
+  // The expensive options must remain disabled when points are insufficient.
+  await page.evaluate(v=>window.stockTest.oreSeed(0,v),expected.materials);
+  await click('#shop [data-shop="sell"]');await click('#shop [data-shop="buy"]');
+  assert.equal(await count('#shop-buy [data-n="100"]:disabled'),4);
+  assert.deepEqual(await oreState(),{kafra:0,materials:expected.materials});
+  await page.evaluate(v=>window.stockTest.oreSeed(v.kafra,v.materials),oreSeed);
+  await click('#shop [data-shop="sell"]');await click('#shop [data-shop="buy"]');
+  for(const [width,height] of [[1200,850],[390,844],[320,568]]){
+    await page.setViewportSize({width,height});
+    assert.ok(await page.locator('#shop-buy .ore-row-bulk').evaluateAll(rows=>rows.every(r=>{
+      const rect=r.getBoundingClientRect();
+      return [...r.querySelectorAll('[data-ore]')].every(b=>{
+        const x=b.getBoundingClientRect();
+        return x.left>=rect.left-1&&x.right<=rect.right+1&&x.width>0;
+      });
+    })),'both purchase quantities fit without horizontal overflow');
+    if(process.env.ORE_PREVIEW_DIR&&width!==320)await page.locator('#shop').screenshot({path:process.env.ORE_PREVIEW_DIR+`/ore-shop-${width}.png`});
+  }
+  await page.setViewportSize({width:1200,height:850});
+  await page.evaluate(v=>window.stockTest.oreSeed(v.kafra,v.materials),oreOriginal);
+  await click('#shop [data-shop="sell"]');
+  console.log('PASS native ore merchant: 4 items ×10/100, exact debit/quantity, insufficient-funds and 320/390/1200 layouts');
   await page.keyboard.press("Escape");
   await page.locator("#charselect:not(.hidden)").waitFor();
   assert.ok(await page.locator("#btn-vendor").evaluate(el => el === document.activeElement));
