@@ -24,6 +24,9 @@ window.__mvpJourney={
    const weapon=hero.inventory.find(i=>i.uid===hero.equipped.weapon);
    hero.inventory.push({...structuredClone(weapon),uid:"mvp-test-better-weapon",refine:10});weapon.refine=0;
    Yo({inventory:hero.inventory,cards:{},kafra:0,dust:0,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
+   // Isolated endgame account has the normal learned Chronicle perks.
+   // These are existing native unlock ranks, not injected battle outcomes.
+   ad({...wa(),perks:{...wa().perks,reroll:4,banish:4,focus:3,skill_seal:3}});
    writePref("squad."+this.id,{enabled:false,count:1,stance:false,strategy:"auto",members:[]});
    writePref("learning",true);writePref("autoSockets",true);writePref("flow."+this.id,{jobId:j.id,mode:"boss"});
    const native=flowSkills(st(this.id));const selected=[...new Set([...native].filter(([id,v])=>v.starting).map(([id])=>id).concat([row.focus,row.deity],row.skills.filter(id=>native.has(id))))].slice(0,5);
