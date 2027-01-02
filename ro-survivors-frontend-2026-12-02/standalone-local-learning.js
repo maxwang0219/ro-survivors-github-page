@@ -433,7 +433,11 @@ const legacyPending=(d,id)=>!!(d.trials[id]||d.rangeTrials[id]||d.gemTrials[id])
 const adapterDraftOK=x=>obj(x)&&obj(x.draft)&&validLeijiSnapshot(x.snapshot)&&x.legal===true&&x.owned===true&&x.noSpend===true&&x.conservation===true&&x.atomicRestore===true;
 const trialStorageOK=o=>o?.atomic===true&&o.storage&&typeof o.storage.getItem==="function"&&typeof o.storage.setItem==="function";
 function knownAutonomousHistory(r){return obj(r)&&safeId(r.hero)&&hash16(r.account)&&hash16(r.common)&&hash16(r.before)&&hash16(r.after)&&typeof r.candidate==="string"&&r.candidate.length<=256&&typeof r.ruleset==="string"&&r.ruleset.length<=256&&["accepted","rejected","released"].includes(r.outcome)&&typeof r.reason==="string"&&r.reason.length<=100&&recentAt(r.at)}
-const historicalAt=at=>Number.isFinite(at)&&at>0&&at<=Date.now()+300000;
+const ADVICE_CLOCK_SKEW_MS=300000;
+const historicalAt=at=>Number.isFinite(at)&&at>0&&at<=Date.now()+ADVICE_CLOCK_SKEW_MS;
+// Only the separately validated cross-device recommendation archive may
+// tolerate clock skew. Local trial evidence keeps its strict time gate.
+const recentRecommendationAt=at=>historicalAt(at)&&Date.now()-at<7*864e5;
 function knownLeijiRecommendation(r){
   try{return obj(r)&&safeId(r.hero)&&hash16(r.account)&&hash16(r.build)&&hash16(r.common)&&["clear","raid","boss"].includes(r.mode)&&typeof r.stage==="string"&&typeof r.ruleset==="string"&&historicalAt(r.at)&&
     Array.isArray(r.skills)&&r.skills.length>0&&r.skills.length<=5&&r.skills.every(safeId)&&r.skills.includes(r.focus)&&r.skills.includes(r.deity)&&obj(r.stats)&&obj(r.talents)&&Array.isArray(r.gear)&&r.gear.length>0&&r.gear.length<=10&&
@@ -530,10 +534,10 @@ export function localLeijiRecommendation(hero,{account,mode,stage,ruleset,diffic
   if(!safeId(hero?.id)||!hash16(account)||!["clear","raid","boss"].includes(mode)||!ruleset)return null;
   const rows=mergeRecommendations([...readRecommendationArchive(storage),...read(storage).recommendations]).filter(r=>r.hero===hero.id&&r.account===account&&(!stage||r.stage===stage)&&r.mode===mode);
   const sameContext=r=>Number.isInteger(difficulty)&&hash16(teamConfig)&&r.difficulty===difficulty&&r.teamConfig===teamConfig;
-  const current=stage?rows.find(r=>r.ruleset===ruleset&&recentAt(r.at)&&sameContext(r)):null;
+  const current=stage?rows.find(r=>r.ruleset===ruleset&&recentRecommendationAt(r.at)&&sameContext(r)):null;
   if(current)return {...current,matchedContext:true};
   const old=rows.find(r=>r.ruleset===ruleset&&sameContext(r))??rows.find(r=>r.ruleset===ruleset)??rows.find(sameContext)??rows[0];
-  return old?{...old,matchedContext:false,staleReason:old.ruleset!==ruleset?"ruleset":!recentAt(old.at)?"age":"context"}:null;
+  return old?{...old,matchedContext:false,staleReason:old.ruleset!==ruleset?"ruleset":!recentRecommendationAt(old.at)?"age":"context"}:null;
 }
 function rememberAutonomousHistory(d,t,outcome,reason){
   const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,beforeContext:t.before.context,afterContext:t.after.context,candidate:t.candidateId,type:t.type,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};
