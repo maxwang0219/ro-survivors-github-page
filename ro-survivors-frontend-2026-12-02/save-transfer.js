@@ -2,6 +2,7 @@ import {registerUpgrade,version as localVersion} from "./local-archive.js";
 import {runPreferences,isProfileKey,withProfile,profileChanges,reconcileLoadoutChanges,rescueSettings} from "./cloud-profile.js";
 import {cloudConfig} from "./cloud-config.js";
 import {maxFileBytes, compressSave, encodeSaveCodes} from "./save-code.js";
+import {keepPresets, moveOldPresets} from "./standalone-presets.js";
 import {STORAGE_KEYS, WAREHOUSE, WAREHOUSE_LIMIT, RESERVE} from "./kafra-storage.js";
 import {mergeNativeWarehouseData} from "./custom-kafra-storage.js";
 import {saveHistory} from "./save-history.js";
@@ -211,7 +212,8 @@ async function restoredProfileChanges(save){
 }
 // Keep device preferences in localStorage. Restore them only after the progress commit succeeds.
 export async function replaceCustom(previous, data, check, extras, progress=progressStorage, prefs=globalThis.localStorage) {
-  data=mergeNativeWarehouseData(data);
+  const incoming=data;
+  data=mergeNativeWarehouseData(Array.isArray(data[charactersKey])?keepPresets(data,previous):data);
   // Capture the account namespace before an asynchronous IndexedDB commit.
   // An authentication change must not redirect preference writes or rollback.
   const prefix=savePrefix(), sameSlot=()=>savePrefix()===prefix;
@@ -219,7 +221,10 @@ export async function replaceCustom(previous, data, check, extras, progress=prog
   const original = new Map(extras.map(([key])=>[key,prefs.getItem(key)]));
   if(!unchanged())throw Error("進度已變更，請重新比對。");
   await replaceProgress(progress, previous, data, unchanged, prefix);
-  if(!extras.length)return;
+  // The acknowledged entries describe the incoming cloud save, not local
+  // compatibility transformations; the next sync can upload retained presets.
+  const acknowledged=new Map(Object.entries(incoming).map(([key,value])=>[key,JSON.stringify(value)]));
+  if(!extras.length)return acknowledged;
   const applied=[];
   try {
     for(const [key,value] of extras){
@@ -249,6 +254,7 @@ export async function replaceCustom(previous, data, check, extras, progress=prog
     if(incomplete)throw Error("存檔復原不完整，請保留本機備份並重新比對。",{cause:error});
     throw error;
   }
+  return acknowledged;
 }
 
 function prepareDownload(save, prefix) {
@@ -413,6 +419,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       stamp: () => [...readProgress(progressStorage), ...Object.keys(localStorage).filter(isProfileKey)
         .map(key => [key, localStorage.getItem(key)])].sort(([a],[b])=>a.localeCompare(b)),
       read: recovery => runPreferences(withProfile(checkedSave(JSON.stringify(makeSave(readProgress(progressStorage)))),localStorage,recovery)),
+      migratePresets: () => { if (isSelecting() && !writing) moveOldPresets(); },
       async apply(save, unchanged) {
         if (!isSelecting() || writing || !unchanged()) throw Error("進度已變更，請重新比對。");
         writing = true;
@@ -841,6 +848,8 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   } catch { /* The legacy keys remain untouched when storage is unavailable. */ }
   window.addEventListener("ro-lang", updateLabels);
   actions.classList.remove("hidden");
+  // Guests have no cloud save to wait for. Accounts move theirs after a sync.
+  moveOldPresets(guestPrefix);
   void installCloudSave({
     reportSync: installSaveStatus(progressStorage, translate),
     friendGame,

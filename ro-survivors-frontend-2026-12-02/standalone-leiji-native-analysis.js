@@ -1,7 +1,8 @@
 // Native battle analysis bridge. A scan is local, in memory, and cancellable.
 // Output is a diagnostic report, never permission or a claimed combat result.
 import {createNativeCatalogueDefinitions} from './standalone-leiji-native-catalog.js';
-import {createLeijiNativeEvaluator} from './standalone-leiji-native-evaluator.js';
+import {createLeijiNativeEvaluator,verifiedRefinementPair} from './standalone-leiji-native-evaluator.js';
+import {compareFlowMainStats,compareFlowSecondaryStats} from './standalone-loadout-manager.js';
 import {createLeijiAnalysisRuntime} from './standalone-leiji-autonomy.js';
 import {gemEvidenceContext,leijiCommonEncounterContext,localMvpTrainingContext,exactGemBuild,localBrainEvidence,localLeijiHash} from './standalone-local-learning.js';
 const number=x=>typeof x==='number'&&Number.isFinite(x);
@@ -35,15 +36,33 @@ export function nativeLeijiPanelProjection(before,after,{diagnosis,focusPower}={
   const trialEligible=number(value)&&value>=.03&&Object.values(safety).every(v=>number(v)&&v>=-1e-9);
   return {gain:value,metric,metrics,safety,trialEligible};
 }
-export function verifiedPrimaryFit(before,next,focus,primary){
-  if(!before||!next||!Array.isArray(primary)||!primary.length||before.itemId!==next.itemId||before.tier!==4||next.tier!==4||before.quality!==5||next.quality!==5||before.refine!==next.refine||before.refine!==10)return false;
+// Same native item and legal affix: skill > primary > secondary > refine.
+// Safety/panel validation remains independent; no GS score reverses this order.
+export function verifiedStatRollOrder(before,next,focus,primary,secondary=[],wavePower=null,rankSkill=null){
+  if(!before||!next||!Array.isArray(primary)||!primary.length||before.tier!==4||next.tier!==4||before.quality!==5||next.quality!==5)return null;
   const roll=(i,k)=>i.affixes?.filter(x=>x.stat===k).reduce((n,x)=>n+(Number(x.value)||0),0)??0;
-  const skill=i=>i.affixes?.filter(x=>x.stat==="skill"&&x.skill===focus).some(x=>x.value>=.2);
-  if(!skill(before)||!skill(next)||roll(before,"cd")<.04||roll(next,"cd")<roll(before,"cd"))return false;
-  const sum=i=>primary.reduce((n,k)=>n+roll(i,k),0);
-  return sum(next)>sum(before)&&primary.every(k=>roll(next,k)>=roll(before,k));
+  const skill=i=>rankSkill?rankSkill(i):i.affixes?.some(x=>x.stat==="skill"&&x.skill===focus&&x.value>=.2)?0:1;
+  const a=skill(before),b=skill(next);if(!number(a)||!number(b))return null;
+  if(a!==b)return a-b;
+  if(a!==0||roll(before,"cd")<.04||roll(next,"cd")<.04)return null;
+  const spec={primaryStats:primary,secondaryStats:secondary,wavePower};
+  return -(compareFlowMainStats(next,before,spec)||compareFlowSecondaryStats(next,before,spec));
 }
-export function nativeLeijiPrimaryProjection(before,after,{focusPower,diagnosis,fit=false}={}){const p=nativeLeijiPanelProjection(before,after,{diagnosis,focusPower});if(fit&&number(p.metrics[focusPower])&&p.metrics[focusPower]>0&&Object.values(p.safety).every(v=>number(v)&&v>=-1e-9))return {...p,metric:focusPower,gain:p.metrics[focusPower],trialEligible:true,primaryFitVerified:true};return p}
+export function verifiedPrimaryFit(before,next,focus,primary,refinable,secondary=[],wavePower=null,rankSkill=null){
+  const order=verifiedStatRollOrder(before,next,focus,primary,secondary,wavePower,rankSkill);
+  if(before?.itemId!==next?.itemId||!(order>0)||!verifiedRefinementPair(before,next,refinable))return false;
+  const roll=i=>i.affixes?.filter(x=>x.stat==="cd").reduce((n,x)=>n+(Number(x.value)||0),0)??0;
+  return roll(next)>=roll(before);
+}
+export function nativeLeijiPrimaryProjection(before,after,{focusPower,diagnosis,fit=false,orderedDowngrade=false}={}){
+  const p=nativeLeijiPanelProjection(before,after,{diagnosis,focusPower});
+  if(orderedDowngrade)return {...p,trialEligible:false};
+  if(fit&&Object.values(p.safety).every(v=>number(v)&&v>=-1e-9)){
+    const axis=number(p.metrics[focusPower])&&p.metrics[focusPower]>0?focusPower:number(p.metrics.panelEhp)&&p.metrics.panelEhp>0?"panelEhp":p.metric;
+    if(axis&&number(p.metrics[axis])&&p.metrics[axis]>0)return {...p,metric:axis,gain:p.metrics[axis],trialEligible:true,primaryFitVerified:true};
+  }
+  return p
+}
 export function createNativeLeijiAnalysis(native){
   const runtime=createLeijiAnalysisRuntime();let active=null,completedSignature=null;
   const definitions=createNativeCatalogueDefinitions(native);
@@ -51,15 +70,31 @@ export function createNativeLeijiAnalysis(native){
   function evaluatorFor(hero,account,plan,ruleset){return createLeijiNativeEvaluator({definitions,items:native.items,cards:native.cards,account,version:ruleset,heroId:hero.id,job:native.job?.(hero),
     allowedSlots:native.allowedSlots,usable:native.usable,equip:native.equip,compound:native.compound,parseGem:native.parseJewel,canUseGem:native.canUseGem,colorFits:native.colorFits,jewelHoles:native.jewelHoles,twoHand:native.twoHand,
     stats:h=>nativeLeijiPanel(native.stats(h),native.mods(h),plan.focus),flowSkills:native.flowSkills,selectedSkills:plan.skills,focus:plan.focus,deity:plan.deity,
-    blockedUids:new Set(native.blockedUids?.(hero,account)??[]),socketBlockedUids:new Set(native.socketBlockedUids?.(hero,account)??[]),reservedUids:new Set(native.reservedUids?.(hero,account)??[]),wornOther:new Set(native.wornOther?.(hero,account)??[]),reservedStock:native.reservedStock?.(hero,account)??{},sniperBow:native.sniperBow,transferEligible:(h,old,next)=>verifiedPrimaryFit(old,next,plan.focus,native.focusPrimary?.(h,plan.focus))})}
+    blockedUids:new Set(native.blockedUids?.(hero,account)??[]),socketBlockedUids:new Set(native.socketBlockedUids?.(hero,account)??[]),reservedUids:new Set(native.reservedUids?.(hero,account)??[]),wornOther:new Set(native.wornOther?.(hero,account)??[]),reservedStock:native.reservedStock?.(hero,account)??{},sniperBow:native.sniperBow,refinable:native.refinable,transferEligible:(h,old,next)=>fitFor(h,old,next,plan)})}
   const fitIndexes=new WeakMap();
-  function primaryFit(hero,row,plan){
-    if(row?.kind!=="gear")return false;
-    const list=hero.inventory;if(!Array.isArray(list))return false;let index=fitIndexes.get(list);if(!index){index=new Map(list.map(i=>[i.uid,i]));fitIndexes.set(list,index)}const prior=index.get(hero.equipped?.[row.slot]),next=index.get(row.uid);
-    return verifiedPrimaryFit(prior,next,plan.focus,native.focusPrimary?.(hero,plan.focus));
+  function rollArgs(hero,plan){
+    const spec=native.focusAttributes?.(hero,plan)??{};
+    return [plan.focus,spec.primaryStats??native.focusPrimary?.(hero,plan.focus),spec.secondaryStats??[],spec.wavePower??null,native.rankSkill?(i=>native.rankSkill(hero,i,plan)):null]
+  }
+  function fitFor(hero,old,next,plan){
+    const [focus,primary,secondary,power,rank]=rollArgs(hero,plan);
+    return verifiedPrimaryFit(old,next,focus,primary,native.refinable,secondary,power,rank);
+  }
+  function gearOrder(hero,row,plan){
+    if(row?.kind==="pair")return {fit:false,downgrade:row.changes?.some(c=>gearOrder(hero,c,plan).downgrade)===true};
+    if(row?.kind!=="gear")return {fit:false,downgrade:false};
+    const list=hero.inventory;if(!Array.isArray(list))return {fit:false,downgrade:false};
+    let index=fitIndexes.get(list);if(!index){index=new Map(list.map(i=>[i.uid,i]));fitIndexes.set(list,index)}
+    const prior=index.get(hero.equipped?.[row.slot]),next=index.get(row.uid);
+    const [focus,primary,secondary,power,rank]=rollArgs(hero,plan);
+    const order=verifiedStatRollOrder(prior,next,focus,primary,secondary,power,rank);
+    // Do not let a model or GS outvote known main/secondary roll downgrade.
+    // Same rank is still subject to native refinability and normal safety.
+    return {fit:fitFor(hero,prior,next,plan),downgrade:order<0||prior?.refine===10&&next?.refine!==10&&native.refinable?.(next?.itemId)===true};
   }
   function projectionFor(before,after,hero,row,plan,diagnosis){
-    return nativeLeijiPrimaryProjection(before,after,{focusPower:native.focusPower?.(hero,plan.focus),diagnosis,fit:primaryFit(hero,row,plan)});
+    const order=gearOrder(hero,row,plan);
+    return nativeLeijiPrimaryProjection(before,after,{focusPower:native.focusPower?.(hero,plan.focus),diagnosis,fit:order.fit,orderedDowngrade:order.downgrade});
   }
   function prepareTrial(raw,hero,account,{game,snapshot,inspect}={}){
     try{
@@ -76,7 +111,7 @@ export function createNativeLeijiAnalysis(native){
       const beforePanel=catalog.baseline(current),afterPanel=catalog.baseline(next),projection=projectionFor(beforePanel,afterPanel,current,raw.row,plan,raw.diagnosis);
       // Recompute the nominated axis from actual fresh draft and original.
       const gain=projection.metrics[raw.metric],safety=projection.safety;
-      if(!number(gain)||gain<(projection.primaryFitVerified?Number.EPSILON:.03)||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
+      if(!projection.trialEligible||!number(gain)||gain<(projection.primaryFitVerified?Number.EPSILON:.03)||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
       const proposal={id:localLeijiHash(['native-panel',snapshot.build,after.build,raw.row.kind,pair?raw.row.changes.map(x=>[x.slot,x.id,x.uid??null]):[raw.row.slot,raw.row.id,raw.row.hole??null]]),type:pair||raw.row.kind==='gear'?'equipment':raw.row.kind,beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,changes:pair?2:1,...(pair?{atomicPair:true,slots:['weapon','shield']}:{}),
         model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:raw.metric,gain,safety,...(projection.primaryFitVerified?{primaryFitVerified:true}:{}),...(snapshot.mode==="boss"?{bossVerified:true}:{})}}};
       return {proposal,draft:prepared.draft,snapshot:after,restoreRef:{changes:prepared.restoreRef},legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true};

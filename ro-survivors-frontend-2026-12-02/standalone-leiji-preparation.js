@@ -84,3 +84,30 @@ export function prepareLeijiCandidate(state,request,adapter){
     return {ok:true,draft,report,costs,changed:[...changed],chosen:[...used]};
   }catch{return fail("candidate-preparation-native-error")}
 }
+
+// Primary repair has no provisioning fallback: if the exact owned spare or
+// current worn item changed, replan. Refine only, without touching sockets,
+// worn equipment, card/gem stock, or issuing another item.
+export function prepareLeijiPrimaryRefinement(state,request,adapter){
+  const fail=reason=>({ok:false,reason});
+  if(adapter.valid()!==true||request?.primaryRepair!==true||!request.slots?.length||request.slots.length>10||new Set(request.slots.map(s=>s.slot)).size!==request.slots.length||new Set(request.slots.map(s=>s.uid)).size!==request.slots.length)return fail("primary-repair-invalid");
+  const draft=structuredClone(state),h=draft.hero,a=draft.account,inventory=a.inventory;
+  const changed=[],worn=new Set(Object.values(h.equipped??{})),report={gear:0,cards:0,refined:0,crafts:0,legendary:0};
+  try{
+    for(const s of request.slots){
+      const old=inventory.find(i=>i.uid===s.prior),item=inventory.find(i=>i.uid===s.uid);
+      if(adapter.valid()!==true||h.equipped[s.slot]!==s.prior||!old||!item||worn.has(item.uid)||item.itemId!==old.itemId||item.itemId!==s.id||old.refine!==10||item.refine!==s.refine||!Number.isInteger(item.refine)||item.refine<0||item.refine>=10||!eq(item.affixes,s.affixes)||adapter.protected(state,item)||adapter.repairLegal?.(state,old,item,s,request)!==true||adapter.refinable(s.id)!==true)return fail("primary-repair-context-changed");
+      const original=structuredClone(item);
+      while(item.refine<10){if(adapter.valid()!==true||!adapter.refine(draft,item,item.refine+1))return fail("primary-repair-material-shortage");report.refined++;}
+      // Native refine may only change refinement. Do not tolerate changes
+      // to skill rolls, sockets or sale protection.
+      if(!eq({...item,refine:original.refine},original))return fail("primary-repair-item-changed");
+      changed.push(item.uid);
+    }
+    if(!eq(state.hero,h)||!eq(state.account.cards,a.cards)||!eq(state.account.jewels,a.jewels)||inventory.length!==state.account.inventory.length||inventory.some((i,n)=>i.uid!==state.account.inventory[n].uid||!changed.includes(i.uid)&&!eq(i,state.account.inventory[n])))return fail("primary-repair-conservation");
+    const costs={kafra:(state.account.kafra??0)-(a.kafra??0),dust:(state.account.dust??0)-(a.dust??0)};
+    for(const [id,n] of Object.entries(state.account.materials??{})){const cost=n-(a.materials?.[id]??0);if(cost)costs["material:"+id]=cost;}
+    if(Object.values(costs).some(n=>!Number.isSafeInteger(n)||n<0)||Object.entries(a.materials??{}).some(([id,n])=>n>(state.account.materials?.[id]??0)))return fail("primary-repair-resource-conservation");
+    return {ok:true,draft,report,costs,changed,chosen:changed};
+  }catch{return fail("primary-repair-native-error")}
+}

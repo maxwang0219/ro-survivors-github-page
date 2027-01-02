@@ -2,7 +2,7 @@ import {keepStrictGear} from "./reward-order.js";
 import {exactVerifiedStock,requiredVerifiedCopies} from "./verified-stock.js";
 import {classifyStockAttributes} from "./skill-attribute-fit.js";
 export function attributeFit(item,legalSkill=null){return classifyStockAttributes(item,legalSkill)}
-import {BAG_LIMIT,WAREHOUSE_LIMIT} from "./kafra-storage.js";
+import {BAG_LIMIT,WAREHOUSE_LIMIT,isStarterGear,usesBagSlot} from "./kafra-storage.js";
 export const ACCOUNT_GEAR_LIMIT=BAG_LIMIT+WAREHOUSE_LIMIT;
 const known=new Set(["uid","itemId","tier","quality","affixes","ilvl","src","isNew","refine","cards","jewels","safe","owner","unid","locked","cardLocked","socketLocked","jewelLocked","gemLocked"]);
 const weights={cd:500,flee:240,dodge:240,crit:300,pierce:260,area:90,spd:90,str:2,int:2,dex:2,agi:2,luk:2,vit:2,armor:1,hp:.05,discovery:30,basic:500};
@@ -25,7 +25,7 @@ export function exactStockKey(item){
   return JSON.stringify([group,affixes]);
 }
 export function stockProtected(item,worn,explicit=()=>false){
-  return !!(worn.has(item.uid)||item.safe||item.owner||item.refine>0||item.locked||item.cardLocked||item.socketLocked||item.jewelLocked||item.gemLocked||
+  return !!(isStarterGear(item)||worn.has(item.uid)||item.safe||item.owner||item.refine>0||item.locked||item.cardLocked||item.socketLocked||item.jewelLocked||item.gemLocked||
     item.unid||item.cards?.some(Boolean)||item.jewels?.some(Boolean)||explicit(item)||!stockKey(item));
 }
 function values(item){const out={};for(const a of item.affixes){const k=skillKey(a);out[k]=(out[k]||0)+a.value}return out}
@@ -64,6 +64,7 @@ function stockDataIssue(item,options){
   return null;
 }
 function manualStockProtection(item,options){
+  if(isStarterGear(item))return "初始裝備不占格，保留原所有者";
   if(item.unid)return "未鑑定，請先鑑定後再整理";
   if(options.worn.has(item.uid))return "已穿戴、角色背包／配裝預留或回滾保護";
   if(item.safe||item.owner||item.locked||item.cardLocked||item.socketLocked||item.jewelLocked||item.gemLocked||options.explicit(item))
@@ -105,6 +106,7 @@ export function prepareStockCleanup(stash,uids,{allowed,wrongUids,price,validCar
   };
   for(const item of next.inventory){
     if(!uids.has(item.uid))continue;
+    if(isStarterGear(item))throw Error("初始裝備受保護，未出售。");
     if(item.unid)throw Error("未鑑定裝備，未出售。");
     if(seen.has(item.uid))throw Error("重複裝備資料，未出售。");seen.add(item.uid);
     const coins=price(item);
@@ -177,13 +179,14 @@ export function planNewStock(items,newUids,opts){
   // official reserve mechanism keeps unique potential candidates visible.
   // No capacity-only sale: the owner can review and explicitly clean up.
   const worn=opts?.actualWorn??new Set();
-  const used=items.filter(i=>!worn.has(i.uid)&&!sellNew.has(i.uid)&&!replaceOld.has(i.uid)).length;
+  const used=items.filter(i=>usesBagSlot(i,worn)&&!sellNew.has(i.uid)&&!replaceOld.has(i.uid)).length;
   return {sellNew,replaceOld,heldOverflow:opts?.capacity===true?Math.max(0,used-ACCOUNT_GEAR_LIMIT):0};
 }
 export function sharedStorageCounts(stash,worn=new Set()){
   const bagIds=new Set([...(stash.kafraBag?.gear??[]),...Object.values(stash.kafraBag?.byHero??{}).flat()]);
   const counts={worn:0,bag:0,warehouse:0,total:0,overflow:0};
   for(const item of stash.inventory??[]){if(worn.has(item.uid)){counts.worn++;continue}
+    if(!usesBagSlot(item,worn))continue;
     counts.total++;if(bagIds.has(item.uid))counts.bag++;else counts.warehouse++}
   counts.overflow=Math.max(0,counts.total-ACCOUNT_GEAR_LIMIT);
   return counts;
@@ -219,7 +222,8 @@ export function fitLoadoutCapacity(before,after,beforeWorn,afterWorn,heroId){
   const others=new Set(Object.entries(bag.byHero??{}).filter(([id])=>id!==heroId).flatMap(([,uids])=>Array.isArray(uids)?uids:[]));
   const legacy=new Set(Array.isArray(bag.gear)?bag.gear:[]);
   let excess=next.bag-bagCap;
-  const eligible=uid=>newIds.has(uid)&&!afterWorn.has(uid)&&!others.has(uid);
+  const afterItems=new Map(after.inventory.map(item=>[item.uid,item]));
+  const eligible=uid=>afterItems.has(uid)&&usesBagSlot(afterItems.get(uid),afterWorn)&&!others.has(uid);
   // Keep previously carried non-worn stock when possible. Drop optional new
   // reservations first, then newly retired gear (formerly free worn slots),
   // then any remaining current-character locations if necessary.

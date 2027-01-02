@@ -254,3 +254,30 @@ test("full bag reservation change prefers old carried stock, cannot route anothe
  const foreignProposed=structuredClone(foreignOnly);foreignProposed.kafraBag.byHero.other.push("stock3000");
  assert.equal(fitLoadoutCapacity(foreignOnly,foreignProposed,wornA,wornA,"first"),null);
 });
+
+test("V2.18 starter gear uses zero shared slots and cannot be sold by custom wrong-primary/unknown-data cleanup",()=>{
+ const {before,wornA,wornB}=fullSwapFixture();
+ const starters=[{uid:"starter-a",itemId:1101,owner:"first",cards:[],affixes:[]},
+   {uid:"starter-b",itemId:1701,owner:"other",cards:[],affixes:[]},
+   {uid:"starter-legacy",itemId:2301,cards:[],affixes:[]}];
+ before.inventory.push(...starters);
+ before.kafraBag.byHero.first.push("starter-a","starter-legacy");
+ before.kafraBag.byHero.other.push("starter-b");
+ assert.deepEqual(sharedStorageCounts(before,wornA),{worn:2,bag:1000,warehouse:5000,total:6000,overflow:0});
+ const draft=structuredClone(before);
+ // Optional starter index precedes the retiring shield: the capacity planner
+ // must not decrement ordinary usage by routing a zero-cost starter.
+ draft.kafraBag.byHero.first.unshift("starter-a");
+ const swapped=fitLoadoutCapacity(before,draft,wornA,wornB,"first");
+ assert.ok(swapped);
+ assert.deepEqual(sharedStorageCounts(swapped,wornB),{worn:1,bag:1000,warehouse:5001,total:6001,overflow:1});
+ assert.ok(swapped.kafraBag.byHero.first.includes("starter-a"));
+ assert.ok(swapped.kafraBag.byHero.first.includes("starter-legacy"));
+ assert.deepEqual(swapped.kafraBag.byHero.other,before.kafraBag.byHero.other);
+ assert.deepEqual(swapped.inventory,before.inventory);
+ const preview=stockPreview(starters);
+ assert.equal(preview.dataOffstats.length,0);
+ assert.ok(preview.protectedDataOffstats.every(x=>x.reason.includes("初始裝備")));
+ const plan=planNewStock(starters,new Set(starters.map(x=>x.uid)),{capacity:true});
+ assert.equal(plan.heldOverflow,0);assert.equal(plan.sellNew.size,0);assert.equal(plan.replaceOld.size,0);
+});

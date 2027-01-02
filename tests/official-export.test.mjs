@@ -31,3 +31,16 @@ test("portable export preserves inventory, sockets, rewards and heroes and strip
   assert.deepEqual(officialExport(result),result);
   assert.deepEqual(save,before);
 });
+
+test("native export exempts starter items without creating inferred owners",async()=>{
+ const {splitOfficialInventory}=await import("../ro-survivors-frontend-2026-12-02/official-export.js");
+ const key="ro-survivors.account.v1",roster="ro-survivors.characters.v1";
+ const gear=Array.from({length:1001},(_,i)=>({uid:"normal"+i,itemId:1219}));
+ const starters=[{uid:"starter-owned",itemId:1101,owner:"h"},{uid:"starter-old",itemId:2301}];
+ const data={[key]:{inventory:[...gear,...starters]},[roster]:[{id:"h",presets:[]}]};
+ const original=structuredClone(data),out=splitOfficialInventory(data);
+ assert.equal(out[key].inventory.length,1002);
+ assert.deepEqual(out[key].inventory.filter(i=>i.uid.startsWith("starter")),starters);
+ assert.equal(out["ro-survivors.warehouse.v1"].length,1);
+ assert.deepEqual(out[roster],data[roster]);assert.deepEqual(data,original);
+});

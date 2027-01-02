@@ -53,18 +53,18 @@ test("warehouse keep sale rule protects sockets but allows intact reversible mov
  const draft=evaluator.draftTrial(hero,account,gear);assert.ok(draft.ok);assert.deepEqual(draft.draft.account,before);
  const inverse=evaluator.restoreTrial(draft.draft.hero,draft.draft.account,draft.restoreRef);assert.ok(inverse.ok);assert.deepEqual(inverse.draft.account,before);
 });import {exactSocketTransferUIDs} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-evaluator.js";
-function transferFixture(slots=["head_top"],{locked=false,foreign=false,occupied=false,illegal=false}={}){
+function transferFixture(slots=["head_top"],{locked=false,foreign=false,occupied=false,illegal=false,refine=10,refinable}={}){
  const items={},gear=[],cards={},defs=[],jewels={},hero={id:"fixture",job:"creator",equipped:{},inventory:[],cards:{}};
  slots.forEach((slot,index)=>{
    const itemId=5038+index,card=4000+index,key="b.hp.4",nativeSlot=slot.startsWith("acc")?"acc":slot;
    items[itemId]={slot:nativeSlot,wtype:slot==="weapon"?"mace":undefined};cards[card]={compound:nativeSlot};
    defs.push({id:String(itemId),sources:[{tier:4}]});gear.push({id:String(card),permanent:true,sources:[{type:"drop"}]});
-   const a={uid:"old-"+slot,itemId,tier:4,quality:5,refine:10,safe:true,cards:[card,null],jewels:[key,null],...(locked?{cardLocked:true}:{})};
-   const b={uid:"new-"+slot,itemId,tier:4,quality:5,refine:10,cards:[occupied?card:null,null],...(foreign?{owner:"other"}:{})};
+   const a={uid:"old-"+slot,itemId,tier:4,quality:5,refine,safe:true,cards:[card,null],jewels:[key,null],...(locked?{cardLocked:true}:{})};
+   const b={uid:"new-"+slot,itemId,tier:4,quality:5,refine,cards:[occupied?card:null,null],...(foreign?{owner:"other"}:{})};
    hero.inventory.push(a,b);hero.equipped[slot]=a.uid;
  });
  const account={inventory:hero.inventory,cards:{},jewels:{},kafra:7,dust:9};
- const e=createLeijiNativeEvaluator({definitions:{gearDefinitions:()=>defs,cardDefinitions:()=>gear,gemDefinitions:()=>[{id:"b.hp.4",sources:[{type:"recipe"}]}]},items,cards,account,version:"v1",heroId:hero.id,job:"creator",allowedSlots:d=>d.slot==="acc"?["acc1","acc2"]:[d.slot],usable:()=>true,equip:(h,uid,slot)=>{h.equipped[slot]=uid;return true},compound:x=>x,parseGem:()=>({color:"b"}),canUseGem:()=>!illegal,colorFits:()=>true,jewelHoles:()=>2,twoHand:()=>false,stats:h=>({sockets:h.inventory.filter(i=>Object.values(h.equipped).includes(i.uid)).reduce((n,i)=>n+i.cards.filter(Boolean).length+(i.jewels??[]).filter(Boolean).length,0)}),flowSkills:()=>new Map([["acid_terror",{deity:true}]]),selectedSkills:["acid_terror"],focus:"acid_terror",deity:"acid_terror",transferEligible:()=>true,socketBlockedUids:new Set(hero.inventory.map(i=>i.uid))});
+ const e=createLeijiNativeEvaluator({definitions:{gearDefinitions:()=>defs,cardDefinitions:()=>gear,gemDefinitions:()=>[{id:"b.hp.4",sources:[{type:"recipe"}]}]},items,cards,account,version:"v1",heroId:hero.id,job:"creator",allowedSlots:d=>d.slot==="acc"?["acc1","acc2"]:[d.slot],usable:()=>true,equip:(h,uid,slot)=>{h.equipped[slot]=uid;return true},compound:x=>x,parseGem:()=>({color:"b"}),canUseGem:()=>!illegal,colorFits:()=>true,jewelHoles:()=>2,twoHand:()=>false,stats:h=>({sockets:h.inventory.filter(i=>Object.values(h.equipped).includes(i.uid)).reduce((n,i)=>n+i.cards.filter(Boolean).length+(i.jewels??[]).filter(Boolean).length,0)}),flowSkills:()=>new Map([["acid_terror",{deity:true}]]),selectedSkills:["acid_terror"],focus:"acid_terror",deity:"acid_terror",transferEligible:()=>true,refinable,socketBlockedUids:new Set(hero.inventory.map(i=>i.uid))});
  return {hero,account,e,slots};
 }
 test("native exact same-item safe old to empty spare moves card/gem arrays and restores missing jewel field, all slots",()=>{
@@ -88,4 +88,18 @@ test("explicit lock, foreign, illegal gem and modified mounted transfer are fail
  const {hero,account,e}=transferFixture(),r=[...e.singles(hero)].find(r=>r.kind==="gear"&&r.slot==="head_top"&&r.uid==="new-head_top"),t=e.draftTrial(hero,account,r);assert.ok(t.ok);
  const changed=structuredClone(t.draft.account);changed.inventory[1].cards[0]=null;assert.equal(e.restoreTrial(t.draft.hero,changed,t.restoreRef).ok,false);
  const forged=structuredClone(t.draft.hero);forged.inventory[1].cards[0]=null;assert.equal(exactSocketTransferUIDs(hero,forged).size,0);
+});test("native non-refinable +0 accessories transfer exact sockets and roll back; unknown/refinable +0 cannot transfer",()=>{
+ for(const slot of ["acc1","acc2"]){
+  const nonrefinable=()=>false;
+  const {hero,account,e}=transferFixture([slot],{refine:0,refinable:nonrefinable}),before=structuredClone(account);
+  const row=[...e.singles(hero)].find(r=>r.kind==="gear"&&r.slot===slot&&r.uid==="new-"+slot),trial=e.draftTrial(hero,account,row);
+  assert.equal(trial.ok,true,trial.reason);assert.equal(trial.restoreRef[0].transfer.from.uid,"old-"+slot);
+  assert.equal(exactSocketTransferUIDs(hero,trial.draft.hero,nonrefinable).size,2);
+  assert.equal(exactSocketTransferUIDs(hero,trial.draft.hero,()=>true).size,0);assert.equal(exactSocketTransferUIDs(hero,trial.draft.hero).size,0);
+  const back=e.restoreTrial(trial.draft.hero,trial.draft.account,trial.restoreRef);assert.equal(back.ok,true,back.reason);assert.deepEqual(back.draft.account,before);assert.deepEqual(account,before);
+  for(const refinable of [()=>true,()=>undefined,undefined]){
+   const f=transferFixture([slot],{refine:0,refinable}),r=[...f.e.singles(f.hero)].find(r=>r.kind==="gear"&&r.slot===slot&&r.uid==="new-"+slot),d=f.e.draftTrial(f.hero,f.account,r);
+   assert(!d.ok||d.restoreRef.every(r=>!r.transfer));
+  }
+ }
 });

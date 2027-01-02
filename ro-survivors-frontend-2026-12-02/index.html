@@ -210,6 +210,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./save-storage.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./save-transfer.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./settlement-effects.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./skill-attribute-fit.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./smart-warehouse.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./stage-guide.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-abyss-lake.js" />
@@ -256,6 +257,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-item-pages.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-jeweler.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-labyrinth.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-advice-sync.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-authority.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-autonomy.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-brain.js" />
@@ -270,6 +272,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-native-maintenance.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-native-stats.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-native-trial.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-preparation.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-reservations.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-stats.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-leiji-trial.js" />
@@ -304,6 +307,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-pyramid-player.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-pyramid.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-raid-menu.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./standalone-render-queues.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-skill-animations.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-skill-attributes-data.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./standalone-skill-attributes.js" />
@@ -333,6 +337,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./tower-storage.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./ui-session.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./vendor/fflate-0.8.2/esm/browser.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./verified-stock.js" />
     <link data-startup-pack rel="preload" as="fetch" fetchpriority="low" crossorigin href="./assets/packs/startup-2419f84cf7a7b672.bin" />
     <link data-startup-pack rel="preload" as="fetch" fetchpriority="low" crossorigin href="./assets/packs/startup-3b96f27ddc6bea40.bin" />
     <link data-startup-pack rel="preload" as="fetch" fetchpriority="low" crossorigin href="./assets/packs/startup-0d86eeda729662fb.bin" />
@@ -829,6 +834,7 @@
         <div class="btn-row pad">
           <button class="ro-btn" id="stg-close">Cerrar</button>
           <span class="spacer"></span>
+          <button type="button" class="ro-btn hidden" id="stg-party"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2c0-5 14-5 14 0v2M16 5a3.4 3.4 0 0 1 0 6.5M18 14q4 1 4 5"/></svg><span>組隊列表</span></button>
           <button class="ro-btn stg-go hidden" id="stg-skip">Saltar historia</button>
           <button class="ro-btn stg-go hidden" id="stg-story">Historia</button>
           <button class="ro-btn stg-go hidden" id="stg-festival">Gacha y colección</button>
@@ -847,6 +853,7 @@
         <div class="btn-row pad">
           <button class="ro-btn" id="sd-close"></button>
           <span class="spacer"></span>
+          <button type="button" class="ro-btn hidden" id="sd-party"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2c0-5 14-5 14 0v2M16 5a3.4 3.4 0 0 1 0 6.5M18 14q4 1 4 5"/></svg><span>組隊列表</span></button>
           <button class="ro-btn primary stg-go" id="sd-go"></button>
         </div>
       </div>
@@ -968,6 +975,7 @@
             <div id="fe-inc" class="fe-tab hidden"></div>
           </div>
           <label class="fe-inc hidden" id="festival-inc"></label>
+          <button type="button" class="ro-btn hidden" id="festival-party"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2c0-5 14-5 14 0v2M16 5a3.4 3.4 0 0 1 0 6.5M18 14q4 1 4 5"/></svg><span>組隊列表</span></button>
           <button class="ro-btn primary fe-play" id="festival-play">Jugar</button>
         </div>
       </div>
@@ -1369,6 +1377,7 @@
       <div class="ro-body"><p role="status"></p></div>
       <div class="btn-row pad">
         <button class="ro-btn" type="button" id="cloud-device-exit"></button>
+        <button class="ro-btn" type="button" id="cloud-device-guest" hidden></button>
         <span class="spacer"></span>
         <button class="ro-btn primary" type="button" id="cloud-device-retry"></button>
         <button class="ro-btn primary" type="button" id="cloud-device-takeover" hidden></button>

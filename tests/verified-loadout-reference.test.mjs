@@ -182,6 +182,8 @@ test("all 89 verified ranking paths replace obsolete weapon/body/slot affixes",(
       assert.deepEqual(ranked.skillIds,row.skills,key);
       assert.equal(ranked.skill,row.focus,key);
       assert.equal(ranked.deity,row.deity,key);
+      assert.deepEqual(ranked.verifiedBalanceRevision,row.balanceRevision,key);
+      if(row.balanceRevision)assert.match(ranked.calibration.skillReason,/v2\.18.*歷史參考/);
       const expected=Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,[g.affix]]));
       assert.deepEqual(ranked.slotAffixes,expected,key);
       assert.deepEqual(ranked.weaponSkills,expected.weapon,key);
@@ -216,4 +218,18 @@ test("same-family fixed weapon stays selected while skill, deity and verified sl
   ctx.pendingWeapons[key]="999999";
   const invalid=flowWeapons(ctx,hero,"sniper","clear",base);
   assert.equal(invalid.choice,null);assert.equal(invalid.invalidChoice,"999999");
+});
+
+
+test("v2.18 balance changes mark exactly six prior PvE rows historical, without treating PvP Blizzard as a PvE change",()=>{
+  const all={...data,...globalThis.RO_VERIFIED_ALTERNATIVES,...globalThis.RO_KNIGHT_VARIANTS};
+  const marked=Object.keys(all).filter(key=>all[key].balanceRevision).sort();
+  assert.deepEqual(marked,["champion/boss","champion/boss/investigate","high_priest/boss","high_priest/clear","high_priest/raid/abbey_03","high_priest/raid/abyss_03"]);
+  for(const key of marked){
+    const row=all[key];
+    assert.equal(row.balanceRevision.version,"2.18.0",key);
+    assert.deepEqual(row.balanceRevision.skills,row.skills.filter(id=>["asura_strike","magnus_exorcismus"].includes(id)),key);
+    assert.match(row.summary,/改版前歷史成績.*重新實戰驗證/,key);
+    assert.ok(row.metrics.runs>0,key+" preserves historical measurements");
+  }
 });

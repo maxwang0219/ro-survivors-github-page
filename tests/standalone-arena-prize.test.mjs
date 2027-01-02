@@ -24,7 +24,7 @@ const prizeCode = [
   extract(bundle, "function specialDungeonPrizeClaimed(", "function openSpecialDungeons("),
 ].join("\n");
 const transferCode = extract(transfer, "const format =", "function validGear(")
-  + extract(transfer, "function replaceProgress(", "function prepareDownload(");
+  + extract(transfer, "function replaceProgress(", "// Only load the verified reference");
 const accountKey = "ro-survivors.account.v1";
 const charactersKey = "ro-survivors.characters.v1";
 

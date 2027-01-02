@@ -3,7 +3,7 @@
 // asserts a static score is proven combat.
 import {createLeijiCatalog} from "./standalone-leiji-catalog.js";
 const SLOTS=["weapon","shield","head_top","head_mid","head_low","armor","garment","shoes","acc1","acc2"];
-const verrou=i=>!!(i?.locked||i?.cardLocked||i?.jewelLocked||i?.socketLocked);
+const verrou=i=>!!(i?.locked||i?.cardLocked||i?.jewelLocked||i?.gemLocked||i?.socketLocked);
 const itemId=i=>i?.itemId;
 const fail=reason=>({legal:false,reason}),unknown=reason=>({legal:null,reason});
 const ok=()=>({legal:true});
@@ -18,19 +18,22 @@ const socketFields=["cards","jewels"],equal=(a,b)=>JSON.stringify(a)===JSON.stri
 const socketImage=i=>i&&Array.isArray(i.cards)&&(i.jewels==null||Array.isArray(i.jewels))?{uid:i.uid,cards:i.cards.slice(),jewels:Array.isArray(i.jewels)?i.jewels.slice():null,jewelsOwn:Object.hasOwn(i,"jewels")}:null;
 const validImage=i=>!!i&&typeof i.uid==="string"&&Array.isArray(i.cards)&&i.cards.length<=8&&(i.jewels===null||Array.isArray(i.jewels)&&i.jewels.length<=2)&&typeof i.jewelsOwn==="boolean";
 const emptyImage=i=>!!i&&i.cards.every(v=>v===null)&&(!i.jewels||i.jewels.every(v=>v===null));
-const sameSocketLayout=(a,b)=>!!a&&!!b&&a.itemId===b.itemId&&a.tier===4&&b.tier===4&&a.quality===5&&b.quality===5&&a.refine===10&&b.refine===10&&validImage(socketImage(a))&&validImage(socketImage(b))&&a.cards.length===b.cards.length;
-const explicitSocketLock=i=>!i||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.unid;
+// Non-refinable native items legally remain +0; unknown metadata must not
+// authorize a low-refine swap. Keep +10 for all refinable equipment.
+export const verifiedRefinementPair=(a,b,refinable)=>!!a&&!!b&&a.itemId===b.itemId&&(a.refine===10&&b.refine===10||a.refine===0&&b.refine===0&&refinable?.(a.itemId)===false);
+const sameSocketLayout=(a,b,refinable)=>!!a&&!!b&&a.itemId===b.itemId&&a.tier===4&&b.tier===4&&a.quality===5&&b.quality===5&&verifiedRefinementPair(a,b,refinable)&&validImage(socketImage(a))&&validImage(socketImage(b))&&a.cards.length===b.cards.length;
+const explicitSocketLock=i=>!i||i.locked||i.cardLocked||i.jewelLocked||i.gemLocked||i.socketLocked||i.unid;
 const imageFor=(i,source)=>({...source,uid:i.uid});
 function setImage(i,image){i.cards=image.cards.slice();if(image.jewelsOwn)i.jewels=image.jewels?.slice()??null;else delete i.jewels}
 const swapImages=(a,b)=>{const x=socketImage(a),y=socketImage(b);setImage(a,y);setImage(b,x)};
 // Atomic native guard: only exact same-item socket swaps between two UIDs
 // in a changed equipped slot can bypass sale-only socket restrictions.
-export function exactSocketTransferUIDs(original,draft){
+export function exactSocketTransferUIDs(original,draft,refinable){
   const before=new Map(original.inventory.map(i=>[i.uid,i])),after=new Map(draft.inventory.map(i=>[i.uid,i])),out=new Set();
   for(const [slot,uid] of Object.entries(original.equipped??{})){
     const next=draft.equipped?.[slot];if(!next||next===uid)continue;
     const a=before.get(uid),b=before.get(next),aa=after.get(uid),bb=after.get(next);
-    if(!sameSocketLayout(a,b)||!aa||!bb||explicitSocketLock(a)||explicitSocketLock(b)||!(emptyImage(socketImage(a))!==emptyImage(socketImage(b))))continue;
+    if(!sameSocketLayout(a,b,refinable)||!aa||!bb||explicitSocketLock(a)||explicitSocketLock(b)||!(emptyImage(socketImage(a))!==emptyImage(socketImage(b))))continue;
     if(Object.values(original.equipped).includes(next)||Object.values(draft.equipped).includes(uid))continue;
     if(equal(socketImage(aa),imageFor(aa,socketImage(b)))&&equal(socketImage(bb),imageFor(bb,socketImage(a)))){out.add(uid);out.add(next)}
   }
@@ -43,7 +46,7 @@ function strictCopy(hero,changes=[]){
   return {...structuredClone(rest),inventory:[...uids].map(uid=>find(hero,uid)).filter(Boolean).map(i=>structuredClone(i))};
 }
 export function createLeijiNativeEvaluator(native){
-  const {definitions,items,cards,account,version,allowedSlots,usable,equip,compound,parseGem,canUseGem,colorFits,jewelHoles,twoHand,stats,flowSkills,selectedSkills=[],focus,deity,job,blockedUids=new Set(),socketBlockedUids=new Set(),reservedUids=new Set(),wornOther=new Set(),reservedStock={},sniperBow,transferEligible=()=>false}=native;
+  const {definitions,items,cards,account,version,allowedSlots,usable,equip,compound,parseGem,canUseGem,colorFits,jewelHoles,twoHand,stats,flowSkills,selectedSkills=[],focus,deity,job,blockedUids=new Set(),socketBlockedUids=new Set(),reservedUids=new Set(),wornOther=new Set(),reservedStock={},sniperBow,transferEligible=()=>false,refinable}=native;
   const protectedItem=i=>verrou(i)||!!i?.owner&&i.owner!==native.heroId||blockedUids.has(i?.uid)||reservedUids.has(i?.uid)||wornOther.has(i?.uid);
     const available=(stock,kind,key)=>{const n=stock?.[key],r=reservedStock[kind]?.[key]??0;return Number.isSafeInteger(n)&&n>=0&&Number.isSafeInteger(r)&&r>=0?Math.max(0,n-r):0};
   const afterReserve=(stock,kind)=>Object.fromEntries(Object.entries(stock??{}).map(([k])=>[k,available(stock,kind,k)]));
@@ -102,9 +105,9 @@ export function createLeijiNativeEvaluator(native){
         const explicit=reverseTransfers?.find(r=>r.slot===c.slot);
         if(explicit){
           const {from,to}=explicit;
-          if(!validImage(from)||!validImage(to)||donor?.uid!==to.uid||i.uid!==from.uid||protectedItem(donor)||protectedItem(i)||!sameSocketLayout(donor,i)||!equal(socketImage(donor),imageFor(donor,from))||!equal(socketImage(i),imageFor(i,to)))return {ok:false,reason:"transfer-restore-anchor-changed"};
+          if(!validImage(from)||!validImage(to)||donor?.uid!==to.uid||i.uid!==from.uid||protectedItem(donor)||protectedItem(i)||!sameSocketLayout(donor,i,refinable)||!equal(socketImage(donor),imageFor(donor,from))||!equal(socketImage(i),imageFor(i,to)))return {ok:false,reason:"transfer-restore-anchor-changed"};
           swapImages(donor,i);transfers.push(explicit);
-        }else if(reverseTransfers===null&&donor&&donor.uid!==i.uid&&!protectedItem(donor)&&sameSocketLayout(donor,i)&&!emptyImage(socketImage(donor))&&emptyImage(socketImage(i))&&transferEligible(hero,donor,i)===true){
+        }else if(reverseTransfers===null&&donor&&donor.uid!==i.uid&&!protectedItem(donor)&&sameSocketLayout(donor,i,refinable)&&!emptyImage(socketImage(donor))&&emptyImage(socketImage(i))&&transferEligible(hero,donor,i)===true){
           const from=socketImage(donor),to=socketImage(i);swapImages(donor,i);transfers.push({slot:c.slot,from,to});
         }
         if(!equip(hero,c.uid,c.slot)||hero.equipped[c.slot]!==c.uid)return {ok:false,reason:"native-equip-rejected"};

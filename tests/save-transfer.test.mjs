@@ -104,3 +104,13 @@ test("account switch during restore cannot write another account's settings or r
    assert.equal(savePrefix(),second);assert.equal(rows.get(first+key),a);assert.equal(rows.get(second+key),b);assert.equal(current.get("shared"),"original");
  }finally{selectSaveSlot(null,null)}
 });
+
+test("old native backup preserves absent character presets, explicit cloud clearing wins, and acknowledgment stays remote",async()=>{
+ const key="ro-survivors.characters.v1",preset={slot:0,at:1,data:{v:1}};
+ const old=[{id:"a",presets:[preset]},{id:"b",presets:[preset]},{id:"gone",presets:[preset]}];
+ const incoming=[{id:"a"},{id:"b",presets:[]}];
+ const rows=new Map([[key,JSON.stringify(old)]]),progress={keys:()=>rows.keys(),getItem:k=>rows.get(k)??null,replace:async(changes,check)=>{assert.ok(check());for(const [k,v] of changes)v===null?rows.delete(k):rows.set(k,v)}};
+ const ack=await replaceCustom(new Map(rows),{[key]:incoming},()=>true,[],progress,{});
+ assert.deepEqual(JSON.parse(rows.get(key)),[{id:"a",presets:[preset]},{id:"b",presets:[]}]);
+ assert.deepEqual(JSON.parse(ack.get(key)),incoming);
+});

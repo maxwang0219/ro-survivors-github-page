@@ -3815,6 +3815,19 @@ function swapTrainingAffixes(ctx,draft,base,spec){
 // Compare verified +10 readiness before main rolls, unless native preparation will refine.
 export const compareFlowRefine=(a,b)=>Number((b.refine??0)>=10)-Number((a.refine??0)>=10);
 const compareFlowReadiness=(a,b)=>Number((a.affixes??[]).some(x=>x.stat==="discovery"))-Number((b.affixes??[]).some(x=>x.stat==="discovery"))||compareFlowRefine(a,b);
+// Explicit NPC preparation can fund a guaranteed +10 before replacing an old +10.
+export function hasFlowPrimaryRoll(item,spec){
+  const primary=[...new Set((spec.primaryStats??[]).map(k=>String(k).toLowerCase()))].filter(k=>STAT_AFFIXES.has(k));
+  if(!primary.length)return true;
+  const present=k=>(item?.affixes??[]).some(r=>String(r.stat).toLowerCase()===k&&Number.isFinite(Number(r.value))&&Number(r.value)>0);
+  return spec.wavePower==="powerKick"?primary.some(present):primary.every(present);
+}
+export function compareFlowSecondaryStats(a,b,spec){
+  const primary=new Set((spec.primaryStats??[]).map(k=>String(k).toLowerCase()));
+  const secondary=(spec.secondaryStats??[]).filter(k=>!primary.has(String(k).toLowerCase()));
+  return compareFlowMainStats(a,b,{primaryStats:secondary,wavePower:null});
+}
+export const npcPrimaryOrder=(ctx,a,b,spec,hero)=>ctx.preparePrimaryItem&&ctx.isOwner?compareFlowMainStats(a,b,spec)||compareFlowSecondaryStats(a,b,spec)||((b.refine??0)-(a.refine??0))||((ctx.itemGearScore?.(hero,b)??0)-(ctx.itemGearScore?.(hero,a)??0)):compareFlowReadiness(a,b)||compareFlowMainStats(a,b,spec)||compareFlowSecondaryStats(a,b,spec);
 export function compareFlowMainStats(a,b,spec){
   const primary=[...new Set((spec.primaryStats??[]).map(k=>String(k).toLowerCase()))].filter(k=>STAT_AFFIXES.has(k));
   if(!primary.length)return 0;
@@ -3870,10 +3883,15 @@ export function syncFlowBag(ctx,hero,account,active){
       if(skill!=="basic"&&((!spec.skillIds.includes(skill)&&!spec.allowInactiveAffix&&!spec.inactiveAffixes?.includes(slot))||!ctx.gearRules.pool(id,hero.job,4).includes(skill)))continue;
       const score=x=>(x.refine||0)+(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?30:spec.secondaryStats.includes(a.stat)?10:0),0);
       const options=(pool.get(id+"."+skill)||[]).filter(x=>spec.verifiedGear||x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04));
-      let item=options.filter(x=>!used.has(x.uid)&&(!x.locked||hero.equipped?.[slot]===x.uid)).sort((a,b)=>compareFlowReadiness(a,b)||compareFlowMainStats(a,b,spec)||score(b)-score(a)||order(a)-order(b))[0];
-      if(!item&&canIssue&&(!spec.verifiedGear&&!active?.verifiedGear||nativeOwnerSupply(ctx)&&spec===active)){
-        item=issueFlowItem(ctx,hero,id,skill,spec,added);
-        if(item)register(item);
+      let item=options.filter(x=>!used.has(x.uid)&&(!x.locked||hero.equipped?.[slot]===x.uid)).sort((a,b)=>npcPrimaryOrder(ctx,a,b,spec,hero)||(ctx.preparePrimaryItem&&ctx.isOwner?0:score(b)-score(a))||order(a)-order(b))[0];
+      // The explicit owner NPC supply may issue one legal active-slot item only
+      // when no unused accessible correctly rolled candidate exists.
+      const current=hero.inventory.find(x=>x.uid===hero.equipped?.[slot]);
+      const needsPrimary=ctx.preparePrimaryItem&&spec===active&&nativeOwnerSupply(ctx)&&!hasFlowPrimaryRoll(item,spec)&&
+        (!current||!gearTransferProtected(hero,current,blocked));
+      if((!item||needsPrimary)&&canIssue&&(!spec.verifiedGear&&!active?.verifiedGear||nativeOwnerSupply(ctx)&&spec===active)){
+        const issued=issueFlowItem(ctx,hero,id,skill,spec,added);
+        if(issued){item=issued;register(item);}
       }
       if(item){used.add(item.uid);selected.add(item.uid)}
     }
@@ -5082,7 +5100,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   let equippedCount = 0;
   const missingSlots = [];
   const cooldownRejectedSlots = [];
-  const actualVerifiedAffixes={};
+  const actualVerifiedAffixes={},primaryRefined=[],missingPrimary=[];
   // A request selects one job and tier. The native pool depends only on item ID.
   const nativePools=new Map();
   const poolFor=itemId=>{
@@ -5203,15 +5221,16 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       const preferred = spec.verifiedGear?preferredIds[0]:(slot==="head_top"&&preferredIds[0]===5013 || slot==="shield"&&preferredIds[0]===2110 ||
         slot==="shoes"&&preferredIds[0]===2418 || slot==="acc2"&&mode==="boss"&&preferredIds[0]===2678)
         ? preferredIds[0] : priorityArmor[jobEntry.id+"/"+mode]?.[slot];
-      if (preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
+      if ((!ctx.preparePrimaryItem||spec.verifiedGear)&&preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
       const skillOrder=priority(a)-priority(b);
       if(skillOrder)return skillOrder;
+      if(ctx.preparePrimaryItem&&ctx.isOwner){const order=npcPrimaryOrder(ctx,a,b,{...spec,primaryStats,secondaryStats},target);if(order)return order;return Number(b.uid===previous[slot])-Number(a.uid===previous[slot])||Number(reserve?.selected.has(b.uid)??false)-Number(reserve?.selected.has(a.uid)??false)||a.uid.localeCompare(b.uid);}
       const reserveOrder=preferredIds.includes(a.itemId)&&preferredIds.includes(b.itemId)&&reserve?Number(reserve.selected.has(b.uid))-Number(reserve.selected.has(a.uid)):0;
       // Within the same native item/skill, actual main rolls and full score
       // beat the old wardrobe preference. Only exact ties prefer the carried
       // item; different equipment families retain the existing ordering.
       const mainOrder=a.itemId===b.itemId?compareFlowMainStats(a,b,{...spec,primaryStats}):0;
-      return a.itemId===b.itemId?compareFlowReadiness(a,b)||mainOrder||score(b)-score(a)||reserveOrder:
+      return a.itemId===b.itemId?npcPrimaryOrder(ctx,a,b,{...spec,primaryStats,secondaryStats},target)||score(b)-score(a)||reserveOrder:
         reserveOrder||score(b)-score(a);
     });
 
@@ -5226,6 +5245,14 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       missingSlots.push(slot);
       continue;
     }
+    const priorItem=target.inventory.find(x=>x.uid===previous[slot]),priorMatch=priorItem&&computeMatch(priorItem),chosenMatch=computeMatch(chosen);
+    if(ctx.preparePrimaryItem&&ctx.isOwner&&priorItem&&priorItem.uid!==chosen.uid&&priorItem.itemId===chosen.itemId&&priorMatch?.value===.2&&chosenMatch?.value===.2&&affixId(priorMatch)===affixId(chosenMatch)&&
+       (priorItem.refine??0)>=10&&(chosen.refine??0)<10&&ctx.canRefinePrimaryItem?.(chosen)!==false){
+      const result=ctx.preparePrimaryItem(target,chosen,supplyAccount);
+      if(!result?.ok)throw Error((SLOT_LABELS[slot]||slot)+"主屬性正確的替代裝備尚未精煉至+10；已保留原配置。"+(result?.reason||"無法安全精煉"));
+      primaryRefined.push((SLOT_LABELS[slot]||slot)+" +10（"+(result.costText||"")+"）");
+    }
+    if(!hasFlowPrimaryRoll(chosen,spec))missingPrimary.push(SLOT_LABELS[slot]||slot);
     usedUids.add(chosen.uid);
     if(spec.verifiedGear)actualVerifiedAffixes[slot]=affixId(computeMatch(chosen));
     equippedCount++;
@@ -5501,6 +5528,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
     const empty = holes - (item.jewels ?? []).slice(0, holes).filter(Boolean).length;
     if (empty > 0) openSockets.push(SLOT_LABELS[slot] + " ×" + empty);
   }
+  if(ctx.preparePrimaryItem&&supplyAccount.materials)account.materials=supplyAccount.materials;
   if(reserve)account.kafraBag=supplyAccount.kafraBag;
   else if(added.length)account.unlocks=supplyAccount.unlocks;
   if(mode==="raid"&&(!ctx.preview||target.equipped.armor)&&!target.inventory.find(item=>item.uid===target.equipped.armor)?.cards?.includes(4386))
@@ -5565,7 +5593,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   return {
     jobName: jobEntry.name,
     cardNote,greenNote,orangeNote,hpSwaps,syncFailed,noRecipe,openSockets,weaponNotice,modeLabel: mode==="raid"&&ctx.raidStage?["特殊副本推圖流",ctx.floorRaids?.find(r=>r.id===ctx.raidStage)?.name].filter(Boolean).join(" · "):spec.label,
-    equippedCount,flow:spec,added,history,variant,waveAllocation,
+    equippedCount,flow:spec,added,history,variant,waveAllocation,primaryRefined,missingPrimary,
     talentTotal,
     before,after,
     talentPointsPending,
@@ -6290,6 +6318,8 @@ export function previewOutfit(ctx,job,target,mode,preset){
   const lines=[target.name+" ｜ "+result.modeLabel,"套用前 → 預估套用後"];
   if(!preset&&ctx.bagBlocked&&ctx.isOwner)lines.push("整理三流派隨身裝備，多餘裝備回倉。預計補發 "+result.added.length+" 件。");
   if(!preset&&job.id==="assassin_cross"&&mode==="raid")lines.push("特殊副本武器："+raidBuildText(result.variant===1));
+  if(result.missingPrimary?.length)lines.push("注意：未找到可用的正確主屬："+result.missingPrimary.join("、"));
+  if(result.primaryRefined?.length)lines.push("確認後使用材料精煉正確主屬裝備："+result.primaryRefined.join("、"));
   if(result.weaponNotice)lines.push("⚠️ "+result.weaponNotice);
   if(!preset&&result.flow?.inactiveAffixes?.length)lines.push("部分裝備上游沒有同主屬技能詞條：保留合法詞條及冷卻，不為詞條加入不相容技能。");
   if(!preset&&result.flow?.skillIds?.length<5)lines.push("上游同主屬可用技能不足五招，空位不硬塞不同屬性。");
@@ -7081,6 +7111,8 @@ export function openLoadoutManager(ctx) {
           petRes?.reason === "unowned" && petRes.suggested ? `<br>🐾 尚未持有推薦寵物（${esc(petRes.suggested)}），保留目前寵物。` : "",
           sealRes?.sealed?.length ? `<br>🔒 已同步事蹟記錄者技能封印（${sealRes.sealed.length}/${sealRes.capacity}）：<b>${esc(sealRes.names.join("、"))}</b>` : "",
           res.added.length ? "<br>📦 已補發裝備："+esc(res.added.join("、")) : "",
+          res.missingPrimary?.length ? "<br>⚠ 未找到可用的正確主屬："+esc(res.missingPrimary.join("、")) : "",
+          res.primaryRefined?.length ? "<br>已精煉正確主屬裝備："+esc(res.primaryRefined.join("、")) : "",
           res.weaponNotice ? "<br>⚠️ "+esc(res.weaponNotice) : "",
           res.syncFailed ? "<br>⚠️ 雷基設定未同步，請檢查本機儲存空間和行程設定。" : "",
           res.deliveredCards.length ? `<br>📦 已自動補派缺少卡片：${esc(res.deliveredCards.join("、"))}` : "",
@@ -7643,6 +7675,7 @@ function exactVerifiedBuild(hero,spec,plan){
 function describeVerifiedResult(hero,spec,plan){
   if(!spec.verifiedGear)return "";
   const exact=exactVerifiedBuild(hero,spec,plan);
+  if(spec.verifiedBalanceRevision){spec.verifiedExact=false;return "v2.18 技能平衡已變更；舊數據僅為歷史參考。"+(spec.verifiedBalanceRevision.observation||"需雷基重新實戰驗證。")}
   if(spec.verifiedRollRevision){spec.verifiedExact=false;return "主屬與冷卻詞條修訂後尚未實戰；以下僅為修訂前歷史成績。"}
   if(exact&&spec.talentRevision)return "天賦修訂版已套用，尚未實戰";
   spec.verifiedExact=exact;
@@ -7682,7 +7715,7 @@ function fullVerifiedEntry(ctx,job,mode,hero){
     gearSkill:affixes.weapon[0],gearSkills:affixes.armor,weaponSkills:affixes.weapon,
     slotAffixes:affixes,inactiveAffixes:Object.entries(row.gear).filter(([,it])=>it.inactive).map(([slot])=>slot),
     twoHand:!row.gear.shield,primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
-    requiredAffixes:[],verifiedDefault:true,talentRevision:row.talentRevision,verifiedRollRevision:row.rollRevision,verifiedFocus:row.focus,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
+    requiredAffixes:[],verifiedDefault:true,talentRevision:row.talentRevision,verifiedRollRevision:row.rollRevision,verifiedBalanceRevision:row.balanceRevision,verifiedFocus:row.focus,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
     verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedSpear:!!row.metrics?.beforeSpear,verifiedSword:!!row.metrics?.beforeSword,verifiedHammerShield:!!row.metrics?.beforeHammerShield,verifiedGladius:!!row.metrics?.beforeGladius,verifiedAccessoryChange:!!row.metrics?.beforeAccessoryChange,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
   return {...job,trees:{...job.trees,[mode]:main,[mode+"_first"]:initial},
     modes:{...job.modes,[mode]:next}};
@@ -7740,13 +7773,13 @@ function verifiedRankedFlow(ctx,c,job,mode,spec,actual){
   const alternatives=options?[VERIFIED_LOADOUTS[optionKey].focus,...options.map(x=>x.row.focus)]:[row.focus,...(old.alternatives||[]).slice(1)];
   const pool=[...new Set([...(old.raidMenu?.pool||[]),...row.skills,...(available?[...available.keys()]:[])])];
   const raidMenu={...old.raidMenu,pick:choice?.value||"",pool,clear:old.raidMenu?.clear||job.modes.clear.skill,other:old.raidMenu?.other||alternatives[1]||row.focus};
-  return {...old,talentRevision:row.talentRevision,verifiedRollRevision:row.rollRevision,gear,cards,testedJewels,skill:row.focus,deity:row.deity,skillIds:row.skills.slice(),
+  return {...old,talentRevision:row.talentRevision,verifiedRollRevision:row.rollRevision,verifiedBalanceRevision:row.balanceRevision,gear,cards,testedJewels,skill:row.focus,deity:row.deity,skillIds:row.skills.slice(),
     gearSkill:slotAffixes.weapon[0],weaponSkills:slotAffixes.weapon,gearSkills:slotAffixes.armor,slotAffixes,inactiveAffixes,
     slots5:row.skills.map(names),primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
     alternatives,raidMenu,verifiedDefault:true,verifiedSummary:row.summary,verifiedSkillNames:row.skillNames,verifiedVitFloor:row.vitFloor||0,manualPick:selectedOption,
     ...(mode==="boss"?{bossKit:true,cooldownOnly:true}:{}),
     calibration:{...spec.calibration,samples:0,tuned:{},top:row.focus,
-      skillReason:(row.rollRevision?"主屬詞條修訂版（尚未實戰） · ":row.talentRevision?"天賦修訂版 · ":"完整配裝實戰參考（非目前裝備成績） · ")+names(row.focus)+" · "+row.summary}};
+      skillReason:(row.balanceRevision?"v2.18 技能平衡改版前歷史參考 · ":row.rollRevision?"主屬詞條修訂版（尚未實戰） · ":row.talentRevision?"天賦修訂版 · ":"完整配裝實戰參考（非目前裝備成績） · ")+names(row.focus)+" · "+row.summary+(row.balanceRevision?.observation?" · 新版局部觀察："+row.balanceRevision.observation:"")}};
 }
 export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const verified=verifiedRankedFlow(ctx,c,job,mode,spec,actual);
@@ -7836,7 +7869,7 @@ export function leijiOwnedFlowKit(ctx,hero,draft,selected,focus,allowRebuild=tru
     const exact=i=>!!expected&&i.itemId===expected.id&&i.tier===4&&i.quality===5&&i.refine===10&&JSON.stringify(i.cards??[])===JSON.stringify(expected.cards??[])&&JSON.stringify(i.jewels??[])===JSON.stringify(expected.jewels??[])&&(i.affixes??[]).some(x=>affixId(x)===expected.affix&&x.value>=.2)&&(expected.roll??[]).every(x=>(i.affixes??[]).some(y=>x.stat===y.stat&&x.value===y.value));
     const score=i=>Number(exact(i))*10000+(i.affixes??[]).filter(x=>x.stat==="skill"&&affixId(x)===focus).reduce((n,x)=>n+x.value*100,0)+(i.refine??0);
     const legalRoll=i=>i.tier===4&&i.quality===5&&(i.affixes??[]).some(x=>x.stat==="cd"&&x.value>=.04)?(i.affixes??[]).filter(x=>x.stat==="skill"&&x.value>=.2&&selected.includes(affixId(x))&&nativeAffixPool(ctx,i.itemId,draft.job,4).includes(affixId(x))).map(affixId):[];
-    const compare=(a,b)=>a.itemId===b.itemId&&legalRoll(a).some(k=>legalRoll(b).includes(k))?compareFlowMainStats(a,b,actual)||score(b)-score(a):score(b)-score(a);
+    const compare=(a,b)=>a.itemId===b.itemId&&legalRoll(a).some(k=>legalRoll(b).includes(k))?compareFlowMainStats(a,b,actual)||compareFlowSecondaryStats(a,b,actual)||(b.refine??0)-(a.refine??0)||score(b)-score(a):score(b)-score(a);
     if(!allowRebuild||!ctx.equipItem||locked(old)){if(!matches)return null;chosen.push(old);continue}
     const alternatives=(hero.inventory??[]).filter(i=>{
       const d=ctx.itemsRegistry?.[i.itemId];
@@ -7852,6 +7885,29 @@ export function leijiOwnedFlowKit(ctx,hero,draft,selected,focus,allowRebuild=tru
     if(!next){if(!matches)return null;chosen.push(old);continue}used.delete(uid);used.add(next.uid);equipped[slot]=next.uid;chosen.push(next);
   }
   return {equipped,inventory:chosen.map(i=>structuredClone(i))};
+}
+// Owned same-ID primary repair is preparation, not an equipment trial. Discover
+// legal +0..+9 spares independently of readiness; only native preflight may
+// safely refine these exact UIDs. Keep every card/socket/worn piece intact.
+export function leijiPrimaryRefinementDemand(ctx,hero,plan,mode){
+  if(ctx.ownerPreparation!==true||!hero?.id||!plan?.skills?.includes(plan.focus))return null;
+  const spec=waveAttributes(ctx,resolveLoadoutJobId(hero),mode,{skill:plan.focus,skillIds:plan.skills,primaryStats:[],secondaryStats:[]});
+  if(!spec.primaryStats?.length)return null;
+  const worn=new Set(Object.values(hero.equipped??{})), used=new Set(), slots=[];
+  const items=new Map((hero.inventory??[]).map(i=>[i.uid,i]));
+  const locked=i=>!i||i.locked||i.cardLocked||i.jewelLocked||i.gemLocked||i.socketLocked||i.unid||i.owner&&i.owner!==hero.id||ctx.gearProtected?.(hero,i);
+  const exact=(i,affix)=>i?.tier===4&&i.quality===5&&(i.affixes??[]).some(a=>a.stat==="cd"&&a.value>=.04)&&(i.affixes??[]).some(a=>affixId(a)===affix&&a.value>=.2);
+  for(const [slot,uid] of Object.entries(hero.equipped??{})){
+    const old=items.get(uid),affix=old?.affixes?.find(a=>a.stat==="skill"&&a.value>=.2&&plan.skills.includes(affixId(a))),skill=affix&&affixId(affix);
+    if(locked(old)||!skill||old.refine!==10||!exact(old,skill)||ctx.preparationRefinable?.(old.itemId)!==true)continue;
+    const pool=nativeAffixPool(ctx,old.itemId,hero.job,4);
+    if(!pool.includes(skill)||(pool.includes(plan.focus)?skill!==plan.focus:!plan.focus.startsWith("advanced_")||skill.startsWith("advanced_")))continue;
+    const next=(hero.inventory??[]).filter(i=>i.itemId===old.itemId&&!worn.has(i.uid)&&!used.has(i.uid)&&!locked(i)&&!i.safe&&!ctx.socketProtected?.(hero,i)&&Number.isInteger(i.refine)&&i.refine>=0&&i.refine<=10&&exact(i,skill)&&(compareFlowMainStats(i,old,spec)||compareFlowSecondaryStats(i,old,spec))<0).sort((a,b)=>compareFlowMainStats(a,b,spec)||compareFlowSecondaryStats(a,b,spec)||(b.refine??0)-(a.refine??0)||a.uid.localeCompare(b.uid))[0];
+    if(!next||next.refine===10)continue;
+    used.add(next.uid);
+    slots.push({slot,id:old.itemId,uid:next.uid,prior:uid,affix:skill,refine:next.refine,affixes:structuredClone(next.affixes)});
+  }
+  return slots.length?{primaryRepair:true,focus:plan.focus,skills:plan.skills.slice(),mode,talents:{...hero.talents},specs:[hero.spec,hero.secondarySpec].filter(Number.isInteger),primary:spec.primaryStats.slice(),slots}:null;
 }
 // Owner-only candidate preparation is a demand, not a mutation. Native
 // preflight independently validates and fulfills it on an atomic save boundary.
@@ -7885,7 +7941,7 @@ export function leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,r
     const full=i=>sameRoll(i,affix)&&leijiItemMatches(ctx,draft,i,selected)&&(!ctx.preparationRefinable?.(target)||i.refine===10)&&eq(i.cards??[],cards)&&eq(i.jewels??[],gems);
     // Match distinct UIDs, including two weapons and two accessories. Only
     // use current equipment in its actual slot, never another hero's stock.
-    const choices=(hero.inventory??[]).filter(i=>i.itemId===target&&!used.has(i.uid)&&(i.uid===uid?available(i):!worn.has(i.uid)&&available(i))&&sameRoll(i,affix)&&(full(i)||mutable(i))).sort((x,y)=>compareFlowMainStats(x,y,spec)||Number(full(y))-Number(full(x))||Number(y.uid===uid)-Number(x.uid===uid)||(y.refine??0)-(x.refine??0)||x.uid.localeCompare(y.uid));
+    const choices=(hero.inventory??[]).filter(i=>i.itemId===target&&!used.has(i.uid)&&(i.uid===uid?available(i):!worn.has(i.uid)&&available(i))&&sameRoll(i,affix)&&(full(i)||mutable(i))).sort((x,y)=>compareFlowMainStats(x,y,spec)||compareFlowSecondaryStats(x,y,spec)||(y.refine??0)-(x.refine??0)||Number(full(y))-Number(full(x))||Number(y.uid===uid)-Number(x.uid===uid)||x.uid.localeCompare(y.uid));
     const best=choices[0],existing=best&&full(best)?best:null;
     // A matching worn +10 item is not a shortage: reuse it, and stage only
     // the socket difference with a reversible flow receipt. Never dispatch
@@ -8028,7 +8084,7 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       const mainUpgrade=ctx.ownerPreparation===true&&!locks.flow&&owned&&Object.entries(owned.equipped).some(([slot,uid])=>{
         const old=owned.inventory.find(i=>i.uid===uid),affix=old?.affixes?.find(a=>a.stat==="skill"&&a.value>=.2&&selected.includes(affixId(a)));
         if(!old||!affix||old.locked||old.cardLocked||old.jewelLocked||old.gemLocked||old.socketLocked||ctx.gearProtected?.(hero,old))return false;
-        return (hero.inventory??[]).some(i=>i.itemId===old.itemId&&i.uid!==uid&&!Object.values(hero.equipped??{}).includes(i.uid)&&!i.safe&&!ctx.socketProtected?.(hero,i)&&!i.locked&&!i.cardLocked&&!i.jewelLocked&&!i.gemLocked&&!i.socketLocked&&!i.unid&&(!i.owner||i.owner===hero.id)&&!ctx.gearProtected?.(hero,i)&&i.tier===4&&i.quality===5&&(i.refine??0)>=(old.refine??0)&&(i.affixes??[]).some(a=>a.stat==="cd"&&a.value>=.04)&&(i.affixes??[]).some(a=>affixId(a)===affixId(affix)&&a.value>=.2)&&compareFlowMainStats(i,old,spec)<0);
+        return (hero.inventory??[]).some(i=>i.itemId===old.itemId&&i.uid!==uid&&!Object.values(hero.equipped??{}).includes(i.uid)&&!i.safe&&!ctx.socketProtected?.(hero,i)&&!i.locked&&!i.cardLocked&&!i.jewelLocked&&!i.gemLocked&&!i.socketLocked&&!i.unid&&(!i.owner||i.owner===hero.id)&&!ctx.gearProtected?.(hero,i)&&i.tier===4&&i.quality===5&&(i.refine??0)>=(old.refine??0)&&(i.affixes??[]).some(a=>a.stat==="cd"&&a.value>=.04)&&(i.affixes??[]).some(a=>affixId(a)===affixId(affix)&&a.value>=.2)&&(compareFlowMainStats(i,old,spec)||compareFlowSecondaryStats(i,old,spec))<0);
       });
       if(ctx.ownerPreparation===true&&!locks.flow&&(focus!==plan.focus||!owned||mainUpgrade)){
         const demand=leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,request.reference);
