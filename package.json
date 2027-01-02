@@ -6,7 +6,7 @@
     "check:light": "python3 scripts/check-deployment.py",
     "test": "node --test tests/*.test.mjs",
     "test:local-mvp-future": "node tests/local-mvp-future-boss-browser.mjs",
-    "test:ci": "npm ci && npx playwright install chromium && sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk && node --test tests/ui-session.test.mjs && node tests/leiji-retro-monitor-browser.mjs",
+    "test:ci": "npm ci && npx playwright install chromium && (timeout 60s sudo apt-get install -y -qq fonts-noto-cjk || true) && node --test tests/ui-session.test.mjs && node tests/leiji-retro-monitor-browser.mjs",
     "test:geffen-dungeon": "node --test tests/standalone-geffen-dungeon.test.mjs tests/standalone-boss-fury.test.mjs && node tests/geffen-dungeon-browser.mjs",
     "test:clock-tower": "node --test tests/standalone-clock-tower.test.mjs && node tests/clock-tower-browser.mjs",
     "test:biolab": "node tests/biolab-story-browser.mjs",
