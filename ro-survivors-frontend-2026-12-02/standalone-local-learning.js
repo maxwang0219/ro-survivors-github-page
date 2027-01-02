@@ -874,7 +874,13 @@ export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environme
   const sample=current?localMvpOutcome(game,t,won,plan):null;
   if(!current)game.localMvpLearningStatus="結算機體／隊伍／技能條件已變更";
   if(sample&&deferDone===true)Object.assign(sample,nativeTrialScope(t.autoBegun,autonomousTrial));
-  if(!sample){g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null}
+  if(!sample){
+    // A native RNG miss is not evidence for the planned treatment; retain the prior
+    // complete five-run memory block for this exact context instead of forgetting it.
+    // All other integrity mismatches still invalidate the group and receipt.
+    const drawMiss=current&&game.localMvpLearningStatus==="實際技能／神祇未達所選配置";
+    if(!drawMiss)g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null
+  }
   delete g.invalid;g.samples.push(sample);g.samples=memoryBlocks(g.samples);
   if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,deferDone===true?sample:null);
   return write(d,storage)?sample:null;
