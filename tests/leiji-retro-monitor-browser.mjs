@@ -64,10 +64,16 @@ try{
     assert.equal(await monitor.isVisible(),false);
     assert.equal(await strip.isVisible(),false);
     assert.deepEqual(await toolbar.locator("select").evaluateAll(nodes=>nodes.map(node=>node.className)),["ec-priority","ec-mode-select"]);
-    if(width>365){
-      const priorityBox=await page.locator(".ec-priority").boundingBox(),modeBox=await page.locator(".ec-mode-select").boundingBox();
-      assert.ok(priorityBox.x+priorityBox.width<=modeBox.x,"priority precedes mode in the minimal toolbar");
+    const priorityBox=await page.locator(".ec-priority").boundingBox(),modeBox=await page.locator(".ec-mode-select").boundingBox(),pauseBox=await page.locator(".term-pause").boundingBox();
+    assert.ok(priorityBox.x+priorityBox.width<=modeBox.x+1,"priority precedes mode in the minimal toolbar");
+    assert.ok(modeBox.width>priorityBox.width&&priorityBox.width>pauseBox.width,"mode is wider than priority, priority wider than pause");
+    assert.ok(modeBox.height>=44&&priorityBox.height>=44,"both pickers have accessible touch height");
+    for(const picker of [".ec-priority",".ec-mode-select"]){
+      assert.equal(await page.locator(picker).evaluate(el=>getComputedStyle(el).textAlign),"center");
+      assert.equal(await page.locator(picker).evaluate(el=>getComputedStyle(el).textAlignLast),"center");
     }
+    const minimalBox=await toolbar.boundingBox();
+    assert.ok(minimalBox.x>=0&&minimalBox.x+minimalBox.width<=width+1,"minimal toolbar fits viewport");
     // Existing extreme-minimal landscape toolbar overlaps the old report button; verify its content without changing that unrelated layout.
     if(height<=510)await page.locator(".ro-live").evaluate(el=>{el.open=true});
     else await page.locator(".ro-live>summary").click();
