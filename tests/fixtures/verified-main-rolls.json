@@ -1,0 +1,3115 @@
+{
+  "changed": [
+    {
+      "profile": "clown/clear",
+      "slot": "weapon",
+      "itemId": 1913,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "clown/clear",
+      "slot": "shield",
+      "itemId": 2110,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gypsy/clear",
+      "slot": "weapon",
+      "itemId": 1964,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gypsy/clear",
+      "slot": "shield",
+      "itemId": 2110,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "stalker/clear",
+      "slot": "head_mid",
+      "itemId": 2212,
+      "skill": "raid",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "armor",
+          "value": 1.6
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "armor",
+          "value": 1.6
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "whitesmith/clear",
+      "slot": "acc1",
+      "itemId": 2678,
+      "skill": "axe_tornado",
+      "requiredMain": [
+        "str"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "armor",
+          "value": 1.6
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "armor",
+          "value": 1.6
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "ninja/clear",
+      "slot": "weapon",
+      "itemId": 13011,
+      "skill": "flaming_petals",
+      "requiredMain": [
+        "int"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "luk",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "int",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "ninja/clear",
+      "slot": "acc1",
+      "itemId": 2678,
+      "skill": "flaming_petals",
+      "requiredMain": [
+        "int"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "int",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "ninja/clear",
+      "slot": "shield",
+      "itemId": 2107,
+      "skill": "flaming_petals",
+      "requiredMain": [
+        "int"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "int",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "gunslinger/clear",
+      "slot": "weapon",
+      "itemId": 13160,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/clear",
+      "slot": "head_mid",
+      "itemId": 2212,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/clear",
+      "slot": "head_low",
+      "itemId": 2288,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/clear",
+      "slot": "armor",
+      "itemId": 2311,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/clear",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/clear",
+      "slot": "shoes",
+      "itemId": 2418,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/clear",
+      "slot": "acc1",
+      "itemId": 2678,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "sniper/raid/abyss_03",
+      "slot": "armor",
+      "itemId": 2367,
+      "skill": "blitz_beat",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "sniper/raid/abyss_03",
+      "slot": "shoes",
+      "itemId": 2418,
+      "skill": "blitz_beat",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "stalker/raid/abyss_03",
+      "slot": "armor",
+      "itemId": 2367,
+      "skill": "raid",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "spd",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "spd",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "weapon",
+      "itemId": 13156,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "head_top",
+      "itemId": 5038,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "head_mid",
+      "itemId": 2212,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "head_low",
+      "itemId": 2288,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "armor",
+      "itemId": 2367,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "shoes",
+      "itemId": 2418,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "acc1",
+      "itemId": 2678,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "gunslinger/raid/abyss_03",
+      "slot": "acc2",
+      "itemId": 2678,
+      "skill": "ground_drift",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "sniper/raid/abbey_03",
+      "slot": "head_mid",
+      "itemId": 2212,
+      "skill": "phantasmic_arrow",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "sniper/raid/abbey_03",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "phantasmic_arrow",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "stalker/raid/abbey_03",
+      "slot": "head_top",
+      "itemId": 5038,
+      "skill": "raid",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "armor",
+          "value": 1.6
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "armor",
+          "value": 1.6
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "stalker/raid/abbey_03",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "raid",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "weapon",
+      "itemId": 13160,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "head_top",
+      "itemId": 5038,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "head_mid",
+      "itemId": 2212,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "head_low",
+      "itemId": 2288,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "armor",
+      "itemId": 2311,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "shoes",
+      "itemId": 2418,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/raid/abbey_03",
+      "slot": "acc1",
+      "itemId": 2678,
+      "skill": "spread_attack",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "vit",
+      "oldRoll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "clown/boss",
+      "slot": "head_top",
+      "itemId": 5038,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "clown/boss",
+      "slot": "head_mid",
+      "itemId": 5090,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "clown/boss",
+      "slot": "head_low",
+      "itemId": 2288,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "clown/boss",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gypsy/boss",
+      "slot": "head_top",
+      "itemId": 5038,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gypsy/boss",
+      "slot": "head_mid",
+      "itemId": 5090,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gypsy/boss",
+      "slot": "head_low",
+      "itemId": 2288,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gypsy/boss",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "arrow_vulcan",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "ninja/boss",
+      "slot": "weapon",
+      "itemId": 13001,
+      "skill": "shuriken",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "ninja/boss",
+      "slot": "head_top",
+      "itemId": 5038,
+      "skill": "shuriken",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "ninja/boss",
+      "slot": "head_mid",
+      "itemId": 5090,
+      "skill": "shuriken",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "ninja/boss",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "shuriken",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/boss",
+      "slot": "weapon",
+      "itemId": 13160,
+      "skill": "rapid_shower",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/boss",
+      "slot": "head_top",
+      "itemId": 5038,
+      "skill": "rapid_shower",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/boss",
+      "slot": "head_mid",
+      "itemId": 5090,
+      "skill": "rapid_shower",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/boss",
+      "slot": "head_low",
+      "itemId": 2288,
+      "skill": "rapid_shower",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "gunslinger/boss",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "rapid_shower",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ],
+      "addedCooldown": true
+    },
+    {
+      "profile": "sniper/raid/abbey_03/clear-kit",
+      "slot": "head_mid",
+      "itemId": 2212,
+      "skill": "phantasmic_arrow",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": false
+    },
+    {
+      "profile": "sniper/raid/abbey_03/clear-kit",
+      "slot": "garment",
+      "itemId": 2507,
+      "skill": "phantasmic_arrow",
+      "requiredMain": [
+        "dex"
+      ],
+      "retainedSecondary": "agi",
+      "oldRoll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "newRoll": [
+        {
+          "stat": "dex",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ],
+      "addedCooldown": true
+    }
+  ],
+  "exceptions": [
+    {
+      "profile": "paladin/boss",
+      "slot": "weapon",
+      "id": 1138,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "shield",
+      "id": 2110,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "head_top",
+      "id": 5038,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "head_mid",
+      "id": 5090,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "head_low",
+      "id": 2288,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "armor",
+      "id": 2367,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "garment",
+      "id": 2507,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "shoes",
+      "id": 2418,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "acc1",
+      "id": 2616,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "profile": "paladin/boss",
+      "slot": "acc2",
+      "id": 2616,
+      "affix": "holy_cross",
+      "focus": "advanced_martyr",
+      "affixPrimary": [
+        "str"
+      ],
+      "focusPrimary": [
+        "vit"
+      ],
+      "roll": [
+        {
+          "stat": "vit",
+          "value": 4
+        },
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "cd",
+          "value": 0.04
+        },
+        {
+          "stat": "hp",
+          "value": 20
+        }
+      ]
+    }
+  ],
+  "conditional": [
+    {
+      "profile": "whitesmith/boss",
+      "slot": "weapon",
+      "id": 1528,
+      "affix": "basic",
+      "roll": [
+        {
+          "stat": "str",
+          "value": 4
+        },
+        {
+          "stat": "agi",
+          "value": 4
+        },
+        {
+          "stat": "crit",
+          "value": 0.04
+        },
+        {
+          "stat": "flee",
+          "value": 0.04
+        }
+      ]
+    }
+  ]
+}

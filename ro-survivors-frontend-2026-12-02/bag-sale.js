@@ -1,105 +1,15 @@
-import {canonicalStockSkill,exactVerifiedStock,verifiedStockRows} from "./verified-stock.js";
-const STAT_KEYS = new Set(["str", "agi", "vit", "int", "dex", "luk"]);
-const JOB_LINEAGE_MAP = {
-  swordsman: ["lord_knight", "paladin"],
-  knight: ["lord_knight"],
-  crusader: ["paladin"],
-  mage: ["high_wizard", "professor"],
-  wizard: ["high_wizard"],
-  sage: ["professor"],
-  archer: ["sniper", "clown", "gypsy"],
-  hunter: ["sniper"],
-  bard: ["clown", "gypsy"],
-  dancer: ["gypsy"],
-  acolyte: ["high_priest", "champion"],
-  priest: ["high_priest"],
-  monk: ["champion"],
-  thief: ["assassin_cross", "stalker"],
-  assassin: ["assassin_cross"],
-  rogue: ["stalker"],
-  merchant: ["whitesmith", "creator"],
-  blacksmith: ["whitesmith"],
-  alchemist: ["creator"],
-  taekwon: ["star_gladiator", "soul_linker"],
-};
-const canonSkillId = canonicalStockSkill;
-
-export function createStatSkillMatcher(loadoutJobs = [], catalogue = null) {
-  const jobProfiles = new Map();
-  const skillProfiles = new Map();
-  const pushProfile = (map, key, prof) => {
-    if (!key) return;
-    let list = map.get(key);
-    if (!list) { list = []; map.set(key, list); }
-    list.push(prof);
+import {classifyStockAttributes} from "./skill-attribute-fit.js";
+// Profession recommendations and old job-family skill mappings are no longer
+// proof of actual damage scaling. The native legal pool is passed by the game.
+export function createStatSkillMatcher(loadoutJobs=[],catalogue=null,legalSkill=null){
+  return item=>{
+    const fit=classifyStockAttributes(item,legalSkill);
+    return fit.missing===true?fit:null;
   };
-  for (const job of loadoutJobs || []) {
-    for (const mode of Object.values(job.modes || {})) {
-      const pStats = (mode.primaryStats || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
-      const sStats = (mode.secondaryStats || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
-      if (!pStats.length) continue;
-      const prof = { primary: new Set(pStats), allowed: new Set([...pStats, ...sStats]) };
-      pushProfile(jobProfiles, job.id, prof);
-      const skills = new Set([
-        mode.skill, mode.gearSkill,
-        ...(mode.gearSkills || []),
-        ...(mode.weaponSkills || []),
-        ...(mode.skillIds || []),
-      ].filter(id => id && id !== "basic").map(canonSkillId));
-      for (const sk of skills) pushProfile(skillProfiles, sk, prof);
-    }
-  }
-  for (const [key, row] of verifiedStockRows()) {
-    const pStats = (row.primary || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
-    const sStats = (row.secondary || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
-    if (!pStats.length) continue;
-    const prof = { primary: new Set(pStats), allowed: new Set([...pStats, ...sStats]) };
-    pushProfile(jobProfiles, key.split("/")[0], prof);
-    const skills = new Set([row.focus, ...(row.skills || []), ...Object.values(row.gear || {}).map(g => g?.affix)]
-      .filter(id => id && id !== "basic").map(canonSkillId));
-    for (const sk of skills) pushProfile(skillProfiles, sk, prof);
-  }
-  const profilesForJob = jobId => {
-    if (!jobId) return [];
-    if (jobProfiles.has(jobId)) return jobProfiles.get(jobId);
-    const mapped = JOB_LINEAGE_MAP[jobId];
-    return mapped ? mapped.flatMap(id => jobProfiles.get(id) || []) : [];
-  };
-  if (catalogue) {
-    for (const [rawId, info] of catalogue.entries()) {
-      const id = canonSkillId(rawId);
-      if (!id || id === "basic" || skillProfiles.has(id)) continue;
-      const profs = profilesForJob(info?.jobId);
-      for (const prof of profs) pushProfile(skillProfiles, id, prof);
-    }
-  }
-  return function checkStatSkillMismatch(item) {
-    if (!item || item.unid || !Array.isArray(item.affixes) || exactVerifiedStock(item)) return null;
-    const itemStats = [...new Set(item.affixes
-      .filter(a => a && STAT_KEYS.has(a.stat) && a.value > 0)
-      .map(a => a.stat))];
-    if (!itemStats.length) return null;
-    const itemSkills = [...new Set(item.affixes
-      .filter(a => a?.stat === "skill" && a.skill)
-      .map(a => canonSkillId(a.skill)))];
-    if (!itemSkills.length) return null;
-    let firstMismatch = null;
-    for (const sk of itemSkills) {
-      const profs = skillProfiles.get(sk);
-      if (!profs?.length) return null;
-      const ok = profs.some(p =>
-        itemStats.every(s => p.allowed.has(s)) &&
-        (itemStats.length < 2 || itemStats.some(s => p.primary.has(s)))
-      );
-      if (ok) return null;
-      if (!firstMismatch) {
-        const primary = [...new Set(profs.flatMap(p => [...p.primary]))];
-        const secondary = [...new Set(profs.flatMap(p => [...p.allowed].filter(s => !primary.includes(s))))];
-        firstMismatch = { skill: sk, itemStats, primary, secondary };
-      }
-    }
-    return firstMismatch;
-  };
+}
+export function statSkillReview(item,legalSkill=null){
+  const fit=classifyStockAttributes(item,legalSkill);
+  return ["mixed_primary","hybrid_partial","conditional_hp","review_advanced_alternative"].includes(fit.status)?fit:null;
 }
 
 export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,canEquip=null,isMismatch=null,price, stash, equipped, character, confirmSale, label, describe, online, sell, refresh, coin}) {

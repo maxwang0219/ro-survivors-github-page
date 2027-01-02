@@ -4,6 +4,7 @@ import { gearRules, guideHitMultiplier } from "./soul_linker-JI7_ZzFw.js";
 import { openEquipmentGuide, guideJobs, guideItems } from "../equipment-guide.js";
 import { autonomousFlowCandidates, leijiPreparationDemand, fitSkillTree, rightAttackPathRanks, waveAttributes, prepareSkillPlan, syncFlowBag, notifySupply, openLoadoutManager, planTalents, recommendedJewelsForSlot, raidHands, raidVariant, adjustTrainingSockets, analysisPanel, trainingTrace, resolveLoadoutJobId, startLocalFlowLearning, finishLocalFlowLearning, holdLocalFlowTrial, adjustResolvedGem, localMvpBossPlan, cardHistory as sealHistory } from "../standalone-loadout-manager.js";
 import {createLeijiAuthority} from "../standalone-leiji-authority.js";
+import {exactSocketTransferUIDs} from "../standalone-leiji-native-evaluator.js";
 import {createNativeLeijiAnalysis} from "../standalone-leiji-native-analysis.js";
 import {topTierFlowEquipment} from "../standalone-leiji-native-catalog.js";
 import {makeNativeLeijiFlow} from "../standalone-leiji-native-flow.js";
@@ -88,14 +89,14 @@ import { castMarionetteOnDodge, MARIONETTE_MIRROR, decoyFor as mirrorDecoyFor$, 
 import { jobLevelCap as awakenJobCap$, awakenedLook as awakened$, awakenedRank as awakenRank$, applyAwakenedBody as awakenBody$, isAwakeningJob as awakeningJob$, trimStats } from "../standalone-awakening.js";
 import { createStandalonePresets, STANDALONE_PRESET_SLOTS, standalonePresetHelp } from "../standalone-presets.js";
 import { createItemPages } from "../standalone-item-pages.js";
-import { createBagSale, createStatSkillMatcher } from "../bag-sale.js";
+import { createBagSale, createStatSkillMatcher, statSkillReview } from "../bag-sale.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { encodeLocal, decodeLocal } from "../tower-storage.js";
 import { progressStorage as outfitStorage, settlementEffectsKey } from "../save-storage.js";
 import { settlementEffects, effectsStillCurrent } from "../settlement-effects.js";
 import { addGear, editGear, filterGear } from "../bag-changes.js";
 import { planKafraGearMove } from "../custom-kafra-storage.js";
-import { stockPreview, planNewStock, sharedStorageCounts, fitLoadoutCapacity, canCarryForJob, referencedStockUids } from "../smart-warehouse.js";
+import { stockPreview, prepareStockCleanup, planNewStock, sharedStorageCounts, fitLoadoutCapacity, canCarryForJob, referencedStockUids } from "../smart-warehouse.js";
 import { favorite as warehouseFavorite, matchesKeep as warehouseKeep, explicitLoadoutProtected } from "../play-tools.js";
 import { saveKey, sessionSave } from "../save-slots.js";
 import { isProgressKey, progressSaved } from "../save-storage.js";
@@ -820,9 +821,14 @@ function trimKafraBag(stash,equipped={}){
   }
   if(!Object.keys(bag).length)delete stash.kafraBag;
 }
+function nativeStockSkillLegal(item,skill){
+  if(!Ae[item?.itemId]||!Number.isInteger(item.tier))return false;
+  const pool=gearRules.pool(item.itemId,undefined,item.tier);
+  return Array.isArray(pool)&&pool.some(id=>id===skill||id==="beast_strafe"&&skill==="beast_strafing");
+}
 function smartStockOptions(stash,worn=new Set(Zm().keys())){
   const reserved=currentRollbackReservations().gear;
-  return {worn:referencedStockUids(stash,new Set([...worn,...reserved])),explicit:item=>warehouseFavorite(item.uid)||warehouseKeep(item)||explicitLoadoutProtected(item)||!Ae[item.itemId]||Ae[item.itemId].starter||Du(item.itemId),
+  return {legalSkill:nativeStockSkillLegal,validCard:id=>!!Zt[id],validJewel:key=>!!na(key),validItem:item=>!!Ae[item?.itemId],price:Kd,worn:referencedStockUids(stash,new Set([...worn,...reserved])),explicit:item=>warehouseFavorite(item.uid)||warehouseKeep(item)||explicitLoadoutProtected(item)||!Ae[item.itemId]||Ae[item.itemId].starter||Du(item.itemId),
     limit:item=>{const def=Ae[item.itemId];return def?.slot==="acc"||def?.slot==="accessory"||def?.slot==="weapon"&&(V5("assassin",def)||V5("assassin_cross",def))?4:2}};
 }
 function carryForHero(hero,item,skills=inventorySkillsFor(hero)){
@@ -834,13 +840,11 @@ async function commitStockCleanup(hero,uids,includeTradeoffs,expected){
   const valid=()=>!en()&&!cloudPlayBlocked&&canContinueCloudPlay()&&Jm.get(hero)===rev&&Qr()===rev&&saveKey(Ir)===key&&saveKey(Cw)===heroKey&&
     outfitStorage.getItem(key)===expected.stash&&outfitStorage.getItem(heroKey)===expected.heroes&&!outfitStorage.hasSettlementEffects;
   if(!valid()||!outfitStorage.commitLoadout||!uids.size)throw Error("存檔已變動，請重新預覽。");
-  const stash=structuredClone(Pt()),preview=stockPreview(stash.inventory,smartStockOptions(stash));
-  const allowed=new Set([...preview.offstats,...preview.excess,...(includeTradeoffs?preview.tradeoffs:[])].map(x=>x.item.uid));
-  if([...uids].some(uid=>!allowed.has(uid)))throw Error("保留條件已變動，未出售任何裝備。");
-  let total=0;
-  for(const item of stash.inventory){if(!uids.has(item.uid))continue;const price=Kd(item);if(!Number.isSafeInteger(price)||price<=0)throw Error("裝備價格異常，未出售。");total+=price}
-  if(!Number.isSafeInteger(stash.kafra+total))throw Error("點數異常，未出售。");
-  stash.inventory=stash.inventory.filter(i=>!uids.has(i.uid));stash.kafra+=total;trimKafraBag(stash);
+  const source=Pt(),preview=stockPreview(source.inventory,smartStockOptions(source));
+  const allowed=new Set([...preview.offstats,...preview.dataOffstats,...preview.excess,...(includeTradeoffs?preview.tradeoffs:[])].map(x=>x.item.uid));
+  const wrongUids=new Set([...preview.offstats,...preview.dataOffstats].map(x=>x.item.uid));
+  const {stash,gain:total}=prepareStockCleanup(source,uids,{allowed,wrongUids,price:Kd,validCard:id=>!!Zt[id],validJewel:key=>!!na(key)});
+  trimKafraBag(stash);
   if(await outfitStorage.commitLoadout(new Map([[key,encodeLocal(Ir,JSON.stringify(stash))]]),valid,[key,heroKey])!==true)throw Error("儲存失敗，未出售。");
   afterStashSave(stash);try{notifyCloudCheckpoint()}catch(error){console.warn("Warehouse saved locally",error)}
   return total;
@@ -8830,40 +8834,45 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     const root=kafraDialog("智慧裝備庫存整理"),stash=Pt();
     const expected={stash:outfitStorage.getItem(saveKey(Ir)),heroes:outfitStorage.getItem(saveKey(Cw))};
     let p;try{p=stockPreview(stash.inventory,smartStockOptions(stash))}catch(error){root.textContent="庫存資料異常，已取消整理。原始存檔未變動。";return}const counts=sharedStorageCounts(stash,new Set(Zm().keys()));
-    const intro=document.createElement("p");intro.textContent="全帳號 "+counts.total+"／6000 件（已穿戴 "+counts.worn+" 件不計）。完全相同的裝備及全部詞條只留 1 件備品（實測同時穿戴兩件的配裝保留 2 件）；詞條有差異的同款 T4 聖物優先保留符合主次屬性的 2 件，雙持武器及飾品 4 件；實測配裝詞條及無法確認優劣的獨特備品會保留，容量超額不強制出售。保護鎖定、精煉、已穿戴、已鑲嵌、各角色背包、指定保留及已儲存配裝。";root.append(intro);
+    const intro=document.createElement("p");intro.textContent="全帳號 "+counts.total+"／6000 件（已穿戴 "+counts.worn+" 件不計）。完全相同的裝備及全部詞條只留 1 件備品（實測同時穿戴兩件的配裝保留 2 件）；詞條有差異的同款 T4 聖物優先保留符合主次屬性的 2 件，雙持武器及飾品 4 件；實測配裝詞條及無法確認優劣的獨特備品會保留，容量超額不強制出售。缺少全部原生攻擊主屬的合法技能裝備，精煉與鑲嵌不是豁免；已穿戴、角色預留、明示鎖定／收藏仍保護。資料異常另行標記；只有能驗證裝備、退回資源及出售價格時才可手動出售。出售時同一筆存檔退回全部卡片與寶石。普通重複整理維持原保護。";root.append(intro);
     const opts=document.createElement("div"),summary=document.createElement("p"),controls=document.createElement("div"),list=document.createElement("div");root.append(opts,summary,controls,list);
     const auto=document.createElement("label"),toggle=document.createElement("input");toggle.type="checkbox";toggle.checked=readPref("smartStock",true)===true;
-    toggle.onchange=()=>{if(toggle.checked&&!confirm("啟用後，新掉落已知主次屬性不符會出售，但實測配裝的完整詞條與未知技能保留。完全相同的備品只留 1 件（實測雙件需求保留 2 件）；不同詞條優先留 2／4 件，無法確認優劣的獨特備品不自動出售，即使超出官方容量亦保留待審核。確定啟用？")){toggle.checked=false;return}if(!writePref("smartStock",toggle.checked)){toggle.checked=!toggle.checked;alert("設定儲存失敗。")}};
+    toggle.onchange=()=>{if(toggle.checked&&!confirm("啟用後，新掉落只有在原生裝備技能池確認合法、且缺少全部正確攻擊主屬時才因屬性自動出售；混配、混合技部分主屬與進階共用待複核，合法實測配裝及未知技能保留。舊裝備不自動批次刪除。完全相同的備品只留 1 件（實測雙件需求保留 2 件）；不同詞條優先留 2／4 件，無法確認優劣的獨特備品不自動出售，即使超出官方容量亦保留待審核。確定啟用？")){toggle.checked=false;return}if(!writePref("smartStock",toggle.checked)){toggle.checked=!toggle.checked;alert("設定儲存失敗。")}};
     auto.append(toggle," 智慧自動出售新掉落（可隨時關閉）");opts.append(auto);
     const offer=document.createElement("label"),extra=document.createElement("input");extra.type="checkbox";
     offer.append(extra," 顯示排序較低、但副詞條有差異的備品（自行審核）");opts.append(document.createElement("br"),offer);
+    const protectedOffer=document.createElement("label"),protectedToggle=document.createElement("input");protectedToggle.type="checkbox";
+    protectedOffer.append(protectedToggle," 額外檢視受保護或資料不足的缺主屬裝備（不可直接出售）");opts.append(document.createElement("br"),protectedOffer);
     const chosen=new Set();let page=0;
     function draw(){
-      const entries=[...p.offstats,...p.excess,...(extra.checked?p.tradeoffs:[])];
-      const ids=new Set(entries.map(x=>x.item.uid));for(const uid of [...chosen])if(!ids.has(uid))chosen.delete(uid);
+      const entries=[...p.offstats,...p.dataOffstats,...p.excess,...(extra.checked?p.tradeoffs:[]),...(protectedToggle.checked?[...p.protectedOffstats,...p.protectedDataOffstats]:[])];
+      const selectable=entries.filter(x=>!x.blocked);
+      const ids=new Set(selectable.map(x=>x.item.uid));for(const uid of [...chosen])if(!ids.has(uid))chosen.delete(uid);
       const pages=Math.max(1,Math.ceil(entries.length/40));page=Math.max(0,Math.min(page,pages-1));
-      summary.textContent="主次屬性不符 "+p.offstats.length+" 件；確定重複 "+p.excess.length+" 件；其他排序較低 "+p.tradeoffs.length+" 件；選取 "+chosen.size+" 件。";
+      summary.textContent="確定缺少主屬 "+p.offstats.length+" 件（已精煉 "+p.offstats.filter(x=>x.refined).length+" 件）；受保護／資料不足 "+p.protectedOffstats.length+" 件；資料異常可審核 "+p.dataOffstats.length+" 件（須修復／保護 "+p.protectedDataOffstats.length+" 件）；主屬待複核 "+p.review.length+" 件；確定重複 "+p.excess.length+" 件；其他排序較低 "+p.tradeoffs.length+" 件；選取 "+chosen.size+" 件。";
       controls.replaceChildren();list.replaceChildren();
-      vaultButton(controls,"選全部此類",()=>{for(const row of entries)chosen.add(row.item.uid);draw()});
+      vaultButton(controls,"選全部此類",()=>{for(const row of selectable)chosen.add(row.item.uid);draw()});
       vaultButton(controls,"清除選取",()=>{chosen.clear();draw()});
       vaultButton(controls,"上一頁",()=>{page--;draw()}).disabled=page===0;
       vaultButton(controls,(page+1)+"／"+pages,()=>{}).disabled=true;
       vaultButton(controls,"下一頁",()=>{page++;draw()}).disabled=page>=pages-1;
       const sell=vaultButton(controls,"確認出售所選",async()=>{
         if(!chosen.size||!confirm("確定出售 "+chosen.size+" 件未保護備品？主次屬性不符亦可能包含無替代的裝備。此操作不可逆，請先匯出自訂版完整備份。"))return;
+        const selectedWrong=[...p.offstats,...p.dataOffstats].filter(row=>chosen.has(row.item.uid)),refinedCount=selectedWrong.filter(row=>row.refined).length,cards=selectedWrong.reduce((n,row)=>n+row.returnedCards,0),jewels=selectedWrong.reduce((n,row)=>n+row.returnedJewels,0);
+        if((refinedCount||cards||jewels)&&!confirm("所選包含 "+refinedCount+" 件已精煉裝備，將退回卡片 "+cards+" 張及寶石 "+jewels+" 顆。裝備出售不可逆，已備份並確定繼續？"))return;
         sell.disabled=true;
         try{const gain=await commitStockCleanup(t,new Set(chosen),extra.checked,expected);alert("已出售 "+chosen.size+" 件 · +"+gain.toLocaleString("zh-TW")+" 卡普拉點數");root.closest("dialog")?.close();t=st(a);_=viewedNewUid=null;Ja()}catch(error){alert(error.message||"儲存失敗");sell.disabled=false}
       },true);sell.disabled=!chosen.size;
       for(const row of entries.slice(page*40,(page+1)*40)){
         const item=row.item,line=document.createElement("label");line.style.cssText="display:flex;gap:8px;border-bottom:1px solid #dde3f0;padding:8px;align-items:center";
-        const check=document.createElement("input");check.type="checkbox";check.checked=chosen.has(item.uid);check.onchange=()=>{check.checked?chosen.add(item.uid):chosen.delete(item.uid);draw()};
-        const icon=document.createElement("img");icon.src=Ee(item.itemId);icon.alt="";
-        const copy=document.createElement("span");copy.textContent=l(item)+" #"+item.itemId+" · "+item.affixes.map(x=>(x.stat==="skill"?Wm(x.skill):x.stat)+" "+x.value).join(" / ")+(row.offstat?" · 主次屬性不符"+(!row.alternatives.length?"（無同組替代）":""):row.exact?" · 完全相同":row.safe?" · 同組不較差":" · 副詞條不同")+(row.attributes?.known&&row.attributes.bad?" · "+row.attributes.bad+" 項非主次屬性":"");
+        const check=document.createElement("input");check.type="checkbox";check.checked=chosen.has(item.uid);check.disabled=!!row.blocked;check.onchange=()=>{check.checked?chosen.add(item.uid):chosen.delete(item.uid);draw()};
+        const icon=document.createElement("img");if(Ae[item.itemId])icon.src=Ee(item.itemId);icon.alt="";
+        const copy=document.createElement("span");let gearLabel="#"+item.itemId;try{if(Ae[item.itemId])gearLabel=l(item)}catch{}const affixText=Array.isArray(item.affixes)?item.affixes.map(x=>{if(!x)return "未知";let name=x.stat;try{if(x.stat==="skill")name=Wm(x.skill)||x.skill}catch{name=x.skill??"未知技能"}return name+" "+x.value}).join(" / "):"詞條資料不完整";copy.textContent=gearLabel+" #"+item.itemId+" · "+affixText+(row.dataIssue?" · 資料異常："+row.dataIssue+(row.blocked?" · "+row.reason:" · 出售退回卡片 "+row.returnedCards+"／寶石 "+row.returnedJewels):row.offstat?" · 缺少主屬 "+row.attributes.primary.map(x=>x.toUpperCase()).join("/")+(row.refined?" · 精煉 +"+item.refine:"")+(row.blocked?" · 保護："+row.reason:" · 出售退回卡片 "+row.returnedCards+"／寶石 "+row.returnedJewels):row.exact?" · 完全相同":row.safe?" · 同組不較差":" · 副詞條不同")+(row.attributes?.known&&row.attributes.bad?" · "+row.attributes.bad+" 項不相干攻擊屬性":"");
         line.append(check,icon,copy);list.append(line);
       }
       if(!entries.length)list.textContent="沒有符合此條件的備品。";
     }
-    extra.onchange=()=>{page=0;chosen.clear();draw()};draw();
+    extra.onchange=protectedToggle.onchange=()=>{page=0;chosen.clear();draw()};draw();
   }
   function moveStock(type,id,delta){
     if(!kafraMove(t,type,id,delta))alert("物品已變動或無法儲存，請重新確認。");
@@ -9098,7 +9107,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <div class="muted">${d("Para refinar, habla con el herrero Hollgrehenn en la plaza.")}</div>
     </div></div>`},
   bagRules = gearSkillOptions(t),
-  checkStatMismatch = createStatSkillMatcher(LOADOUT_JOBS, bagRules.catalogue),
+  checkStatMismatch = createStatSkillMatcher(LOADOUT_JOBS, bagRules.catalogue, nativeStockSkillLegal),
   bagSale = createBagSale({
     protect:protectedGear,
     forceProtect:item=>!!item.jewels?.some(key=>key && (en() || !na(key))),
@@ -9388,7 +9397,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   const canSocket=isStandaloneGame()&&!P.owner&&!P.unid&&ub(P.tier,P.quality)>0;
   const canDispose=!Z&&!ae&&!P.safe;
   const canForceSell=!Z&&!ae&&bagSale.canForceSellOne(P);
-  const statMismatch=checkStatMismatch(P);
+  const statMismatch=checkStatMismatch(P), statReview=statSkillReview(P,nativeStockSkillLegal);
   const preventDiscard=favorite(P.uid)||matchesKeep(P);
   I.innerHTML=`<div class="box-title inv-detail-heading">${d("Detalle")}<span>${tt&&rG()?`<button class="ro-btn small" id="cp-chatlink">${d("Al chat")}</button>`:""}<button class="ro-btn small" id="cp-safe">${d(P.safe?"Quitar protección":"Proteger")}</button></span></div><div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
       <div class="eq-name"><b style="color:${c(P)}">${ot(l(P))}</b>${y(m(P))}</div>
@@ -9398,7 +9407,8 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       ${P.cards.length?`${x(P,Z?"":"cp-inv-sockets")}<div class="muted">${de.length?`${d("Cartas")}: ${de.join(", ")}`:d("{n} huecos para cartas libres",{n:P.cards.length})}</div>`:`<div class="muted">${d("Sin huecos para cartas.")}</div>`}
       ${le}
       ${P.safe?`<div class="safe-note">${d("Protegido: el vendedor no lo compra y no se puede tirar.")}</div>`:""}
-      ${statMismatch?`<div class="safe-note">⚠️ 主／次屬性與技能詞條不搭（此技能建議主屬：${statMismatch.primary.map(s=>s.toUpperCase()).join("/")}；次屬：${statMismatch.secondary.map(s=>s.toUpperCase()).join("/")||"—"}）</div>`:""}
+      ${statMismatch?`<div class="safe-note">⚠️ 缺少技能所需攻擊主屬性（原生技能主屬：${statMismatch.primary.map(s=>s.toUpperCase()).join("/")}；次屬：${statMismatch.secondary.map(s=>s.toUpperCase()).join("/")||"—"}）</div>`:""}
+      ${statReview?`<div class="safe-note">主屬性需複核（不因屬性自動出售；原生主屬：${statReview.primary.map(s=>s.toUpperCase()).join("/")}）</div>`:""}
     </div></div>
     <div class="inv-item-actions">
       <button type="button" class="ro-btn small" id="cp-inv-cards" ${P.cards.length&&!Z?"":"disabled"}>${d("Cartas")}</button>
@@ -15965,16 +15975,17 @@ function trainingLeijiTrialProvider(){return nativeLeijiAnalysis??=createNativeL
   sniperBow:d=>d.wtype==="bow",wornOther:bagBlocked,
   reservedStock:(h,a)=>currentRollbackReservations(h.id),
   reservedUids:(h,a)=>{const ids=referencedStockUids(a,new Set(currentRollbackReservations(h.id).gear));for(const [id,list] of Object.entries(a.kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(list))for(const uid of list)ids.add(uid);return ids},
-  blockedUids:(h,a)=>a.inventory.filter(i=>warehouseFavorite(i.uid)||warehouseKeep(i)||explicitLoadoutProtected(i)).map(i=>i.uid),
+  blockedUids:(h,a)=>a.inventory.filter(i=>warehouseFavorite(i.uid)||explicitLoadoutProtected(i)).map(i=>i.uid),socketBlockedUids:(h,a)=>a.inventory.filter(i=>warehouseKeep(i)).map(i=>i.uid),
   equip:(h,uid,slot)=>{const i=h.inventory.find(x=>x.uid===uid),d=i&&Ae[i.itemId];if(!d||!Ao(h,d)||!Lo(h,i)||Jn(h,uid)||!uI(d,h.job).includes(slot))return false;h.equipped[slot]=uid;if(slot==="weapon"&&Vo(d))delete h.equipped.shield;if(slot==="shield"&&Vo(Y5(h,"weapon")))delete h.equipped.weapon;return true},
   focusPower:(h,focus)=>waveAttributes({skillRegistry:we},resolveLoadoutJobId(h),"clear",{skill:focus})?.wavePower,
+  focusPrimary:(h,focus)=>waveAttributes({skillRegistry:we},resolveLoadoutJobId(h),"clear",{skill:focus})?.primaryStats,
   batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))
 })}
 function nativeLeijiFlowContext(game){let protectedUids;return {...flowWeaponRules,itemsRegistry:Ae,cardsRegistry:Zt,skillRegistry:we,skillJewels,gearRules,parseJewel:na,flowSkills,inventorySkillsFor,equipItem:X5,
     ownerPreparation:$wQ0Z(),preparationStocks:{cards:Pt().cards,jewels:Pt().jewels??{},reserved:currentRollbackReservations()},preparationItemLegal:(h,id,slot)=>!!Ae[id]&&!Ae[id].starter&&!Du(id)&&Ao(h,Ae[id])&&uI(Ae[id],h.job).includes(slot),
     preparationRefinable:id=>!!au(Ae[id]),preparationCardHoles:id=>ig(id,5),preparationCardLegal:(id,card)=>!!Zt[card]&&card!==94147&&card!==94148&&Zt[card].compound===LE(Ae[id]?.slot),
     preparationGemLegal:(h,id,key)=>{const g=na(key);return !!g&&!!Ae[id]&&tx(g.color,Ae[id].slot)&&skillJewels.official?.canUse(h,g)===true&&skillJewels.official?.canCraft(h,g)===true},
-    gearProtected:(h,i)=>{if(!protectedUids){protectedUids=bagBlocked(h);for(const [id,uids] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(uids))for(const uid of uids)protectedUids.add(uid);for(const uid of currentRollbackReservations(h.id).gear)protectedUids.add(uid)}return protectedUids.has(i.uid)||!Object.values(h.equipped??{}).includes(i.uid)&&(warehouseFavorite(i.uid)||explicitLoadoutProtected(i))},stats:K5,stageCatalog:We,mobTraits:jr,raidStage:game.stageId,flowStage:game.stageId,
+    socketProtected:(h,i)=>warehouseKeep(i),gearProtected:(h,i)=>{if(!protectedUids){protectedUids=bagBlocked(h);for(const [id,uids] of Object.entries(Pt().kafraBag?.byHero??{}))if(id!==h.id&&Array.isArray(uids))for(const uid of uids)protectedUids.add(uid);for(const uid of currentRollbackReservations(h.id).gear)protectedUids.add(uid)}return protectedUids.has(i.uid)||!Object.values(h.equipped??{}).includes(i.uid)&&(warehouseFavorite(i.uid)||explicitLoadoutProtected(i))},stats:K5,stageCatalog:We,mobTraits:jr,raidStage:game.stageId,flowStage:game.stageId,
     statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},talentsRegistry:It,advancedTalentIdsFor,activeAdvancedTalents,lineage:ao,specializationLimit,talentSelection:Mv,canRankTalent:ob,validateTalents:PE}}
 const trainingPlanFields=["skills","focus","deity","slots5"];
 function trainingPlanEffect(hero,prior,next){
@@ -16107,6 +16118,7 @@ function startNativeLeijiAnalysis(game,hero){
   void trainingLeijiTrialProvider().start(game,hero,{environment,config,ruleset:snapshot.ruleset,accountScope:snapshot.account,generation:task.generation,manualOverride:snapshot.manualOverride,locked:snapshot.locked,flowLocked:snapshot.flowLocked===true,valid:()=>trainingAuthorityAct(game),
     flowCandidates:()=>autonomousFlowCandidates(source,hero,snapshot.mode,game._m7Q.plan,{flow:snapshot.flowLocked===true,talents:snapshot.locked,stats:nativeLeijiStatLocks(hero)})}).catch(error=>console.warn("LeiJi native analysis interrupted",error));
 }
+const trainingDiagnosticReasons={"unchanged-treatment":"\u8207\u76ee\u524d\u65b9\u6848\u5b8c\u5168\u76f8\u540c","owned-kit-rebuild-required":"\u7f3a\u5c11\u76f8\u5bb9\u7684\u5b8c\u6574\u914d\u88dd","candidate-kit-needs-preparation":"\u914d\u88dd\u9700\u5148\u6e96\u5099","native-safety-loss-or-unknown":"\u751f\u5b58\u5b89\u5168\u4e0b\u964d\u6216\u672a\u9a57\u8b49","native-model-gain-insufficient":"\u539f\u751f\u6a21\u578b\u589e\u76ca\u4e0d\u8db3","previously-rejected":"\u76f8\u540c\u689d\u4ef6\u66fe\u8a66\u9a57\u5931\u6557","native-plan-invalid":"\u539f\u751f\u6280\u80fd\u6216\u5929\u8ce6\u4e0d\u5408\u6cd5","native-unlock-or-weapon-required":"\u6280\u80fd\u672a\u89e3\u9396\u6216\u6b66\u5668\u4e0d\u7b26","named-module-not-native-legal":"\u6307\u5b9a\u6280\u80fd\u7d44\u4e0d\u7b26\u5408\u539f\u751f\u898f\u5247","mandatory-skill-family-conflict":"\u5fc5\u9078\u6280\u80fd\u5c6c\u6027\u885d\u7a81","candidate-context-or-no-change":"\u914d\u88dd\u7121\u8b8a\u5316\u6216\u689d\u4ef6\u4e0d\u7b26","cross-family-unstable-or-incomplete":"\u4e0d\u540c\u4e3b\u5c6c\u7684\u6a5f\u9ad4\u6216\u5be6\u6230\u8b49\u64da\u4e0d\u8db3","inverse-unverified":"\u7121\u6cd5\u5b8c\u6574\u9084\u539f","restore-receipt-too-large":"\u9084\u539f\u8a18\u9304\u8d85\u51fa\u5b89\u5168\u4e0a\u9650","receipt-policy-blocked":"\u672a\u901a\u904e\u539f\u751f\u8a66\u9a57\u6191\u8b49\u689d\u4ef6","no-reversible-flow-nomination":"\u7121\u53ef\u5b8c\u6574\u9084\u539f\u7684\u6280\u80fd\u914d\u88dd\u5019\u9078","native-preparation-unverified":"\u5019\u9078\u6e96\u5099\u672a\u9a57\u8b49","native-model-no-nomination":"\u539f\u751f\u6a21\u578b\u5c1a\u672a\u63d0\u51fa\u5019\u9078","atomic-draft-unverified":"\u5b58\u6a94\u4ea4\u6613\u524d\u9a57\u8b49\u5931\u6557","plan-effect-unverified":"\u6280\u80fd\u8a2d\u5b9a\u7570\u52d5\u672a\u9a57\u8b49","no-candidate":"\u7121\u7b26\u5408\u8a66\u9a57\u689d\u4ef6\u7684\u5019\u9078","cas-failed":"\u5b58\u6a94\u4ea4\u6613\u5931\u6557\uff0c\u4fdd\u7559\u539f\u8cc7\u6599","native-preflight-error":"\u5834\u6b21\u524d\u539f\u751f\u6aa2\u67e5\u5931\u6557","hold":"\u7dad\u6301\u73fe\u6cc1","start":"\u555f\u52d5\u8a66\u9a57","rollback":"\u56de\u9000","accept":"\u521d\u6b65\u63a5\u53d7","finalize":"\u78ba\u8a8d\u5b8c\u6210","release":"\u89e3\u9664\u8a66\u9a57"};const trainingDiagnosticLabel=k=>trainingDiagnosticReasons[k]??k;
 function trainingAnalysisPanel(host,id,kind="all"){
   if(kind!=="autonomy")analysisPanel(host,id);
   if(kind==="logs"||(kind!=="autonomy"&&(trainingAnalysisHero!==id||!nativeLeijiAnalysis)))return;
@@ -16139,7 +16151,8 @@ function trainingAnalysisPanel(host,id,kind="all"){
     body.append(flowLine);
     if(flowReport?.candidateFocus&&!trial){const line=document.createElement("small");line.textContent="本輪候選專注："+skillName(flowReport.candidateFocus)+"；技能組："+(flowReport.candidateSkills??[]).map(skillName).join("、");body.append(line)}
     if(flowReport?.pendingPreparation||flowReport?.preparation){const p=document.createElement("p"),r=flowReport.preparation;p.textContent=r?.ok?"整備完成：裝備 "+(r.report?.gear??0)+"、卡片 "+(r.report?.cards??0)+"、精煉 "+(r.report?.refined??0)+"、製作寶石 "+(r.report?.crafts??0):r?"整備暫緩："+({"candidate-storage-capacity":"全帳號倉庫容量不足","candidate-refine-material-shortage":"缺少精煉材料","candidate-gem-material-shortage":"缺少寶石粉末或卡普拉點數","candidate-context-changed":"角色等級／戰場已變更","candidate-preparation-budget-or-authority":"授權或料件已變更"}[r.reason]??r.reason)+"（保留原裝，不以未完成機體試驗）":"等待下場開始前整備合法 +20% 技能／+4% 冷卻裝備、卡片與傳說寶石。";body.append(p)}
-    if(flowReport?.sources){const detail=document.createElement("small"),labels={npc:"NPC 原推薦",player:"我的推薦","npc-learned":"已驗證推薦","npc-alternative":"NPC 備選",generated:"雷基候選"};detail.textContent=Object.entries(flowReport.sources).map(([key,v])=>(labels[key]??key)+" "+v.eligible+"/"+v.count+" 可試驗").join(" · ");body.append(detail)}
+    if(flowReport?.sources){const detail=document.createElement("small"),labels={npc:"NPC 原推薦",player:"我的推薦","npc-learned":"已驗證推薦","npc-alternative":"NPC 備選",generated:"雷基候選"};detail.textContent=Object.entries(flowReport.sources).map(([key,v])=>(labels[key]??key)+" "+v.eligible+"/"+v.count+" 可試驗").join(" · ");body.append(detail);for(const [source,v] of Object.entries(flowReport.sources)){if(!v.reasons||!Object.keys(v.reasons).length)continue;const line=document.createElement("small");line.style.cssText="display:block;overflow-wrap:anywhere";line.title=Object.keys(v.reasons).join(" / ");line.textContent=(labels[source]??source)+" : "+Object.entries(v.reasons).map(([reason,n])=>trainingDiagnosticLabel(reason)+" "+n).join(" / ");body.append(line)}}
+    if(trainingTrialStatus?.id===id&&trainingTrialStatus.stage===report.context?.stage){const t=trainingTrialStatus;const line=document.createElement("p");line.textContent="\u5be6\u969b\u4e8b\u52d9\u6aa2\u67e5: "+trainingDiagnosticLabel(t.action??"--")+" / "+trainingDiagnosticLabel(t.reason??"--")+(t.selected?" / "+t.selected:"");body.append(line);for(const [type,v] of Object.entries(t.families??{})){const l=document.createElement("small");l.style.cssText="display:block;overflow-wrap:anywhere";l.title=Object.keys(v.reasons).join(" / ");l.textContent=({equipment:"\u88dd\u5099",card:"\u5361\u7247",gem:"\u5bf6\u77f3",stats:"\u516d\u5c6c\u6027",pet:"\u5bf5\u7269",flow:"\u6280\u80fd\u914d\u88dd"}[type]??type)+" "+v.eligible+"/"+v.checked+" "+Object.entries(v.reasons).map(([reason,n])=>trainingDiagnosticLabel(reason)+" "+n).join(" / ");body.append(l)}}
     const petLine=document.createElement("p"),petCount=Fo.filter(p=>!!mg(p.id)).length;petLine.textContent="寵物候選：已持有 "+petCount+" / "+Fo.length+"；"+(trial?.type==="pet"?"正在可逆試配 "+Aa(trial.restoreRef.after):trainingPetReport?.id===id?"已比較 "+trainingPetReport.compared+" 隻，"+(trainingPetReport.eligible?"有面板候選，僅未試過且可還原方案才會試配":"無可安全改善的方案，繼續掛機"):"等待同機體證據，先繼續掛機");body.append(petLine);
     if(trainingStatReport?.id===id){
       const r=trainingStatReport.report,statLine=document.createElement("p");
@@ -16219,8 +16232,10 @@ function trainingDraftSafe(original,draft,account){
   const oldOwn=bagBefore.byHero?.[original.id]??bagBefore.gear??[],own=bagAfter.byHero?.[original.id]??bagAfter.gear??[];
   if(!Array.isArray(own)||new Set(own).size!==own.length||own.some(uid=>!map.has(uid)||!oldOwn.includes(uid)&&(reserved.has(uid)||map.get(uid)?.owner&&map.get(uid).owner!==original.id)))return false;
   const total=(inventory,stock,field)=>{const out=new Map(Object.entries(stock||{}).map(([k,n])=>[String(k),n]));for(const i of inventory)for(const k of i[field]||[])if(k)out.set(String(k),(out.get(String(k))||0)+1);return [...out].filter(([,n])=>n!==0).sort((a,b)=>a[0].localeCompare(b[0]))};
+  const exactTransfers=exactSocketTransferUIDs(original,draft);
   for(const old of before){const next=map.get(old.uid);if(!next)return false;const {cards:oc,jewels:oj,...a}=old,{cards:nc,jewels:nj,...b}=next;if(!equal(a,b))return false;
-    if(old.safe||old.locked||old.cardLocked||old.jewelLocked||old.socketLocked||old.owner&&old.owner!==original.id||reserved.has(old.uid)){
+    if((old.safe||warehouseKeep(old))&&!equal(old,next)&&!exactTransfers.has(old.uid))return false;
+    if(old.locked||old.cardLocked||old.jewelLocked||old.socketLocked||old.owner&&old.owner!==original.id||reserved.has(old.uid)){
       if(!equal(old,next)||Object.entries(original.equipped||{}).some(([slot,uid])=>uid===old.uid&&draft.equipped?.[slot]!==uid)||Object.entries(draft.equipped||{}).some(([slot,uid])=>uid===old.uid&&original.equipped?.[slot]!==uid))return false;
     }
   }
@@ -16509,6 +16524,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       return {draft,snapshot,restoreRef:r.restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true};
     };
     let pending=null;
+    const familyDiagnostics={};const mark=(type,reason)=>{const v=familyDiagnostics[type]??={checked:0,eligible:0,reasons:{}};v.checked++;if(!reason)v.eligible++;else v.reasons[reason]=(v.reasons[reason]??0)+1};
     const permission={autonomous:true,safeBoundary:true,allowTrials:true,generation:task.generation};
     if(!existing&&!(session.round===1&&session.plan.editedSkills===true)){
       const source=localBrainEvidence(hero,{mode:currentSnapshot.mode,stage:currentSnapshot.stage,bossKey:currentSnapshot.bossKey,context:currentSnapshot.context,ruleset,build:currentSnapshot.build,account,common:currentSnapshot.common,includeProtected:!currentSnapshot.manualOverride&&!currentSnapshot.locked},localStorage)[0];
@@ -16517,10 +16533,10 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       // the eventual atomic transaction before replacing another candidate.
       // This is a dry-run only: no storage, gear or permissions are changed.
       const eligible=p=>!!p&&!localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage)&&!!prepareLeijiTrialReceipt({proposal:p.proposal,before:currentSnapshot,after:p.snapshot,baseline,restoreRef:p.restoreRef,permission,token:"0000000000000000",now:1});
-      const options=new Map(),consider=p=>{if(!eligible(p))return false;const prior=options.get(p.proposal.type);if(!prior||p.proposal.model.panel?.gain>prior.proposal.model.panel?.gain)options.set(p.proposal.type,p);return true};
+      const options=new Map(),consider=(p,type=p?.proposal?.type,reason="native-preparation-unverified")=>{if(!p){if(type)mark(type,reason);return false}if(!eligible(p)){mark(type,localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage)?"previously-rejected":"receipt-policy-blocked");return false}mark(type,null);const prior=options.get(p.proposal.type);if(!prior||p.proposal.model.panel?.gain>prior.proposal.model.panel?.gain)options.set(p.proposal.type,p);return true};
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
         const choices=provider?.candidates?.()??[provider?.candidate?.()].filter(Boolean);
-        for(const raw of choices){if(!active())break;const type=["gear","pair"].includes(raw?.row?.kind)?"equipment":raw?.row?.kind;if(!type||options.has(type))continue;const p=provider.prepareTrial(raw,structuredClone(hero),structuredClone(Pt()),nativeOptions);consider(p)}
+        for(const raw of choices){if(!active())break;const type=["gear","pair"].includes(raw?.row?.kind)?"equipment":raw?.row?.kind;if(!type||options.has(type))continue;const p=provider.prepareTrial(raw,structuredClone(hero),structuredClone(Pt()),nativeOptions);consider(p,type)}
       }
       // A full current-kit flow must have a complete native legal plan, a
       // measured panel hypothesis, same selected user controls, and durable
@@ -16528,10 +16544,10 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
         const sc=stats.pick(hero,structuredClone(Pt()),session.plan,{snapshot:currentSnapshot,inspect,baseline,environment});
         trainingStatReport={id:hero.id,build:currentSnapshot.build,focus:session.plan.focus,report:sc.report};
-        consider(sc.candidate);
+        consider(sc.candidate,"stats",sc.report?.reason??"model-not-safe-or-sufficient");
       }
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked){
-        try{const choice=nativePetTrial(hero,Pt(),session.plan,currentSnapshot,inspect,diagnosis).find(eligible);if(choice)consider(choice);}catch(error){console.warn("Optional native pet evaluation skipped",error)}
+        try{const pets=nativePetTrial(hero,Pt(),session.plan,currentSnapshot,inspect,diagnosis);let choice=null;for(const p of pets){if(eligible(p)){choice=p;break}mark("pet",localLeijiRejected(hero,currentSnapshot,p.proposal,localStorage)?"previously-rejected":"receipt-policy-blocked")}if(choice)consider(choice);else if(!pets.length)mark("pet","native-model-no-nomination");}catch(error){console.warn("Optional native pet evaluation skipped",error)}
       }
       if(diagnosis.status==="ready"&&!currentSnapshot.manualOverride&&!currentSnapshot.locked&&localStorage.getItem("leiji.plan.v1."+hero.id)){
         const panel=document.createElement("div"),stop=document.createElement("button");
@@ -16549,7 +16565,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
             }
           }
           const candidate=p.candidate;
-          if(eligible(candidate)&&trainingDraftSafe(hero,candidate.draft.hero,candidate.draft.account)&&(JSON.stringify(session.plan)===JSON.stringify(candidate.draft.plan)||trainingPlanEffect(hero,session.plan,candidate.draft.plan)))consider(candidate);
+          if(!candidate)mark("flow","no-reversible-flow-nomination");else if(!eligible(candidate))mark("flow",localLeijiRejected(hero,currentSnapshot,candidate.proposal,localStorage)?"previously-rejected":"receipt-policy-blocked");else if(!trainingDraftSafe(hero,candidate.draft.hero,candidate.draft.account))mark("flow","atomic-draft-unverified");else if(JSON.stringify(session.plan)!==JSON.stringify(candidate.draft.plan)&&!trainingPlanEffect(hero,session.plan,candidate.draft.plan))mark("flow","plan-effect-unverified");else consider(candidate);
         }finally{panel.remove()}
       }
       // Real evidence decides survival risk, not incomparable proxy axes.
@@ -16574,7 +16590,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
         }
         return committed;
       }});
-    trainingTrialStatus={id:hero.id,stage,reason:result.reason,action:result.action};
+    trainingTrialStatus={id:hero.id,stage,reason:result.reason,action:result.action,families:familyDiagnostics,selected:pending?.proposal?.type??null};
     const changed=["start","rollback","accept","release","finalize"].includes(result.action);
     return {...result,planChanged,petChanged,skipLegacy:!!existing||changed||!!task.prepareCandidate||task.lastPreparation?.ok===true&&task.lastPreparation.at===session.round,blockLaunch:!result.ok&&(!!existing||["cas-failed","native-preflight-error"].includes(result.reason))};
   }catch(error){console.warn("Native LeiJi trial preflight blocked",error);return {ok:false,skipLegacy:true,blockLaunch:true,reason:"native-preflight-error"}}

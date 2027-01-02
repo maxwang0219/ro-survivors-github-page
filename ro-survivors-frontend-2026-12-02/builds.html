@@ -1246,7 +1246,7 @@ function verifiedConfig(job,mode,cfg){
     lv99:attrLine(k.attributes),lv70:lv70?attrLine(lv70):cfg.stats?.lv70,example:{lv70,lv99:k.attributes},
     note:k.weaponPlan?"沿用同流派屬性，未實戰。":"Lv99 為全套配裝實測配點；Lv70 為合法起始建議，依實際庫存與鎖定屬性動態調整。"};
   const branches=[...new Set(k.talentPositions.filter(t=>t.job===k.baseJob&&t.rank>0).map(t=>t.branch))].sort();
-  const spec=(mode==="raid"?(RAID_BUILDS[currentRaid]?.label||"特殊副本")+"｜":"")+(k.talentRevision?"原生配點：分支 ":"原生實測專精：分支 ")+branches.join("＋")+"｜"+k.focusName+"｜"+k.summary+(k.metrics?.beforeAccessoryChange?"｜飾品已按通關推圖統一；此前戰績僅供參考，尚未重測":"");
+  const spec=(mode==="raid"?(RAID_BUILDS[currentRaid]?.label||"特殊副本")+"｜":"")+(k.rollRevision?"主屬詞條修訂（尚未實戰）：分支 ":k.talentRevision?"原生配點：分支 ":"原生實測專精：分支 ")+branches.join("＋")+"｜"+k.focusName+"｜"+k.summary+(k.metrics?.beforeAccessoryChange?"｜飾品已按通關推圖統一；此前戰績僅供參考，尚未重測":"");
   return {...cfg,verified:k,spec,skills:"專注與 Lv20 神祇：【"+k.focusName+"】；"+k.summary+"。",slots5:k.skills.map(name),
     weapon:gearText("weapon"),shield:gearText("shield"),head:["head_top","head_mid","head_low"].map(x=>names[x]+"："+gearText(x)).join(" ｜ "),
     armor:["armor","garment","shoes"].map(x=>names[x]+"："+gearText(x)).join(" ｜ "),acc:["acc1","acc2"].map(gearText).join(" ｜ "),
@@ -1511,8 +1511,17 @@ function syncSocketRows(cfg, rows){
   }
   return rows.map(([slot,cards,gems])=>[slot, slots[slot]||cards, cfg.gemPreset?.[slot]||gems]);
 }
+function revisedRollDetails(k){
+  if(!k.rollRevision?.slots?.length)return "";
+  const names={cd:"冷卻縮減",crit:"爆擊",area:"範圍",pierce:"穿透",armor:"防禦",hp:"最大 HP",spd:"移動速度",flee:"迴避",discovery:"掉寶"};
+  const format=r=>["str","agi","vit","int","dex","luk"].includes(r.stat)?r.stat.toUpperCase()+" +"+r.value:
+    (names[r.stat]||r.stat)+" +"+(["cd","crit","area","pierce","spd","flee","discovery"].includes(r.stat)?Math.round(r.value*100)+"%":r.value);
+  return '<details class="box" data-main-roll-revision><summary style="cursor:pointer;font-weight:700">已修訂裝備詞條（'+k.rollRevision.slots.length+' 件）</summary>'+
+    k.rollRevision.slots.map(slot=>{const g=k.gear[slot];return '<div class="box" data-revised-slot="'+slot+'"><b>'+AUDIT_SLOT_NAMES[slot]+'：'+linkGearText(g.name+" (#"+g.id+")")+'</b><div>'+g.roll.map(format).join(" · ")+'</div><div>'+((k.skillNames||{})[g.affix]||g.affix)+' +20% · +10 T4 聖物</div></div>'}).join("")+'</details>';
+}
 function socketSummary(job, mode, cfg){
-  if(cfg.verified)return '<section class="box" data-socket-review data-verified-kit><h3>全身卡片與寶石 · v2.17.1（沿用 v2.16.0 配裝）</h3>'+fixedCardHint(currentMode==='raid')+'<p>'+cfg.verified.summary+'；'+cfg.verified.direct+'／'+Object.keys(cfg.verified.gear).length+' 個穿戴部位為主攻 +20%。原生未開放直詞條時，保留合法副技能或備用詞條；不偽造。下列為目前推薦套件。換卡收益僅經數值試算，實際套用依庫存與鎖定狀態決定。</p>'+
+  if(cfg.verified)return '<section class="box" data-socket-review data-verified-kit><h3>'+(cfg.verified.rollRevision?'主屬與冷卻詞條已修訂（尚未實戰）':'全身卡片與寶石 · v2.17.1（沿用 v2.16.0 配裝）')+'</h3>'+fixedCardHint(currentMode==='raid')+'<p>'+cfg.verified.summary+'；'+cfg.verified.direct+'／'+Object.keys(cfg.verified.gear).length+' 個穿戴部位為主攻 +20%。原生未開放直詞條時，保留合法副技能或備用詞條；不偽造。下列為目前推薦套件。換卡收益僅經數值試算，實際套用依庫存與鎖定狀態決定。</p>'+
+    revisedRollDetails(cfg.verified)+
     cfg.exactSocketRows.map(([slot,cards,gems])=>'<div class="box"><b>'+slot+'</b><div>'+linkGearText(cards)+'</div><div class="muted">'+gems+'</div></div>').join("")+'</section>';
   if(cfg.raidWeaponVariant==="dual")return '<section class="box" data-socket-review><h3>雙刀毒刃 · 全身卡片與寶石（10 部位）</h3><p>與拳刃備選分開。實際 NPC／雷基依合法庫存及關卡動態評估，保留迪塔勒泰晤勒斯與三頭龍、歐西里斯。</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px">'+cfg.exactSocketRows.map(([slot,cards,gems])=>'<div style="padding:10px;border:1px solid #859fc94d;border-radius:9px"><b style="color:var(--gold)">'+slot+'</b><div style="margin:5px 0">'+linkGearText(cards)+'</div><span class="muted">'+gems+'</span></div>').join("")+'</div></section>';
   const data=SOCKET_TESTS[job+"/"+mode];

@@ -1,26 +1,10 @@
 import {keepStrictGear} from "./reward-order.js";
-import {canonicalStockSkill,exactVerifiedStock,requiredVerifiedCopies,verifiedStockRows} from "./verified-stock.js";
-const coreStats=new Set(["str","agi","vit","int","dex","luk"]);
-const byItem=new Map();
-for(const [,row] of verifiedStockRows()){
-  if(!Array.isArray(row.primary)||!row.primary.length)continue;
-  const profile={main:new Set(row.primary),sub:new Set(row.secondary??[])};
-  for(const piece of Object.values(row.gear??{})){if(!piece?.id||!piece.affix)continue;const key=piece.id+":"+canonicalStockSkill(piece.affix);if(!byItem.has(key))byItem.set(key,[]);byItem.get(key).push(profile)}
-}
-export function attributeFit(item){
-  const attrs=(item.affixes??[]).filter(a=>coreStats.has(a.stat)),skills=(item.affixes??[]).filter(a=>a.stat==="skill"&&a.skill);
-  const verified=exactVerifiedStock(item);
-  const profiles=skills.flatMap(a=>{const id=canonicalStockSkill(a.skill);return byItem.get(item.itemId+":"+id)??[]});
-  if(!profiles.length)return {known:verified,bad:0,weight:0,verified};
-  let best=null;
-  for(const p of profiles){const bad=verified?0:attrs.filter(a=>!p.main.has(a.stat)&&!p.sub.has(a.stat)).length,
-    weight=attrs.reduce((n,a)=>n+a.value*(p.main.has(a.stat)?4:p.sub.has(a.stat)?2:0),0);
-    if(!best||bad<best.bad||bad===best.bad&&weight>best.weight)best={known:true,bad,weight,verified}}
-  return best;
-}
+import {exactVerifiedStock,requiredVerifiedCopies} from "./verified-stock.js";
+import {classifyStockAttributes} from "./skill-attribute-fit.js";
+export function attributeFit(item,legalSkill=null){return classifyStockAttributes(item,legalSkill)}
 import {BAG_LIMIT,WAREHOUSE_LIMIT} from "./kafra-storage.js";
 export const ACCOUNT_GEAR_LIMIT=BAG_LIMIT+WAREHOUSE_LIMIT;
-const known=new Set(["uid","itemId","tier","quality","affixes","ilvl","src","isNew","refine","cards","jewels","safe","owner","unid","locked","cardLocked","socketLocked","jewelLocked"]);
+const known=new Set(["uid","itemId","tier","quality","affixes","ilvl","src","isNew","refine","cards","jewels","safe","owner","unid","locked","cardLocked","socketLocked","jewelLocked","gemLocked"]);
 const weights={cd:500,flee:240,dodge:240,crit:300,pierce:260,area:90,spd:90,str:2,int:2,dex:2,agi:2,luk:2,vit:2,armor:1,hp:.05,discovery:30,basic:500};
 const skillKey=a=>a.stat==="skill"?"skill:"+a.skill:a.stat;
 export function stockKey(item){
@@ -41,12 +25,12 @@ export function exactStockKey(item){
   return JSON.stringify([group,affixes]);
 }
 export function stockProtected(item,worn,explicit=()=>false){
-  return !!(worn.has(item.uid)||item.safe||item.owner||item.refine>0||item.locked||item.cardLocked||item.socketLocked||item.jewelLocked||
+  return !!(worn.has(item.uid)||item.safe||item.owner||item.refine>0||item.locked||item.cardLocked||item.socketLocked||item.jewelLocked||item.gemLocked||
     item.unid||item.cards?.some(Boolean)||item.jewels?.some(Boolean)||explicit(item)||!stockKey(item));
 }
 function values(item){const out={};for(const a of item.affixes){const k=skillKey(a);out[k]=(out[k]||0)+a.value}return out}
 function score(item){return item.affixes.reduce((n,a)=>n+(a.stat==="skill"?0:weights[a.stat]*a.value),0)}
-function higher(a,b){const x=attributeFit(a),y=attributeFit(b);
+function higher(a,b,options){const x=options.fit(a),y=options.fit(b);
   return Number(y.verified)-Number(x.verified)||x.known&&y.known&&(x.bad-y.bad||y.weight-x.weight)||score(b)-score(a)||(b.ilvl??0)-(a.ilvl??0)||String(a.uid).localeCompare(String(b.uid))}
 export function dominates(a,b){
   if(stockKey(a)!==stockKey(b)||!stockKey(a)||(a.ilvl??0)<(b.ilvl??0))return false;
@@ -56,59 +40,137 @@ export function dominates(a,b){
 const strictlyDominates=(a,b)=>dominates(a,b)&&!dominates(b,a);
 function groups(items,options){const result=new Map(),seen=new Set();
   for(const item of items){if(seen.has(item.uid))throw Error("Duplicate equipment UID");seen.add(item.uid);
-    if(stockProtected(item,options.worn,options.explicit))continue;
+    if(stockProtected(item,options.worn,options.explicit)||options.fit(item).missing===true||stockDataIssue(item,options))continue;
     const key=stockKey(item);if(!result.has(key))result.set(key,[]);result.get(key).push(item)}
   return result;
 }
-const optionsFor=(opts={})=>({worn:opts.worn??new Set(),explicit:opts.explicit??(()=>false),limit:opts.limit??(()=>2)});
+const optionsFor=(opts={})=>{
+  const cache=new WeakMap();
+  const fit=item=>{if(!cache.has(item))cache.set(item,attributeFit(item,opts.legalSkill));return cache.get(item)};
+  return {worn:opts.worn??new Set(),explicit:opts.explicit??(()=>false),limit:opts.limit??(()=>2),validCard:opts.validCard??(()=>false),validJewel:opts.validJewel??(()=>false),validItem:opts.validItem??(item=>Number.isSafeInteger(item?.itemId)&&item.itemId>0),price:opts.price??null,fit};
+};
+// Dedicated missing-primary cleanup uses native-safe item data independently
+// of the Tier4/+20 stock grouping rule. Refinement and embedded cards/jewels
+// are not protection by themselves; the owner explicitly confirms this sale,
+// and each valid socket resource is returned in the same atomic save.
+const validAffixData=a=>a&&typeof a.stat==="string"&&Number.isFinite(a.value)&&a.value>=0&&
+  (a.stat==="skill"?typeof a.skill==="string"&&a.skill:Object.hasOwn(weights,a.stat));
+function stockDataIssue(item,options){
+  try{if(options.validItem(item)!==true)return "原生裝備ID不存在／資料未能識別"}catch{return "原生裝備ID無法驗證"}
+  if(item.unid)return "裝備未鑑定";
+  if(!Array.isArray(item.affixes)||!item.affixes.every(validAffixData))return "缺失或未知技能／屬性詞條";
+  if(!Number.isInteger(item.tier)||item.tier<1||item.tier>4||!Number.isInteger(item.quality)||item.quality<0||item.quality>5)return "階級或品質資料不完整";
+  if(["unknown_pair","unknown"].includes(options.fit(item).status)&&item.affixes.some(a=>a?.stat==="skill"))return "技能詞條或原生合法技能池待確認";
+  return null;
+}
+function manualStockProtection(item,options){
+  if(item.unid)return "未鑑定，請先鑑定後再整理";
+  if(options.worn.has(item.uid))return "已穿戴、角色背包／配裝預留或回滾保護";
+  if(item.safe||item.owner||item.locked||item.cardLocked||item.socketLocked||item.jewelLocked||item.gemLocked||options.explicit(item))
+    return "明示保護、鎖定、收藏或角色所有權";
+  if(typeof item.uid!=="string"||!item.uid||!Number.isSafeInteger(item.itemId)||!Array.isArray(item.cards)||
+    item.jewels!=null&&!Array.isArray(item.jewels))return "裝備必要識別或鑲嵌資料不足，須修復";
+  try{
+    if(options.validItem(item)!==true)return "原生裝備ID無法驗證";
+    if(item.cards.some(card=>card!=null&&card!==0&&(!Number.isSafeInteger(card)||card<=0||options.validCard(card)!==true))||
+      item.jewels?.some(key=>key!=null&&key!==""&&(typeof key!=="string"||options.validJewel(key)!==true)))
+      return "卡片或寶石原生資料無法驗證";
+    if(options.price){const price=options.price(item);if(!Number.isSafeInteger(price)||price<=0)return "裝備出售價格無法驗證";}
+  }catch{return "原生裝備、鑲嵌或價格無法驗證"}
+  return null;
+}
+function wrongStockRows(items,options){
+  const offstats=[],protectedOffstats=[],dataOffstats=[],protectedDataOffstats=[];
+  for(const item of items){
+    const fit=options.fit(item),dataIssue=stockDataIssue(item,options);
+    if(fit.missing!==true&&!dataIssue)continue;
+    const reason=manualStockProtection(item,options);
+    const row={item,attributes:fit,alternatives:[],safe:false,offstat:!dataIssue,dataIssue,refined:(item.refine??0)>0,
+      returnedCards:Array.isArray(item.cards)?item.cards.filter(Boolean).length:0,returnedJewels:Array.isArray(item.jewels)?item.jewels.filter(Boolean).length:0,
+      blocked:!!reason,reason:reason??(dataIssue||"原生直接傷害技能缺少全部主屬")};
+    (dataIssue?(reason?protectedDataOffstats:dataOffstats):(reason?protectedOffstats:offstats)).push(row);
+  }
+  return {offstats,protectedOffstats,dataOffstats,protectedDataOffstats};
+}
+// Materialize an explicitly selected cleanup in an isolated draft. Never
+// change the original stash; malformed resource counts or price abort all.
+export function prepareStockCleanup(stash,uids,{allowed,wrongUids,price,validCard,validJewel}){
+  if(!(uids instanceof Set)||!uids.size||[...uids].some(uid=>!allowed.has(uid)))throw Error("保留條件已變動，未出售任何裝備。");
+  const next=structuredClone(stash),seen=new Set(),cards={...next.cards},jewels={...next.jewels};
+  let gain=0;
+  const add=(map,key)=>{
+    const old=map[key]??0;
+    if(!Number.isSafeInteger(old)||old<0||old>=Number.MAX_SAFE_INTEGER)throw Error("卡片／寶石數量異常，未出售。");
+    map[key]=old+1;
+  };
+  for(const item of next.inventory){
+    if(!uids.has(item.uid))continue;
+    if(item.unid)throw Error("未鑑定裝備，未出售。");
+    if(seen.has(item.uid))throw Error("重複裝備資料，未出售。");seen.add(item.uid);
+    const coins=price(item);
+    if(!Number.isSafeInteger(coins)||coins<=0||!Number.isSafeInteger(gain+coins))throw Error("裝備價格異常，未出售。");
+    gain+=coins;
+    // Only this dedicated confirmed missing-primary route may return socket
+    // resources. Ordinary exact duplicate/tradeoff filters remain unchanged.
+    if(wrongUids.has(item.uid)){
+      for(const id of item.cards??[]){if(id==null||id===0)continue;if(validCard(id)!==true)throw Error("卡片無法驗證，未出售。");add(cards,id)}
+      for(const key of item.jewels??[]){if(key==null||key==="")continue;if(validJewel(key)!==true)throw Error("寶石無法驗證，未出售。");add(jewels,key)}
+    }else if(item.cards?.some(Boolean)||item.jewels?.some(Boolean))throw Error("一般整理不出售已鑲嵌裝備。");
+  }
+  if(seen.size!==uids.size||!Number.isSafeInteger(next.kafra)||next.kafra<0||!Number.isSafeInteger(next.kafra+gain))throw Error("庫存或點數異常，未出售。");
+  next.inventory=next.inventory.filter(i=>!uids.has(i.uid));next.kafra+=gain;next.cards=cards;next.jewels=jewels;
+  return {stash:next,gain};
+}
 export function stockPreview(items,opts){
-  const options=optionsFor(opts),keep=[],excess=[],tradeoffs=[],offstats=[];
+  const options=optionsFor(opts),keep=[],excess=[],tradeoffs=[],review=[];
+  const {offstats,protectedOffstats,dataOffstats,protectedDataOffstats}=wrongStockRows(items,options);
   for(const list of groups(items,options).values()){
-    list.sort(higher);const cap=options.limit(list[0])===4?4:2,chosen=[],exact=new Map();
-    for(const item of list.filter(x=>!attributeFit(x).bad)){
+    list.sort((a,b)=>higher(a,b,options));const cap=options.limit(list[0])===4?4:2,chosen=[],exact=new Map();
+    for(const item of list){const fit=options.fit(item);if(["mixed_primary","hybrid_partial","conditional_hp","review_advanced_alternative"].includes(fit.status))review.push({item,attributes:fit});}
+    for(const item of list){
       const key=exactStockKey(item),copies=key&&exact.get(key)||[],required=Math.max(1,requiredVerifiedCopies(item));
-      if(copies.length>=required){excess.push({item,alternatives:copies.map(x=>x.uid),attributes:attributeFit(item),safe:true,exact:true});continue}
+      if(copies.length>=required){excess.push({item,alternatives:copies.map(x=>x.uid),attributes:options.fit(item),safe:true,exact:true});continue}
       if(key)exact.set(key,[...copies,item]);chosen.push(item);
     }
     // Every distinct exact tested roll is kept, even above the ordinary spare cap.
     const top=chosen.filter((item,index)=>index<cap||exactVerifiedStock(item));
     const keepIds=new Set(top.map(item=>item.uid));
-    for(const item of list.filter(x=>attributeFit(x).bad))offstats.push({item,attributes:attributeFit(item),alternatives:top.map(x=>x.uid),safe:false,offstat:true});
     keep.push(...top);
     for(const item of chosen.filter(x=>!keepIds.has(x.uid))){
-      const entry={item,alternatives:top.map(x=>x.uid),attributes:attributeFit(item),safe:top.some(x=>strictlyDominates(x,item))};
+      const entry={item,alternatives:top.map(x=>x.uid),attributes:options.fit(item),safe:top.some(x=>strictlyDominates(x,item))};
       (entry.safe?excess:tradeoffs).push(entry);
     }
   }
-  return {keep,excess,tradeoffs,offstats,total:items.length,protected:items.length-keep.length-excess.length-tradeoffs.length-offstats.length};
+  return {keep,excess,tradeoffs,offstats,review,protectedOffstats,dataOffstats,protectedDataOffstats,total:items.length,protected:items.length-keep.length-excess.length-tradeoffs.length-offstats.length-dataOffstats.length};
 }
 // Only reject dominated new gear or replace one dominated unprotected old item.
 // Never bulk-delete old surplus during normal settlement.
 export function planNewStock(items,newUids,opts){
   const options=optionsFor(opts),sellNew=new Set(),replaceOld=new Set();
+  for(const item of items)if(newUids.has(item.uid)&&options.fit(item).missing===true&&!stockDataIssue(item,options)&&!stockProtected(item,options.worn,options.explicit))sellNew.add(item.uid);
   for(const list of groups(items,options).values()){
-    const cap=options.limit(list[0])===4?4:2,old=list.filter(x=>!newUids.has(x.uid)).sort(higher);
+    const cap=options.limit(list[0])===4?4:2,old=list.filter(x=>!newUids.has(x.uid)).sort((a,b)=>higher(a,b,options));
     const remove=item=>newUids.has(item.uid)?sellNew.add(item.uid):replaceOld.add(item.uid);
-    for(const item of list.filter(x=>newUids.has(x.uid)).sort(higher)){
-      const fit=attributeFit(item);
-      if(fit.bad){sellNew.add(item.uid);continue}
+    for(const item of list.filter(x=>newUids.has(x.uid)).sort((a,b)=>higher(a,b,options))){
+      const fit=options.fit(item);
+      if(fit.missing===true){sellNew.add(item.uid);continue}
       const key=exactStockKey(item),copies=key?old.filter(x=>exactStockKey(x)===key):[],required=Math.max(1,requiredVerifiedCopies(item));
       const duplicate=copies.length>=required?copies.at(-1):null;
       if(duplicate){
         if((item.ilvl??0)>(duplicate.ilvl??0)){
-          remove(duplicate);old.splice(old.indexOf(duplicate),1,item);old.sort(higher);
+          remove(duplicate);old.splice(old.indexOf(duplicate),1,item);old.sort((a,b)=>higher(a,b,options));
         }else sellNew.add(item.uid);
         continue;
       }
       // Verified combinations need a spare of the actual full-roll variant;
       // a better numeric score cannot substitute a different tested roll.
-      if(fit.verified||old.length<cap){old.push(item);old.sort(higher);continue}
+      if(fit.verified||old.length<cap){old.push(item);old.sort((a,b)=>higher(a,b,options));continue}
       if(old.some(x=>strictlyDominates(x,item))){sellNew.add(item.uid);continue}
       const worst=[...old].reverse().find(x=>!exactVerifiedStock(x)&&strictlyDominates(item,x));
-      if(worst){remove(worst);old.splice(old.indexOf(worst),1,item);old.sort(higher)}
+      if(worst){remove(worst);old.splice(old.indexOf(worst),1,item);old.sort((a,b)=>higher(a,b,options))}
       // Distinct non-dominated rolls are not disposable just because their
       // heuristic rank is lower. Preserve the potential LeiJi trial option.
-      else{old.push(item);old.sort(higher)}
+      else{old.push(item);old.sort((a,b)=>higher(a,b,options))}
     }
   }
   // When the official cap is reached, custom storage's existing overflow/

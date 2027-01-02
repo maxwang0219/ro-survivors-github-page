@@ -53,7 +53,8 @@ test("complete owned skill kit replaces incompatible affixes and preserves prote
  const ctx={itemsRegistry:{1:{slot:"weapon",wtype:"sword"}},gearRules:{pool:()=>["bash","bowling_bash"]},equipItem:(d,u,k)=>{d.equipped[k]=u;return true}};
  const out=leijiOwnedFlowKit(ctx,h,h,["bowling_bash"],"bowling_bash");assert.equal(out?.equipped.weapon,"alt");assert.equal(h.equipped.weapon,"old");
  assert.equal(leijiOwnedFlowKit({...ctx,gearProtected:(h,i)=>i.uid==="alt"},h,h,["bowling_bash"],"bowling_bash"),null);
- assert.equal(leijiOwnedFlowKit(ctx,{...h,inventory:[{...old,safe:true},alt]},h,["bowling_bash"],"bowling_bash"),null);
+ const safe={...h,inventory:[{...old,safe:true},alt]},before=structuredClone(safe);assert.equal(leijiOwnedFlowKit(ctx,safe,safe,["bowling_bash"],"bowling_bash")?.equipped.weapon,"alt");assert.deepEqual(safe,before,"sale protection is not an equip lock");
+ assert.equal(leijiOwnedFlowKit(ctx,{...h,inventory:[{...old,locked:true},alt]},h,["bowling_bash"],"bowling_bash"),null);
 });
 test("cross-main-attribute exploration requires complete owned kit and stable evidence, with exact tree and gear rollback",async()=>{
  const {native,flow}=fixture(),h={...hero,spec:0,inventory:[{uid:"w"},{uid:"w2"}]},stock={...account,inventory:h.inventory};
@@ -182,4 +183,34 @@ test("native flow trials can vary deity without changing focus or the full selec
   assert.ok(res.candidate);assert.equal(res.candidate.draft.plan.focus,"a");assert.equal(res.candidate.draft.plan.deity,"b");assert.deepEqual(res.candidate.draft.plan.skills,kit.skills);
   const inverse=flow.restore(res.candidate.draft.hero,res.candidate.draft.account,res.candidate.draft.plan,res.candidate.restoreRef,{snapshot:res.candidate.snapshot,inspect});
   assert.equal(inverse.draft.plan.deity,"a");
+});
+
+test("LeiJi complete same-ID +20/CD4 kit prefers actual main rolls, moves intact safe item only",()=>{
+ const item=(uid,stat)=>({uid,itemId:10,tier:4,quality:5,refine:10,affixes:[{stat:"skill",skill:"acid_terror",value:.2},{stat:"cd",value:.04},{stat,value:4}],cards:[1],jewels:["r.acid_terror.4"]});
+ const old={...item("old","int"),safe:true},next=item("better","str"),h={id:"h",job:"alchemist",equipped:{weapon:"old"},inventory:[old,next]};
+ const ctx={itemsRegistry:{10:{slot:"weapon",wtype:"mace"}},skillRegistry:{acid_terror:{tags:["physical","melee"]}},gearRules:{pool:()=>["acid_terror"]},equipItem:(d,u,k)=>{d.equipped[k]=u;return true}};
+ const original=structuredClone(h),r=leijiOwnedFlowKit(ctx,h,h,["acid_terror"],"acid_terror");
+ assert.equal(r.equipped.weapon,"better");assert.deepEqual(h,original);
+ assert.equal(leijiOwnedFlowKit({...ctx,gearProtected:(hero,i)=>i.uid==="better"},h,h,["acid_terror"],"acid_terror").equipped.weapon,"old");
+ const lock={...h,inventory:[{...old,locked:true},next]};assert.equal(leijiOwnedFlowKit(ctx,lock,lock,["acid_terror"],"acid_terror").equipped.weapon,"old");
+});
+test("LeiJi preparation chooses correct-main spare ahead of fully mounted wrong-main safe old, never mutates safe sockets",()=>{
+ const old={uid:"w",itemId:10,tier:4,quality:5,refine:10,safe:true,affixes:[{stat:"skill",skill:"acid_terror",value:.2},{stat:"cd",value:.04},{stat:"int",value:4},{stat:"dex",value:4}],cards:[1,1],jewels:["r.acid_terror.4","r.acid_terror.4"]};
+ const next={...structuredClone(old),uid:"better",safe:false,affixes:[{stat:"skill",skill:"acid_terror",value:.2},{stat:"cd",value:.04},{stat:"str",value:4},{stat:"vit",value:4}],cards:[null,null],jewels:[null,null]};
+ const h={id:"h",job:"alchemist",inventory:[old,next],equipped:{weapon:"w"}};
+ const ctx={itemsRegistry:{10:{slot:"weapon",wtype:"mace"}},gearRules:{pool:()=>["acid_terror"]},skillRegistry:{acid_terror:{tags:["physical","melee"]}},cardsRegistry:{},preparationRefinable:()=>true,preparationCardHoles:()=>2,preparationGemLegal:()=>true,preparationItemLegal:()=>true,preparationStocks:{cards:{1:2},jewels:{"r.acid_terror.4":2}},skillJewels:{lookup:()=>({dmg:true})}};
+ const spec={skill:"acid_terror",skillIds:["acid_terror"],primaryStats:["str"],secondaryStats:["vit"]},ref={gear:{weapon:{id:10,cards:[1,1],jewels:["r.acid_terror.4","r.acid_terror.4"]}}};
+ const before=structuredClone(h),d=leijiPreparationDemand(ctx,h,h,["acid_terror"],"acid_terror",spec,"raid",ref);
+ assert.equal(d.preparation.slots[0].uid,"better");assert.equal(d.preparation.slots[0].reuseWorn,false);assert.deepEqual(h,before);
+ const protectedCtx={...ctx,gearProtected:(h,i)=>i.uid==="better"},keep=leijiPreparationDemand(protectedCtx,h,h,["acid_terror"],"acid_terror",spec,"raid",ref);assert.equal(keep.kit.equipped.weapon,"w");assert.deepEqual(h,before);
+});
+test("flow diagnosis reports each rejected source without exposing character or gear identity",async()=>{
+ const {native,flow}=fixture();
+ native.candidates=function*(){yield {...row,source:"npc",ready:false,unchanged:true};yield {...row,source:"npc-alternative",ready:false,reason:"owned-kit-rebuild-required"};yield {...row,source:"generated"}};
+ native.stats=h=>({powerMelee:h.stats.str*10,maxHp:h.stats.str===50?900:1000,damageReduction:.2});
+ const opts={snapshot:inspect(hero,plan),inspect,valid:()=>true},r=await flow.pick(hero,account,plan,opts);
+ assert.equal(r.count,3);assert.equal(r.explorable,0);assert.equal(r.sources.npc.reasons["unchanged-treatment"],1);assert.equal(r.sources["npc-alternative"].reasons["owned-kit-rebuild-required"],1);assert.equal(r.sources.generated.reasons["native-safety-loss-or-unknown"],1);
+ assert.equal(Object.values(r.reasons).reduce((a,b)=>a+b,0),3);
+ native.stats=h=>({powerMelee:h.stats.str*10,maxHp:1000,damageReduction:.2});
+ const x=await flow.pick(hero,account,plan,{...opts,allowedProposal:()=>false});assert.equal(x.sources.generated.reasons["previously-rejected"],1);assert.equal(x.explorable,0);
 });
