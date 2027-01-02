@@ -161,3 +161,12 @@ test("native RNG miss preserves the last five complete local MVP samples without
  const next=fixture();begin(h,s,next);finish(h,s,next);
  assert.equal(localGemEvidence(h,scope(base),s)[0].samples.length,6);
 });
+
+test("MVP baseline survives round cap or display-only changes, not combat policy",()=>{
+ const f=fixture();f.game._m7Q={plan:{...f.plan,rounds:6,viewMode:4}};
+ const a=localMvpTrainingContext(f.game,f);assert.ok(a);
+ f.game._m7Q.plan.rounds=200;f.game._m7Q.plan.viewMode=2;
+ const b=localMvpTrainingContext(f.game,f);assert.deepEqual(b,a);
+ f.game._m7Q.plan.focusCap=30===f.plan.focusCap?20:30;
+ const c=localMvpTrainingContext(f.game,f);assert.notEqual(c.common,a.common);assert.notEqual(c.context,a.context);
+});
