@@ -240,3 +240,24 @@ test("restore exact verified same-mode variants locally, no new cloud field",asy
   const partial=withProfile(source,store({[flow]:sourceValues[flow]}));
   assert.equal(new Map(reconcileLoadoutChanges(partial,store(target),profileChanges(partial,store(target)),rows,alts)).has(rec),false);
 });
+
+
+test("native remembered stage plan with local editedSkills syncs without recovery or schema expansion",async()=>{
+ const key=plan,skills=["acid_terror","advanced_berserk_pitcher","crazy_uproar","enlarge_weight","mammonite"],stage="abbey_03";
+ const module={editedSkills:true,skills,focus:skills[0],deity:skills[0],focusCap:0,chest:"quality",targets:[],strategy:"boss",distance:"auto",skipGreedyLoot:true};
+ const local={...module,stage,rounds:200,raidChoice:{raid:3,pace:5},mvpPace:3,lockSkills:false,profiles:{[stage]:module,"local-mvp:maya":{...module,editedSkills:false}}};
+ const original=JSON.stringify(local),recovery=[];
+ const source=withProfile(sample(),{getItem:k=>k===key?original:null},recovery);
+ assert.deepEqual(recovery,[]);assert.equal(source.customV1.length,1);
+ const wire=source.customV1[0][2];assert.deepEqual(wire.profiles[stage].skills,skills);assert.equal(wire.profiles[stage].focus,skills[0]);
+ assert.ok(!Object.hasOwn(wire.profiles[stage],"editedSkills"));assert.ok(!Object.hasOwn(wire,"mvpPace"));assert.ok(!Object.hasOwn(wire,"raidChoice"));
+ const {payload}=await encodeCloud(source,JSON.parse,"iPad");const checked=await checkedCloud(payload,JSON.parse);
+ const restored=JSON.parse(new Map(profileChanges(checked,store({[key]:{...local,mvpPace:5}}))).get(key));
+ assert.deepEqual(restored.profiles[stage],module);assert.equal(restored.mvpPace,5);assert.equal(restored.raidChoice.pace,5);assert.equal(restored.lockSkills,false);
+ assert.equal(await fingerprint(withProfile(sample(),store({[key]:restored}))),await fingerprint(source));
+ // Old wire and strict malformed incoming data behaviour stays unchanged.
+ assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{profiles:{[stage]:module}}]]}));
+ for(const bad of [{...module,editedSkills:"true"},{...module,unknown:1},{...module,focusCap:-1}]){
+   const warnings=[];withProfile(sample(),store({[key]:{...local,profiles:{[stage]:bad}}}),warnings);assert.equal(warnings.length,1);
+ }
+});
