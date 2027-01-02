@@ -903,7 +903,7 @@ test("boss pursuit follows raid boss even outside enemy list, and does not stick
  g.time=2;assert.ok(move(g)[0]>.9);b.hp=0;g.time=2.01;assert.ok(move(g)[0]<0);
 });
 
-test("retro toolbar follows the five speed columns, preserves paused exit and restores other mode order",async t=>{
+test("training toolbar follows the five speed columns, preserves paused exit and keeps priority before mode",async t=>{
   const {z10:attach}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
   const {readFileSync}=await import("node:fs");
   const oldWindow=globalThis.window,oldDocument=globalThis.document;
@@ -937,7 +937,7 @@ test("retro toolbar follows the five speed columns, preserves paused exit and re
     pause.onclick();assert.equal(g.state,"playing");
     assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
     select.value="2";select.onchange();
-    assert.deepEqual(visible(),["term-pause","ec-mode-select","ec-priority","run-loot-trigger","鎖定"]);
+    assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
     select.value="4";select.onchange();
     assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
     const css=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/play-tools.css",import.meta.url),"utf8");
