@@ -227,9 +227,8 @@ try {
   assert.equal(await count('#shop-buy .ore-row-bulk'),4);
   const expected=structuredClone(oreSeed);
   for(const [id,price] of Object.entries(orePrices)){
-    assert.equal(await count(`#shop-buy [data-ore="${id}"]`),2);
-    assert.equal(await count(`#shop-buy [data-ore="${id}"][data-n="1"]`),0);
-    for(const qty of [10,100]){
+    assert.equal(await count(`#shop-buy [data-ore="${id}"]`),3);
+    for(const qty of [1,10,100]){
       const btn=page.locator(`#shop-buy [data-ore="${id}"][data-n="${qty}"]`);
       assert.ok(await btn.isEnabled());
       assert.match(await btn.innerText(),new RegExp(`^×${qty} · `));
@@ -253,13 +252,13 @@ try {
         const x=b.getBoundingClientRect();
         return x.left>=rect.left-1&&x.right<=rect.right+1&&x.width>0;
       });
-    })),'both purchase quantities fit without horizontal overflow');
+    })),'all three purchase quantities fit without horizontal overflow');
     if(process.env.ORE_PREVIEW_DIR&&width!==320)await page.locator('#shop').screenshot({path:process.env.ORE_PREVIEW_DIR+`/ore-shop-${width}.png`});
   }
   await page.setViewportSize({width:1200,height:850});
   await page.evaluate(v=>window.stockTest.oreSeed(v.kafra,v.materials),oreOriginal);
   await click('#shop [data-shop="sell"]');
-  console.log('PASS native ore merchant: 4 items ×10/100, exact debit/quantity, insufficient-funds and 320/390/1200 layouts');
+  console.log('PASS native ore merchant: 4 items ×1/10/100, exact debit/quantity, insufficient-funds and 320/390/1200 layouts');
   await page.keyboard.press("Escape");
   await page.locator("#charselect:not(.hidden)").waitFor();
   assert.ok(await page.locator("#btn-vendor").evaluate(el => el === document.activeElement));

@@ -1389,7 +1389,7 @@ body.in-shared-hunt #hud.has-battle-controls #speed-btn { display: none; }
 }
 
 
-/* Custom ore merchant: display 10/100 quantities and keep bulk buttons tappable. */
+/* Custom ore merchant: retain the original quantities and keep bulk buttons tappable. */
 #shop-buy .ore-row-bulk { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
 #shop-buy .ore-row-bulk .ore-buy .ro-btn { white-space: nowrap; }
 @media (max-width: 600px) {
