@@ -4,6 +4,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url)),origin="http://localhost/";
+const version=JSON.parse(fs.readFileSync(path.join(root,"release.json"),"utf8")).version;
 await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
 const rows={...RO_VERIFIED_LOADOUTS,...RO_VERIFIED_ALTERNATIVES};
 const marked=Object.entries(rows).filter(([,v])=>v.balanceRevision);
@@ -40,8 +41,8 @@ try{
  const note=page.locator("[data-balance-observation]").first();await note.waitFor({state:"visible"});await note.screenshot({path:shotPrefix+"-guide-champion-desktop.png"});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
  await page.goto(origin+"tips.html",{waitUntil:"domcontentloaded"});
- assert.equal(await page.locator('a[href="./builds.html?v=2.18.0#champion/boss"]').count(),1);
- assert.equal(await page.locator('a[href="./builds.html?v=2.18.0#high_priest/raid/abbey_03"]').count(),1);
+ assert.equal(await page.locator(`a[href="./builds.html?v=${version}#champion/boss"]`).count(),1);
+ assert.equal(await page.locator(`a[href="./builds.html?v=${version}#high_priest/raid/abbey_03"]`).count(),1);
  await ctx.close();
  // New isolated game context; click the actual loadout NPC for the matching
  // fixture, not a mocked DOM. Nothing is connected to an account or service.
