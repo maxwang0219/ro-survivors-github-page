@@ -79,6 +79,11 @@ try{
     assert.ok(Math.abs(pbox.y+pbox.height/2-lbox.y-lbox.height/2)<0.2,"visible mode text vertically centered");
     assert.equal(await page.locator(".ec-mode-select").evaluate(el=>getComputedStyle(el).opacity),"0");
     const minimalBox=await toolbar.boundingBox();
+    if([390,834,1280].includes(width)){
+       const data=(await page.screenshot({type:"jpeg",quality:92,scale:"css"})).toString("base64");
+       let seq=0;for(let i=0;i<data.length;i+=3500)console.log("DOT_CENTER_PREVIEW:"+width+":"+(seq++)+":"+data.slice(i,i+3500));
+       console.log("DOT_CENTER_END:"+width+":"+seq);
+    }
     assert.ok(minimalBox.x>=0&&minimalBox.x+minimalBox.width<=width+1,"minimal toolbar fits viewport");
     // Existing extreme-minimal landscape toolbar overlaps the old report button; verify its content without changing that unrelated layout.
     if(height<=510)await page.locator(".ro-live").evaluate(el=>{el.open=true});
