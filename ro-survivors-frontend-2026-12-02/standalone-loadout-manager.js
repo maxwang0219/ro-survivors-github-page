@@ -7789,12 +7789,21 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       }else {yield report(focus,"native-attribute-model-unavailable",{skills:selected,talents:draft.talents});continue}
       const model=equipmentFocusValue(ctx,ctx.stats(draft),spec,mode,scoringProfile(mode,activeParty(draft,mode,ctx),ctx.waveHistory),jobId);
       const specs=[draft.spec,draft.secondarySpec].filter(Number.isInteger);
-      const treatment=JSON.stringify([leijiSkillModuleId(next),Object.entries(draft.talents).sort(),specs,Object.entries(draft.equipped).sort(),Object.entries(draft.stats).sort(),kit.socketChanges??[]]);
-      if(seen.has(treatment)){yield report(focus,"identical-complete-treatment");continue}seen.add(treatment);
-      const unchanged=focus===plan.focus&&deity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats)&&JSON.stringify(specs)===JSON.stringify([hero.spec,hero.secondarySpec].filter(Number.isInteger))&&JSON.stringify(draft.equipped)===JSON.stringify(hero.equipped);
-      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,specs,equipped:draft.equipped,completeOwnedKit:true,source:request.source,baselineSource,baselineNpcExact,candidateNpcExact:request.source==="npc"&&matchesPublishedNpcKit(draft,next,npcReference),referenceId,primary:spec.primaryStats,secondary:spec.secondaryStats,
-        ready:!!model,reason:model?null:"native-model-unavailable",unmatched:[],unchanged:unchanged&&!kit.socketChanges?.length,model,socketChanges:kit.socketChanges??[],
-        proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
+      // Independently explore every legal deity in a generated native kit.
+      // Keep named NPC/player modules exact and honour an explicit skill lock.
+      // The panel is unchanged for deity-only variants; only real battle proof
+      // can establish that the different deity is better.
+      const deities=locks.flow||request.skills?[deity]:[...new Set([deity,...selected.filter(id=>native.get(id)?.deity===true)])];
+      for(const trialDeity of deities){
+        if(!selected.includes(trialDeity)||native.get(trialDeity)?.deity!==true)continue;
+        const variant={...next,deity:trialDeity};
+        const treatment=JSON.stringify([leijiSkillModuleId(variant),Object.entries(draft.talents).sort(),specs,Object.entries(draft.equipped).sort(),Object.entries(draft.stats).sort(),kit.socketChanges??[]]);
+        if(seen.has(treatment)){yield report(focus,"identical-complete-treatment",{deity:trialDeity});continue}seen.add(treatment);
+        const unchanged=focus===plan.focus&&trialDeity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats)&&JSON.stringify(specs)===JSON.stringify([hero.spec,hero.secondarySpec].filter(Number.isInteger))&&JSON.stringify(draft.equipped)===JSON.stringify(hero.equipped);
+        yield {focus,mode,skills:selected,deity:trialDeity,stats:draft.stats,talents:draft.talents,specs,equipped:draft.equipped,completeOwnedKit:true,source:request.source,baselineSource,baselineNpcExact,candidateNpcExact:request.source==="npc"&&matchesPublishedNpcKit(draft,variant,npcReference),referenceId,primary:spec.primaryStats,secondary:spec.secondaryStats,
+          ready:!!model,reason:model?null:"native-model-unavailable",unmatched:[],unchanged:unchanged&&!kit.socketChanges?.length,model,socketChanges:kit.socketChanges??[],
+          proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
+      }
     }catch(error){yield report(focus,"native-complete-flow-unverified",{skills:selected});}
   }
 }
