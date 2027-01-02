@@ -17,7 +17,7 @@ test("public boss entry retains the native interactive confirmation and cancella
   assert.match(dialog,/send\.disabled=true/);
   assert.match(dialog,/cancel\.onclick=give/);
   assert.match(dialog,/dialog\.oncancel=event=>\{event\.preventDefault\(\);give\(\);\}/);
-  const request=section(entry,"export async function enterBattle","export function leaveBattle");
+  const request=section(entry,"export async function enterBattle","export async function leaveBattle");
   assert.match(request,/action:"enter",quiz:true/);
   assert.match(request,/answer=await answerQuiz\(result\.quiz\)/);
   assert.match(request,/throw Error\(result\.error\)/);

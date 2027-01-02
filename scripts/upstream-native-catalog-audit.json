@@ -1,6 +1,6 @@
 {
-  "upstreamCommit": "d45990759a15fcfaeaabcf57306ad417a379e7d6",
-  "source": "Reconstructed fingerprint from exact published tree c55b954d14881bf03d0c9c9c40edb7cfc06fa43b, whose registries and native pool arrays were compared against the exact upstream ref during pre-loss audit. Independent upstream clone no longer available.",
+  "upstreamCommit": "23a8ede43f3f252087d4da06663439f5a0301c98",
+  "source": "Independently fetched exact upstream V2.18.0 d459907 and V2.18.1 23a8ede. Reviewed all 69 upstream changed paths: no changes to equipment/card/skill/talent registries, smith pools, pets or gem recipe declarations. Final merged candidate fingerprints match all eight previously reviewed signatures.",
   "fingerprint": {
     "items": "5785753df87ce02d6a54358cac0b2b03a7f76b880b1d6154c4e1e11e85b9c94b",
     "cards": "49524e4935a8dcb28b8f2ad7e98efdd597ada4e7d688a47204b2633de319d2df",
