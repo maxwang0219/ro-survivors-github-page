@@ -154,3 +154,57 @@ export async function requireSheets(scene, ids, fetcher = fetch) {
   });
   if (missing.length) throw new Error("Missing battle sheets: " + missing.join(", "));
 }
+
+// Retry policy is per authorized launch, never per settlement. The current
+// battle's round number and the preceding committed result remain unchanged.
+export const LEIJI_ASSET_RETRY_DELAYS = Object.freeze([750, 2000]);
+export const LEIJI_ASSET_RETRY_BUDGET_MS = 120000;
+
+function abortableDelay(ms, signal) {
+  return new Promise(resolve => {
+    if (signal?.aborted) return resolve(false);
+    let timer;
+    const finish = result => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      resolve(result);
+    };
+    const abort = () => finish(false);
+    timer = setTimeout(() => finish(true), ms);
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+export function createLeijiAssetRetry({
+  active, signal, onRetry = () => {},
+  delays = LEIJI_ASSET_RETRY_DELAYS, budgetMs = LEIJI_ASSET_RETRY_BUDGET_MS,
+  now = () => Date.now(), wait = abortableDelay,
+}) {
+  let retries = 0, firstFailure = null;
+  const current = () => active() && !signal?.aborted;
+  return {
+    current,
+    async afterFailure(error) {
+      if (!current()) return "cancelled";
+      firstFailure ??= now();
+      const delay = delays[retries];
+      if (delay === undefined || now() - firstFailure + delay > budgetMs) return "manual";
+      retries++;
+      onRetry({ attempt: retries, maximum: delays.length, delay, error });
+      if (!await wait(delay, signal) || !current()) return "cancelled";
+      return now() - firstFailure <= budgetMs ? "retry" : "manual";
+    },
+  };
+}
+
+// Native asset loaders may still be writing caches after the first rejected
+// Promise.all branch. Drain siblings before retrying, rather than racing a
+// timer against a non-abortable Pixi operation and starting another attempt.
+export async function settleLeijiAssetBatch(tasks) {
+  const results = await Promise.all(tasks.map(task => Promise.resolve(task).then(
+    value => ({ value }), error => ({ failed: true, error })
+  )));
+  const failure = results.find(result => result.failed);
+  if (failure) throw failure.error;
+  return results.map(result => result.value);
+}
