@@ -7,7 +7,7 @@ import {readFileSync} from "node:fs";
 const file = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", import.meta.url),"utf8");
 const src = file.slice(file.indexOf("const parcelKey="),file.indexOf("async function hT()"));
 function fixture(includeNewYear=false){
-  const store=new Map([["account",JSON.stringify({inventory:[],cards:{4318:3},unlocks:["old",...(includeNewYear?[]:["parcel-v2171-amatsu-headwear18-v1","parcel-v2171-amatsu-cards3x100-v1","parcel-v2171-rev615-fix12-v1","parcel-v2171-rev615-all-p1-v1","parcel-v2171-rev615-all-p2-v1","parcel-v2171-rev615-all-p3-v1","parcel-v2171-rev615-all-p4-v1","parcel-v2171-rev615-sup-p1-v1","parcel-v2171-rev615-sup-p2-v1","parcel-v2171-rev615-sup-p3-v1","parcel-v2171-rev615-sup-p4-v1","parcel-v2171-rev615-sup-p5-v1","parcel-v2171-rev615-sup-p6-v1","parcel-v2171-rev615-sup-p7-v1"])],kafra:93})],["pets",JSON.stringify({pets:{poring:{intimacy:810,acc:true}}})]]);
+  const store=new Map([["account",JSON.stringify({inventory:[],cards:{4318:3},unlocks:["old",...(includeNewYear?[]:["parcel-v2171-amatsu-headwear18-v1","parcel-v2171-amatsu-cards3x100-v1","parcel-v2171-rev615-fix12-v1","parcel-v2171-rev615-all-p1-v1","parcel-v2171-rev615-all-p2-v1","parcel-v2171-rev615-all-p3-v1","parcel-v2171-rev615-all-p4-v1","parcel-v2171-rev615-sup-p1-v1","parcel-v2171-rev615-sup-p2-v1","parcel-v2171-rev615-sup-p3-v1","parcel-v2171-rev615-sup-p4-v1","parcel-v2171-rev615-sup-p5-v1","parcel-v2171-rev615-sup-p6-v1","parcel-v2171-rev615-sup-p7-v1","parcel-v2171-rev618-ninja16-v1"])],kafra:93})],["pets",JSON.stringify({pets:{poring:{intimacy:810,acc:true}}})]]);
   const get=k=>JSON.parse(store.get(k));
   const ctx={LOADOUT_JOBS,Ir:"account",bw:"pets",xa:k=>k,ds:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},Lw:get,
     encodeLocal:(_,v)=>v,$wQ0Z:()=>true,D5:250,Aa:k=>k,d:k=>k,notifyCloudCheckpoint(){},
@@ -2321,4 +2321,39 @@ test("owner rev615 7-batch supplemental parcel delivers 665 net T4 relics (12+37
   }
   assert.equal(get("account").inventory.length,665);
   assert.ok(ids.every(id=>!ctx.customInbox().mail.some(m=>m.id===id)));
+});
+
+
+test("owner rev618 ninja 16-piece parcel delivers exact 16 T4 relics with +4% cd, +20% skill and non-discovery slot4",()=>{
+  const {ctx,get}=fixture(true);
+  let uid=0;
+  Object.assign(ctx,{
+    Ae:new Proxy({},{get:(_,id)=>({id:Number(id)})}),
+    we:{flaming_petals:{},lightning_strike:{},shuriken:{}},
+    ig:()=>2,
+    Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})
+  });
+  const inbox=ctx.customInbox();
+  const letter=inbox.mail.find(m=>m.id===-21710032);
+  assert.ok(letter);
+  const g=letter.attach.gear;
+  assert.equal(g.length,16);
+  assert.deepEqual(Array.from(g,x=>x.itemId),[2311,2292,2212,5038,2367,2678,2288,2212,2679,2367,2507,2288,5090,5038,2418,13001]);
+  for(const it of g){
+    assert.equal(it.tier,4);assert.equal(it.quality,5);assert.equal(it.ilvl,72);assert.equal(it.refine,0);
+    assert.equal(it.affixes[0].value,4);assert.equal(it.affixes[1].value,4);
+    assert.notEqual(it.affixes[0].stat,it.affixes[1].stat);
+    assert.equal(it.affixes[2].stat,"cd");assert.equal(it.affixes[2].value,0.04);
+    assert.ok(["armor","hp","spd","flee"].includes(it.affixes[3].stat));
+    assert.equal(it.affixes[4].stat,"skill");assert.equal(it.affixes[4].value,0.20);
+  }
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2171Rev618Ninja());
+  ctx.$wQ0Z=()=>true;
+  ctx.claimV2171Rev618Ninja();
+  assert.equal(get("account").inventory.length,16);
+  assert.ok(get("account").unlocks.includes("parcel-v2171-rev618-ninja16-v1"));
+  assert.ok(!ctx.customInbox().mail.some(m=>m.id===-21710032));
+  assert.throws(()=>ctx.claimV2171Rev618Ninja());
 });
