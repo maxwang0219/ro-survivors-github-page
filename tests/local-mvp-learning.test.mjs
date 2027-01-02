@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createLocalMvpRun,localMvpBalance} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
 import {BOSSES,WORLD_BOSS_PACE} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
-import {LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX,localPartyConfigKey,localMvpEvidenceStage,localMvpGemContext,
+import {LOCAL_LEARNING_KEY,LOCAL_LEARNING_MAX,localPartyConfigKey,localMvpEvidenceStage,localMvpGemContext,localMvpTrainingContext,localBrainEvidence,
   beginLocalMvpLearning,settleLocalMvpLearning,recordLocalMvpDamage,beginLocalLearning,settleLocalLearning,
   gemEvidenceContext,localGemEvidence,localGemTrial,recordGemDecision}
   from "../ro-survivors-frontend-2026-12-02/standalone-local-learning.js";
@@ -15,7 +15,7 @@ const hero=(id="boss-fixture")=>({id,job:"monk",advancedJob:"champion",level:99,
 const config=localPartyConfigKey(null),ruleset="mvp-native-test",environment='["artifact-off",{},"pet-off"]';
 const plan=(key="maya")=>({stage:localMvpEvidenceStage(key),skills:skills.slice(),focus,deity:focus,focusCap:30,distance:"auto"});
 function fixture(key="maya",opts={}){
- const run=createLocalMvpRun(key,{random:()=>.5}),party=opts.party,difficulty={pace:WORLD_BOSS_PACE,easy:0,bank:0,...opts.difficulty};
+ const run=createLocalMvpRun(key,{random:()=>.5,pace:[2,3,5].includes(opts.difficulty?.pace)?opts.difficulty.pace:WORLD_BOSS_PACE}),party=opts.party,difficulty={pace:WORLD_BOSS_PACE,easy:0,bank:0,...opts.difficulty};
  run.balance=localMvpBalance(1+(party?.members?.length??0),key);
  Object.assign(run.balance,opts.balance);
  const game={wbRun:run,stageId:BOSSES[key].stage,difficulty,soloSquad:party,time:10,player:{dead:false},revivesUsed:0,
@@ -137,4 +137,17 @@ test("one-gem receipt requires five native same-boss samples and five fresh cand
  assert.equal(localGemTrial(h,{focus,deity:focus},s),null);
  assert.ok(new TextEncoder().encode(s.getItem(LOCAL_LEARNING_KEY)).length<=LOCAL_LEARNING_MAX);
  assert.equal(isProfileKey(LOCAL_LEARNING_KEY),false);assert.ok(!JSON.stringify(withProfile({data:{}},s)).includes("local-mvp:maya"));
+});
+
+test("autonomous MVP snapshot is keyed by boss, pace and full resolved kit; deity can change independently",async()=>{
+  const {nativeLeijiBattleSnapshot}=await import("../ro-survivors-frontend-2026-12-02/standalone-leiji-native-trial.js");
+  const h=hero(),f=fixture(),opts={environment:f.environment,config:f.config,ruleset:f.ruleset,account:"1234567890abcdef",generation:"isolated",authorized:true,manualOverride:false,locked:false,mode:"boss"};
+  f.game._m7Q={plan:f.plan};const base=nativeLeijiBattleSnapshot(f.game,h,opts);assert.ok(base);assert.equal(base.stage,"local-mvp:maya");assert.equal(base.bossKey,"maya");
+  const change={...f.plan,deity:skills[1]};f.game._m7Q.plan=change;
+  const candidate=nativeLeijiBattleSnapshot(f.game,h,opts);assert.ok(candidate);assert.notEqual(candidate.context,base.context);assert.equal(candidate.common,base.common);
+  const fast=fixture("maya",{difficulty:{pace:5}});fast.game._m7Q={plan:fast.plan};const b=nativeLeijiBattleSnapshot(fast.game,h,opts);assert.ok(b);assert.notEqual(b.common,base.common);
+  assert.equal(nativeLeijiBattleSnapshot({...f.game,wbRun:null},h,opts),null);
+  assert.equal(nativeLeijiBattleSnapshot(f.game,h,{...opts,mode:"clear"}),null);
+  const bad={...f.game,difficulty:{...f.game.difficulty,pace:3}};
+  assert.equal(localMvpTrainingContext(bad,opts),null);
 });
