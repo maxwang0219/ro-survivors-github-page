@@ -903,6 +903,19 @@ test("boss pursuit follows raid boss even outside enemy list, and does not stick
  g.time=2;assert.ok(move(g)[0]>.9);b.hp=0;g.time=2.01;assert.ok(move(g)[0]<0);
 });
 
+test("current training skills follow actual battle slots, focus and rank without listing the basic weapon",async()=>{
+  const {currentTrainingSkills}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
+  const game={basicAttack:"atk_mace",weaponBasic:"atk_mace",slots:["atk_mace","acid_terror","fallback"],skillLevel:id=>({acid_terror:24,fallback:3,call_homunculus:7})[id]??0};
+  const plan={skills:["acid_terror","call_homunculus","other","fourth","fifth"],focus:"acid_terror"};
+  const rows=currentTrainingSkills(game,plan,id=>"Name "+id);
+  assert.deepEqual(rows.map(r=>r.id),["acid_terror","fallback","call_homunculus","other","fourth"]);
+  assert.equal(rows[0].focus,true);assert.equal(rows[0].rank,24);assert.equal(rows[2].learned,false);
+  game.slots=["atk_mace","call_homunculus"];plan.focus="call_homunculus";plan.skills=["call_homunculus","other","fourth","fifth"];
+  const next=currentTrainingSkills(game,plan,id=>"Name "+id);
+  assert.deepEqual(next.map(r=>r.id),["call_homunculus","other","fourth","fifth",""]);
+  assert.equal(next[0].focus,true);assert.equal(next[0].rank,7);assert.equal(next[4].name,"未配置");
+  plan.focus="@basic";assert.equal(currentTrainingSkills(game,plan).some(r=>r.focus),false);
+});
 test("training toolbar follows the five speed columns, preserves paused exit and keeps priority before mode",async t=>{
   const {z10:attach}=await import("../ro-survivors-frontend-2026-12-02/ui-session.js");
   const {readFileSync}=await import("node:fs");
