@@ -969,10 +969,15 @@ function beginLoadout(original,active=()=>true,localEffects=[]){
     const rows=Lw(Cw), index=Array.isArray(rows)?rows.findIndex(row=>row?.id===original.id):-1;
     if(index<0 || !snapshot.stash)throw Error(stale);
     if(replaceIncompatibleWeapon(draft))throw Error("武器與職業不符，已取消配裝。");
+    const originalWorn=new Set(rows.flatMap(h=>Object.values(h.equipped??{})));
+    const beforeStock=sharedStorageCounts(Pt(),originalWorn);
     const {inventory,cards,...character}=draft;
     rows[index]=character;
     const stash={...account,inventory,cards};
     trimKafraBag(stash,draft.equipped);
+    const afterStock=sharedStorageCounts(stash,new Set(rows.flatMap(h=>Object.values(h.equipped??{}))));
+    if(afterStock.total>Math.max(6000,beforeStock.total)||afterStock.bag>Math.max(1000,beforeStock.bag))
+      throw Error("配裝後超過帳號裝備容量，已保留原裝備、卡片、寶石及材料。請先整理倉庫。");
     const next={...snapshot,stash:encodeLocal(Ir,JSON.stringify(stash)),heroes:encodeLocal(Cw,JSON.stringify(rows))};
     const changes=new Map();
     if(next.stash!==snapshot.stash)changes.set(snapshot.stashKey,next.stash);
