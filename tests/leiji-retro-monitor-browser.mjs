@@ -48,6 +48,11 @@ try{
     await page.locator(".ro-live button").click();
     await page.locator(".ec-mode-select").selectOption("2");
     assert.equal(await monitor.isVisible(),false);
+    assert.deepEqual(await toolbar.locator("select").evaluateAll(nodes=>nodes.map(node=>node.className)),["ec-priority","ec-mode-select"]);
+    if(width>365){
+      const priorityBox=await page.locator(".ec-priority").boundingBox(),modeBox=await page.locator(".ec-mode-select").boundingBox();
+      assert.ok(priorityBox.x+priorityBox.width<=modeBox.x,"priority precedes mode in the minimal toolbar");
+    }
     // Existing extreme-minimal landscape toolbar overlaps the old report button; verify its content without changing that unrelated layout.
     if(height<=510)await page.locator(".ro-live").evaluate(el=>{el.open=true});
     else await page.locator(".ro-live>summary").click();
