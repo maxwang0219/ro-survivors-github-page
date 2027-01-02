@@ -3828,6 +3828,17 @@ export function compareFlowSecondaryStats(a,b,spec){
   return compareFlowMainStats(a,b,{primaryStats:secondary,wavePower:null});
 }
 export const npcPrimaryOrder=(ctx,a,b,spec,hero)=>ctx.preparePrimaryItem&&ctx.isOwner?compareFlowMainStats(a,b,spec)||compareFlowSecondaryStats(a,b,spec)||((b.refine??0)-(a.refine??0))||((ctx.itemGearScore?.(hero,b)??0)-(ctx.itemGearScore?.(hero,a)??0)):compareFlowReadiness(a,b)||compareFlowMainStats(a,b,spec)||compareFlowSecondaryStats(a,b,spec);
+// Sorting thousands of equivalent rolls must not recompute native GS on every
+// comparator call. Scope the cache to one immutable selection pass: equipment,
+// talent and socket changes between slots or subsequent clicks can change GS.
+export function cachedNpcPrimaryOrder(ctx,hero){
+  const scores=new WeakMap();
+  const selected={...ctx,itemGearScore:(_,item)=>{
+    if(!scores.has(item))scores.set(item,ctx.itemGearScore?.(hero,item)??0);
+    return scores.get(item);
+  }};
+  return (a,b,spec)=>npcPrimaryOrder(selected,a,b,spec,hero);
+}
 export function compareFlowMainStats(a,b,spec){
   const primary=[...new Set((spec.primaryStats??[]).map(k=>String(k).toLowerCase()))].filter(k=>STAT_AFFIXES.has(k));
   if(!primary.length)return 0;
@@ -3874,6 +3885,7 @@ export function syncFlowBag(ctx,hero,account,active){
       slotAffixes:Object.fromEntries(slots.map(([slot,it])=>[slot,[it.affix]])),
       inactiveAffixes:slots.filter(([,it])=>it.inactive).map(([slot])=>slot)});
   });
+  const primaryOrder=cachedNpcPrimaryOrder(ctx,hero);
   for(const spec of [...presets,...(active?[active]:[])]){
     const used=new Set();
     for(const [slot,ids] of Object.entries(spec.gear)){
@@ -3883,7 +3895,11 @@ export function syncFlowBag(ctx,hero,account,active){
       if(skill!=="basic"&&((!spec.skillIds.includes(skill)&&!spec.allowInactiveAffix&&!spec.inactiveAffixes?.includes(slot))||!ctx.gearRules.pool(id,hero.job,4).includes(skill)))continue;
       const score=x=>(x.refine||0)+(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?30:spec.secondaryStats.includes(a.stat)?10:0),0);
       const options=(pool.get(id+"."+skill)||[]).filter(x=>spec.verifiedGear||x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04));
-      let item=options.filter(x=>!used.has(x.uid)&&(!x.locked||hero.equipped?.[slot]===x.uid)).sort((a,b)=>npcPrimaryOrder(ctx,a,b,spec,hero)||(ctx.preparePrimaryItem&&ctx.isOwner?0:score(b)-score(a))||order(a)-order(b))[0];
+      // Only the first ranked item is needed here. A stable linear scan keeps
+      // the same tie order as Array.sort, without sorting the entire stock.
+      const compare=(a,b)=>primaryOrder(a,b,spec)||(ctx.preparePrimaryItem&&ctx.isOwner?0:score(b)-score(a))||order(a)-order(b);
+      let item;
+      for(const x of options)if(!used.has(x.uid)&&(!x.locked||hero.equipped?.[slot]===x.uid)&&(!item||compare(x,item)<0))item=x;
       // The explicit owner NPC supply may issue one legal active-slot item only
       // when no unused accessible correctly rolled candidate exists.
       const current=hero.inventory.find(x=>x.uid===hero.equipped?.[slot]);
@@ -5101,6 +5117,9 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   const missingSlots = [];
   const cooldownRejectedSlots = [];
   const actualVerifiedAffixes={},primaryRefined=[],missingPrimary=[];
+  // Selection runs synchronously against one draft. Other heroes cannot change
+  // mid-pass; reject foreign reservations from the same verified snapshot.
+  const selectionBlocked=reserve?.blocked??gearTransferBlocked(ctx,target);
   // A request selects one job and tier. The native pool depends only on item ID.
   const nativePools=new Map();
   const poolFor=itemId=>{
@@ -5121,11 +5140,11 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const locked=spec.verifiedGear&&target.inventory.find(x=>x.uid===target.equipped[slot]&&x.locked);
     const candidates = target.inventory.filter(item => {
-      const protection=loadoutLocks(ctx,target,item);
-      if(protection.foreign||item.unid||protection.whole&&target.equipped[slot]!==item.uid)return false;
-      if (reserve && reserve.blocked.has(item.uid))return false;
-      if (fixed && item.itemId !== fixed.id) return false;
-      if (usedUids.has(item.uid)) return false;
+      if (item.unid||fixed && item.itemId !== fixed.id||usedUids.has(item.uid)) return false;
+      const def = ctx.itemsRegistry[item.itemId];
+      if (!def || def.slot !== expectedItemSlot) return false;
+      const protection=loadoutLocks(ctx,target,item,selectionBlocked);
+      if(protection.foreign||protection.whole&&target.equipped[slot]!==item.uid)return false;
       if(spec.verifiedGear){
 
         if(locked&&locked.uid!==item.uid||item.locked&&target.equipped[slot]!==item.uid)return false;
@@ -5138,9 +5157,6 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
          })))return false;
       if(spec.verifiedGear&&dualOffhand&&(!ctx.canUseWeapon?.(target,ctx.itemsRegistry[item.itemId])||ctx.twoHand?.(ctx.itemsRegistry[item.itemId])))return false;
       if(spec.verifiedGear&&jobEntry.id==="assassin_cross"&&venomSpec(spec)&&["weapon","shield"].includes(slot)&&!verifiedDualIds.has(item.itemId))return false;
-      const def = ctx.itemsRegistry[item.itemId];
-      if (!def || def.slot !== expectedItemSlot) return false;
-      if (!reserve && ctx.unequipHolder(target, item.uid)) return false;
       return true;
     });
 
@@ -5193,7 +5209,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       continue;
     }
 
-    const rankCache=new Map();
+    const rankCache=new Map(), primaryOrder=cachedNpcPrimaryOrder(ctx,target);
     compatibleCandidates.sort((a, b) => {
       const score = item => {
         if(rankCache.has(item))return rankCache.get(item);
@@ -5224,13 +5240,13 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       if ((!ctx.preparePrimaryItem||spec.verifiedGear)&&preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
       const skillOrder=priority(a)-priority(b);
       if(skillOrder)return skillOrder;
-      if(ctx.preparePrimaryItem&&ctx.isOwner){const order=npcPrimaryOrder(ctx,a,b,{...spec,primaryStats,secondaryStats},target);if(order)return order;return Number(b.uid===previous[slot])-Number(a.uid===previous[slot])||Number(reserve?.selected.has(b.uid)??false)-Number(reserve?.selected.has(a.uid)??false)||a.uid.localeCompare(b.uid);}
+      if(ctx.preparePrimaryItem&&ctx.isOwner){const order=primaryOrder(a,b,{...spec,primaryStats,secondaryStats});if(order)return order;return Number(b.uid===previous[slot])-Number(a.uid===previous[slot])||Number(reserve?.selected.has(b.uid)??false)-Number(reserve?.selected.has(a.uid)??false)||a.uid.localeCompare(b.uid);}
       const reserveOrder=preferredIds.includes(a.itemId)&&preferredIds.includes(b.itemId)&&reserve?Number(reserve.selected.has(b.uid))-Number(reserve.selected.has(a.uid)):0;
       // Within the same native item/skill, actual main rolls and full score
       // beat the old wardrobe preference. Only exact ties prefer the carried
       // item; different equipment families retain the existing ordering.
       const mainOrder=a.itemId===b.itemId?compareFlowMainStats(a,b,{...spec,primaryStats}):0;
-      return a.itemId===b.itemId?npcPrimaryOrder(ctx,a,b,{...spec,primaryStats,secondaryStats},target)||score(b)-score(a)||reserveOrder:
+      return a.itemId===b.itemId?primaryOrder(a,b,{...spec,primaryStats,secondaryStats})||score(b)-score(a)||reserveOrder:
         reserveOrder||score(b)-score(a);
     });
 

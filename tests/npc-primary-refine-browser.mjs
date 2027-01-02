@@ -51,6 +51,9 @@ window.__npcApplyRegression={
    }
    if(capacity){for(const slot of missingGear){const g=row.gear[slot],old={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,ilvl:72,refine:0,affixes:[],cards:g.cards.map(()=>null),jewels:g.jewels.map(()=>null)};hero.inventory.push(old);hero.equipped[slot]=old.uid;}
    const sample=hero.inventory[0];for(let index=0;index<6000;index++)hero.inventory.push({...structuredClone(sample),uid:"capacity-filler-"+index,tier:1,quality:1,refine:0,affixes:[],cards:[],jewels:[]});}
+   // Large owner inventory stress fixture; native item IDs and exact rolls
+   // are retained, and UIDs are unique. No real save is read or written.
+   if(window.__npcPerfSize){const originals=hero.inventory.slice();for(let index=0;index<window.__npcPerfSize;index++){const it=structuredClone(originals[index%originals.length]);it.uid="perf-filler-"+index;hero.inventory.push(it);}}
    Yo({inventory:hero.inventory,cards:scarce?{}:Object.fromEntries(Object.keys(Zt).map(id=>[id,100])),kafra:unfunded?0:100000000,dust:unfunded?0:1000000,materials:refineShort?{...materials,[pb("armor",10)]:0}:materials,unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
    writePref("squad."+id,{enabled:false,count:1,stance:false,strategy:"safe",members:[]});
    writePref("learning",true);writePref("autoSockets",true);writePref("flow."+id,{jobId:job,mode});
@@ -68,6 +71,7 @@ window.__npcApplyRegression={
 `;
 
 const cases=[{job:"creator",mode:"raid",stage:"abbey_03",level:98,mainStat:"all"}];let fixtures=[...cases,{...cases[0],refineShort:true},{...cases[0],missingPrimary:true},{...cases[0],legacyAffix:true}];
+if(process.env.NPC_PERF_SIZE)fixtures=cases;
 if(process.env.NPC_MATRIX==="1"){
  await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
  fixtures=Object.keys(globalThis.RO_VERIFIED_LOADOUTS).map(key=>{
@@ -97,11 +101,13 @@ try{
    if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(full)||!fs.statSync(full).isFile())return r.fulfill({status:404,body:""});
    return r.fulfill({path:full});
  });
- await ctx.addInitScript(()=>localStorage.setItem("ro-survivors:settings",JSON.stringify({lang:"zh-TW",muted:true})));
+ await ctx.addInitScript(size=>{window.__npcPerfSize=size;localStorage.setItem("ro-survivors:settings",JSON.stringify({lang:"zh-TW",muted:true}))},Number(process.env.NPC_PERF_SIZE)||0);
  await page.goto(origin,{waitUntil:"domcontentloaded"});
  await page.waitForFunction(()=>window.__npcApplyRegression&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
  const expected=await page.evaluate(f=>window.__npcApplyRegression.setup(f),fixture);assert(expected.owner);
+ const openStarted=Date.now();
  await page.waitForFunction(()=>window.__npcApplyRegression.launch(),undefined,{timeout:30000,polling:500});
+ if(process.env.NPC_PERF_SIZE)console.log("NPC_PERF_OPEN_MS",Date.now()-openStarted);
  const btn=page.locator('.lm-dialog [data-act="apply-builtin"][data-job="'+fixture.job+'"][data-mode="'+fixture.mode+'"]');
  if(fixture.mode==="raid"){
    const selector=page.locator('.lm-dialog [data-raid-stage]').first();
@@ -127,8 +133,10 @@ try{
      }else fixedUnavailable++;
    }else fixedUnavailable++;
  }
+ const applyStarted=Date.now();
  await btn.click();
  await page.locator("#lm-status.show").waitFor({timeout:30000});
+ if(process.env.NPC_PERF_SIZE)console.log("NPC_PERF_APPLY_MS",Date.now()-applyStarted);
  const status=await page.locator("#lm-status").innerText();console.log("NPC RESULT",JSON.stringify(fixture),status);
  if(fixture.refineShort||process.env.NPC_EXPECT_OLD_FAILURE==="1"||fixture.unfunded||fixture.locked||fixture.capacity){
    assert.equal(await page.locator("#lm-status.err").count(),1,status);

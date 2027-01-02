@@ -16049,7 +16049,10 @@ lobby.$uP10Q=$uP10Q;
       styleNpcLabel("artifact-exchange","#facc15");
       lobby.addNpc("loadout-manager",re.sheetInfo("npc_butler")?"npc_butler":re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","配裝","一鍵切換流派裝備、卡片與天賦",240,584,5,()=>{
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]")||leijiAuthority.snapshot().mode!=="manual")return;
-        const hero=st(a);
+        // The roster already contains the shared inventory; do not decode and
+        // normalize the entire account twice when opening the NPC.
+        const characters=js(),hero=characters.find(character=>character.id===a);
+        if(!hero)return;
         openLoadoutManager({...flowWeaponRules,bagBlocked,squadBuild,floorRaids:trainingFloorRaids(),
           statRules:{empty:zi,min:el,max:ul,left:_r,can:bu,cooldown:Hr,cast:(kind,stats)=>ib(tu[kind],kind,stats)},
           flowSkills,makeOwnerItem:$wQ0Z()&&readPref("flowSupply",true)?makeOwnerItem:null,
@@ -16057,7 +16060,7 @@ lobby.$uP10Q=$uP10Q;
           promoted:c=>({...c,advancedJob:glastAdvancement(c)?.id}),
           hero,
           learningAccount:verifiedTrainingUser?localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]):null,learningRuleset:flowWeaponRules.learningRuleset(),
-          characters:js(),
+          characters,
           openCharacterInventory:()=>A3(a),
           isOwner:$wQ0Z(),
           talentsRegistry:It,
