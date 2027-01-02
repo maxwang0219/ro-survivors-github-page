@@ -588,7 +588,7 @@ export function reconcileFocusSockets(ctx,hero,spec,mode,stock,take){
       if(replacement)stock[replacement]=(stock[replacement]||0)+1;
       // An occupied incompatible socket must not be silently committed. The
       // caller discards the entire private draft and retains its prior plan.
-      if(current)missing.push((SLOT_LABELS[slot]||slot)+" "+want);
+      if(current||spec.verifiedGear)missing.push((SLOT_LABELS[slot]||slot)+" "+want);
       continue;
     }
     row[k]=replacement;changed++;
@@ -864,7 +864,7 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
     Object.assign(account.jewels,next.jewels);
     account.dust=next.dust;
     account.kafra=next.kafra;
-  });
+  },...(ctx.nativeDraftJeweler===true?[target]:[]));
   let unfunded = 0;
   function materialShortage() {
     if (!unfunded || !ctx.craftDust || !ctx.craftKafra) return "";
@@ -1697,11 +1697,11 @@ export function canCopyRaidAccessories(ctx,target,desired,previous={}){
       for(const id of old.cards||[])if(id)pool[id]=(pool[id]||0)+1;
     }
   }
-  for(const slot of slots)for(const id of desired[slot])if(!(pool[id]>0))return false;else pool[id]--;
+  for(const slot of slots)for(const id of desired[slot])if(!(pool[id]>0)){if(!nativeOwnerSupply(ctx))return false;}else pool[id]--;
   return true;
 }
 // The draft may only draw loose cards and cards that releaseSockets can recover.
-export function verifyCardStock(ctx,hero,plan,previous,spec){
+export function verifyCardStock(ctx,hero,plan,previous,spec,delivered=null){
   const pool={...hero.cards},need=new Map(),used=new Set(),slots=new Map();
   for(const [slot,uid] of Object.entries(hero.equipped))if(uid)slots.set(uid,slot);
   const retired=new Set(Object.values(previous)),occupied={};
@@ -1725,7 +1725,9 @@ export function verifyCardStock(ctx,hero,plan,previous,spec){
   const missing=[];
   for(const [id,{slot,count}] of need){
     const available=pool[id]||0;
-    if(count>available)missing.push((SLOT_LABELS[slot]||slot)+" "+(ctx.cardName?.(id)||"卡片")+" #"+id+" 需要 "+count+" 張，可用 "+available+" 張，缺 "+(count-available)+" 張"+(occupied[id]?"（另有 "+occupied[id]+" 張在其他裝備）":""));
+    if(count>available&&delivered&&nativeOwnerSupply(ctx)&&ctx.cardsRegistry[id]){
+      const n=count-available;hero.cards[id]=(hero.cards[id]||0)+n;delivered.set(id,(delivered.get(id)||0)+n);
+    }else if(count>available)missing.push((SLOT_LABELS[slot]||slot)+" "+(ctx.cardName?.(id)||"卡片")+" #"+id+" 需要 "+count+" 張，可用 "+available+" 張，缺 "+(count-available)+" 張"+(occupied[id]?"（另有 "+occupied[id]+" 張在其他裝備）":""));
   }
   if(missing.length)throw Error("缺少卡片，保留原配裝。"+missing.join("、"));
 }
@@ -1768,7 +1770,7 @@ export function limitRecommendedCards(ctx,target,plan,spec,mode,previous={}){
       if(id!==limited)continue;
       if(!seen&&!(limited===4626&&mode==="boss")){seen=true;continue;}
       const picks=limited===4386?[4299,4419,4054,4216]:mode==="boss"?[4140,4137,4305,4126,4147]:[4137,spec.cards?.[slot]?.[i],4305,4147,4126,4140];
-      const replacement=picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound&&stock[x]>0);
+      const replacement=picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound&&stock[x]>0)|| (nativeOwnerSupply(ctx)?picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound):null);
       if(!replacement){ // Preserve current gear when there is no legal stock; never empty a socket to enforce a preference.
         return false;
       }
@@ -3766,7 +3768,7 @@ export function syncFlowBag(ctx,hero,account,active){
   };
   hero.inventory.forEach(register);
   const order=x=>worn.has(x.uid)?0:carried.has(x.uid)?1:2;
-  const canIssue=!active?.verifiedGear&&ctx.makeOwnerItem&&readPref("flowSupply",true);
+  const canIssue=ctx.makeOwnerItem&&readPref("flowSupply",true);
   const presets=Object.keys(job.modes).map(mode=>{
     const c=mode===ctx.equipMode?ctx:{...ctx,pendingWeapons:null};
     const shown=fullVerifiedEntry(c,stageBuild(mode==="raid"&&job.id==="assassin_cross"?raidVariant(job,pickRaid(hero,c.cardSelections?.["assassin_cross/raid"],c)):job,mode,c.raidStage),mode,hero);
@@ -3790,7 +3792,7 @@ export function syncFlowBag(ctx,hero,account,active){
       const score=x=>(x.refine||0)+(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?30:spec.secondaryStats.includes(a.stat)?10:0),0);
       const options=(pool.get(id+"."+skill)||[]).filter(x=>spec.verifiedGear||x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04));
       let item=options.filter(x=>!used.has(x.uid)).sort((a,b)=>order(a)-order(b)||score(b)-score(a))[0];
-      if(!item&&canIssue&&!spec.verifiedGear){
+      if(!item&&canIssue&&(!spec.verifiedGear&&!active?.verifiedGear||nativeOwnerSupply(ctx)&&spec===active)){
         item=issueFlowItem(ctx,hero,id,skill,spec,added);
         if(item)register(item);
       }
@@ -3806,6 +3808,7 @@ export function syncFlowBag(ctx,hero,account,active){
   }
   return {changed,added,selected,blocked};
 }
+function nativeOwnerSupply(ctx){return ctx.nativeOwnerSupply===true&&ctx.isOwner===true&&readPref("flowSupply",true);}
 function issueFlowItem(ctx,target,itemId,skill,spec,added){
     const stats=[...new Set([...spec.primaryStats,...spec.secondaryStats,"vit","dex"])].filter(x=>/^(str|agi|vit|int|dex|luk)$/.test(x)).slice(0,2);
     const item=ctx.makeOwnerItem(target,itemId);
@@ -3820,7 +3823,7 @@ function issueFlowItem(ctx,target,itemId,skill,spec,added){
 // Issue only the canonical catalog item, never arbitrary IDs from a saved plan.
 export function supplyGear(ctx,target,spec,account) {
   const added=[];
-  if(spec.verifiedGear||!ctx.isOwner||!ctx.makeOwnerItem||!ctx.gearRules||!ctx.itemsRegistry||!readPref("flowSupply",true))return added;
+  if(spec.verifiedGear&&!nativeOwnerSupply(ctx)||!ctx.isOwner||!ctx.makeOwnerItem||!ctx.gearRules||!ctx.itemsRegistry||!readPref("flowSupply",true))return added;
   const seen=new Map(),claimed=new Set(account.unlocks||[]);
   for(const [slot,ids] of Object.entries(spec.gear)){
     if(slot==="shield"&&spec.twoHand)continue;
@@ -4543,7 +4546,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
-  const craft=!spec.verifiedGear&&!!ctx.legendaryOnly && readPref("autoLegendary",true);
+  const craft=(!spec.verifiedGear||nativeOwnerSupply(ctx))&&!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const compareCrit=mode!=="boss"||katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>waveCards.includes(id));
@@ -4555,10 +4558,10 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   if(!reviewedFlows.has(job.id+"/"+mode)&&!skillPolicyFor(job.id,mode) && !rescoreGems && !compareCrit && !craft && !ctx.makeOwnerItem && !(ctx.gearRules&&ctx.equipItem) && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
   const rolls=new Map();
   const missing=new Map();
-  const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,missing);
+  const draft={...hero,equipped:{...hero.equipped},cards:{...hero.cards},inventory:hero.inventory.slice()};
+  const {account,take}=jewelSupply({...ctx,isOwner:craft},draft,ctx.readAccount(),rolls,missing);
   const stock=account.jewels;
   let changed=false;
-  const draft={...hero,equipped:{...hero.equipped},cards:{...hero.cards},inventory:hero.inventory.slice()};
   const reserve=syncFlowBag(ctx,draft,account,spec);
   const delivered=new Map(),added=reserve?.added??supplyGear(ctx,draft,spec,account);
   changed=swapTrainingAffixes(ctx,draft,base,spec)||added.length>0||!!reserve?.changed;
@@ -4615,7 +4618,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     }
   }
   const allowCards=spec.verifiedGear?adapt:!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=rescoreGems||compareCrit?{...planCards({...ctx,deferCardReview:true,flowStage:stage,isOwner:allowCards&&!spec.verifiedGear},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const plan=rescoreGems||compareCrit?{...planCards({...ctx,deferCardReview:true,flowStage:stage,isOwner:allowCards&&(!spec.verifiedGear||nativeOwnerSupply(ctx))},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
   if(manualRaid&&gunnerPair(job.id,mode,spec)&&items.shoes)plan.shoes=items.shoes.cards.slice();
   // Before three samples, leave all unrelated hand-picked cards alone.
   if(!adapt&&(compareCrit||compareFlow))for(const slot of Object.keys(plan)){
@@ -4661,10 +4664,10 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       return false;
     }
     const next=plan.armor||worn;
-    if(!worn.includes(4386)&&!(draft.cards[4386]>0)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
+    if(!worn.includes(4386)&&!(draft.cards[4386]>0)&&!nativeOwnerSupply(ctx)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
     if(!allowCards&&worn.includes(4386))plan.armor=worn[0]===4386?worn.slice():[4386,worn[0]];
     else {
-      if(!allowCards&&!(draft.cards[4386]>0)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
+      if(!allowCards&&!(draft.cards[4386]>0)&&!nativeOwnerSupply(ctx)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
       plan.armor=allowCards?raidArmor(next).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
@@ -4674,7 +4677,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   const requiredAccessorySlots=new Set();
   if(requireOsiris(ctx)&&!hasFixedOsiris(draft)){
     if(!items.acc1?.cards?.length||items.acc1.locked||
-      (!draft.cards[4144]&&!["acc1","acc2"].some(s=>items[s]?.cards?.includes(4144)))||
+      (!draft.cards[4144]&&!["acc1","acc2"].some(s=>items[s]?.cards?.includes(4144))&&!nativeOwnerSupply(ctx))||
       ["acc1","acc2"].some(s=>items[s]?.locked&&items[s]?.cards?.includes(4144))){
       if(meta)meta.note="缺少必備俄塞里斯卡片或飾品已鎖定，保留原配裝";return false;
     }
@@ -4725,7 +4728,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       effective[slot]=item.cards.map((prior,i)=>plan[slot]?.[i]||(!plan[slot]||prior!==4144?prior:null));
       if(plan[slot]?.some((id,i)=>id&&i>=item.cards.length)){if(meta)meta.note="卡槽不足，保留原配裝";return false}
     }
-    try{verifyCardStock(ctx,draft,effective,{},{cards:effective})}
+    try{verifyCardStock(ctx,draft,effective,{},{cards:effective},delivered)}
     catch(error){if(meta)meta.note=error.message;return false}
   }
   for(const [slot,item] of Object.entries(items)){
@@ -4742,7 +4745,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   }
   for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
-      if(id!==4144&&id!==4386&&!spec.verifiedGear&&allowCards&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===expectedCardCompound(ctx,slot,item)){
+      if((nativeOwnerSupply(ctx)||id!==4144&&id!==4386&&!spec.verifiedGear&&allowCards)&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===expectedCardCompound(ctx,slot,item)){
         draft.cards[id]=1;delivered.set(id,(delivered.get(id)||0)+1);
       }
       if(!id || i>=item.cards.length || item.cards[i]===id || !(draft.cards[id]>0))continue;
@@ -5182,7 +5185,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   let alreadyJewels = 0;
   let noRecipe=false;
   const openSockets = [];
-  const {account,take,materialShortage} = jewelSupply(spec.verifiedGear?{...ctx,loadoutJeweler:null}:ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
+  const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
   const restoreUnfilled=rememberJewels(ctx,target);
 
@@ -5202,7 +5205,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
 
   const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);
   if(spec.verifiedGear){
-    verifyCardStock(ctx,target,planned,previous,spec);
+    verifyCardStock(ctx,target,planned,previous,spec,deliveredCards);
     if(history?.n&&Object.entries(spec.verifiedGear).every(([slot])=>previous[slot]===target.equipped[slot]&&
         String(planned[slot])===String(target.inventory.find(it=>it.uid===previous[slot])?.cards))){
       spec.gemTrial=reviewGemPlan(ctx,target,mode,spec,history,stashJewels);
@@ -5260,7 +5263,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
         const cardDef = ctx.cardsRegistry[cid];
         if (!cardDef || cardDef.compound !== expectedCompound) continue;
         if ((target.cards[cid] ?? 0) <= 0) {
-          if (cid!==4144&&cid!==4386&&!spec.verifiedGear&&ctx.isOwner && readPref("flowSupply",true)) {
+          if (nativeOwnerSupply(ctx)||cid!==4144&&cid!==4386&&!spec.verifiedGear&&ctx.isOwner && readPref("flowSupply",true)) {
             target.cards[cid] = (target.cards[cid] ?? 0) + 1;
             deliveredCards.set(cid, (deliveredCards.get(cid) ?? 0) + 1);
           } else {
