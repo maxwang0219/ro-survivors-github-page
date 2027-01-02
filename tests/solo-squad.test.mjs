@@ -641,3 +641,43 @@ test("round elapsed omits hours, while total training time retains them",async()
   const report={round:2,plan:{rounds:20},report:{rounds:1,time:123000},timing:{total:123000,count:1,current:0}};
   assert.match(trainingSummary(report),/平均 02:03/);
 });
+
+import {withProfile,profileChanges,checkProfile} from "../ro-survivors-frontend-2026-12-02/cloud-profile.js";
+// A native adaptive team change adds a device-local scheduling marker. The
+// portable team must still sync in the existing strict cloud schema.
+test("native adaptive squad syncs without recovery and preserves local marker only for matching team",()=>{
+  const key="ro.custom.tools.v1.squad.A",save={data:{"ro-survivors.characters.v1":[{id:"A"}]}};
+  const storage=v=>({getItem:k=>k===key?JSON.stringify(v):null});
+  const cfg=planTeam(teamConfig(),teamCreator,"raid",teamOptions([...badBatch,...goodBatch])).config;
+  assert.equal(cfg.playerCheckBeforeNextTeam,true);
+  const raw=JSON.stringify(cfg),recovery=[];
+  const packed=withProfile(save,storage(cfg),recovery);
+  assert.deepEqual(recovery,[]);
+  const wire=packed.customV1[0][2];
+  const {playerCheckBeforeNextTeam,...portable}=cfg;
+  assert.deepEqual(wire,portable);assert.equal(JSON.stringify(cfg),raw);
+  assert.deepEqual(JSON.parse(profileChanges(packed,storage(cfg))[0][1]),cfg);
+  assert.deepEqual(JSON.parse(profileChanges(packed,{getItem:()=>null})[0][1]),portable);
+  const changed={...portable,reviewed:(portable.reviewed||0)+1};
+  assert.deepEqual(JSON.parse(profileChanges(withProfile(save,storage(changed)),storage(cfg))[0][1]),changed);
+  for(const invalid of [{...cfg,playerCheckBeforeNextTeam:"true"},{...cfg,unknown:1},{...cfg,members:[]}]){
+    const rejected=[];assert.equal(withProfile(save,storage(invalid),rejected).customV1,undefined);assert.equal(rejected.length,1);
+  }
+  assert.throws(()=>checkProfile({...save,customV1:[["squad","A",cfg]]}));
+});
+
+test("all 17 jobs and three flows keep 1–5 person configurations portable after local learning",()=>{
+ const key="ro.custom.tools.v1.squad.A",save={data:{"ro-survivors.characters.v1":[{id:"A"}]}},empty={getItem:()=>null};
+ let cases=0;
+ for(const job of LOADOUT_JOBS)for(const mode of Object.keys(job.modes))for(let count=1;count<=5;count++)for(const strategy of ["auto","speed","safe","balance","raid"]){
+   const result=planTeam({enabled:count>1,count,strategy,members:[]},job,mode,{stage:mode==="boss"?"local-mvp:maya":mode==="raid"?"abbey_03":"ice",difficulty:"普通",raid:mode==="raid"}).config;
+   const local={...result,playerCheckBeforeNextTeam:true};
+   const storage={getItem:k=>k===key?JSON.stringify(local):null},recovery=[];
+   const packed=withProfile(save,storage,recovery);
+   assert.deepEqual(recovery,[],`${job.id}/${mode}/${count}/${strategy}`);
+   assert.deepEqual(JSON.parse(profileChanges(packed,empty)[0][1]),result);
+   assert.deepEqual(JSON.parse(profileChanges(packed,storage)[0][1]),local);
+   cases++;
+ }
+ assert.equal(cases,1275);
+});
