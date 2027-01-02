@@ -173,3 +173,13 @@ test("whole candidate kit returns eligible spare sockets before dispatch or craf
  f.request.slots=[{slot:"weapon",id:10,affix:"ordinary",uid:"left",cards:[2,5],gems:["r.y.4","g.str.4"]},{slot:"shield",id:10,affix:"ordinary",uid:"right",cards:[1,5],gems:["r.x.4","g.str.4"]}];
  const before=structuredClone(f.state),r=prepareLeijiCandidate(f.state,f.request,f.adapter);assert(r.ok,r.reason);assert.equal(r.report.gear,0);assert.equal(r.report.cards,0);assert.equal(r.report.crafts,0);assert.equal(r.costs.dust,0);assert.equal(r.costs.kafra,0);assert.deepEqual(r.draft.account.inventory[0],worn);assert.deepEqual(r.draft.account.inventory[3],protectedGear);assert.deepEqual(r.draft.account.inventory[1].cards,[2,5]);assert.deepEqual(r.draft.account.inventory[1].jewels,["r.y.4","g.str.4"]);assert.deepEqual(r.draft.account.inventory[2].cards,[1,5]);assert.deepEqual(r.draft.account.inventory[2].jewels,["r.x.4","g.str.4"]);assert.deepEqual(f.state,before);
 });
+
+test("native flow trials can vary deity without changing focus or the full selected skill list",async()=>{
+  const {native,flow}=fixture(),kit={...plan,skills:["a","b","buff"],slots5:["A","B","Buff"]};
+  native.candidates=function*(){yield {...row,focus:"a",deity:"b",skills:kit.skills.slice(),stats:{...hero.stats},talents:{...hero.talents},completeOwnedKit:true}};
+  const diagnosis={status:"ready",metrics:{failures:0,deaths:0,revives:0,shield:0},issues:["stable-optimize"]};
+  const res=await flow.pick(hero,account,kit,{snapshot:inspect(hero,kit),inspect,valid:()=>true,diagnosis});
+  assert.ok(res.candidate);assert.equal(res.candidate.draft.plan.focus,"a");assert.equal(res.candidate.draft.plan.deity,"b");assert.deepEqual(res.candidate.draft.plan.skills,kit.skills);
+  const inverse=flow.restore(res.candidate.draft.hero,res.candidate.draft.account,res.candidate.draft.plan,res.candidate.restoreRef,{snapshot:res.candidate.snapshot,inspect});
+  assert.equal(inverse.draft.plan.deity,"a");
+});
