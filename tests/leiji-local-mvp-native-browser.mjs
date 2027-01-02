@@ -76,7 +76,7 @@ try{
   if(process.env.MVP_PANEL_TEST==="1"){
     assert.equal(initial.panel,true);const panel=page.locator("#leiji-plan");
     await panel.getByRole("button",{name:"MVP 打王",exact:true}).click();
-    const stage=panel.locator("section select").first();
+    const stage=panel.locator("[data-stage-groups] + label select");
     assert.deepEqual(await stage.locator("option").evaluateAll(options=>options.map(x=>x.value)),["local-mvp:maya","local-mvp:phreeoni"]);
     const speeds=panel.locator("label").filter({hasText:"MVP 戰鬥倍速"}).locator("select");
     assert.deepEqual(await speeds.locator("option").evaluateAll(options=>options.map(x=>x.value)),["2","3","5"]);
