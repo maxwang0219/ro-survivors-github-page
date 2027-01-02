@@ -11,7 +11,7 @@ const origin="http://localhost/";
 const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8");
 const hook=`
 window.__npcApplyRegression={
- async setup({job,mode,stage,level}){
+ async setup({job,mode,stage,level,missing=false}){
    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
    localStorage.removeItem("ro.device.ai-learning.v1");const id="npc-apply-"+job;
    const row=globalThis.RO_VERIFIED_LOADOUTS[job+"/"+mode+(mode==="raid"?"/"+stage:"")],j=LOADOUT_JOBS.find(x=>x.id===job);
@@ -19,7 +19,8 @@ window.__npcApplyRegression={
    const hero={...OI(j.baseJob),id,name:"NPC Regression",slot:0,job:j.baseJob,look:{gender:j.id==="gypsy"?"f":"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level,jobLevel:100,spec:row.spec??0,secondarySpec:row.secondarySpec??1,talents:{...row.talents},stats:{str:1,agi:1,vit:1,int:1,dex:1,luk:1},inventory:[],equipped:{},cards:{},starterGiven:true};
    hero.advancedJob=glastAdvancement(hero)?.id??job;
    for(const [slot,g] of Object.entries(row.gear)){
-     const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,ilvl:72,refine:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};hero.inventory.push(i);hero.equipped[slot]=i.uid;
+     const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,ilvl:72,refine:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};if(missing&&["shield","acc1","acc2"].includes(slot))i.jewels=i.jewels.map(()=>"g.vit.4");
+     hero.inventory.push(i);hero.equipped[slot]=i.uid;
    }
    Yo({inventory:hero.inventory,cards:Object.fromEntries(Object.keys(Zt).map(id=>[id,100])),kafra:100000000,dust:1000000,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
    writePref("squad."+id,{enabled:false,count:1,stance:false,strategy:"safe",members:[]});
@@ -28,16 +29,17 @@ window.__npcApplyRegression={
    const plan={stage,rounds:20,skills:row.skills.slice(),focus:row.focus,deity:row.deity,focusCap:30,strategy:mode==="boss"?"boss":"crowd",distance:"auto",targets:[],viewMode:4,autoRevive:false,raidChoice:{raid:3,pace:1}};
    localStorage.setItem("leiji.plan.v1."+id,JSON.stringify(plan));
    await os(id);Es.ticker.start();if(ce?.world3d?.whenReady)await ce.world3d.whenReady();
-   $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();this.id=id;return {job,mode,stage,focus:row.focus,deity:row.deity,skills:row.skills,level,owner:$wQ0Z(),npc:ce?.npcs?.map(n=>n.id)};
+   $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();this.id=id;return {job,mode,stage,focus:row.focus,deity:row.deity,skills:row.skills,level,owner:$wQ0Z(),dust:Pt().dust,kafra:Pt().kafra,gems:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,g.jewels.slice()])),npc:ce?.npcs?.map(n=>n.id)};
  },
  launch(){if(document.querySelector(".lm-dialog[open]"))return true;const n=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!n)return false;n.onTalk();return !!document.querySelector(".lm-dialog[open]")},
- async check(){await outfitStorage.flush();const h=st(this.id),a=Pt(),plan=JSON.parse(ds.getItem("leiji.plan.v1."+this.id)||"null");return {equipped:h?.equipped,skills:plan?.skills,focus:plan?.focus,deity:plan?.deity,auth:leijiAuthority.snapshot().mode,unique:new Set(a.inventory.map(i=>i.uid)).size===a.inventory.length}}
+ async check(){await outfitStorage.flush();const h=st(this.id),a=Pt(),plan=JSON.parse(ds.getItem("leiji.plan.v1."+this.id)||"null");return {equipped:h?.equipped,skills:plan?.skills,focus:plan?.focus,deity:plan?.deity,auth:leijiAuthority.snapshot().mode,unique:new Set(a.inventory.map(i=>i.uid)).size===a.inventory.length,dust:a.dust,kafra:a.kafra,jewels:a.jewels,mounted:Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)?.jewels]))}}
 };
 `;
 let browser;
 try{
  browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:["--enable-unsafe-swiftshader"]});
- for(const fixture of [{job:"sniper",mode:"clear",stage:"prontera",level:80},{job:"creator",mode:"raid",stage:"abbey_03",level:97},{job:"lord_knight",mode:"boss",stage:"prontera",level:97}]){
+ const cases=[{job:"sniper",mode:"clear",stage:"prontera",level:80},{job:"creator",mode:"raid",stage:"abbey_03",level:97},{job:"lord_knight",mode:"boss",stage:"prontera",level:97},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true},{job:"creator",mode:"clear",stage:"prontera",level:97,missing:true},{job:"lord_knight",mode:"boss",stage:"prontera",level:97,missing:true}];
+ for(const fixture of process.env.NPC_EXPECT_OLD_FAILURE==="1"?[cases[3]]:cases){
  const ctx=await browser.newContext({locale:"zh-TW",viewport:{width:1000,height:750},serviceWorkers:"block"});const page=await ctx.newPage(),errors=[];
  page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
  await ctx.route("**/*",async r=>{
@@ -61,9 +63,15 @@ try{
  await btn.click();
  await page.locator("#lm-status.show").waitFor({timeout:30000});
  const status=await page.locator("#lm-status").innerText();console.log("NPC RESULT",fixture,status);
+ if(process.env.NPC_EXPECT_OLD_FAILURE==="1"){
+   assert.equal(await page.locator("#lm-status.err").count(),1,status);assert.match(status,/盾牌寶石.*飾品1寶石.*飾品2寶石/);
+   const after=await page.evaluate(()=>window.__npcApplyRegression.check());assert.equal(after.dust,expected.dust);assert.equal(after.kafra,expected.kafra);
+   console.log("REPRODUCED missing named gem slots with no committed mutation");await ctx.close();continue;
+ }
  assert.equal(await page.locator("#lm-status.err").count(),0,status);
  assert.match(status,/已為.*套用/);
  const result=await page.evaluate(()=>window.__npcApplyRegression.check());
+ if(fixture.missing){for(const slot of ["shield","acc1","acc2"])if(expected.gems[slot])assert.deepEqual(result.mounted[slot],expected.gems[slot],slot);assert.ok(result.dust<expected.dust);assert.ok(result.kafra<expected.kafra);assert.equal(result.jewels["g.vit.4"],(expected.gems.shield?6:4));console.log("GEM SUPPLY",fixture,result.dust,expected.dust,result.jewels["g.vit.4"])}
  assert(result.equipped?.weapon);assert.equal(result.auth,"manual");assert.equal(result.unique,true);assert.equal(result.focus,expected.focus);assert.equal(result.deity,expected.deity);assert(result.skills.includes(expected.focus));
  assert.deepEqual(errors,[]);await ctx.close();
  console.log("PASS native NPC default apply",fixture.job,fixture.mode);
