@@ -33,7 +33,7 @@ export function resumeSkills(session,rec){
   // prove a stage scope. New global updates explicitly carry null.
   const raidStage=Object.hasOwn(update??{},"raidStage")?update.raidStage:
     rec?.mode==="raid"&&rec.manualPick?rec.raidStage:null;
-  const matches=stage=>apply&&(!raidStage||stage===raidStage);
+  const matches=stage=>apply&&(!raidStage||stage===raidStage)&&(!String(stage).startsWith("local-mvp:")||rec?.mode==="boss");
   const merge=(p,stage)=>normalizeSkills(matches(stage)?{...p,skills:update.skills.slice(),focus:update.focus,
     deity:update.deity,strategy:update.strategy}:p);
   const next=merge(plan,plan.stage);
@@ -1680,7 +1680,7 @@ function syncPause(){
   }
   v.disabled=paused&&!n.guard;
   if(n.viewMode===2)miniStatus.textContent=(speed?.difficultyLabel?"難度 "+speed.difficultyLabel+" · ":"")+"極簡模式　·　"+(paused?"已暫停":"自動練功中");
-  if(speedBar)for(const button of speedBar.children)button.disabled=n.guard||paused;
+  if(speedBar)for(const button of speedBar.children)button.disabled=n.guard||paused||speed.fixedSpeed===true&&Number(button.value)!==speed.get();
 }
 pause.onclick=()=>{
   if(n.guard||C||S||t._m7Q!==e||e.timer||t.coop||![2,4].includes(n.viewMode))return;
@@ -1707,12 +1707,13 @@ function syncSpeed(){
 }
 if(speedBar){
   speedBar.setAttribute("role","group");
-  speedBar.setAttribute("aria-label","戰鬥速度");
+  speedBar.setAttribute("aria-label",speed.fixedSpeed?"MVP 本場固定戰鬥速度":"戰鬥速度");
+  if(speed.fixedSpeed)speedBar.style.gridTemplateColumns="repeat(3,minmax(0,1fr))";
   for(const pace of speed.values){
     const button=h(speedBar,"button","×"+pace);
     button.type="button";button.value=String(pace);
     button.onclick=()=>{
-      if(S||C||n.guard||(n.viewMode!==2&&n.viewMode!==4)||t._m7Q!==e||t.state!=="playing"||pace===speed.get())return;
+      if(speed.fixedSpeed||S||C||n.guard||(n.viewMode!==2&&n.viewMode!==4)||t._m7Q!==e||t.state!=="playing"||pace===speed.get())return;
       speed.set(pace);syncSpeed();
     };
   }
