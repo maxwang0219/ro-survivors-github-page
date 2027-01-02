@@ -2092,7 +2092,7 @@ export function reviewCardPlan(ctx,hero,job,mode,spec,plan,history,rows=reviewRu
   if(pick)plan[pick.slot]=pick.cards;
 }
 function planCards(ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly=false){
-  const planned=planCardsAdaptive(spec.verifiedGear?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
+  const planned=planCardsAdaptive(spec.verifiedGear&&!nativeOwnerSupply(ctx)?{...ctx,isOwner:false}:ctx,target,job,mode,spec,desired,jewels,previous,history,accessoriesOnly);
   // The verified preset and adaptive armor pass already reserve the first ward socket.
   const result={...copyClearRaidAccessories(job,mode,planned)};
   if(!accessoriesOnly&&!ctx.deferCardReview)reviewCardPlan(ctx,target,job.id,mode,spec,result,history);
@@ -2160,7 +2160,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
         !current[slot].some((cid,i)=>cid&&(!spec.verifiedGear||cid!==proof.gear[slot].cards[i])&&scan.changes.has(cid)&&!measurable(ctx.cardsRegistry[cid])))){
     const need=new Map();
     for(const item of Object.values(proof.gear))for(const id of item.cards)need.set(id,(need.get(id)||0)+1);
-    if([...need].every(([id,n])=>(free[id]||0)>=n))return Object.fromEntries(Object.entries(proof.gear).map(([slot,it])=>[slot,it.cards.slice()]));
+    if(nativeOwnerSupply(ctx)||[...need].every(([id,n])=>(free[id]||0)>=n))return Object.fromEntries(Object.entries(proof.gear).map(([slot,it])=>[slot,it.cards.slice()]));
   }
   for(const [slot,row] of Object.entries(cards))for(const [i,id] of row.entries()){
     const worn=current[slot][i];
