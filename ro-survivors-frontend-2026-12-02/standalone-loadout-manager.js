@@ -1770,7 +1770,7 @@ export function limitRecommendedCards(ctx,target,plan,spec,mode,previous={}){
       if(id!==limited)continue;
       if(!seen&&!(limited===4626&&mode==="boss")){seen=true;continue;}
       const picks=limited===4386?[4299,4419,4054,4216]:mode==="boss"?[4140,4137,4305,4126,4147]:[4137,spec.cards?.[slot]?.[i],4305,4147,4126,4140];
-      const replacement=picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound&&stock[x]>0);
+      const replacement=picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound&&stock[x]>0)|| (nativeOwnerSupply(ctx)?picks.find(x=>x&&x!==limited&&ctx.cardsRegistry?.[x]?.compound===compound):null);
       if(!replacement){ // Preserve current gear when there is no legal stock; never empty a socket to enforce a preference.
         return false;
       }
@@ -4546,7 +4546,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   if(meta)Object.assign(meta,{history,spec,job:job.name,difficulty:difficulty+" · "+count+"人",note:scoringProfile(mode,activeParty(hero,mode,ctx),history).label});
   const adapt=history?.n>=3;
   const katar=job.id==="assassin_cross"&&ctx.stats?.(hero)?.critChanceScale===2;
-  const craft=!spec.verifiedGear&&!!ctx.legendaryOnly && readPref("autoLegendary",true);
+  const craft=(!spec.verifiedGear||nativeOwnerSupply(ctx))&&!!ctx.legendaryOnly && readPref("autoLegendary",true);
   const stalkerBoss=job.id==="stalker"&&mode==="boss";
   const profile=scoringProfile(mode,activeParty(hero,mode,ctx),history);
   const compareCrit=mode!=="boss"||katar||stalkerBoss||venomSpec(spec)||[...spec.cards.acc1,...spec.cards.acc2].some(id=>waveCards.includes(id));
@@ -4558,10 +4558,10 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   if(!reviewedFlows.has(job.id+"/"+mode)&&!skillPolicyFor(job.id,mode) && !rescoreGems && !compareCrit && !craft && !ctx.makeOwnerItem && !(ctx.gearRules&&ctx.equipItem) && mode!=="boss" && !headRules.some(r=>r.mode===mode&&r.jobs.includes(job.id)))return false;
   const rolls=new Map();
   const missing=new Map();
-  const {account,take}=jewelSupply({...ctx,isOwner:craft},hero,ctx.readAccount(),rolls,missing);
+  const draft={...hero,equipped:{...hero.equipped},cards:{...hero.cards},inventory:hero.inventory.slice()};
+  const {account,take}=jewelSupply({...ctx,isOwner:craft},draft,ctx.readAccount(),rolls,missing);
   const stock=account.jewels;
   let changed=false;
-  const draft={...hero,equipped:{...hero.equipped},cards:{...hero.cards},inventory:hero.inventory.slice()};
   const reserve=syncFlowBag(ctx,draft,account,spec);
   const delivered=new Map(),added=reserve?.added??supplyGear(ctx,draft,spec,account);
   changed=swapTrainingAffixes(ctx,draft,base,spec)||added.length>0||!!reserve?.changed;
@@ -4618,7 +4618,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
     }
   }
   const allowCards=spec.verifiedGear?adapt:!!ctx.isOwner&&!!ctx.makeOwnerItem&&readPref("flowSupply",true);
-  const plan=rescoreGems||compareCrit?{...planCards({...ctx,deferCardReview:true,flowStage:stage,isOwner:allowCards&&!spec.verifiedGear},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
+  const plan=rescoreGems||compareCrit?{...planCards({...ctx,deferCardReview:true,flowStage:stage,isOwner:allowCards&&(!spec.verifiedGear||nativeOwnerSupply(ctx))},draft,job,mode,spec,s=>desired[s]||[],stock,{},history,(stalkerBoss||venomSpec(spec))&&!rescoreGems)}:allowCards?Object.fromEntries(Object.entries(items).map(([slot,item])=>[slot,base.cards[slot]?.map((id,i)=>item.cards[i]||id)])):{};
   if(manualRaid&&gunnerPair(job.id,mode,spec)&&items.shoes)plan.shoes=items.shoes.cards.slice();
   // Before three samples, leave all unrelated hand-picked cards alone.
   if(!adapt&&(compareCrit||compareFlow))for(const slot of Object.keys(plan)){
@@ -4664,10 +4664,10 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       return false;
     }
     const next=plan.armor||worn;
-    if(!worn.includes(4386)&&!(draft.cards[4386]>0)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
+    if(!worn.includes(4386)&&!(draft.cards[4386]>0)&&!nativeOwnerSupply(ctx)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
     if(!allowCards&&worn.includes(4386))plan.armor=worn[0]===4386?worn.slice():[4386,worn[0]];
     else {
-      if(!allowCards&&!(draft.cards[4386]>0)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
+      if(!allowCards&&!(draft.cards[4386]>0)&&!nativeOwnerSupply(ctx)){if(meta)meta.note="缺少必備迪塔勒泰晤勒斯卡片，保留原配裝";return false}
       plan.armor=allowCards?raidArmor(next).slice(0,worn.length):[4386,...worn.slice(1)];
     }
   }
@@ -4677,7 +4677,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   const requiredAccessorySlots=new Set();
   if(requireOsiris(ctx)&&!hasFixedOsiris(draft)){
     if(!items.acc1?.cards?.length||items.acc1.locked||
-      (!draft.cards[4144]&&!["acc1","acc2"].some(s=>items[s]?.cards?.includes(4144)))||
+      (!draft.cards[4144]&&!["acc1","acc2"].some(s=>items[s]?.cards?.includes(4144))&&!nativeOwnerSupply(ctx))||
       ["acc1","acc2"].some(s=>items[s]?.locked&&items[s]?.cards?.includes(4144))){
       if(meta)meta.note="缺少必備俄塞里斯卡片或飾品已鎖定，保留原配裝";return false;
     }
@@ -4728,7 +4728,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
       effective[slot]=item.cards.map((prior,i)=>plan[slot]?.[i]||(!plan[slot]||prior!==4144?prior:null));
       if(plan[slot]?.some((id,i)=>id&&i>=item.cards.length)){if(meta)meta.note="卡槽不足，保留原配裝";return false}
     }
-    try{verifyCardStock(ctx,draft,effective,{},{cards:effective})}
+    try{verifyCardStock(ctx,draft,effective,{},{cards:effective},delivered)}
     catch(error){if(meta)meta.note=error.message;return false}
   }
   for(const [slot,item] of Object.entries(items)){
@@ -4745,7 +4745,7 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
   }
   for(const [slot,item] of Object.entries(items)){
     for(const [i,id] of (plan[slot]||[]).entries()){
-      if(id!==4144&&id!==4386&&!spec.verifiedGear&&allowCards&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===expectedCardCompound(ctx,slot,item)){
+      if((nativeOwnerSupply(ctx)||id!==4144&&id!==4386&&!spec.verifiedGear&&allowCards)&&id&&i<item.cards.length&&item.cards[i]!==id&&!(draft.cards[id]>0)&&ctx.cardsRegistry[id]?.compound===expectedCardCompound(ctx,slot,item)){
         draft.cards[id]=1;delivered.set(id,(delivered.get(id)||0)+1);
       }
       if(!id || i>=item.cards.length || item.cards[i]===id || !(draft.cards[id]>0))continue;
