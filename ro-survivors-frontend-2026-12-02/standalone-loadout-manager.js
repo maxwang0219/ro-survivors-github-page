@@ -7026,7 +7026,8 @@ export function fitSkillTree(ctx,c,p){
   return changed;
 }
 export function prepareSkillPlan(ctx,c,p,rec,manual){
-  const job=resolveLoadoutJobId(c),mode=rec?.jobId===job?rec.mode:ctx.mode;
+  const job=resolveLoadoutJobId(c),mode=rec?.jobId===job?rec.mode:ctx.mode,requestedDeity=p.deity;
+  const keepDeity=fallback=>p.skills?.includes(requestedDeity)&&ctx.flowSkills(c).get(requestedDeity)?.deity?requestedDeity:fallback;
   // Do not re-rank a complete, already legal measured tree using legacy skill lists.
   if(!manual&&rec?.jobId===job&&ctx.flowSkills&&ctx.talentsRegistry&&ctx.validateTalents&&ctx.talentSelection){
     const key=job+"/"+mode,stage=rec.raidStage||p.stage||"abyss_03";
@@ -7047,7 +7048,7 @@ export function prepareSkillPlan(ctx,c,p,rec,manual){
     const base=mode==="raid"?raidVariant(entry,job==="assassin_cross"&&raidHands(c)===1?1:0).modes.raid:entry.modes.clear;
     if(base){
       const next=compatibleWaveKit(ctx,c,job,mode,{...base,skill:p.focus||base.skill,skillIds:p.skills||base.skillIds},true);
-      Object.assign(p,{skills:next.skillIds,slots5:next.slots5,focus:next.skill,deity:next.deity});
+      Object.assign(p,{skills:next.skillIds,slots5:next.slots5,focus:next.skill,deity:next.deity});p.deity=keepDeity(p.deity);
     }
   }
   if(mode==="raid"&&rec?.jobId===job){
@@ -7055,13 +7056,13 @@ export function prepareSkillPlan(ctx,c,p,rec,manual){
     const allowed=raidFocusIds(job).filter(id=>job!=="assassin_cross"||id===(raidHands(c)===1?"venom_knife":"advanced_create_poison"));if(rec.manualPick&&rec.skill&&(rec.skill==="auto_counter"||dummyRanks[job+"/clear"]?.some(r=>r[0]===rec.skill)))allowed.push(rec.skill);
     const id=[p.focus,p.deity,...allowed].find(k=>allowed.includes(k)&&p.skills.includes(k)&&ctx.flowSkills(c).get(k)?.deity);
     if(!id)throw Error("請重新套用特殊副本推圖流，解鎖範圍技能「"+base.slots5[0].split("（")[0]+"」。");
-    p.focus=p.deity=id;
+    p.focus=id;p.deity=keepDeity(id);
   }
   if(mode==="boss"&&rec?.jobId===job){
     const ids=bossFocusIds(job);
-    if(!ids.includes(p.focus)||!p.skills.includes(p.focus)||!ctx.flowSkills(c).get(p.focus)?.deity)
+    if((!ids.includes(p.focus)&&!skillPower(ctx,p.focus))||!p.skills.includes(p.focus)||!ctx.flowSkills(c).get(p.focus)?.deity)
       throw Error("請重新套用極限打王 MVP 流或選擇有單王傷害紀錄的主攻。");
-    p.deity=p.focus;
+    p.deity=keepDeity(p.focus);
   }
   const clearKit=mode==="raid"&&rec?.manualPick&&rec.skill===p.focus&&dummyRanks[job+"/clear"]?.some(r=>r[0]===p.focus);
   const n=fitSkillTree(ctx,c,{...p,mode:clearKit?"clear":mode});
