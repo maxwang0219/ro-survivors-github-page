@@ -109,3 +109,16 @@ test("manual sync event is handled by the existing advisory RPC, not the main sa
  const handler=cloud.slice(cloud.indexOf("window.addEventListener(LEIJI_ADVICE_MANUAL_EVENT"),cloud.indexOf("watchCloudOwner(ok=>"));
  assert.match(handler,/runAdvice\(true\)/);assert.match(handler,/ownerVerified/);assert.doesNotMatch(handler,/ro_sync|uploadSave|applySave/);
 });
+
+test("verified advice tolerates up to five minutes of device clock skew without accepting stale or unconfirmed advice",()=>{
+ const wire="0000000000000000",now=Date.now();
+ for(const offset of [60_000,290_000]){
+   const s=storage();assert.equal(importLeijiRecommendations(account,[hero],[row(wire,now+offset)],s),true);
+   assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).matchedContext,true);
+ }
+ const s=storage();assert.equal(importLeijiRecommendations(account,[hero],[row(wire,now+600_000)],s),false);
+ assert.equal(importLeijiRecommendations(account,[hero],[{...row(wire,now+60_000),confirmed:{runs:5,wins:5,deaths:0,down:0,shield:0}}],s),false);
+ assert.equal(importLeijiRecommendations(account,[hero],[row(wire,now-8*864e5)],s),true);
+ assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).matchedContext,false);
+ assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).staleReason,"age");
+});
