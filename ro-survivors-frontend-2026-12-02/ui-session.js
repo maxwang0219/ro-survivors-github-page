@@ -325,6 +325,15 @@ export function localMvpPlannedSkill(game,hand){
     (!fresh(cards).length||early&&game.perksLeft.reroll>1&&!fresh(cards).some(c=>c.id===plan.deity))){
     const next=game.rerollDeck(cards);if(!next?.length||next===cards)break;cards=next;
   }
+  // Use only the actually available native Banish perk to avoid consuming a
+  // valuable skill slot on an unrelated offer. No custom drops or unlocks.
+  while(slots.length<plan.skills.length&&!fresh(cards).length&&game.perksLeft?.banish>0&&typeof game.banishCard==="function"){
+    const index=cards.findIndex(c=>c.isNew&&!inside(c.id));if(index<0)break;
+    const before=game.perksLeft.banish,replacement=game.banishCard(cards[index],cards);
+    if(replacement)cards[index]=replacement;else cards.splice(index,1);
+    if(!cards.length)cards.push({id:"potion",rank:0,isNew:false,rarity:0});
+    if(game.perksLeft.banish>=before)break;
+  }
   if(slots.length<plan.skills.length)for(const id of desired){const c=fresh(cards).find(x=>x.id===id);if(c)return c;}
   const cap=normalizeFocusCap(plan.focusCap),focus=cap>0&&LvOf(game,plan.focus)>=cap?null:plan.focus;
   const order=[...new Set([focus,...plan.skills.filter(id=>id!==plan.focus),plan.focus].filter(Boolean))];
