@@ -825,32 +825,33 @@ export function recordLocalMvpDamage(game,{bossKey,damage,source,member,parts}={
   return true;
 }
 function localMvpOutcome(game,t,won,plan){
+  const reject=reason=>{game.localMvpLearningStatus=reason;return null};
   const run=t.run,actualWon=run.over?.()==="defeated"&&run.ended==="defeated";
   // Timeout events may surface a native won flag before the local result is
   // normalized. Accept only a definite final local result and its agreed flag.
-  if(typeof won!=="boolean"||won!==actualWon||!actualWon&&!["dead","time"].includes(run.ended))return null;
+  if(typeof won!=="boolean"||won!==actualWon||!actualWon&&!["dead","time"].includes(run.ended))return reject("結果未確定");
   if(typeof game.player?.dead!=="boolean"||!actualWon&&run.ended==="dead"&&!game.player.dead||
-    !actualWon&&run.ended==="time"&&game.player.dead)return null;
+    !actualWon&&run.ended==="time"&&game.player.dead)return reject("死亡或逾時狀態不一致");
   const end=actualWon?run.victoryGameSeconds:game.time,time=end-t.start;
-  if(!Number.isFinite(time)||time<30||time>86400||t.bad||!(t.player>0))return null;
+  if(!Number.isFinite(time)||time<30||time>86400||t.bad||!(t.player>0))return reject("戰鬥時間或個人王傷不足");
   const deity=game.runItems?.skillDeity?.();
   if(!Array.isArray(game.slots)||game.slots.length!==plan.skills.length||
     new Set(game.slots).size!==game.slots.length||!plan.skills.every(id=>game.slots.includes(id))||
-    deity?.item!==plan.deity||!Array.isArray(deity.vals)||!deity.vals.length)return null;
+    deity?.item!==plan.deity||!Array.isArray(deity.vals)||!deity.vals.length)return reject("實際技能／神祇未達所選配置");
   const max=game.perksMax?.revive,left=game.perksLeft?.revive;
   if(!Number.isSafeInteger(game.revivesUsed)||game.revivesUsed<0||
     max!=null&&(!Number.isSafeInteger(max)||max<0)||left!=null&&(!Number.isSafeInteger(left)||left<0)||
-    (max==null)!==(left==null)||max!=null&&left>max)return null;
+    (max==null)!==(left==null)||max!=null&&left>max)return reject("復活或隊友遙測不完整");
   const revives=game.revivesUsed+(max??0)-(left??0),deaths=Math.max(revives+Number(game.player.dead),game.deaths??game.deathCount??0);
   const allyDown=rangeAllyDown(game),sum=[...t.parts.values()].reduce((a,b)=>a+b,0);
   if(!Number.isSafeInteger(revives)||!Number.isSafeInteger(deaths)||revives<0||deaths<0||allyDown===null||
-    Math.abs(sum-t.player)>Math.max(.001,t.player*1e-9))return null;
+    Math.abs(sum-t.player)>Math.max(.001,t.player*1e-9))return reject("傷害或生存遙測不完整");
   const sorted=[...t.parts].sort((a,b)=>b[1]-a[1]);
   const r={at:Date.now(),win:Number(actualWon),time:Math.round(time),dps:Math.round(t.player/time),kills:Number(actualWon),
     deaths,revives,shield:0,allyDown,top:sorted.slice(0,4).map(([id,n])=>[id,Math.floor(n/t.player*100)]),
     bossDamage:t.player,squadDamage:t.team,unattributed:t.parts.get("unattributed")||0,bossKey:t.bossKey,localMvp:true,evidenceRun:t.runToken,
     ...(t.token?{trial:t.token}:{})};
-  return validLocalMvpSample(r,t.bossKey)?r:null;
+  if(!validLocalMvpSample(r,t.bossKey))return reject("原生王戰樣本格式不合格");game.localMvpLearningStatus="本場王戰有效證據";return r;
 }
 function validLocalMvpSample(r,bossKey){
   return validGemSample(r)&&r.localMvp===true&&r.bossKey===bossKey&&hash16(r.evidenceRun)&&Number.isFinite(r.bossDamage)&&r.bossDamage>0&&
@@ -871,6 +872,7 @@ export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environme
     localMvpGemContext({bossKey:t.bossKey,balance:t.run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset})===t.context&&
     exactGemBuild(hero,t.focus,t.deity)===t.build;
   const sample=current?localMvpOutcome(game,t,won,plan):null;
+  if(!current)game.localMvpLearningStatus="結算機體／隊伍／技能條件已變更";
   if(sample&&deferDone===true)Object.assign(sample,nativeTrialScope(t.autoBegun,autonomousTrial));
   if(!sample){g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null}
   delete g.invalid;g.samples.push(sample);g.samples=memoryBlocks(g.samples);
