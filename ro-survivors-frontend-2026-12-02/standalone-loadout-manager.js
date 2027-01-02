@@ -1,3 +1,4 @@
+import {skillNameWithAttribute,skillAttributeDetail} from "./standalone-skill-attributes.js";
 const attackPathMode=mode=>mode==="clear"||mode==="raid";
 const rightPathCache=new WeakMap();
 function rightPathPairs(reg){
@@ -6409,7 +6410,7 @@ export function openLoadoutManager(ctx) {
     if(!row)return "";
     let plan;try{plan=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
     const current=row.matchedContext&&sameSkills(plan,row)&&exactGemBuild(target,row.focus,row.deity)===row.build;
-    const names=id=>ctx.skillName?.(id)||SKILL_ZH[id]||id;
+    const names=id=>skillNameWithAttribute(id,ctx.skillName?.(id)||SKILL_ZH[id]||id);
     return '<div class="lm-meta" style="border:1px solid #4ade80;border-radius:8px;padding:8px"><b style="color:#86efac">'+(row.matchedContext?"雷基實戰優先推薦":row.staleReason==="ruleset"?"雷基歷史驗證（上游版本已更新，需重新驗證）":row.staleReason==="age"?"雷基歷史驗證（已超過七天，需重新驗證）":row.staleReason==="level"?"雷基歷史驗證（等級已變更：原 Lv"+row.level+" / Job "+row.jobLevel+"，需重新驗證）":"雷基歷史驗證（不同或未確認難度／隊伍）")+' · '+esc(ctx.stageCatalog?.[row.stage]?.name||row.stage)+'</b><div>'+
       (current?'目前已穿戴此驗證配置':row.replayAllowed?'可嘗試還原已擁有的原裝備及卡片／寶石；不會自動覆蓋':'保留目前設定；可手動套用原始預設並交雷基重新驗證')+
       '</div><div>專注 '+esc(names(row.focus))+' · 神祈 '+esc(names(row.deity))+' · '+row.confirmed.runs+' 場確認，'+row.confirmed.wins+' 場通關，死亡 '+row.confirmed.deaths+'</div>'+
@@ -6733,14 +6734,15 @@ export function openLoadoutManager(ctx) {
             ${verified?recommendationPanel(verified,target):""}
             ${verified?'<div class="lm-meta"><b>原始預設（手動備用）</b></div>':""}
             ${fixed ? '<div class="lm-meta"><b>指定武器</b>　'+esc(fixed.name)+'（#'+fixed.id+'）</div>' : ""}
-            <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(focusName)}</span></div>
-            <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(deityName)}</span></div>
+            <div class="lm-meta"><b>🎯 專注技能：</b><span style="color:#ffd86b;font-weight:700">${esc(skillNameWithAttribute(m.skill,focusName))}</span></div>
+            <div class="lm-meta"><b>✨ 推薦神祈：</b><span style="color:#7dd3fc;font-weight:700">${esc(skillNameWithAttribute(deityId,deityName))}</span></div>
             <details class="lm-recommendation">
               <summary>技能與配裝詳情</summary>
               ${selectedRow?'<div class="lm-meta"><b>完整方案 · Lv99</b> '+esc(Object.entries(selectedRow.attributes).map(([k,n])=>k.toUpperCase()+" "+n).join(" / "))+
                 Object.values(selectedRow.gear).map(g=>'<p>'+esc(g.name+" #"+g.id+" · "+(selectedRow.skillNames?.[g.affix]||ctx.skillName?.(g.affix)||g.affix)+" +20% · "+g.cardNames.join("、")+" · "+g.jewels.map(k=>ctx.parseJewel?.(k)?.name||k).join("、"))+'</p>').join("")+
                 '<details><summary>完整天賦配點</summary>'+esc(Object.entries(selectedRow.talents).map(([id,n])=>(selectedRow.talentNames?.[id]||id)+" "+n).join("、"))+'</details></div>':""}
-            <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).map((label,i) => { const name = ctx.skillRegistry?.[m.skillIds[i]]?.name; return name && !label.startsWith(name) ? name + "〔攻略：" + label + "〕" : label; }).join("、"))}</div>
+            <div class="lm-meta"><b>⚔️ 主要技能：</b>${esc((m.slots5 || []).map((label,i) => { const name = ctx.skillRegistry?.[m.skillIds[i]]?.name; return skillNameWithAttribute(m.skillIds[i],name && !label.startsWith(name) ? name + "〔攻略：" + label + "〕" : label); }).join("、"))}</div>
+            <small>${esc(skillAttributeDetail(m.skill))}</small>
             <div class="lm-meta"><b>推薦卡片：</b>${esc(cardNames)}…</div>
 
               <p><b>流派用途：</b>${esc(raidInfo || m.spec || m.label)}。核心技能為 ${esc(focusName)}；主要屬性 ${esc((m.primaryStats||job.primaryStats||[]).map(x=>x.toUpperCase()).join("、")||"依角色")}${m.secondaryStats?.length?`，輔助屬性 ${esc(m.secondaryStats.map(x=>x.toUpperCase()).join("、"))}`:""}。</p>
@@ -7435,7 +7437,7 @@ function raidMenuHtml(ctx,key,m,name){
   const select=(attr,html)=>'<select '+attr+' style="width:100%;min-height:44px;font-size:16px;background:white;color:#132643">'+html+'</select>';
   const label=(m.bossKit?"極限打王 MVP":key.endsWith("/clear")?"通關推圖":"特殊副本")+"技能組 · 專注與 Lv20 神祈連動";
   const choices=measuredChoices(key,ctx.raidStage||ctx.flowStage);
-  const title=row=>row.focusName?esc(row.focusName):name(row.focus);
+  const title=row=>row.focusName?esc(skillNameWithAttribute(row.focus,row.focusName)):name(row.focus);
   const items=m.bossKit&&choices.length?[["",title(VERIFIED_LOADOUTS[key])+"（預設）"],...choices.map(x=>[x.value,title(x.row)+"（可選方案）"]),["custom","自訂五招"]]:m.bossKit?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+(m.alternatives[i]?name(m.alternatives[i]):"無其他單王傷害紀錄")]),["custom","自訂五招"]]:key.endsWith("/clear")?[...["","ai2","ai3"].map((v,i)=>[v,"AI "+["①","②","③"][i]+" · "+name(m.alternatives[i]||clear)+(m.alternatives[i]?"":key.startsWith("assassin_cross")?(i===1?" · 暗影步＋偽裝":" · 暗影步＋隱匿"):" · 支援優先")]),["custom","自訂五招"]]:[["","AI ① · "+name(m.alternatives[0])],...(choices.some(x=>x.value==="tiger")?[]:[["second","AI ② · "+name(other)+(sub?" ＋ "+name(sub):other===m.alternatives[0]?" · 支援與冷卻":"")]]),...(key==="assassin_cross/raid"?[]:choices.length?choices.map(x=>[x.value,(x.value==="clear-kit"?"沿用通關推圖 · ":"備選 · ")+title(x.row)+"（本關完整方案）"]):[["clear-kit","沿用通關五招 · "+name(clear)]]),["custom","自訂五招"]];
   if(key.startsWith("lord_knight/")){
     const alt=choices.find(x=>x.row.weaponPlan);
@@ -7729,7 +7731,7 @@ export function rankedFlow(ctx,c,job,mode,spec,actual=false){
 }
 
 function skillChoiceMenu(ctx,key,m){
-  const current=ctx.skillChoices?.[key],name=id=>esc(ctx.skillName?.(id)||SKILL_ZH[id]||id);
+  const current=ctx.skillChoices?.[key],name=id=>esc(skillNameWithAttribute(id,ctx.skillName?.(id)||SKILL_ZH[id]||id));
   if(m.raidMenu)return raidMenuHtml(ctx,key,m,name);
   const extra=m.extras.length?'<label class="lm-meta">替換副技能 · 保留主攻<select data-extra-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">沿用推薦</option>'+m.extras.map(id=>'<option value="'+esc(id)+'" '+(ctx.extraChoices?.[key]===id?'selected':'')+'>'+name(id)+'</option>').join("")+'</select></label>':"";
   return '<label class="lm-meta">主攻技能 · 連動專注、Lv20 神祈與天賦<select data-skill-choice="'+esc(key)+'" style="width:100%;font-size:16px;min-height:44px;color:#132643;background:white"><option value="">AI 推薦 · '+name(m.alternatives[0])+'</option>'+(key.endsWith("/clear")?'<option value="custom">自訂五招</option>':"")+m.alternatives.map(id=>'<option value="'+esc(id)+'" '+(id===current?'selected':'')+'>固定 · '+name(id)+'</option>').join("")+'</select></label><div class="lm-meta">'+esc(m.calibration.skillReason)+' · 一鍵套用後生效</div>'+extra;

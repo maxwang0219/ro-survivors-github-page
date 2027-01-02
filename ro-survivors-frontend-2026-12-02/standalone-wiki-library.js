@@ -1,3 +1,4 @@
+import {skillNameWithAttribute,skillAttributeDetail} from "./standalone-skill-attributes.js";
 import { cardGachaName, cardGachaRules } from "./standalone-card-gacha.js";
 import { advancedSkillsFor } from "./standalone-advanced-skills.js";
 import { extensions } from "./extensions/index.js";
@@ -720,9 +721,9 @@ export function createWikiLibrary(data) {
     const recipe = skill.recipe;
     const gems = recipe ? [recipe.dmg && t("紅寶石","Ruby", "Rubi","Rubí","ルビー"),...recipe.utils.map(data.utility)].filter(Boolean) : [];
     return `<div class="wk-skill${mastery?" wk-advanced":""}" data-sk="${id}" data-wk-key="${job.key}-${id}" data-wk-entry="${skill.name}">
-      <div class="wk-skill-head">${image(icon(skill.icon))}<div><b>${skill.name}</b><small>${info.join(" · ")}</small></div></div>
+      <div class="wk-skill-head">${image(icon(skill.icon))}<div><b>${skillNameWithAttribute(id,skill.name)}</b><small>${info.join(" · ")}</small></div></div>
       <div class="wk-tags">${skill.tags.map(tag=>`<span class="wk-tag">${tag}</span>`).join("")}</div>
-      <div class="wk-skill-desc">${description}</div>${skill.targets}
+      <div class="wk-skill-desc">${description}</div>${skillAttributeDetail(id)?'<small>'+skillAttributeDetail(id)+'</small>':""}${skill.targets}
       ${factors.has(id)?`<div class="wk-skill-tgt">${wikiLink("news",factorTitle+" · "+factors.get(id),"factor-"+id)}</div>`:""}
       ${talent ? `<div class="wk-skill-tgt">${wikiLink("talents",data.branch(job.id,talent.branch) + " · " +
         t(`第 ${talent.row+1} 層天賦`,`Talent row ${talent.row+1}`, `Linha de talento ${talent.row+1}`,`Fila de talentos ${talent.row+1}`,`天賦 ${talent.row+1}段目`),job.key+":"+(mastery?id+".mastery":talent.id))}${mastery ? " · "+data.mastery(id) : ""}</div>` : ""}

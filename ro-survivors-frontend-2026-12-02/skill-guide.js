@@ -1,3 +1,4 @@
+import {skillAttributeInfo,skillAttributeDetail} from "./standalone-skill-attributes.js";
 import { showDirectoryVersion } from "./equipment-guide.js";
 import { skillDamageFactor, poisonDamageFactor } from "./standalone-skill-damage.js";
 
@@ -173,7 +174,7 @@ function skillInfo(id,api){
   const shape={angle:c.cone?.angle||c.angle,line:lane?lane[1]/lane[0]:target==="pierce"?0.14:0,
     orbit:type==="orbit",ring:c.aim==="ring",scatter:!!c.area&&c.scatter!==false&&!api.groundHitRadius(id,value(c.area,max),c.tickRadius),wall:id==="fire_wall",random:id==="abracadabra",
     origin:s.self||c.radius&&type!=="projectile"||["signum_crucis","heal","vending","volcano","deluge","abracadabra","lullaby","lokis_veil","sanctuary","summon_flora","warmth_sun"].includes(id)};
-  return {id,shape,name:def.name,icon:api.icon(def.icon),mode:def.kind==="passive"?"被動":"主動",group,v214Badge:v214.badge,
+  return {id,shape,name:def.name,scaling:skillAttributeInfo(id),icon:api.icon(def.icon),mode:def.kind==="passive"?"被動":"主動",group,v214Badge:v214.badge,
     summary:desc[0],target:api.targets(id),max,desc,stats,details,size,first:first!==size?first:"",growth,simulation};
 }
 function talentInfo(node,api){
@@ -230,11 +231,13 @@ export function openSkillGuide(api){
     panel.replaceChildren();
     const head=el(panel,"div");icon(head,row);
     const title=el(head,"div");el(title,"strong",row.name);
+    if(row.scaling){const badge=el(title,"em",row.scaling.label);badge.className="sg-scale";}
     el(title,"small",row.mode+" · "+row.group+" · Lv."+row.max);
     if(job.awakenedNote)el(panel,"small",job.awakenedNote);
     const talent=row.group==="天賦";
     el(panel,"h3",talent?"滿級天賦效果":"技能效果");
     el(panel,"p",plain(row.summary));
+    if(row.scaling){el(panel,"h3","主要成長屬性");el(panel,"p",skillAttributeDetail(row.id));el(panel,"small","AGI 影響施放間隔、LUK 影響通用爆擊，VIT 影響生存；非此技能必然存在的直接傷害條件。");}
     positions(row);
     if(row.details&&!talent)el(panel,"p",plain(row.details));
     if(row.target)el(panel,"p",plain(row.target));
@@ -276,6 +279,7 @@ export function openSkillGuide(api){
       if(mode.value&&row.mode!==mode.value||kind.value&&row.group!==kind.value)continue;
       const b=el(list,"button");b.dataset.skill=row.id;icon(b,row);
       const text=el(b,"span",row.name);
+      if(row.scaling){const badge=el(text,"em",row.scaling.label);badge.className="sg-scale";badge.title=row.scaling.detail;}
       if(row.v214Badge){const tag=el(text,"em",row.v214Badge);tag.className="sg-v214";}
       el(text,"small",row.mode+" · "+row.group);el(text,"small",[...row.specs.values()].join("、"));
       b.onclick=()=>select(row,b);
