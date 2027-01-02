@@ -177,6 +177,11 @@ export function checkProfile(save){
 function localValue(type,raw){
   let v;
   try{v=type==="last"?raw:JSON.parse(raw)}catch{return undefined}
+  // This scheduling marker belongs to the local adaptive team learner. Keep
+  // the actual roster portable without widening the strict cloud schema.
+  if(type==="squad"&&record(v)&&typeof v.playerCheckBeforeNextTeam==="boolean"){
+    const {playerCheckBeforeNextTeam,...portable}=v;v=portable;
+  }
   if(type==="plan"&&record(v)){
     v=Object.fromEntries(fields.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]]));
     // Native stage editor stores a local boolean marker alongside the existing
@@ -229,6 +234,14 @@ export function profileChanges(save,storage){
     const raw=storage.getItem(key);
     // A newer or malformed local setting must survive even an explicit restore.
     if(raw!==null&&localValue(type,raw)===undefined)return [];
+    if(type==="squad"&&raw!==null){
+      const previous=JSON.parse(raw);
+      // Preserve the local turn boundary only for the identical team snapshot.
+      // A different remotely chosen team must earn its own trial evidence.
+      const canonical=v=>JSON.stringify(v,(_,x)=>record(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:a>b?1:0)):x);
+      if(typeof previous.playerCheckBeforeNextTeam==="boolean"&&canonical(localValue(type,raw))===canonical(value))
+        value={...value,playerCheckBeforeNextTeam:previous.playerCheckBeforeNextTeam};
+    }
     if(type==="plan"&&raw!==null){
       const previous=JSON.parse(raw);
       for(const k of deviceFields)
