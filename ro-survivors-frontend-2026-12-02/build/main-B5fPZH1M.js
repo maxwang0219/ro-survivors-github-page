@@ -15994,6 +15994,7 @@ function trainingAnalysisPanel(host,id,kind="all"){
     const p=document.createElement("p");p.textContent=(report.completed?"已完成本輪候選掃描":"分析中／尚未完整")+(kind==="autonomy"?"":" · "+parts.join("；"));body.append(p);
     if(kind==="autonomy"){const counts=document.createElement("div");counts.className="leiji-monitor-counts";for(const part of parts){const line=document.createElement("div");line.textContent=part;counts.append(line)}body.append(counts)}
     const sample=document.createElement("p");sample.textContent="同機體實戰證據 "+(m?.n??0)+"/5"+(m?" · 失敗 "+m.failures+"、死亡 "+m.deaths+"、復活 "+m.revives+"、破盾失敗 "+m.shield:"");body.append(sample);
+    if(report.context?.mode==="boss"){const note=document.createElement("p");note.textContent="MVP 實戰證據："+(trainingAuthorityTask?.lastMvpEvidenceStatus??"等待本場結算");body.append(note);}
     const scope=localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]),trial=localLeijiTrial({id},{account:scope},localStorage),last=localLeijiHistory({id},scope,localStorage)[0],state=document.createElement("p");
     if(trial)state.textContent=trial.status==="accepted"?"試配初步通過，持續確認 "+(trial.confirmations?.length??0)+"/5":"正在驗證候選配置 "+trial.samples.length+"/5";
     else if(report.context?.manualOverride)state.textContent="目前主控權已交還玩家，停止自動試配。";
@@ -16056,7 +16057,7 @@ function trainingAuthorityResume(game){const task=game?._m7Q&&trainingAuthorityS
 function trainingAuthoritySettle(game,receipt){
   const task=game?._m7Q&&trainingAuthorityFor(game._m7Q,"battle",trainingWorldStage(game));
   if(!task||!receipt||game!==W||game.state!=="over"||Ht?.id!==task.context.heroId)return false;
-  if(!leijiAuthority.advance("settlement",task.context))return false;nativeLeijiAnalysis?.cancel("settlement");task.settledWorld=game;return true;
+  if(!leijiAuthority.advance("settlement",task.context))return false;if(game.localMvpLearningStatus)task.lastMvpEvidenceStatus=game.localMvpLearningStatus;nativeLeijiAnalysis?.cancel("settlement");task.settledWorld=game;return true;
 }
 function trainingAuthorityNext(session,prior,game){
   const task=prior&&trainingAuthoritySessions.get(prior);
