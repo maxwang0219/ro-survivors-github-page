@@ -16,12 +16,12 @@ window.__npcApplyRegression={
    localStorage.removeItem("ro.device.ai-learning.v1");const id="npc-apply-"+job;
    const row=globalThis.RO_VERIFIED_LOADOUTS[job+"/"+mode+(mode==="raid"?"/"+stage+(dual?"/dual":""):"")],j=LOADOUT_JOBS.find(x=>x.id===job);
    if(!row||!j)throw Error("Missing native fixture "+job+"/"+mode+"/"+stage);
-   const replaceSlots=missing==="all"?["weapon","shield","acc1","acc2"]:missing==="sniper"?["weapon","acc1","acc2"]:missing?["shield","acc1","acc2"]:[];
+   const replaceSlots=missing==="all"?["weapon","shield","acc1","acc2"]:["sniper","sniper-empty"].includes(missing)?["weapon","acc1","acc2"]:missing?["shield","acc1","acc2"]:[];
    const oldKey=["g.luk.4","g.vit.4","g.agi.4","g.int.4"].find(k=>!Object.values(row.gear).some(g=>g.jewels.includes(k)));let replaced=0;
    const hero={...OI(j.baseJob),id,name:"NPC Regression",slot:0,job:j.baseJob,look:{gender:j.id==="gypsy"?"f":"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level,jobLevel:100,spec:row.spec??0,secondarySpec:row.secondarySpec??1,talents:{...row.talents},stats:{str:1,agi:1,vit:1,int:1,dex:1,luk:1},inventory:[],equipped:{},cards:{},starterGiven:true};
    hero.advancedJob=glastAdvancement(hero)?.id??job;
    for(const [slot,g] of Object.entries(row.gear)){
-     const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,ilvl:72,refine:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};if(replaceSlots.includes(slot)){replaced+=i.jewels.length;i.jewels=i.jewels.map(()=>oldKey)}
+     const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,ilvl:72,refine:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};if(replaceSlots.includes(slot)){if(String(missing).includes("empty"))i.jewels=i.jewels.map(()=>null);else{replaced+=i.jewels.length;i.jewels=i.jewels.map(()=>oldKey)}}
      hero.inventory.push(i);hero.equipped[slot]=i.uid;
    }
    Yo({inventory:hero.inventory,cards:Object.fromEntries(Object.keys(Zt).map(id=>[id,100])),kafra:unfunded?0:100000000,dust:unfunded?0:1000000,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
@@ -38,7 +38,7 @@ window.__npcApplyRegression={
 };
 `;
 
-const cases=[{job:"sniper",mode:"clear",stage:"prontera",level:80},{job:"creator",mode:"raid",stage:"abbey_03",level:97},{job:"lord_knight",mode:"boss",stage:"prontera",level:97},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"sniper"},{job:"creator",mode:"clear",stage:"prontera",level:97,missing:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true,unfunded:true}];
+const cases=[{job:"sniper",mode:"clear",stage:"prontera",level:80},{job:"creator",mode:"raid",stage:"abbey_03",level:97},{job:"lord_knight",mode:"boss",stage:"prontera",level:97},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"sniper"},{job:"creator",mode:"clear",stage:"prontera",level:97,missing:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true,unfunded:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:"empty"},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"sniper-empty"}];
 let fixtures=cases;
 if(process.env.NPC_MATRIX==="1"){
  await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
@@ -91,7 +91,7 @@ try{
  const result=await page.evaluate(()=>window.__npcApplyRegression.check());
  if(fixture.missing){
    for(const slot of expected.replaceSlots)if(expected.gems[slot])assert.deepEqual(result.mounted[slot],expected.gems[slot],slot);
-   assert.ok(result.dust<expected.dust);assert.ok(result.kafra<expected.kafra);assert.equal(result.jewels[expected.oldKey],expected.replaced);
+   assert.ok(result.dust<expected.dust);assert.ok(result.kafra<expected.kafra);assert.equal(result.jewels[expected.oldKey]??0,expected.replaced);
    console.log("GEM SUPPLY",JSON.stringify({fixture,spentDust:expected.dust-result.dust,spentKafra:expected.kafra-result.kafra,recovered:result.jewels[expected.oldKey]}));
  }
  assert(result.equipped?.weapon);assert.equal(result.auth,"manual");assert.equal(result.unique,true);assert.equal(result.focus,expected.focus);assert.equal(result.deity,expected.deity);assert(result.skills.includes(expected.focus));
