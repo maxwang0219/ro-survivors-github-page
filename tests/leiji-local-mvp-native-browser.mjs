@@ -7,7 +7,7 @@ import {chromium} from "playwright";
 const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url)),origin="http://localhost/";
 const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
 const count=Number(process.env.MVP_TEST_ROUNDS??6);
-const key=process.env.MVP_TEST_BOSS??"maya",pace=Number(process.env.MVP_TEST_PACE??5);
+const key=process.env.MVP_TEST_BOSS??"maya",pace=Number(process.env.MVP_TEST_PACE??5),team=Number(process.env.MVP_TEST_TEAM??1),balanceTest=process.env.MVP_BALANCE_TEST==="1";
 const hook=`
 window.__mvpJourney={
  id:"isolated-mvp-journey",
@@ -22,12 +22,12 @@ window.__mvpJourney={
      hero.inventory.push(i);hero.equipped[slot]=i.uid;
    }
    const weapon=hero.inventory.find(i=>i.uid===hero.equipped.weapon);
-   hero.inventory.push({...structuredClone(weapon),uid:"mvp-test-better-weapon",refine:10});weapon.refine=0;
+   if(!${balanceTest}){hero.inventory.push({...structuredClone(weapon),uid:"mvp-test-better-weapon",refine:10});weapon.refine=0;}
    Yo({inventory:hero.inventory,cards:{},kafra:0,dust:0,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
    // Isolated endgame account has the normal learned Chronicle perks.
    // These are existing native unlock ranks, not injected battle outcomes.
    ad({...wa(),perks:{...wa().perks,reroll:4,banish:4,focus:3,skill_seal:3}});
-   writePref("squad."+this.id,{enabled:false,count:1,stance:false,strategy:"auto",members:[]});
+   writePref("squad."+this.id,{enabled:${team}>1,count:${team},stance:false,strategy:${balanceTest}?"manual":"auto",members:${team}===1?[]:[{job:"paladin",role:"tank",stance:true,kit:"boss"},{job:"high_priest",role:"heal",kit:"boss"},{job:"sniper",role:"strike",kit:"boss"},{job:"high_wizard",role:"strike",kit:"boss"}]});
    writePref("learning",true);writePref("autoSockets",true);writePref("flow."+this.id,{jobId:j.id,mode:"boss"});
    const native=flowSkills(st(this.id));const selected=[...new Set([...native].filter(([id,v])=>v.starting).map(([id])=>id).concat([row.focus,row.deity],row.skills.filter(id=>native.has(id))))].slice(0,5);
    for(const id of native.keys())if(selected.length<5&&!selected.includes(id))selected.push(id);
@@ -105,9 +105,12 @@ try{
   }
   assert.ok(actual.every(r=>r?.stage==="local-mvp:"+key&&r.mode==="boss"&&r.cardDifficulty==="MVP ×"+pace),"all native rows must be separated from ordinary map");
   assert.equal(new Set(actual.map(r=>r.at)).size,count);
-  assert.ok(s.proof.some(g=>g.mode==="boss"&&g.stage==="local-mvp:"+key&&g.scoped>=Math.min(5,count)),"native boss evidence must be durable and scoped");
-  if(count>=6)assert.ok(s.receipt||s.history.length,"native training must actually open a candidate after the baseline");
-  if(count>=16)assert.ok(s.history.length||s.receiptSamples>=5,"extended native run must reach a candidate decision or five proof samples");
+  if(balanceTest){
+    assert.ok(actual.every(r=>r.squad===team),"native real team count must match the fixture");
+    console.log("MVP BALANCE",JSON.stringify({key,pace,team,runs:actual.map(r=>({win:r.win,gameSeconds:r.mvpSeconds,settlementSeconds:r.seconds,baseXP:r.baseXP,deaths:r.deaths,allyDown:r.allyDown??0}))}));
+  }else assert.ok(s.proof.some(g=>g.mode==="boss"&&g.stage==="local-mvp:"+key&&g.scoped>=Math.min(5,count)),"native boss evidence must be durable and scoped");
+  if(!balanceTest&&count>=6)assert.ok(s.receipt||s.history.length,"native training must actually open a candidate after the baseline");
+  if(!balanceTest&&count>=16)assert.ok(s.history.length||s.receiptSamples>=5,"extended native run must reach a candidate decision or five proof samples");
   assert.deepEqual(errors,[]);console.log("MVP REAL SUMMARY",JSON.stringify({runs:count,wins:actual.filter(x=>x.win).length,proof:s.proof,receipt:s.receipt,receiptSamples:s.receiptSamples,history:s.history,recommendations:s.recommendations,pace}));
   }
 }finally{await browser?.close()}
