@@ -72,6 +72,12 @@ try{
       assert.equal(await page.locator(picker).evaluate(el=>getComputedStyle(el).textAlign),"center");
       assert.equal(await page.locator(picker).evaluate(el=>getComputedStyle(el).textAlignLast),"center");
     }
+    const picker=page.locator(".ec-mode-picker"),label=picker.locator(".ec-mode-label");
+    assert.equal(await label.innerText(),"極簡");
+    const pbox=await picker.boundingBox(),lbox=await label.boundingBox();
+    assert.ok(Math.abs(pbox.x+pbox.width/2-lbox.x-lbox.width/2)<0.2,"visible mode text centered to the whole button, independent of the arrow");
+    assert.ok(Math.abs(pbox.y+pbox.height/2-lbox.y-lbox.height/2)<0.2,"visible mode text vertically centered");
+    assert.equal(await page.locator(".ec-mode-select").evaluate(el=>getComputedStyle(el).opacity),"0");
     const minimalBox=await toolbar.boundingBox();
     assert.ok(minimalBox.x>=0&&minimalBox.x+minimalBox.width<=width+1,"minimal toolbar fits viewport");
     // Existing extreme-minimal landscape toolbar overlaps the old report button; verify its content without changing that unrelated layout.
