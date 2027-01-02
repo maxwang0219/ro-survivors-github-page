@@ -511,7 +511,7 @@ function rememberLeijiRecommendation(d,t,hero,feedback,storage){
     });
     const metric=rows=>({runs:rows.length,wins:rows.filter(r=>r.win).length,deaths:rows.reduce((n,r)=>n+r.deaths,0),down:rows.reduce((n,r)=>n+r.allyDown,0),shield:rows.reduce((n,r)=>n+r.shield,0),dps:median(rows,"dps"),time:median(rows,"time")});
     const row={hero:hero.id,account:t.after.account,build:t.after.build,common:t.after.common,mode:t.after.mode,stage:t.after.stage,ruleset:t.after.ruleset,at:Date.now(),type:t.type,level:hero.level,jobLevel:hero.jobLevel,spec:hero.spec,secondarySpec:hero.secondarySpec,skills:p.skills.slice(),focus:p.focus,deity:p.deity,stats:{...hero.stats},talents:{...hero.talents},gear,pet:typeof hero.pet==="string"?hero.pet:null,
-      difficulty:feedback.difficulty?.raid??feedback.difficulty?.easy??0,teamConfig:feedback.config??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
+      difficulty:t.before.mode==="boss"?feedback.difficulty?.pace??2:feedback.difficulty?.raid??feedback.difficulty?.easy??0,teamConfig:feedback.config??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
     const comparison=t.restoreRef?.comparison,prior=t.restoreRef?.prior?.top;
     if(comparison&&prior?.skills?.length){
       row.baseline={...row.baseline,source:comparison.baselineSource,focus:prior.focus,deity:prior.deity,module:JSON.stringify(prior.skills),npcExact:comparison.baselineNpcExact===true?"yes":"no",referenceId:comparison.referenceId??null};
