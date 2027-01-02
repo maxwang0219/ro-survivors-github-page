@@ -723,7 +723,7 @@ def main():
 
     source = {
         "page": "builds.html",
-        "sha256": hashlib.sha256(BUILDS_HTML.read_bytes()).hexdigest()[:16],
+        "sha256": hashlib.sha256(BUILDS_HTML.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16],
         "jobs": len(out_jobs),
         "modesPerJob": 3,
     }

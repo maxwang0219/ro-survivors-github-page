@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import {fileURLToPath} from "node:url";
+import {spawnSync} from "node:child_process";
+import {auditCatalog,loadAuditInput,readTipsPets} from "../scripts/check-upstream-compat.mjs";
+const input=await loadAuditInput();
+const audit=changes=>auditCatalog({...input,...changes});
+const base=audit({});
+
+test("shipped native core and all 89 reference kits have no illegal or unknown rows",()=>{
+  assert.deepEqual(base.requiresReview,{});
+  assert.equal(base.passed,true);
+  assert.deepEqual(base.scan.references,{groups:{default:70,alternatives:15,knightVariants:4},total:89});
+  assert.equal(base.scan.gear.verifiedGearCount,46);
+  assert.equal(base.scan.skills.verifiedSkillsCount,106);
+  assert.equal(base.scan.cards.bundleDetectedCards,Object.keys(input.cards).length);
+  assert.equal(base.scan.cards.ordinaryNativeCards,base.scan.cards.bundleDetectedCards-2);
+  assert.equal(base.scan.cards.exactReviewedCardCount,base.scan.cards.ordinaryNativeCards);
+  assert.equal(base.scan.cards.verifiedCardsCount,51);
+  assert.deepEqual(base.scan.cards.excludedArenaCards,[94147,94148]);
+  assert.equal(base.scan.jewels.verifiedJewelsCount,80);
+  assert.equal(base.scan.pets.referencePetCount,Object.keys(input.petNames).length);
+  assert.equal(base.scan.pets.tipsPetCount,input.tipsPets.length);
+  assert.equal(base.scan.pets.nativePetCount,null,"static check must not claim live pet registry proof");
+});
+test("new/changed/removed ordinary card and unsupported card schemas request review, never zero",()=>{
+  const sample=input.cards[4001],id=998765;
+  const c={...input.cards,[id]:{...sample,id}};
+  assert.deepEqual(audit({cards:c}).requiresReview.newCards,[id]);
+  const changed={...input.cards,[4001]:{...sample,bonuses:[{group:{id:10,value:.99}}]}};
+  assert.deepEqual(audit({cards:changed}).requiresReview.changedCards,[4001]);
+  const removed={...input.cards};delete removed[4001];
+  const rem=audit({cards:removed});
+  assert.deepEqual(rem.requiresReview.removedCards,[4001]);assert(rem.requiresReview.unknownCards?.includes(4001));
+  assert.equal(rem.passed,false);
+  assert.throws(()=>audit({cards:{}}),/Empty or absent native card/);
+  assert.throws(()=>audit({cards:{...input.cards,[id]:{...sample,id,bonuses:[{}]}}}),/Unrecognized native card row shape/);
+  assert.throws(()=>audit({audited:{}}),/Empty or absent reviewed card effects/);
+});
+test("verified gear, skills and pets cannot silently disappear, and unknown tip IDs are identified",()=>{
+  const items={...input.items,998777:{...input.items[1813],id:998777}};delete items[1813];
+  const skills={...input.skills};delete skills.finger_offensive;
+  const tipsPets=input.tipsPets.filter(p=>p.id!=="poring");
+  const checked=audit({items,skills,tipsPets:[...tipsPets,{...tipsPets[0],id:"new_pet"}],browserSnapshot:{petIds:[...Object.keys(input.petNames),"new_native_pet"]}});
+  assert.equal(checked.passed,false);
+  assert(checked.requiresReview.unknownGear.includes(1813));
+  assert.deepEqual(checked.requiresReview.newNativeItems,[998777]);
+  assert(checked.requiresReview.unknownSkills.includes("finger_offensive"));
+  assert.deepEqual(checked.requiresReview.petsMissingInTips,["poring"]);
+  assert.deepEqual(checked.requiresReview.petsMissingInModule,["new_pet"]);
+  assert.deepEqual(checked.requiresReview.nativePetsMissingReference,["new_native_pet"]);
+  assert.equal(checked.scan.pets.nativeBrowserVerified,true);
+});
+test("tips catalogue must be present once, valid JSON, nonempty and uniquely identified",()=>{
+  const tip=fs.readFileSync(new URL("../ro-survivors-frontend-2026-12-02/tips.html",import.meta.url),"utf8");
+  const tag=tip.match(/<script type="application\/json" id="pet-catalog-data">[\s\S]*?<\/script>/)[0];
+  assert.equal(readTipsPets(tip).length,Object.keys(input.petNames).length);
+  assert.throws(()=>readTipsPets(tip.replace(tag,"")),/Missing or duplicate/);
+  assert.throws(()=>readTipsPets(tag+tag),/Missing or duplicate/);
+  const empty='<script type="application/json" id="pet-catalog-data">[]</script>';
+  assert.throws(()=>readTipsPets(empty),/Empty tips/);
+  const duplicate='<script type="application/json" id="pet-catalog-data">'+JSON.stringify([input.tipsPets[0],input.tipsPets[0]])+'</script>';
+  assert.throws(()=>readTipsPets(duplicate),/Invalid or duplicate/);
+});
+test("missing upstream Git ref returns failure, never a fabricated empty diff",()=>{
+  const script=new URL("../scripts/check-upstream-compat.mjs",import.meta.url);
+  const p=spawnSync(process.execPath,[fileURLToPath(script),"--upstream","dot-test-no-existing-reference"],{encoding:"utf8"});
+  assert.equal(p.status,1,p.stderr);
+  const out=JSON.parse(p.stdout);
+  assert.equal(out.passed,false);
+  assert.equal(out.gitDiffSummary.status,"unavailable");
+  assert.equal(out.scan.cards.bundleDetectedCards,Object.keys(input.cards).length);
+  const q=spawnSync(process.execPath,[fileURLToPath(script),"--catalog-only"],{encoding:"utf8"});
+  assert.equal(q.status,0,q.stderr);
+  assert.equal(JSON.parse(q.stdout).gitDiffSummary.status,"not-requested");
+});

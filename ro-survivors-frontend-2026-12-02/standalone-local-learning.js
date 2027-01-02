@@ -24,7 +24,7 @@ const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
 const gemSlots=new Set(["weapon","shield","head_top","head_mid","head_low","armor","garment","shoes","acc1","acc2"]);
 const safeId=id=>typeof id==="string"&&/^[\w-]{1,80}$/.test(id)&&!["__proto__","constructor","prototype"].includes(id);
 const hash16=x=>typeof x==="string"&&/^[0-9a-f]{16}$/.test(x);
-const gemKey=x=>typeof x==="string"&&x.length<=100&&/^(?:[ogb]\.[\w]+|r\.[\w]+|y\.[\w]+\.[\w]+)\.4$/.test(x);
+const gemKey=x=>typeof x==="string"&&x.length<=100&&/^(?:[ogb]\.[\w]+|r\.(?:basic-)?[\w]+|y\.(?:basic-)?[\w]+\.[\w]+)\.4$/.test(x);
 const gemLocked=item=>!!(item?.locked||item?.socketLocked||item?.jewelLocked||item?.gemLocked);
 const recentAt=at=>Number.isFinite(at)&&at>0&&at<=Date.now()&&Date.now()-at<7*864e5;
 const blank=()=>({v:VERSION,settings:{},groups:[],trials:{},rangeTrials:{},gemGroups:[],gemTrials:{},autonomousTrials:{},autonomousHistory:[],recommendations:[],results:[]});
@@ -491,7 +491,10 @@ export function importLeijiRecommendations(scope,heroes,rows,storage){
   const clean=rows.map(wireAdviceRow);if(clean.some(r=>!r||!knownLeijiRecommendation(r)))return false;
   const imported=clean.filter(r=>ids.has(r.hero)).map(r=>({...r,account:scope}));
   if(!imported.length)return true;
-  const merged=mergeRecommendations([...local,...read(storage).recommendations,...imported]);
+  // For equal timestamp/build, the server already chose a deterministic
+  // canonical winner from concurrent devices. Prefer its returned row; a
+  // genuinely newer local result still wins the timestamp/build sort.
+  const merged=mergeRecommendations([...imported,...local,...read(storage).recommendations]);
   let value=JSON.stringify({v:1,rows:merged});
   while(size(value)>LOCAL_RECOMMENDATION_MAX&&merged.length){merged.pop();value=JSON.stringify({v:1,rows:merged})}
   try{if(storageOf(storage).getItem(LOCAL_RECOMMENDATION_KEY)!==value)storageOf(storage).setItem(LOCAL_RECOMMENDATION_KEY,value);return true}catch{return false}

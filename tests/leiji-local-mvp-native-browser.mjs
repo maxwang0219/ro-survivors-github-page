@@ -7,10 +7,37 @@ import {chromium} from "playwright";
 const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url)),origin="http://localhost/";
 const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
 const count=Number(process.env.MVP_TEST_ROUNDS??6);
+const resourceTest=process.env.MVP_RESOURCE_TEST==="1",realTicker=process.env.MVP_REAL_TICKER==="1";
+if(resourceTest)assert.ok(count>=20,"resource regression needs at least twenty real restarts");
+const snapshotRounds=new Set((process.env.MVP_HEAP_SNAPSHOT??"").split(",").filter(Boolean).map(Number));
+for(const round of snapshotRounds)assert.ok(Number.isInteger(round)&&round>=0&&round<=count,"invalid snapshot round");
+const snapshotDir=process.env.MVP_HEAP_SNAPSHOT_DIR??"heap-debug";
+if(snapshotRounds.size)fs.mkdirSync(snapshotDir,{recursive:true});
+const measureHeap=resourceTest||snapshotRounds.size>0||realTicker;
+const soulFile="build/soul_linker-JI7_ZzFw.js";
+const soulProbe=measureHeap?fs.readFileSync(path.join(root,soulFile),"utf8")+`
+globalThis.__dotMvpPixmapCache=()=>({entries:No._cache.size,canvases:[...No._cache.keys()].filter(k=>k?.nodeName==="CANVAS").length});
+`:null;
 const key=process.env.MVP_TEST_BOSS??"maya",pace=Number(process.env.MVP_TEST_PACE??5),team=Number(process.env.MVP_TEST_TEAM??1),balanceTest=process.env.MVP_BALANCE_TEST==="1";
 const hook=`
 window.__mvpJourney={
  id:"isolated-mvp-journey",
+ startTicker(){Es.ticker.start()},
+ resourceProbe(){
+   const cache=globalThis.__dotMvpPixmapCache?.(),queues={pending:0,stale:0,capacity:0,groups:0};
+   const todo=[Es.stage?.renderGroup],seen=new Set;
+   while(todo.length){
+     const group=todo.pop();if(!group||seen.has(group))continue;seen.add(group);queues.groups++;
+     const measure=(q,depth)=>{if(!q||!Array.isArray(q.list))return;queues.pending+=q.index;queues.capacity+=q.list.length;
+       for(let n=0;n<q.index;n++){const c=q.list[n];if(!c||c.destroyed||c.parentRenderGroup!==group||depth!==undefined&&String(c.relativeRenderGroupDepth)!==depth)queues.stale++}};
+     for(const [depth,q] of Object.entries(group.childrenToUpdate??{}))measure(q,depth);
+     measure(group.childrenRenderablesToUpdate);
+     todo.push(...group.renderGroupChildren??[]);
+   }
+   return {cache,queues,glRefs:typeof ehRefs==="undefined"?eh.size:ehRefs.size,
+     scene:W?.world3d?.scene?.children?.length,tex:W?.world3d?.renderer?.info?.memory?.textures,
+     dom:document.querySelectorAll("*").length,canvases:document.querySelectorAll("canvas").length};
+ },
  async setup(){
    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
    localStorage.removeItem("ro.device.ai-learning.v1");
@@ -63,6 +90,7 @@ try{
     if(!r.request().url().startsWith(origin))return r.abort();
     const f=decodeURIComponent(new URL(r.request().url()).pathname.slice(1))||"index.html";
     if(f==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});
+    if(f===soulFile&&soulProbe)return r.fulfill({contentType:"application/javascript",body:soulProbe});
     const full=path.resolve(root,f),rel=path.relative(root,full);
     if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(full)||!fs.statSync(full).isFile())return r.fulfill({status:404,body:""});
     return r.fulfill({path:full});
@@ -88,21 +116,65 @@ try{
     process.exitCode=0;
   }else{
   console.log("MVP START",JSON.stringify(initial));assert.equal(initial.round,1);assert.equal(initial.semantic,"local-mvp:"+key);assert.equal(initial.pace,pace);assert.equal(initial.runLength,1800);assert.equal(initial.save,false);
-  const actual=[];let s=initial;
+  const actual=[],resources=[];let s=initial;
+  const cdp=measureHeap?await ctx.newCDPSession(page):null;
+  async function measureResources(run){
+    if(!cdp)return;
+    // The page keeps the same JS realm and hero. All samples follow native
+    // settlement and the next world launch, not a browser reload.
+    for(let i=0;i<3;i++)await cdp.send("HeapProfiler.collectGarbage");
+    const used=await cdp.send("Runtime.getHeapUsage");
+    const probe=await call("resourceProbe");
+    const value={run,heapAfterMB:Math.round(used.usedSize/1048576*100)/100,...probe};
+    resources.push(value);console.log("MVP RESOURCE",JSON.stringify(value));
+    if(snapshotRounds.has(run)){
+      // Write CDP chunks synchronously as delivered; do not retain them in
+      // Node or evaluate additional references in the browser while capturing.
+      const filename=path.join(snapshotDir,`round-${String(run).padStart(3,"0")}.heapsnapshot`);
+      const fd=fs.openSync(filename,"w");
+      const chunk=({chunk})=>fs.writeSync(fd,chunk,null,"utf8");
+      cdp.on("HeapProfiler.addHeapSnapshotChunk",chunk);
+      try{await cdp.send("HeapProfiler.takeHeapSnapshot",{reportProgress:false,captureNumericValue:true})}
+      finally{cdp.off("HeapProfiler.addHeapSnapshotChunk",chunk);fs.closeSync(fd)}
+      console.log("MVP HEAP SNAPSHOT",filename,fs.statSync(filename).size);
+    }
+  }
+  await measureResources(0);
+  if(realTicker)await call("startTicker");
   for(let n=1;n<=count;n++){
     const start=Date.now();let last=null,stall=0;
     while(Date.now()-start<240000){
-      const r=await call("chunk");
+      const r=realTicker?(await page.waitForTimeout(120),await call("status")):await call("chunk");
       if(r.round!==n||r.phase!=="battle"&&r.state==="over")break;
-      if(!r.ticks&&last?.time===r.time)stall++;else stall=0;
+      if(!realTicker&&!r.ticks&&last?.time===r.time)stall++;else stall=0;
       if(stall>100)throw Error("MVP native paused/stalled "+JSON.stringify(r));
-      if(r.wb&&r.phase==="battle"&&!r.analysis?.completed&&r.time<70)await page.waitForFunction(()=>window.__mvpJourney.status().analysis?.completed===true,undefined,{timeout:120000,polling:500});
+      if(!realTicker&&r.wb&&r.phase==="battle"&&!r.analysis?.completed&&r.time<70)await page.waitForFunction(()=>window.__mvpJourney.status().analysis?.completed===true,undefined,{timeout:120000,polling:500});
       if(!r.ticks)await page.waitForTimeout(30);last=r;
     }
     s=await call("status");actual.push(s.combat);console.log("MVP NATIVE",n,JSON.stringify(s));
     await page.waitForFunction(n=>window.__mvpJourney.status().round===n&&window.__mvpJourney.status().phase==="battle",n+1,{timeout:60000,polling:500});
     s=await call("status");assert.equal(s.semantic,"local-mvp:"+key);assert.equal(s.generation,initial.generation);assert.equal(s.save,false);
+    if(n===1||n%5===0||n===count||snapshotRounds.has(n))await measureResources(n);
   }
+  if(resourceTest){
+    // Allow legitimate cold sprite/skill loading in the first ten battles.
+    // A fresh 512px cache entry every battle is not legitimate warm growth.
+    const warm=resources.find(s=>s.run===10),last=resources.at(-1);
+    assert.ok(warm?.cache&&last?.cache,"native Pixi cache probe available");
+    console.log("MVP RESOURCE SUMMARY",JSON.stringify({key,pace,count,resources,warmToLastMB:last.heapAfterMB-warm.heapAfterMB}));
+    assert.ok(last.cache.canvases-warm.cache.canvases<=4,"procedural canvas cache must plateau");
+    assert.ok(last.glRefs<=warm.glRefs+4,"renderer diagnostic context registry must stay bounded");
+    assert.ok(last.queues.stale<=warm.queues.stale+64,"removed scene nodes must not accumulate in Pixi queues");
+    assert.ok(last.queues.capacity<=warm.queues.capacity+256,"pending renderer queue storage must remain bounded");
+    assert.ok(last.heapAfterMB-warm.heapAfterMB<=64,"post-GC heap cannot keep accumulating a full scene each battle");
+  }
+  if(realTicker&&!resourceTest&&count>=10){
+    const warm=resources.find(s=>s.run===5),last=resources.at(-1);
+    console.log("MVP LIVE RENDER SUMMARY",JSON.stringify({count,resources,warmToLastMB:last.heapAfterMB-warm.heapAfterMB}));
+    assert.ok(last.queues.stale<=warm.queues.stale+64,"normal renderer queues must not retain detached worlds");
+    assert.ok(last.heapAfterMB-warm.heapAfterMB<=48,"normal rendered battles must not accumulate old scenes");
+  }
+  if(cdp)await cdp.detach();
   assert.ok(actual.every(r=>r?.stage==="local-mvp:"+key&&r.mode==="boss"&&r.cardDifficulty==="MVP ×"+pace),"all native rows must be separated from ordinary map");
   assert.equal(new Set(actual.map(r=>r.at)).size,count);
   if(balanceTest){

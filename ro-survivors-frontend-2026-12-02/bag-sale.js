@@ -1,3 +1,4 @@
+import {canonicalStockSkill,exactVerifiedStock,verifiedStockRows} from "./verified-stock.js";
 const STAT_KEYS = new Set(["str", "agi", "vit", "int", "dex", "luk"]);
 const JOB_LINEAGE_MAP = {
   swordsman: ["lord_knight", "paladin"],
@@ -21,7 +22,7 @@ const JOB_LINEAGE_MAP = {
   alchemist: ["creator"],
   taekwon: ["star_gladiator", "soul_linker"],
 };
-const canonSkillId = id => (id === "beast_strafe" ? "beast_strafing" : id);
+const canonSkillId = canonicalStockSkill;
 
 export function createStatSkillMatcher(loadoutJobs = [], catalogue = null) {
   const jobProfiles = new Map();
@@ -48,6 +49,16 @@ export function createStatSkillMatcher(loadoutJobs = [], catalogue = null) {
       for (const sk of skills) pushProfile(skillProfiles, sk, prof);
     }
   }
+  for (const [key, row] of verifiedStockRows()) {
+    const pStats = (row.primary || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
+    const sStats = (row.secondary || []).map(s => String(s).toLowerCase()).filter(s => STAT_KEYS.has(s));
+    if (!pStats.length) continue;
+    const prof = { primary: new Set(pStats), allowed: new Set([...pStats, ...sStats]) };
+    pushProfile(jobProfiles, key.split("/")[0], prof);
+    const skills = new Set([row.focus, ...(row.skills || []), ...Object.values(row.gear || {}).map(g => g?.affix)]
+      .filter(id => id && id !== "basic").map(canonSkillId));
+    for (const sk of skills) pushProfile(skillProfiles, sk, prof);
+  }
   const profilesForJob = jobId => {
     if (!jobId) return [];
     if (jobProfiles.has(jobId)) return jobProfiles.get(jobId);
@@ -63,7 +74,7 @@ export function createStatSkillMatcher(loadoutJobs = [], catalogue = null) {
     }
   }
   return function checkStatSkillMismatch(item) {
-    if (!item || item.unid || !Array.isArray(item.affixes)) return null;
+    if (!item || item.unid || !Array.isArray(item.affixes) || exactVerifiedStock(item)) return null;
     const itemStats = [...new Set(item.affixes
       .filter(a => a && STAT_KEYS.has(a.stat) && a.value > 0)
       .map(a => a.stat))];

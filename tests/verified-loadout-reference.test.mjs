@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {LOADOUT_JOBS} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
-import {rankedFlow,raidVariant,stageBuild,bossFocusIds,raidFocusIds} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+import {rankedFlow,raidVariant,stageBuild,bossFocusIds,raidFocusIds,flowWeapons,slotSkills} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 const data=globalThis.RO_VERIFIED_LOADOUTS;
 const spend=stats=>Object.values(stats).reduce((n,v)=>n+Array.from({length:v-1},(_,a)=>2+Math.floor(a/10)).reduce((a,b)=>a+b,0),0);
 test("70 measured references cover all three flows, both raids and both Assassin layouts",()=>{
@@ -160,4 +160,60 @@ test("all 48 raid defaults and alternatives exactly copy both clear accessory ca
     inv[1].cards[0]=null;
     assert.equal(hasCopiedRaidAccessories(hero,job),false,key);
   }
+});
+
+// The full verified row is the single source for each slot, even when
+// rankedFlow is reached directly without fullVerifiedEntry having seeded it.
+test("all 89 verified ranking paths replace obsolete weapon/body/slot affixes",()=>{
+  const all={...data,...globalThis.RO_VERIFIED_ALTERNATIVES,...globalThis.RO_KNIGHT_VARIANTS};
+  assert.equal(Object.keys(all).length,89);
+  for(const [key,row] of Object.entries(all)){
+    const parts=key.split("/"),[id,mode]=parts,stage=mode==="raid"?parts[2]:undefined;
+    const isDual=mode==="raid"&&parts[3]==="dual",isDefault=Object.hasOwn(data,key);
+    const option=isDefault?null:parts.at(-1);
+    const selected=stageBuild(isDual?raidVariant(LOADOUT_JOBS.find(j=>j.id===id),1):LOADOUT_JOBS.find(j=>j.id===id),mode,stage);
+    const opts=new Map(row.skills.map(skill=>[skill,{deity:true}]));
+    const ctx={flowSkills:()=>opts,skillRegistry:{},skillChoices:option?{[id+"/"+mode]:option}:{},raidStage:stage};
+    // Deliberately retain stale legacy fields, not the pre-baked affixes.
+    const base={...selected.modes[mode],gear:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,[g.id]])),
+      twoHand:!row.gear.shield,verifiedGear:row.gear};
+    for(const actual of [false,true]){
+      const ranked=rankedFlow(ctx,{},selected,mode,base,actual);
+      assert.deepEqual(ranked.skillIds,row.skills,key);
+      assert.equal(ranked.skill,row.focus,key);
+      assert.equal(ranked.deity,row.deity,key);
+      const expected=Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,[g.affix]]));
+      assert.deepEqual(ranked.slotAffixes,expected,key);
+      assert.deepEqual(ranked.weaponSkills,expected.weapon,key);
+      assert.deepEqual(ranked.gearSkills,expected.armor,key);
+      assert.equal(ranked.gearSkill,expected.weapon[0],key);
+      for(const [slot,ids] of Object.entries(expected))assert.deepEqual(slotSkills(ranked,slot),ids,key+" "+slot);
+      assert.deepEqual(ranked.inactiveAffixes,Object.entries(row.gear).filter(([,g])=>g.inactive).map(([slot])=>slot),key);
+    }
+  }
+});
+
+test("same-family fixed weapon stays selected while skill, deity and verified slot affixes remain consistent",()=>{
+  const row=data["sniper/clear"],job=LOADOUT_JOBS.find(j=>j.id==="sniper"),hero={id:"isolated",job:job.baseJob};
+  const fixedId=1722; // existing alternate bow; mock pool isolates the selection contract
+  const base={...job.modes.clear,gear:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,[g.id]])),
+    twoHand:!row.gear.shield,verifiedGear:row.gear,skill:row.focus,deity:row.deity,skillIds:row.skills,
+    slotAffixes:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,[g.affix]]))};
+  // Bows are enforced by the real selector; use the native bow/weapon family label.
+  const def={id:row.gear.weapon.id,slot:"weapon",wtype:"활"};
+  const key="ro-survivors.weapon.v1.isolated.sniper.clear";
+  const ctx={flowSkills:()=>new Map(row.skills.map(id=>[id,{deity:true}])),skillRegistry:{},skillChoices:{},
+    weaponCatalog:()=>[row.gear.weapon.id,fixedId],itemsRegistry:{[row.gear.weapon.id]:def,[fixedId]:{...def,id:fixedId}},
+    canUseWeapon:()=>true,twoHand:()=>true,gearRules:{pool:()=>[row.gear.weapon.affix]},pendingWeapons:{[key]:String(fixedId)}};
+  const selected=flowWeapons(ctx,hero,"sniper","clear",base);
+  assert.equal(selected.choice?.id,fixedId);
+  const ranked=rankedFlow(ctx,hero,job,"clear",selected.spec,true);
+  assert.equal(ranked.gear.weapon[0],fixedId);
+  assert.equal(ranked.verifiedGear.weapon.id,row.gear.weapon.id,"must not relabel original evidence");
+  assert.equal(ranked.gearSkill,row.gear.weapon.affix);
+  assert.deepEqual(ranked.skillIds,row.skills);
+  assert.equal(ranked.skill,row.focus);assert.equal(ranked.deity,row.deity);
+  ctx.pendingWeapons[key]="999999";
+  const invalid=flowWeapons(ctx,hero,"sniper","clear",base);
+  assert.equal(invalid.choice,null);assert.equal(invalid.invalidChoice,"999999");
 });

@@ -12,7 +12,7 @@ test('native failures never become zero or legal by default',()=>{const f=fixtur
 
 test('evaluation scan caches baseline once and propagates exact model failures',async()=>{const f=fixture();let baselines=0,statsCalls=0,evaluated=[];f.adapter.stats=h=>{statsCalls++;if(h.power===10)baselines++;return {power:h.power}};const c=createLeijiCatalog(f.adapter);await c.scan(hero,{evaluateRows:true,onBatch:x=>evaluated.push(...x),yieldTask:async()=>{}});assert.equal(baselines,1);assert.equal(statsCalls,1+evaluated.filter(x=>x.status==='modelled').length);assert(evaluated.some(x=>x.after?.power===11));f.adapter.stats=()=>{throw Error('native stats unavailable')};const out=[];await c.scan(hero,{evaluateRows:true,onBatch:x=>out.push(...x),yieldTask:async()=>{}});assert(out.some(x=>x.status==='unknown'));});
 
-import {createNativeCatalogueDefinitions} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-native-catalog.js';
+import {createNativeCatalogueDefinitions,topTierFlowEquipment} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-native-catalog.js';
 test('native normalized sources include boss drops, job rewards, shop, unsourced cards and legal recipe distinction',()=>{const x=createNativeCatalogueDefinitions({items:{1:{slot:'weapon'},2:{slot:'armor'},3:{slot:'acc'},4:{slot:'weapon'}},cards:{10:{id:10,compound:'weapon',bonuses:[{group:{id:5}}]},11:{id:11,compound:'weapon'}},gearSources:()=>new Map([[1,[{stage:1,mob:'Phreeoni',boss:true}]]]),cardSources:()=>new Map([[10,[{stage:1,mob:'Phreeoni',boss:true}]]]),gearStages:[{id:'ice',tier:3},{id:'mvp',tier:4}],stages:[{id:'ice',tier:3}],stageRewards:{ice:{jobWeapon:true}},jobWeapons:{knight:[2]},shopItems:[3],rewardQuality:4,gearRules:{minimum:3},jewelGroups:{g:['str']},officialJewels:{groupsFor:(h,c)=>[{entries:[{what:'focus',utils:['haste']}]}],canCraft:(h,p)=>p!=='g.old.4',canUse:()=>true},parseJewel:s=>s,permanentCard:i=>i!==11});const g=x.gearDefinitions();assert.deepEqual(g.find(r=>r.id==='1').sources[0],{type:'drop',stage:'mvp',mob:'Phreeoni',boss:true,tier:4,rollable:true,maxQuality:5});assert.equal(g.find(r=>r.id==='2').sources[0].type,'job-reward');assert.equal(g.find(r=>r.id==='3').sources[0].type,'shop');assert.equal(g.find(r=>r.id==='4').sources.length,0);assert.equal(x.cardDefinitions().find(r=>r.id==='11').permanent,false);assert.equal(x.cardDefinitions().find(r=>r.id==='10').effectGroups[0],5);const gems=x.gemDefinitions({},['g.old.4']);assert.equal(gems.find(r=>r.id==='g.old.4').craftable,false);assert.equal(gems.find(r=>r.id==='g.old.4').usable,true);assert(gems.some(r=>r.id==='y.focus.haste.4'));});
 
 test('asynchronous pair preparation is cancellable and exact model dedup coverage is disclosed',async()=>{const f=fixture(),c=createLeijiCatalog(f.adapter),signal=new AbortController();let yielded=0;const paused=await c.scanPairs(hero,{slots:['weapon','shield'],batchSize:2,signal:signal.signal,yieldTask:async()=>{if(++yielded===1)signal.abort()}});assert.equal(paused.aborted,true);assert.equal(paused.count,0);const pairs=[];const all=await c.scanPairs(hero,{slots:['weapon','shield'],batchSize:3,distinctModel:true,evaluateRows:true,yieldTask:async()=>{},onBatch:b=>pairs.push(...b)});assert.equal(all.aborted,false);assert.equal(all.count,pairs.length);assert.equal(all.models[0]*all.models[1],all.count);assert(all.physical.every((n,i)=>n>=all.models[i]));});
@@ -27,4 +27,37 @@ test('large blocked catalogue uses fewer yielding batches without changing cover
  }
  assert.deepEqual(runs[1].result,runs[0].result);assert.deepEqual(runs[1].rows,runs[0].rows);
  assert.ok(runs[1].yields<runs[0].yields/3);
+});
+
+test('native catalog discovers new source-backed items/cards on version change, but unresolved stages and missing permanence proof stay unresolved',()=>{
+ const items={10:{id:10,slot:'weapon'}},cards={20:{id:20,compound:'weapon',bonuses:[]}};
+ const stageList=[{id:'ice',tier:4}],gearSources=new Map([[10,[{stage:0,mob:'known'}]]]),cardSources=new Map([[20,[{stage:0,mob:'known'}]]]);
+ const args={items,cards,gearSources:()=>gearSources,cardSources:()=>cardSources,gearStages:stageList};
+ const unknown=createNativeCatalogueDefinitions(args);
+ assert.equal(unknown.cardDefinitions()[0].permanent,false,'missing permanence proof fails closed');
+ const defs=createNativeCatalogueDefinitions({...args,permanentCard:id=>id!==94147&&id!==94148});
+ let version='old';
+ const registry=createLeijiCatalog({version:()=>version,gearDefinitions:defs.gearDefinitions,cardDefinitions:defs.cardDefinitions});
+ assert.equal(registry.definitions(hero).gear.length,1);assert.equal(registry.definitions(hero).cards.length,1);
+ items[11]={id:11,slot:'weapon'};gearSources.set(11,[{stage:0,mob:'new'}]);
+ cards[21]={id:21,compound:'weapon',bonuses:[{group:{id:1,value:.05}}]};cardSources.set(21,[{stage:0,mob:'new'}]);
+ cards[22]={id:22,compound:'weapon',bonuses:[]};cardSources.set(22,[{stage:99,mob:'missing-stage'}]);
+ version='new';
+ const next=registry.definitions(hero);
+ assert.equal(next.gear.find(x=>x.id==='11').sources[0].stage,'ice');
+ assert.equal(next.cards.find(x=>x.id==='21').sources[0].mob,'new');
+ assert.equal(next.cards.find(x=>x.id==='21').permanent,true);
+ assert.deepEqual(next.cards.find(x=>x.id==='22').sources,[]);
+});
+
+test('T4 NPC fallback adds actual world/dungeon boss drops, but only through current native T4 sources',()=>{
+ const items={1:{slot:'weapon'},2:{slot:'head_top'},3:{slot:'acc'},4:{slot:'weapon',starter:true},5:{slot:'weapon'},6:{slot:'armor'}};
+ const stages=[{tier:4,monsters:['mob'],minis:[{id:'mini'}],mvp:{id:'mvp'}},{tier:3,monsters:['low']}],
+   drops={mob:[{id:1}],mini:[{id:1}],mvp:[{id:2}],low:[{id:5}]};
+ const bosses={newBoss:{gear:[{id:3},{id:1},{id:4},{id:999}]}};
+ const input={items,stages,drops,bosses,bossTier:4};
+ assert.deepEqual(topTierFlowEquipment(input),[1,2,3]);
+ assert.deepEqual(topTierFlowEquipment({...input,bossTier:3}),[1,2]);
+ bosses.anotherFutureBoss={gear:[{id:6}]};
+ assert.deepEqual(topTierFlowEquipment(input),[1,2,3,6]);
 });

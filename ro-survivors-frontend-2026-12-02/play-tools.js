@@ -1,3 +1,4 @@
+import {canonicalStockSkill,exactVerifiedStock,verifiedItemSkills} from "./verified-stock.js";
 import {retireMixedFlow} from './cloud-profile.js';
 import {requestManualLeijiAdviceSync} from "./standalone-leiji-advice-sync.js";
 import {localRunBuild,localLearningEvidence,localMvpEvidenceStage} from "./standalone-local-learning.js";
@@ -112,7 +113,7 @@ function protectedJewel(key){
   return typeof key!=="string" || !/^(?:[rgob]\.[^.]+|y\.[^.]+\.[^.]+)\.[0-3]$/.test(key);
 }
 export function protectedGear(item){
-  return !!(favorite(item.uid)||matchesKeep(item)||loadoutProtected(item)||item.safe || item.refine>0 || item.jewels?.some(protectedJewel) ||
+  return !!(favorite(item.uid)||matchesKeep(item)||loadoutProtected(item)||item.safe || item.locked || item.cardLocked || item.jewelLocked || item.socketLocked || item.refine>0 || item.jewels?.some(protectedJewel) ||
     (item.tier===4 && item.quality===5 && rank(item)==="👑"));
 }
 export function passes(item,filters){
@@ -783,9 +784,10 @@ export function explicitLoadoutProtected(item){return !!(item?.uid&&savedLoadout
 export function loadoutProtected(item){
   if(!item)return false;
   if(explicitLoadoutProtected(item))return true;
-  if(item.tier===4&&loadoutGearSkills.has(item.itemId)){
-    const skills=loadoutGearSkills.get(item.itemId);
-    if(item.affixes?.some(a=>a.stat==="skill"&&skills.has(a.skill)&&a.value>=.19-1e-6))return true;
+  if(exactVerifiedStock(item))return true;
+  if(item.tier===4){
+    const skills=new Set([...(loadoutGearSkills.get(item.itemId)??[]),...verifiedItemSkills(item.itemId)].map(canonicalStockSkill));
+    if(item.affixes?.some(a=>a.stat==="skill"&&skills.has(canonicalStockSkill(a.skill))&&a.value>=.19-1e-6))return true;
   }
   return false;
 }
@@ -797,7 +799,7 @@ export function matchesKeep(i,r=policies()){
 }
 export const SELL_BELOW_RELIC=-2;
 export function saleRule(i,slot,foreign,skills,base,r=policies()){
-  if(i.jewels?.some(Boolean)||i.safe||i.owner||i.unid||i.refine||i.cards?.some(Boolean)||loadoutProtected(i))return 0;
+  if(i.jewels?.some(Boolean)||i.safe||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.owner||i.unid||i.refine||i.cards?.some(Boolean)||loadoutProtected(i))return 0;
   if(r.t4Only===true&&Number.isInteger(i.tier)&&i.tier>=1&&i.tier<=4&&
       Number.isInteger(i.quality)&&i.quality>=0&&i.quality<=5&&(i.tier<4||i.quality<5))return SELL_BELOW_RELIC;
   const v=skillRolls(i);

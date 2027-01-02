@@ -1,3 +1,4 @@
+import {exactVerifiedStock} from "./verified-stock.js";
 // Sort presentation records, never the run arrays used to award loot.
 const compare = new Intl.Collator(undefined, { numeric: true }).compare;
 const bySkill = (a, b) => a.rank - b.rank || compare(a.name, b.name) || compare(a.id, b.id);
@@ -71,7 +72,7 @@ export function hasHighSkillRoll(item, threshold = 19) {
 // old preference key for save compatibility; only the strict cutoff changes.
 export const STRICT_SKILL_ROLL = 20;
 export function keepStrictGear(item) {
-  return item?.tier === 4 && item.quality === 5 && hasHighSkillRoll(item, STRICT_SKILL_ROLL);
+  return item?.tier === 4 && item.quality === 5 && (hasHighSkillRoll(item, STRICT_SKILL_ROLL) || exactVerifiedStock(item));
 }
 
 // Group post-run cards by monster rank (MVP -> Mini -> Normal) and stack identical card IDs.

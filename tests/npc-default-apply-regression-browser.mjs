@@ -39,6 +39,7 @@ window.__npcApplyRegression={
    await os(id);Es.ticker.start();if(ce?.world3d?.whenReady)await ce.world3d.whenReady();
    $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();this.id=id;return {job,mode,stage,focus:row.focus,deity:row.deity,skills:row.skills,level,owner:$wQ0Z(),replaceSlots,replaced,oldKey,missingGear,existingUids:hero.inventory.map(i=>i.uid),originalEquipped:{...hero.equipped},gear:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,{id:g.id,affix:g.affix,cards:g.cards.length}])),dust:Pt().dust,kafra:Pt().kafra,gems:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,g.jewels.slice()])),npc:ce?.npcs?.map(n=>n.id)};
  },
+ fixedWeapon(key){return ds.getItem(key)},
  launch(){if(document.querySelector(".lm-dialog[open]"))return true;const n=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!n)return false;n.onTalk();return !!document.querySelector(".lm-dialog[open]")},
  async check(id=this.id){await outfitStorage.flush();const h=st(id),a=Pt(),plan=JSON.parse(ds.getItem("leiji.plan.v1."+id)||"null");const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+id)||"null");const active=flowSkills(h),specs=[h.spec,h.secondarySpec].filter(x=>x!=null),canonical=PE(Object.entries(h.talents),h.job,h.jobLevel,Mv(h,specs));return {statValid:legalLeijiStats({min:el,max:ul,left:_r},h.level,h.stats),talentValid:JSON.stringify(Object.entries(canonical).sort())===JSON.stringify(Object.entries(h.talents).sort()),skillValid:plan?.skills?.every(id=>active.has(id))&&!!active.get(plan.deity)?.deity,equipped:h?.equipped,skills:plan?.skills,focus:plan?.focus,deity:plan?.deity,rec,stats:h.stats,talents:h.talents,auth:leijiAuthority.snapshot().mode,unique:new Set(a.inventory.map(i=>i.uid)).size===a.inventory.length,dust:a.dust,kafra:a.kafra,jewels:a.jewels,count:a.inventory.length,gear:Object.fromEntries(Object.entries(h.equipped).filter(([slot,uid])=>uid).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)])),mounted:Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)?.jewels]))}}
 };
@@ -58,10 +59,26 @@ if(process.env.NPC_ALTERNATIVES==="1"){
  await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
  fixtures=Object.keys({...globalThis.RO_VERIFIED_ALTERNATIVES,...globalThis.RO_KNIGHT_VARIANTS}).map(key=>{const [job,mode,stageOrChoice,choice]=key.split("/");return {job,mode,stage:mode==="raid"?stageOrChoice:"prontera",choice:mode==="raid"?choice:stageOrChoice,level:99,missing:"all",scarce:true};});
 }
+// Native UI weapon locks use the same dropdown the player sees. Exercise
+// every eligible reference's different same-family weapon and the exact
+// reference lock, rather than deriving fixed IDs from the legacy table.
+if(process.env.NPC_FIXED==="1"){
+ await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
+ fixtures=Object.keys(globalThis.RO_VERIFIED_LOADOUTS).map(key=>{
+   const [job,mode,stage,hand]=key.split("/");
+   return {job,mode,stage:stage??"prontera",dual:hand==="dual",level:99,missing:"all",scarce:true,fixed:"different"};
+ }).filter(f=>!(f.job==="assassin_cross"&&f.mode==="raid"));
+ fixtures.push({job:"sniper",mode:"clear",stage:"prontera",level:99,scarce:true,missing:"all",fixed:"reference"},
+  {job:"lord_knight",mode:"clear",stage:"prontera",level:99,scarce:true,missing:"all",fixed:"reference"});
+ if(process.env.NPC_FIXED_SMOKE==="1")fixtures=fixtures.filter(f=>
+  f.job==="sniper"&&f.mode==="clear"||f.job==="lord_knight"&&f.mode==="clear"||f.job==="assassin_cross"&&f.mode==="clear");
+ const [index,total]=(process.env.NPC_SHARD??"0/1").split("/").map(Number);
+ fixtures=fixtures.filter((_,i)=>i%total===index);
+}
 if(process.env.NPC_EXPECT_OLD_FAILURE==="1")fixtures=[cases[3]];
 if(process.env.NPC_SCARCE_ONLY==="1")fixtures=cases.filter(x=>x.scarce||x.locked);
 let browser;
-const failures=[];
+const failures=[];let fixedTested=0,fixedUnavailable=0;
 try{
  browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:["--enable-unsafe-swiftshader","--no-sandbox"]});
  for(const fixture of fixtures){
@@ -89,6 +106,24 @@ try{
    if(fixture.job==="assassin_cross")await page.locator(".lm-dialog [data-raid-weapon]").selectOption(fixture.dual?"dual":"katar");
  }
  if(fixture.choice)await page.locator('.lm-dialog [data-skill-choice="'+fixture.job+'/'+fixture.mode+'"]').selectOption(fixture.choice);
+ const weaponKey="ro-survivors.weapon.v1.npc-apply-"+fixture.job+"."+fixture.job+"."+fixture.mode;
+ let fixedValue=null;
+ if(fixture.fixed){
+   const picker=page.locator('.lm-dialog [data-flow-weapon="'+weaponKey+'"]');
+   const reference=[expected.gear.weapon.id,...(expected.gear.shield&&[1219,1220,1222].includes(expected.gear.shield.id)?[expected.gear.shield.id]:[])].join("-");
+   if(await picker.count()){
+     const values=await picker.locator("option").evaluateAll(opts=>opts.filter(o=>!o.disabled&&o.value!=="auto").map(o=>o.value));
+     const fixed=fixture.fixed==="reference"?values.find(v=>v===reference):values.find(v=>v!==reference);
+     if(fixed){
+       await picker.selectOption(fixed);
+       assert.equal(await picker.inputValue(),fixed,"fixed weapon selection must survive the render immediately");
+       fixedValue=fixed;fixedTested++;
+       const [main,off]=fixed.split("-").map(Number);
+       expected.gear.weapon.id=main;
+       if(off)expected.gear.shield.id=off;
+     }else fixedUnavailable++;
+   }else fixedUnavailable++;
+ }
  await btn.click();
  await page.locator("#lm-status.show").waitFor({timeout:30000});
  const status=await page.locator("#lm-status").innerText();console.log("NPC RESULT",JSON.stringify(fixture),status);
@@ -110,13 +145,20 @@ try{
  for(const [slot,g] of Object.entries(expected.gear)){const item=result.gear[slot];assert.ok(item,slot);assert.equal(item.itemId,g.id,slot);assert.ok(item.affixes.some(a=>(a.skill===g.affix||a.stat===g.affix)&&a.value===.2),slot);assert.equal(item.cards.length,g.cards,slot);assert.ok(item.cards.every(Boolean),slot);assert.ok(item.jewels.every(k=>k?.endsWith(".4")),slot);if(!expected.existingUids.includes(item.uid))assert.ok(item.affixes.some(a=>a.stat==="cd"&&a.value===.04),slot+" new item cooldown");}
  assert.equal(result.statValid,true);assert.equal(result.talentValid,true);assert.equal(result.skillValid,true);assert.equal(result.rec.focus??result.rec.skill,expected.focus);assert.equal(result.rec.deity??result.rec.synced?.deity,expected.deity);
  assert(result.equipped?.weapon);assert.equal(result.auth,"manual");assert.equal(result.unique,true);assert.equal(result.focus,expected.focus);assert.equal(result.deity,expected.deity);assert(result.skills.includes(expected.focus));
+ if(fixedValue){
+   assert.deepEqual([...result.skills].sort(),[...expected.skills].sort(),"fixed weapon retains complete verified skill kit");
+   assert.equal(await page.evaluate(key=>window.__npcApplyRegression.fixedWeapon(key),weaponKey),fixedValue,"native storage retains selected fixed weapon");
+ }
  if(fixture.scarce&&process.env.NPC_MATRIX!=="1"&&process.env.NPC_ALTERNATIVES!=="1"){
    await page.reload({waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__npcApplyRegression&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});const again=await page.evaluate(id=>window.__npcApplyRegression.check(id),"npc-apply-"+fixture.job);for(const k of ["equipped","skills","focus","deity","rec","stats","talents","gear","dust","kafra","jewels","count"])assert.deepEqual(again[k],result[k],"reload "+k);
+   if(fixedValue)assert.equal(await page.evaluate(key=>window.__npcApplyRegression.fixedWeapon(key),weaponKey),fixedValue,"reload fixed weapon");
+
  }
  assert.deepEqual(errors,[]);console.log("PASS native NPC default apply",JSON.stringify(fixture));
- }catch(error){failures.push({fixture,error:String(error)});console.error("NPC FAILURE",JSON.stringify(failures.at(-1)));if(process.env.NPC_MATRIX!=="1"&&process.env.NPC_ALTERNATIVES!=="1")throw error;}
+ }catch(error){failures.push({fixture,error:String(error)});console.error("NPC FAILURE",JSON.stringify(failures.at(-1)));if(process.env.NPC_MATRIX!=="1"&&process.env.NPC_ALTERNATIVES!=="1"&&process.env.NPC_FIXED!=="1")throw error;}
  finally{await ctx?.close()}
  }
- console.log("NPC MATRIX SUMMARY",JSON.stringify({total:fixtures.length,passed:fixtures.length-failures.length,failures}));
+ console.log("NPC MATRIX SUMMARY",JSON.stringify({total:fixtures.length,passed:fixtures.length-failures.length,fixedTested,fixedUnavailable,failures}));
  assert.equal(failures.length,0);
+ if(process.env.NPC_FIXED_SMOKE==="1"&&!process.env.NPC_SHARD)assert.ok(fixedTested>0,"fixed weapon smoke must actually select a weapon");
 }finally{await browser?.close()}

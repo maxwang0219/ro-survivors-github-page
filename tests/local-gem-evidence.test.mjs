@@ -49,7 +49,7 @@ test("only new exact context native evidence authorizes five sample baseline, le
  assert.equal(context(game(),environment,config,""),null);
 });
 test("all gem colors can start a one-gem device receipt, only exact native evidence can accept; accepted receipt reversible",()=>{
- const cases=[["head_top","o.crit.4","o.critDmg.4"],["armor","b.hp.4","b.dr.4"],["shoes","g.str.4","g.agi.4"],["weapon","r.finger_offensive.4","g.str.4"],["acc1","y.finger_offensive.haste.4","y.finger_offensive.area.4"]];
+ const cases=[["head_top","o.crit.4","o.critDmg.4"],["armor","b.hp.4","b.dr.4"],["shoes","g.str.4","g.agi.4"],["weapon","r.finger_offensive.4","g.str.4"],["acc1","y.finger_offensive.haste.4","y.finger_offensive.area.4"],["weapon","r.basic-acolyte.4","g.str.4"],["acc1","y.basic-acolyte.haste.4","y.finger_offensive.haste.4"]];
  for(const [slot,base,candidate] of cases){
   const h=hero(base,slot),s=storage();learn5(h,s);
   // Historic candidate runs from before our actual auto receipt cannot count.

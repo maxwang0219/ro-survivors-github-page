@@ -226,6 +226,9 @@ export const XMAS_WEATHER = Object.freeze({
 // Omen tint: env = [r keep, r add, g keep, g add, b keep, b add] at full omen; fog = target colour.
 export const XMAS_AURORA = Object.freeze({ env: Object.freeze([.4, .03, .7, .14, .6, .12]), fog: Object.freeze([.07, .3, .24]) });
 
+// These two procedural masks have immutable pixel data. Reuse their canvases
+// across battles: Texture.from(canvas) caches by identity in the native renderer.
+let whiteoutMask, blindoutMask;
 // makeSprite(canvas) builds a screen sprite with the game's own renderer classes.
 export function applyXmasWeather(atmosphere, mapName, makeSprite) {
   if (atmosphere && mapName === XMAS_WEATHER_MAP) {
@@ -234,8 +237,8 @@ export function applyXmasWeather(atmosphere, mapName, makeSprite) {
     atmosphere.omenTint = XMAS_AURORA;
     if (makeSprite && typeof document !== "undefined") {
       // Blizzard: clear around the player, white at the edges. Snow blindness: only a small clear circle.
-      atmosphere.whiteout = makeSprite(whiteoutCanvas([[0, 0], [.32, 0], [.62, .7], [1, .97]]));
-      atmosphere.blindout = makeSprite(whiteoutCanvas([[0, 0], [.08, 0], [.26, .9], [.4, 1], [1, 1]]));
+      atmosphere.whiteout = makeSprite(whiteoutMask ??= whiteoutCanvas([[0, 0], [.32, 0], [.62, .7], [1, .97]]));
+      atmosphere.blindout = makeSprite(blindoutMask ??= whiteoutCanvas([[0, 0], [.08, 0], [.26, .9], [.4, 1], [1, 1]]));
       for (const sprite of [atmosphere.whiteout, atmosphere.blindout]) {
         sprite.anchor?.set(.5);
         sprite.alpha = 0;
