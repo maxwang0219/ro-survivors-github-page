@@ -565,3 +565,14 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
  .ec-bot .ec-leiji-monitor:has(>details:not([open])){flex:none;max-height:44px}
  .ec-bot .ec-leiji-monitor>details>summary{min-height:40px;padding:9px 0}
 }
+
+/* Retro skill strip: aligned with the five control and speed columns. */
+.ec-bot .ec-current-skills{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:6px 10px;border-top:1px solid #33404b;min-width:0}
+.ec-current-skill{min-width:0;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 3px;min-height:44px;background:#0b131c;border:1px solid #405569;border-radius:4px;color:#d6e7ff;text-align:center;font:600 13px/1.25 system-ui,sans-serif;overflow-wrap:anywhere}
+.ec-current-skill-name{max-width:100%;white-space:normal}
+.ec-current-skill-rank{color:#91a8be;font-size:11px;line-height:1.2;white-space:normal}
+.ec-current-skill[data-focus="true"]{border:2px solid #ffda73;background:#28220f;color:#ffe69a;padding:3px 2px}
+.ec-current-skill[data-focus="true"] .ec-current-skill-rank{color:#ffda73;font-weight:700}
+.ec-current-skill[data-skill-id=""]{opacity:.6}
+@media(max-width:480px){.ec-bot .ec-current-skills{padding:4px;gap:5px}.ec-current-skill{font-size:11px;min-height:44px}.ec-current-skill-rank{font-size:10px}}
+@media(max-height:510px) and (orientation:landscape){.ec-bot .ec-current-skills{padding:2px 5px}.ec-current-skill{min-height:32px;font-size:11px;padding-block:2px}.ec-current-skill-rank{font-size:10px}}
