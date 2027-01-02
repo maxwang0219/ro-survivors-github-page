@@ -193,3 +193,63 @@ test("paired exact verified rolls retain the actual simultaneous accessory and d
    assert.deepEqual([...planNewStock([first,second,better],new Set(["pair-c"])).replaceOld],["pair-b"]);
  }
 });
+
+
+import {fitLoadoutCapacity} from "../ro-survivors-frontend-2026-12-02/smart-warehouse.js";
+const fullSwapFixture=(extra=0)=>{
+ const inventory=[drop("sword",{itemId:1138}),drop("shield",{itemId:2110}),drop("spear",{itemId:1477}),
+  ...Array.from({length:5999+extra},(_,i)=>drop("stock"+i,{refine:10}))];
+ const bagFiller=inventory.slice(3,1002+extra).map(i=>i.uid);
+ const before={inventory,cards:{4144:7},jewels:{"g.str.4":9},kafra:999,
+   kafraBag:{byHero:{first:["sword","shield","spear",...bagFiller.slice(0,998+extra)],other:[bagFiller.at(-1)]},cards:{4144:2}}};
+ return {before,wornA:new Set(["sword","shield"]),wornB:new Set(["spear"])};
+};
+test("full 6000 loose/1000 carried: pure sword+shield to two-hand and back retains all UIDs, routes current gear only, official reserve roundtrip",()=>{
+ const {before,wornA,wornB}=fullSwapFixture();
+ const snapshot=structuredClone(before);
+ assert.deepEqual(sharedStorageCounts(before,wornA),{worn:2,bag:1000,warehouse:5000,total:6000,overflow:0});
+ const proposed=structuredClone(before);
+ assert.equal(sharedStorageCounts(proposed,wornB).bag,1001);
+ const swapped=fitLoadoutCapacity(before,proposed,wornA,wornB,"first");
+ assert.ok(swapped);
+ assert.deepEqual(sharedStorageCounts(swapped,wornB),{worn:1,bag:1000,warehouse:5001,total:6001,overflow:1});
+ assert.deepEqual(swapped.inventory,before.inventory);assert.deepEqual(swapped.kafraBag.byHero.other,before.kafraBag.byHero.other);
+ assert.deepEqual(swapped.kafraBag.cards,before.kafraBag.cards);assert.deepEqual(swapped.cards,before.cards);assert.deepEqual(swapped.jewels,before.jewels);assert.equal(swapped.kafra,before.kafra);
+ assert.deepEqual(before,snapshot);assert.deepEqual(proposed,snapshot,"planner must not mutate draft input");
+ const data={[ACCOUNT]:swapped,"ro-survivors.characters.v1":[{id:"first",equipped:{weapon:"spear"}},{id:"other",equipped:{}}]};
+ const official=splitOfficialInventory(data),merged=mergeNativeWarehouseData(official);
+ assert.equal(official[NATIVE_RESERVE].length,1);
+ assert.deepEqual(merged[ACCOUNT].inventory.map(x=>x.uid).sort(),before.inventory.map(x=>x.uid).sort());
+ const back=fitLoadoutCapacity(swapped,structuredClone(swapped),wornB,wornA,"first");
+ assert.ok(back);assert.equal(sharedStorageCounts(back,wornA).total,6000);
+ assert.deepEqual(back.inventory,before.inventory);
+ assert.deepEqual(back.kafraBag.byHero.other,before.kafraBag.byHero.other);
+});
+test("overcap existing stock may switch without new UID; newly issued gear keeps original capacity rejection",()=>{
+ const {before,wornA,wornB}=fullSwapFixture(3);
+ assert.equal(sharedStorageCounts(before,wornA).total,6003);assert.equal(sharedStorageCounts(before,wornA).bag,1003);
+ const swapped=fitLoadoutCapacity(before,structuredClone(before),wornA,wornB,"first");
+ assert.ok(swapped);assert.equal(sharedStorageCounts(swapped,wornB).total,6004);assert.equal(sharedStorageCounts(swapped,wornB).bag,1003);
+ const issued={...structuredClone(before),inventory:[...before.inventory,drop("issued-new",{itemId:1477})]};
+ assert.equal(fitLoadoutCapacity(before,issued,wornA,new Set(["issued-new"]),"first"),null);
+ const duplicate={...structuredClone(before),inventory:[...before.inventory,structuredClone(before.inventory[0])]};
+ assert.equal(fitLoadoutCapacity(before,duplicate,wornA,wornB,"first"),null);
+ const low={inventory:before.inventory.slice(0,4)};
+ const enough={inventory:[...low.inventory,drop("allowed-new")]};
+ assert.equal(fitLoadoutCapacity(low,enough,wornA,wornA,"first"),enough,"new issuance within original limits is unchanged");
+});
+test("full bag reservation change prefers old carried stock, cannot route another hero's references, handles mixed legacy retired refs",()=>{
+ const {before,wornA}=fullSwapFixture(),newlyAssigned="stock2000";
+ const proposed=structuredClone(before);proposed.kafraBag.byHero.first.push(newlyAssigned);
+ const fit=fitLoadoutCapacity(before,proposed,wornA,wornA,"first");
+ assert.ok(fit);assert.deepEqual(fit.kafraBag,before.kafraBag);assert.deepEqual(fit.inventory,before.inventory);
+ const legacy=structuredClone(before);legacy.kafraBag.gear=["sword","shield"];
+ const swapped=fitLoadoutCapacity(legacy,structuredClone(legacy),wornA,new Set(["spear"]),"first");
+ assert.ok(swapped);assert.equal(sharedStorageCounts(swapped,new Set(["spear"])).bag,1000);
+ assert.deepEqual(swapped.kafraBag.byHero.other,legacy.kafraBag.byHero.other);
+ // Only unrelated foreign references caused the overflow; current hero has
+ // no eligible location to route. Do not alter any other character's list.
+ const foreignOnly={inventory:before.inventory,kafraBag:{byHero:{other:before.inventory.slice(3,1003).map(x=>x.uid)}}};
+ const foreignProposed=structuredClone(foreignOnly);foreignProposed.kafraBag.byHero.other.push("stock3000");
+ assert.equal(fitLoadoutCapacity(foreignOnly,foreignProposed,wornA,wornA,"first"),null);
+});

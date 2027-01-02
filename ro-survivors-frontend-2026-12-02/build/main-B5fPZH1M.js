@@ -94,7 +94,7 @@ import { progressStorage as outfitStorage, settlementEffectsKey } from "../save-
 import { settlementEffects, effectsStillCurrent } from "../settlement-effects.js";
 import { addGear, editGear, filterGear } from "../bag-changes.js";
 import { planKafraGearMove } from "../custom-kafra-storage.js";
-import { stockPreview, planNewStock, sharedStorageCounts, canCarryForJob, referencedStockUids } from "../smart-warehouse.js";
+import { stockPreview, planNewStock, sharedStorageCounts, fitLoadoutCapacity, canCarryForJob, referencedStockUids } from "../smart-warehouse.js";
 import { favorite as warehouseFavorite, matchesKeep as warehouseKeep, explicitLoadoutProtected } from "../play-tools.js";
 import { saveKey, sessionSave } from "../save-slots.js";
 import { isProgressKey, progressSaved } from "../save-storage.js";
@@ -970,13 +970,14 @@ function beginLoadout(original,active=()=>true,localEffects=[]){
     if(index<0 || !snapshot.stash)throw Error(stale);
     if(replaceIncompatibleWeapon(draft))throw Error("武器與職業不符，已取消配裝。");
     const originalWorn=new Set(rows.flatMap(h=>Object.values(h.equipped??{})));
-    const beforeStock=sharedStorageCounts(Pt(),originalWorn);
+    const beforeStock=Pt();
     const {inventory,cards,...character}=draft;
     rows[index]=character;
-    const stash={...account,inventory,cards};
-    trimKafraBag(stash,draft.equipped);
-    const afterStock=sharedStorageCounts(stash,new Set(rows.flatMap(h=>Object.values(h.equipped??{}))));
-    if(afterStock.total>Math.max(6000,beforeStock.total)||afterStock.bag>Math.max(1000,beforeStock.bag))
+    const proposed={...account,inventory,cards};
+    trimKafraBag(proposed,draft.equipped);
+    const stash=fitLoadoutCapacity(beforeStock,proposed,originalWorn,
+      new Set(rows.flatMap(h=>Object.values(h.equipped??{}))),draft.id);
+    if(!stash)
       throw Error("配裝後超過帳號裝備容量，已保留原裝備、卡片、寶石及材料。請先整理倉庫。");
     const next={...snapshot,stash:encodeLocal(Ir,JSON.stringify(stash)),heroes:encodeLocal(Cw,JSON.stringify(rows))};
     const changes=new Map();
@@ -15707,6 +15708,7 @@ lobby.$uP10Q=$uP10Q;
           writeAccount:Yo,
           skillJewels,
           jewelHoles:ub,
+          colorFits:tx,
           parseJewel:na,
           jewelName:k=>na(k)?Yn(na(k)):k,
           refreshAvatar:tc,

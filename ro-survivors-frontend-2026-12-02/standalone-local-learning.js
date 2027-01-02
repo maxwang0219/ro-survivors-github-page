@@ -537,10 +537,13 @@ export function localLeijiRecommendation(hero,{account,mode,stage,ruleset,diffic
   if(!safeId(hero?.id)||!hash16(account)||!["clear","raid","boss"].includes(mode)||!ruleset)return null;
   const rows=mergeRecommendations([...readRecommendationArchive(storage),...read(storage).recommendations]).filter(r=>r.hero===hero.id&&r.account===account&&(!stage||r.stage===stage)&&r.mode===mode);
   const sameContext=r=>Number.isInteger(difficulty)&&hash16(teamConfig)&&r.difficulty===difficulty&&r.teamConfig===teamConfig;
-  const current=stage?rows.find(r=>r.ruleset===ruleset&&recentRecommendationAt(r.at)&&sameContext(r)):null;
+  // A roster query may contain only an ID (archive transport), but the
+  // actual player's known Base/Job level must match before claiming proof.
+  const sameLevel=r=>(!Number.isInteger(hero.level)||r.level===hero.level)&&(!Number.isInteger(hero.jobLevel)||r.jobLevel===hero.jobLevel);
+  const current=stage?rows.find(r=>r.ruleset===ruleset&&recentRecommendationAt(r.at)&&sameContext(r)&&sameLevel(r)):null;
   if(current)return {...current,matchedContext:true};
-  const old=rows.find(r=>r.ruleset===ruleset&&sameContext(r))??rows.find(r=>r.ruleset===ruleset)??rows.find(sameContext)??rows[0];
-  return old?{...old,matchedContext:false,staleReason:old.ruleset!==ruleset?"ruleset":!recentRecommendationAt(old.at)?"age":"context"}:null;
+  const old=rows.find(r=>r.ruleset===ruleset&&sameContext(r)&&sameLevel(r))??rows.find(r=>r.ruleset===ruleset&&sameContext(r))??rows.find(r=>r.ruleset===ruleset&&sameLevel(r))??rows.find(r=>r.ruleset===ruleset)??rows.find(sameContext)??rows[0];
+  return old?{...old,matchedContext:false,staleReason:old.ruleset!==ruleset?"ruleset":!recentRecommendationAt(old.at)?"age":!sameLevel(old)?"level":"context"}:null;
 }
 function rememberAutonomousHistory(d,t,outcome,reason){
   const row={hero:t.before.hero,account:t.before.account,common:t.before.common,before:t.before.build,after:t.after.build,beforeContext:t.before.context,afterContext:t.after.context,candidate:t.candidateId,type:t.type,ruleset:t.before.ruleset,outcome,reason,at:Date.now()};
