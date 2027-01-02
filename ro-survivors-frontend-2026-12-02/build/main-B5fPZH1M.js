@@ -15872,7 +15872,7 @@ function nativeLeijiFlowProvider(game){
     const id=game._m7Q?.id??game._m7Q?.heroId,h=st(id),stage=game.wbRun?.localMvp?localMvpEvidenceStage(game.wbRun.bossKey):game.stageId,mode=trainingStageMode(stage),rec=JSON.parse(ds.getItem("leiji.loadout.v1."+id)||"null");
     if(rec?.mode===mode)source.recordedModule=rec;
     const scope=localLeijiHash(["account-v1",verifiedTrainingUser,[saveKey(Ir),saveKey(Cw)]]);
-    const row=h&&localLeijiRecommendation(h,{account:scope,mode,stage,ruleset:flowWeaponRules.learningRuleset(),difficulty:game.difficulty?.raid??game.difficulty?.easy??0,teamConfig:localPartyConfigKey(readPref("squad."+id,null))},localStorage);
+    const row=h&&localLeijiRecommendation(h,{account:scope,mode,stage,ruleset:flowWeaponRules.learningRuleset(),difficulty:mode==="boss"?game.difficulty?.pace??2:game.difficulty?.raid??game.difficulty?.easy??0,teamConfig:localPartyConfigKey(readPref("squad."+id,null))},localStorage);
     if(row?.matchedContext)source.learnedModule=row;
   }catch{}
   return makeNativeLeijiFlow({candidates:(h,mode,plan,locks)=>autonomousFlowCandidates(source,h,mode,plan,locks),flowSkills:skills,stats:K5,mods:h=>yg(h).mods,
@@ -15955,7 +15955,7 @@ function nativePetTrial(hero,account,plan,snapshot,inspect,diagnosis){
     if(!after||snapshot.common!==after.common||snapshot.build===after.build||after.locked||after.manualOverride)continue;
     const restore=structuredClone(draft);restore.pet=hero.pet;
     if(inspect(restore)?.build!==snapshot.build)continue;
-    const proposal={id:localLeijiHash(["native-pet-v1",snapshot.build,after.build]),type:"pet",changes:1,beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,model:{provenance:"native-panel",ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:r.axis,gain:r.gain,safety:r.safety,petVerified:true}}};
+    const proposal={id:localLeijiHash(["native-pet-v1",snapshot.build,after.build]),type:"pet",changes:1,beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,model:{provenance:"native-panel",ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:r.axis,gain:r.gain,safety:r.safety,petVerified:true,...(snapshot.mode==="boss"?{bossVerified:true}:{})}}};
     out.push({proposal,draft:{hero:draft,account:structuredClone(account)},snapshot:after,restoreRef:{kind:"pet",before:hero.pet??null,after:r.row.id},legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true});
   }
   return out;
