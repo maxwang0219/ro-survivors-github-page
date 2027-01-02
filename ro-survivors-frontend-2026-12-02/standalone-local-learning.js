@@ -761,6 +761,22 @@ function actualLocalMvp(game){
   const run=game?.wbRun,boss=run&&Object.hasOwn(BOSSES,run.bossKey)&&BOSSES[run.bossKey];
   return run?.localMvp===true&&run.mode==="dungeon"&&boss&&game.stageId===boss.stage&&!game.coop&&!game.standaloneParty&&!game.serverDrops?run:null;
 }
+// Autonomous local MVP evidence uses a distinct semantic stage. The physical
+// ant_nest / sograt_desert IDs are shared with ordinary expeditions.
+export function localMvpTrainingContext(game,{environment,config,ruleset}={}){
+  const run=actualLocalMvp(game),plan=game?._m7Q?.plan,stage=localMvpEvidenceStage(run?.bossKey);
+  if(!run||!stage||plan?.stage!==stage||game.isStory||game.glastStory)return null;
+  const context=localMvpGemContext({bossKey:run.bossKey,balance:run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset});
+  if(!context)return null;
+  try{
+    const policy=Object.fromEntries(Object.entries(plan).filter(([k])=>!treatmentFields.has(k)&&k!=="fails"));
+    if(obj(policy.profiles)&&obj(policy.profiles[stage]))policy.profiles={...policy.profiles,[stage]:Object.fromEntries(Object.entries(policy.profiles[stage]).filter(([k])=>!treatmentFields.has(k)))};
+    let commonEnvironment=environment;try{const env=JSON.parse(environment);if(Array.isArray(env)&&env.length===5&&Array.isArray(env[4]))commonEnvironment=JSON.stringify([env[0],env[1],null,null,env[4]])}catch{}
+    const body=["local-mvp-common-v1",run.bossKey,localMvpBalanceKey(run.balance,game.soloSquad),canonicalPolicy(game.difficulty),canonicalPolicy(policy),squadKey(game),commonEnvironment,config,ruleset];
+    if(size(JSON.stringify(body))>32768)return null;
+    return {mode:"boss",stage,bossKey:run.bossKey,context,common:hash(body)};
+  }catch{return null}
+}
 export function beginLocalMvpLearning(game,hero,{fixed=false,plan,environment,config,ruleset,storage,autonomousTrial}={}){
   const run=actualLocalMvp(game),stage=localMvpEvidenceStage(run?.bossKey);
   if(!fixed||!run||!safeId(hero?.id)||!Number.isFinite(game.time)||game.time<0||localMvpRuns.has(game))return null;
