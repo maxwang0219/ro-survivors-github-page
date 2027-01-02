@@ -4871,7 +4871,7 @@ function subtractEnemyHp(game, enemy, amount, source,member,localParts,localMemb
   if (game.guildWar && enemy.warId!==undefined) return;
   if (game.isSkillTest) game.recordHit(enemy.hp, amount);
   if (game.raid) amount = game.raid.damage(amount, member?.mid??game.raid.me, source, enemy);
-  if(game.localMvpFixed&&game.wbRun?.localMvp&&enemy.wbInit&&enemy.def.id===game.wbRun.bossKey){
+  if((game.localMvpFixed||game.localMvpTraining?.run===game.wbRun)&&game.wbRun?.localMvp&&enemy.wbInit&&enemy.def.id===game.wbRun.bossKey){
     const damage=Math.min(amount,Math.max(0,enemy.hp-(enemy.hpFloor??0)));
     if(Number.isFinite(damage)&&damage>0)recordLocalMvpDamage(game,{bossKey:enemy.def.id,damage,source,member:localMember??member,parts:localParts});
   }
