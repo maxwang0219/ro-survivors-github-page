@@ -592,7 +592,7 @@ test("the real LeiJi between-round entry invokes team safety review but preserve
   const code=moonSource.slice(moonSource.indexOf("const trialTask=trainingAuthorityFor(e,\"preflight\",n)"),moonSource.indexOf("const flowTrace=trainingTrace("));
   assert.match(code,/const teamTrialHold=genericHold\|\|.*hasLocalPending\(t.id,localStorage\)/);
   assert.match(code,/if\(!teamTrialHold&&isStandaloneGame\(\)&&!en\(\)&&!ce\)/);
-  assert.match(code,/prepareTrainingTeam\(t,n,diff,.*between&&!trialTask\?\.stageChanged\)/);
+  assert.match(code,/prepareTrainingTeam\(t,n,diff,.*between&&!trialTask\?\.stageChanged,\{plan:e.plan,environment:resolvedGemEnvironment/);
   assert.doesNotMatch(code,/!between\|\|trialTask\?\.stageChanged/);
 });
 

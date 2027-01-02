@@ -19,9 +19,9 @@ const server=createServer(async(req,res)=>{try{
   res.setHeader("Content-Type",extname(file)===".css"?"text/css;charset=utf-8":"text/javascript;charset=utf-8");res.end(await readFile(file));
  }catch{res.statusCode=404;res.end()}});
 await new Promise(r=>server.listen(0,"127.0.0.1",r));
-const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:["--no-sandbox"]});
 try{
-  for(const [width,height] of [[834,1194],[390,844],[1280,800],[844,390],[320,568]]){
+  for(const [width,height] of [[834,1194],[390,844],[1280,800],[844,390],[568,320],[320,568]]){
     const page=await browser.newPage({viewport:{width,height}}),errors=[];
     page.on("pageerror",e=>errors.push(String(e)));
     await page.goto("http://127.0.0.1:"+server.address().port);
@@ -49,7 +49,7 @@ try{
     await page.waitForFunction(()=>document.querySelector('.ec-current-skill[data-focus="true"]')?.dataset.skillId==="smoke");
     assert.match(await strip.locator('[data-focus="true"]').innerText(),/強酸火煙瓶.*專注.*Lv\. 6/s);
     const mb=await monitor.boundingBox(),tb=await toolbar.boundingBox(),left=await page.locator(".term-trace").boundingBox();
-    assert.ok(mb.y+mb.height<=stripBox.y+2,"monitor never overlaps skill strip");
+    assert.ok(mb.y+mb.height<=(await strip.boundingBox()).y+2,"monitor never overlaps current skill strip after focus reflow");
     if(width>=700)assert.ok(mb.x>=left.x+left.width-1,"monitor on the right");
     else assert.ok(mb.x>=0&&mb.x+mb.width<=width+1,"mobile fits without overflow");
     await details.locator("summary").click();
@@ -80,13 +80,24 @@ try{
     assert.equal(await page.locator(".ec-mode-select").evaluate(el=>getComputedStyle(el).opacity),"0");
     const minimalBox=await toolbar.boundingBox();
     assert.ok(minimalBox.x>=0&&minimalBox.x+minimalBox.width<=width+1,"minimal toolbar fits viewport");
-    // Existing extreme-minimal landscape toolbar overlaps the old report button; verify its content without changing that unrelated layout.
-    if(height<=510)await page.locator(".ro-live").evaluate(el=>{el.open=true});
-    else await page.locator(".ro-live>summary").click();
+    if(height<=510){
+      const reportBox=await page.locator(".ro-live").boundingBox();
+      assert.ok(reportBox.y+reportBox.height<=minimalBox.y-2,"landscape report fits above minimal toolbar");
+      assert.ok(await page.locator(".ro-live>summary").evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),"landscape actual report hit target");
+    }
+    if(width===844&&process.env.RETRO_QA_SCREEN_DIR)await page.screenshot({path:resolve(process.env.RETRO_QA_SCREEN_DIR,"audit-v218-retro-landscape-fixed-collapsed.png")});
+    await page.locator(".ro-live>summary").click();
     await page.locator(".ro-live [data-leiji-autonomy]").waitFor({state:"visible"});
     assert.equal(await page.locator(".ro-live [data-leiji-autonomy]").count(),1);
-    if(height<=510)await page.locator(".ro-live").evaluate(el=>{el.open=false});
-    else await page.locator(".ro-live button").click();
+    if(height<=510){
+      const expanded=await page.locator(".ro-live").boundingBox();
+      assert.ok(expanded.y>=0&&expanded.y+expanded.height<=minimalBox.y-2,"expanded landscape report bounded above toolbar");
+      for(const ctrl of [".ec-priority",".ec-mode-select",".term-pause"]){
+        assert.ok(await page.locator(ctrl).evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),"expanded report leaves "+ctrl+" clickable");
+      }
+      if(width===844&&process.env.RETRO_QA_SCREEN_DIR)await page.screenshot({path:resolve(process.env.RETRO_QA_SCREEN_DIR,"audit-v218-retro-landscape-fixed-expanded.png")});
+    }
+    await page.locator(".ro-live button").click();
     await page.locator(".ec-mode-select").selectOption("4");
     assert.equal(await monitor.isVisible(),true);
     assert.equal(await strip.isVisible(),true);

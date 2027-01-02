@@ -132,3 +132,21 @@ test("unidentified items have a visible protection reason and are never selected
  assert.throws(()=>prepareStockCleanup(stash,forged,{...ctx,allowed:forged,wrongUids:forged}),/未鑑定裝備/);
  assert.deepEqual(stash,before);
 });
+
+test("native starter data is not a defect; malformed socket shapes remain blocked and cannot disable unrelated loot analysis",()=>{
+ const starter={uid:"starter",itemId:1101,cards:[],owner:"hero"};
+ const cards=mk("malformed-cards",2527,"acid_terror",["str","agi"],{cards:"invalid"});
+ const jewels=mk("malformed-jewels",2527,"acid_terror",["int","dex"],{jewels:{invalid:true}});
+ const newWrong=mk("new-wrong",2527,"acid_terror",["int","dex"]);
+ const stash={inventory:[starter,cards,jewels,newWrong],cards:{},jewels:{},kafra:100};
+ const ctx={...opts,validItem:i=>!!items[i.itemId],price:()=>10,validCard:()=>true,validJewel:()=>true};
+ const p=stockPreview(stash.inventory,ctx);
+ assert.deepEqual(p.offstats.map(x=>x.item.uid),["new-wrong"]);
+ assert.deepEqual(p.protectedDataOffstats.map(x=>x.item.uid),["malformed-cards","malformed-jewels"]);
+ assert.equal(p.dataOffstats.length,0);
+ assert.deepEqual([...planNewStock(stash.inventory,new Set(stash.inventory.map(x=>x.uid)),ctx).sellNew],["new-wrong"]);
+ for(const item of [cards,jewels]){
+   const ids=new Set([item.uid]);
+   assert.throws(()=>prepareStockCleanup(stash,ids,{...ctx,allowed:ids,wrongUids:ids}),/鑲嵌資料結構異常/);
+ }
+});

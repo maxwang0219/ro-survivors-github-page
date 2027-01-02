@@ -193,12 +193,18 @@ export function beginLocalLearning(game,hero,flow,{enabled=true,storage,build,en
   }
   const gemToken=gemTrial&&gemTrial.context===gemContext&&gemTrial.build===gemBuild&&matchesGemReceipt(hero,gemTrial,gemTrial.key)?gemTrial.token:null;
   const autoToken=matchLeijiTrialRun(d.autonomousTrials[hero.id],autoBegun,gemBuild,gemContext);
-  runs.set(game,{id:hero.id,runToken:ordinaryRunToken(hero,stage),autoToken,autoBegun,flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,gemEnvironment,gemV2,gemToken,config,ruleset,key,build,round:session.round,
+  runs.set(game,{id:hero.id,runToken:ordinaryRunToken(hero,stage),autoToken,autoBegun,teamBuild:teamBuildSignature(hero,session.plan,gemEnvironment,ruleset),flow,stage,stageTitle:bounded(stageTitle||stage),plan,control,squad,gear,environment,gemEnvironment,gemV2,gemToken,config,ruleset,key,build,round:session.round,
     level:hero.level,jobLevel:hero.jobLevel,...gemMeta,
     ...(matches(hero,trial,session.plan,game.difficulty,stage)&&trial.squad===squad&&trial.environment===environment&&trial.config===config&&trial.ruleset===ruleset?
       {trial:trial.id,variant:currentCard(hero,trial)===trial.b?"B":"A"}:{})});
 }
 export function localRunBuild(game){return runs.get(game)?.build}
+export function teamBuildSignature(hero,plan,environment,ruleset){
+  if(!Array.isArray(plan?.skills)||!plan.skills.length||plan.skills.length>5||new Set(plan.skills).size!==plan.skills.length||!plan.skills.includes(plan.focus)||!plan.skills.includes(plan.deity)||typeof environment!=="string"||!environment||typeof ruleset!=="string"||!ruleset)return null;
+  const build=exactGemBuild(hero,plan.focus,plan.deity);
+  return build?hash(["team-machine-v2",build,plan.skills,plan.focus,plan.deity,plan.focusCap??0,plan.distance??"auto",plan.strategy??null,plan.autoRevive??false,environment,ruleset]).slice(0,8):null
+}
+export function localRunTeamBuild(game){const run=runs.get(game)??localMvpRuns.get(game);return run?.teamAttested===true?run.teamBuild??null:null}
 function sample(game,won){
   if(!Number.isFinite(game.time)||game.time<=0||typeof won!=="boolean"||game.time<30&&(won||!game.player?.dead))return null;
   const sums=[];
@@ -402,6 +408,7 @@ function gemGroup(d,run,hero,r,game,observedEnvironment,nativeOutcome,deferDone)
     ...(run.gemToken?{trial:run.gemToken}:{})}:null;
   if(tagged)g.ruleset=run.ruleset;
   if(!validGemSample(sample)){g.samples=[];g.invalid=true;if(run.autoToken)rememberAutonomousProof(d,run.id,run.autoToken,run.autoBegun,observed,v.build,v.context,null);return}
+  run.teamAttested=tagged&&sameLeijiSnapshot(run.autoBegun,observed)&&!run.autoBegun.manualOverride&&!run.autoBegun.locked&&run.teamBuild===teamBuildSignature(hero,game._m7Q.plan,observedEnvironment,run.ruleset);
   delete g.invalid;g.samples.push(sample);g.samples=memoryBlocks(g.samples);
   if(run.autoToken)rememberAutonomousProof(d,run.id,run.autoToken,run.autoBegun,observed,v.build,v.context,tagged?sample:null);
 }
@@ -554,6 +561,8 @@ function rejectedProposal(d,snapshot,proposal){
       r.outcome==="rejected"&&(r.candidate===proposal.id||r.after===proposal.afterBuild&&(!proposal.afterContext||!r.afterContext||r.afterContext===proposal.afterContext)&&(r.type==="flow"||r.before===snapshot.build))||
       r.outcome==="accepted"&&r.after===snapshot.build&&(!r.afterContext||r.afterContext===snapshot.context)&&r.before===proposal.afterBuild&&(!proposal.afterContext||!r.beforeContext||r.beforeContext===proposal.afterContext)));
 }
+export function leijiRejectionScope(hero,snapshot,storage){return (read(storage).autonomousHistory??[]).filter(r=>r.account===snapshot.account&&r.hero===hero.id&&r.common===snapshot.common&&r.ruleset===snapshot.ruleset)}
+export function leijiRejectedInScope(rows,snapshot,proposal){return rejectedProposal({autonomousHistory:rows},snapshot,proposal)}
 export function localLeijiRejected(hero,snapshot,proposal,storage){return hero?.id===snapshot?.hero&&rejectedProposal(read(storage),snapshot,proposal)}
 export function localLeijiHistory(hero,account,storage,scope=null){return read(storage).autonomousHistory.filter(r=>r.hero===hero?.id&&r.account===account&&(!scope||r.common===scope.common&&r.ruleset===scope.ruleset)).slice(0,12).map(r=>({...(r.type?{type:r.type}:{}),outcome:r.outcome,reason:r.reason,at:r.at}))}
 export function localLeijiTrial(hero,{account}={},storage){
@@ -805,7 +814,7 @@ export function beginLocalMvpLearning(game,hero,{fixed=false,plan,environment,co
   const token=receipt&&receipt.build===build&&receipt.context===context&&matchesGemReceipt(hero,receipt,receipt.key)?receipt.token:null;
   const key=hash([hero.id,"local-mvp",stage,build,context]);
   localMvpRuns.set(game,{id:hero.id,run,stage,bossKey:run.bossKey,context,build,key,focus:plan.focus,deity:plan.deity,
-    environment,config,ruleset,token,start:game.time,player:0,team:0,parts:new Map(),bad:false,
+    environment,config,ruleset,teamBuild:teamBuildSignature(hero,plan,environment,ruleset),token,start:game.time,player:0,team:0,parts:new Map(),bad:false,
     runToken:hash([hero.id,stage,game.time,Date.now(),Math.random()]),autoToken:matchLeijiTrialRun(read(storage).autonomousTrials[hero.id],autonomousTrial,build,context),autoBegun:nativeTrialSnapshot(autonomousTrial,hero.id,build,context,undefined,"boss",stage,ruleset)?structuredClone(autonomousTrial):null});
   return context;
 }
@@ -894,6 +903,7 @@ export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environme
     const drawMiss=current&&game.localMvpLearningStatus==="實際技能／神祇未達所選配置";
     if(!drawMiss)g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null
   }
+  t.teamAttested=deferDone===true&&sameLeijiSnapshot(t.autoBegun,autonomousTrial)&&!t.autoBegun.manualOverride&&!t.autoBegun.locked&&t.teamBuild===teamBuildSignature(hero,plan,environment,ruleset);
   delete g.invalid;g.samples.push(sample);g.samples=memoryBlocks(g.samples);
   if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,deferDone===true?sample:null);
   return write(d,storage)?sample:null;

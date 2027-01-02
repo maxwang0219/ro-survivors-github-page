@@ -9,9 +9,10 @@ export function planKafraGearMove(stash,heroId,uids,withdraw,{worn=new Set(),eli
   const inventory=stash.inventory||[], items=new Map(inventory.map(it=>[it.uid,it]));
   const bag=stash.kafraBag||{}, list=bag.byHero?.[heroId]??bag.gear??[];
   const next=new Set(list);
+  const foreign=new Set(Object.entries(bag.byHero??{}).filter(([id])=>id!==heroId).flatMap(([,ids])=>Array.isArray(ids)?ids:[]));
   for(const uid of uids){
     const item=items.get(uid);
-    if(!item||worn.has(uid)||!eligible(item)||next.has(uid)===withdraw)return null;
+    if(!item||worn.has(uid)||!eligible(item)||next.has(uid)===withdraw||withdraw&&foreign.has(uid))return null;
   }
   for(const uid of uids)withdraw?next.add(uid):next.delete(uid);
   const nextBag={...bag,byHero:{...bag.byHero,[heroId]:[...next]}};

@@ -26,7 +26,7 @@ export function exactStockKey(item){
 }
 export function stockProtected(item,worn,explicit=()=>false){
   return !!(isStarterGear(item)||worn.has(item.uid)||item.safe||item.owner||item.refine>0||item.locked||item.cardLocked||item.socketLocked||item.jewelLocked||item.gemLocked||
-    item.unid||item.cards?.some(Boolean)||item.jewels?.some(Boolean)||explicit(item)||!stockKey(item));
+    item.unid||!Array.isArray(item.cards)||item.cards.some(Boolean)||item.jewels!=null&&(!Array.isArray(item.jewels)||item.jewels.some(Boolean))||explicit(item)||!stockKey(item));
 }
 function values(item){const out={};for(const a of item.affixes){const k=skillKey(a);out[k]=(out[k]||0)+a.value}return out}
 function score(item){return item.affixes.reduce((n,a)=>n+(a.stat==="skill"?0:weights[a.stat]*a.value),0)}
@@ -57,7 +57,9 @@ const validAffixData=a=>a&&typeof a.stat==="string"&&Number.isFinite(a.value)&&a
   (a.stat==="skill"?typeof a.skill==="string"&&a.skill:Object.hasOwn(weights,a.stat));
 function stockDataIssue(item,options){
   try{if(options.validItem(item)!==true)return "原生裝備ID不存在／資料未能識別"}catch{return "原生裝備ID無法驗證"}
+  if(isStarterGear(item))return null; // native starters intentionally have no tier/affixes
   if(item.unid)return "裝備未鑑定";
+  if(!Array.isArray(item.cards)||item.jewels!=null&&!Array.isArray(item.jewels))return "鑲嵌資料結構不完整";
   if(!Array.isArray(item.affixes)||!item.affixes.every(validAffixData))return "缺失或未知技能／屬性詞條";
   if(!Number.isInteger(item.tier)||item.tier<1||item.tier>4||!Number.isInteger(item.quality)||item.quality<0||item.quality>5)return "階級或品質資料不完整";
   if(["unknown_pair","unknown"].includes(options.fit(item).status)&&item.affixes.some(a=>a?.stat==="skill"))return "技能詞條或原生合法技能池待確認";
@@ -107,6 +109,7 @@ export function prepareStockCleanup(stash,uids,{allowed,wrongUids,price,validCar
   for(const item of next.inventory){
     if(!uids.has(item.uid))continue;
     if(isStarterGear(item))throw Error("初始裝備受保護，未出售。");
+    if(!Array.isArray(item.cards)||item.jewels!=null&&!Array.isArray(item.jewels))throw Error("鑲嵌資料結構異常，未出售。");
     if(item.unid)throw Error("未鑑定裝備，未出售。");
     if(seen.has(item.uid))throw Error("重複裝備資料，未出售。");seen.add(item.uid);
     const coins=price(item);
@@ -259,7 +262,8 @@ export function fitLoadoutCapacity(before,after,beforeWorn,afterWorn,heroId){
 }
 export function canCarryForJob(item,{eligible,skills}){
   if(!eligible(item))return false;
-  const ids=(item.affixes??[]).filter(a=>a.stat==="skill"&&a.skill).map(a=>a.skill);
+  if(item.affixes!=null&&!Array.isArray(item.affixes))return false;
+  const ids=(item.affixes??[]).filter(a=>a?.stat==="skill"&&a.skill).map(a=>a.skill);
   return !ids.length||ids.some(id=>skills.has(id));
 }
 export function referencedStockUids(stash,worn=new Set()){

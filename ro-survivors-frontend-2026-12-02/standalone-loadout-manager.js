@@ -904,12 +904,12 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
     return "補齊 " + unfunded + " 顆還缺 " +
       [dust && dust.toLocaleString("zh-TW") + " 粉塵", points && points.toLocaleString("zh-TW") + " 卡普拉點數"].filter(Boolean).join("、");
   }
-  function take(want,exact=false) {
+  function take(want,exact=false,ownedOnly=false) {
     const spec=want.slice(0,-2);
     // Keep the best available matching quality. Never reroll a filled socket.
     if(ctx.legendaryOnly&&!exact)want=spec+".4";
     let key=ctx.legendaryOnly||exact?(account.jewels[want]>0?want:null):[want,...[4,3,2,1,0].map(q=>spec+"."+q)].find(k=>account.jewels[k]>0);
-    if (!key && ctx.isOwner && jeweler) {
+    if (!key && !ownedOnly && ctx.isOwner && jeweler) {
       try {
         do {
           const before=account.dust;
@@ -2441,7 +2441,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
       const forceGuard=body?.risk&&options.length===1&&["armor","garment"].includes(slot);
       let chosen=original,high=forceGuard?-Infinity:original===4303&&!whisper?-Infinity:best;
       for(const id of new Set(options)){
-        if(id===4128&&(mode==="boss"||row.includes(4128)))continue;
+        if(id===4128&&mode==="boss")continue;
         if(id===4625&&(!magic&&!hybrid||Object.values(cards).some(row=>row.includes(4625))))continue;
         const fresh=scan.changes.has(id);
         if(abbeyEffects.has(id)){
@@ -2637,7 +2637,7 @@ function planCardsAdaptive(ctx, target, job, mode, spec, desired, jewels, previo
         const shortlist=n===0?pool:[...ranked].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id])=>id);
         for(const id of shortlist){
           if(id===original||(!ctx.isOwner&&!(reserve[id]>0))||id===4626&&row.includes(4626))continue;
-          if((id===4128||ctx.cardsRegistry[id]?.uniquePerCharacter)&&Object.values(cards).some(a=>a.includes(id)))continue;
+          if(ctx.cardsRegistry[id]?.uniquePerCharacter&&Object.values(cards).some(a=>a.includes(id)))continue;
           if(amatsuIds.has(id)&&(!(reserve[id]>0)||!year.can(id,latestCardStats)))continue;
           row[h.i]=id;
           const value=score();
@@ -3860,7 +3860,7 @@ export function syncFlowBag(ctx,hero,account,active){
   const bag={...account.kafraBag}, prior=bag.byHero?.[hero.id]??bag.gear??[];
   const carried=new Set(prior), pool=new Map(), selected=new Set(), added=[];
   const register=x=>{
-    if(!x.uid||blocked.has(x.uid)||x.owner&&x.owner!==hero.id||x.unid||x.tier!==4||x.quality!==5)return;
+    if(!x.uid||blocked.has(x.uid)||ctx.excludedSocketSpareUids?.has(x.uid)||x.owner&&x.owner!==hero.id||x.unid||x.tier!==4||x.quality!==5)return;
     for(const a of x.affixes){
       const skill=affixId(a);
       if(!skill||!(a.value>=.2))continue;
@@ -5066,7 +5066,22 @@ function adjustTrainingInner(ctx,hero,stage,diff,raid){
 }
 
 export function applyBuiltInLoadout(ctx, jobEntry, mode, target) {
-  return withLoadoutDraft(ctx,target,(safe,draft)=>applyBuiltInLoadoutInner(safe,jobEntry,mode,draft));
+  return withLoadoutDraft(ctx,target,(safe,draft)=>{
+    // An unworn protected spare may win the gear ranking but be unable to
+    // accept the final exact socket plan. Retry at most once from the same
+    // untouched draft/account snapshot with only those spare UIDs excluded.
+    // The retry is before any socket spend or durable save; active locks and
+    // the ordinary atomic protection guard remain unchanged.
+    const worn=new Set(Object.values(draft?.equipped??{}));
+    const mightRetry=draft?.inventory?.some(i=>!worn.has(i.uid)&&!i.locked&&(i.cardLocked||i.jewelLocked||i.gemLocked||i.socketLocked));
+    const original=mightRetry?(draft===target?structuredClone(target):target):null;
+    try{return applyBuiltInLoadoutInner(safe,jobEntry,mode,draft)}
+    catch(error){
+      if(!original||error.code!=="loadout-incompatible-protected-spare"||!error.spareUids?.length)throw error;
+      publishLoadout(draft,structuredClone(original));
+      return applyBuiltInLoadoutInner({...safe,excludedSocketSpareUids:new Set(error.spareUids)},jobEntry,mode,draft);
+    }
+  });
 }
 function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   const variant=target&&jobEntry.id==="assassin_cross"&&mode==="raid"
@@ -5116,7 +5131,8 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   let equippedCount = 0;
   const missingSlots = [];
   const cooldownRejectedSlots = [];
-  const actualVerifiedAffixes={},primaryRefined=[],missingPrimary=[];
+  const actualVerifiedAffixes={},primaryRefined=[],missingPrimary=[],spareFallbacks=new Set();
+  const previouslyWorn=new Set(Object.values(previous));
   // Selection runs synchronously against one draft. Other heroes cannot change
   // mid-pass; reject foreign reservations from the same verified snapshot.
   const selectionBlocked=reserve?.blocked??gearTransferBlocked(ctx,target);
@@ -5140,7 +5156,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
     const preferredIds = fixed ? [fixed.id] : spec.gear[slot] ?? [];
     const locked=spec.verifiedGear&&target.inventory.find(x=>x.uid===target.equipped[slot]&&x.locked);
     const candidates = target.inventory.filter(item => {
-      if (item.unid||fixed && item.itemId !== fixed.id||usedUids.has(item.uid)) return false;
+      if (item.unid||fixed && item.itemId !== fixed.id||usedUids.has(item.uid)||ctx.excludedSocketSpareUids?.has(item.uid)) return false;
       const def = ctx.itemsRegistry[item.itemId];
       if (!def || def.slot !== expectedItemSlot) return false;
       const protection=loadoutLocks(ctx,target,item,selectionBlocked);
@@ -5261,9 +5277,20 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
       missingSlots.push(slot);
       continue;
     }
+    const chosenProtection=loadoutLocks(ctx,target,chosen,selectionBlocked);
+    if(spec.verifiedGear&&!previouslyWorn.has(chosen.uid)&&(chosenProtection.card||chosenProtection.jewel)&&
+       compatibleCandidates.some(candidate=>{
+         if(candidate.uid===chosen.uid)return false;
+         const locks=loadoutLocks(ctx,target,candidate,selectionBlocked);
+         return !locks.whole&&!locks.card&&!locks.jewel;
+       }))spareFallbacks.add(chosen.uid);
     const priorItem=target.inventory.find(x=>x.uid===previous[slot]),priorMatch=priorItem&&computeMatch(priorItem),chosenMatch=computeMatch(chosen);
     if(ctx.preparePrimaryItem&&ctx.isOwner&&priorItem&&priorItem.uid!==chosen.uid&&priorItem.itemId===chosen.itemId&&priorMatch?.value===.2&&chosenMatch?.value===.2&&affixId(priorMatch)===affixId(chosenMatch)&&
        (priorItem.refine??0)>=10&&(chosen.refine??0)<10&&ctx.canRefinePrimaryItem?.(chosen)!==false){
+      if(spareFallbacks.has(chosen.uid)&&!ctx.excludedSocketSpareUids){
+        const error=Error("未穿戴的候選裝備孔位已鎖定，無法安全精煉。");
+        error.code="loadout-incompatible-protected-spare";error.spareUids=[chosen.uid];throw error;
+      }
       const result=ctx.preparePrimaryItem(target,chosen,supplyAccount);
       if(!result?.ok)throw Error((SLOT_LABELS[slot]||slot)+"主屬性正確的替代裝備尚未精煉至+10；已保留原配置。"+(result?.reason||"無法安全精煉"));
       primaryRefined.push((SLOT_LABELS[slot]||slot)+" +10（"+(result.costText||"")+"）");
@@ -5342,6 +5369,19 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   };
 
   const planned=planCards(ctx,target,jobEntry,mode,spec,desiredJewelsForSlot,stashJewels,previous,history);
+  if(spec.verifiedGear&&!ctx.excludedSocketSpareUids&&spareFallbacks.size){
+    const differs=(a,b)=>{a=Array.isArray(a)?a:[];b=Array.isArray(b)?b:[];return Array.from({length:Math.max(a.length,b.length)},(_,i)=>(a[i]??null)!==(b[i]??null)).some(Boolean)};
+    const incompatible=Object.entries(equipped).filter(([slot,uid])=>{
+      if(!spareFallbacks.has(uid))return false;
+      const item=target.inventory.find(x=>x.uid===uid),locks=loadoutLocks(ctx,target,item,selectionBlocked);
+      const holes=ctx.jewelHoles?.(item.tier,item.quality)??0;
+      return locks.card&&differs(item.cards,planned[slot])||locks.jewel&&differs(item.jewels,desiredJewelsForSlot(slot).slice(0,holes));
+    }).map(([,uid])=>uid);
+    if(incompatible.length){
+      const error=Error("未穿戴的候選裝備孔位已鎖定且不符合此流派。");
+      error.code="loadout-incompatible-protected-spare";error.spareUids=incompatible;throw error;
+    }
+  }
   if(spec.verifiedGear){
     verifyCardStock(ctx,target,planned,previous,spec,deliveredCards);
     if(history?.n&&Object.entries(spec.verifiedGear).every(([slot])=>previous[slot]===target.equipped[slot]&&
@@ -5683,6 +5723,26 @@ function applyCustomLoadoutInner(ctx, jobEntry, preset, target) {
   if(!validCustomTrainingPlan(ctx,target,preset.leiji))throw Error("自訂組合的雷基技能與目前裝備、天賦或職業等級不相容，已取消套用；請更新自訂組合。");
   const substitutedSlots=SLOTS.filter(slot=>equipped[slot]&&preset.equipped?.[slot]?.uid!==equipped[slot]);
 
+  // Native jewel recipes can become incompatible after a talent/job/version
+  // change. An owned loose key is not authorization to mount it. Validate
+  // the entire resolved target outfit (including unchanged saved sockets)
+  // before releasing or spending any card/jewel/material stock.
+  // Custom/undo is an explicit player operation: preserve existing native
+  // manual legacy recipes, while automatic verified kits remain official-only.
+  const manualJewelCatalog=typeof ctx.skillJewels?.canUse==="function"?ctx.skillJewels:ctx.skillJewels?.official;
+  for(const [slot,uid] of Object.entries(equipped)){
+    const item=target.inventory.find(x=>x.uid===uid),key=preset.equipped?.[slot]?.uid;
+    const saved=preset.jewels?.[uid]??preset.jewels?.[key],desired=Array.isArray(saved)?saved:item?.jewels??[];
+    const definition=ctx.itemsRegistry?.[item?.itemId];
+    for(const jewel of desired){
+      if(jewel==null)continue;
+      const parsed=ctx.parseJewel?.(jewel);
+      if(typeof ctx.parseJewel==="function"&&(!parsed||typeof ctx.colorFits==="function"&&(!definition||ctx.colorFits(parsed.color,definition.slot)!==true)||
+        typeof manualJewelCatalog?.canUse==="function"&&manualJewelCatalog.canUse(target,parsed)!==true))
+        throw Error("自訂配置 "+(SLOT_LABELS[slot]||slot)+" 寶石不符合目前職業或裝備孔位："+jewel+"；已保留原配置。");
+    }
+  }
+
   // Cards & Jewels
   const deliveredCards = new Map();
   const missingJewels = new Map();
@@ -5730,8 +5790,12 @@ function applyCustomLoadoutInner(ctx, jobEntry, preset, target) {
       for (let i = 0; i < holes; i++) {
         const want = savedJewels[i];
         if (!want || item.jewels[i] === want) continue;
-        item.jewels[i] = take(want,true);
-        if(item.jewels[i]!==want)throw Error("自訂配置缺少寶石 "+want+"；已保留原配置。");
+        // A native manual-only legacy recipe can be replayed from owned stock,
+        // but automatic custom replay must never create a new non-upstream gem.
+        const parsed=ctx.parseJewel?.(want),official=ctx.skillJewels?.official;
+        const ownedOnly=!!parsed&&typeof official?.canCraft==="function"&&!official.canCraft(target,parsed);
+        item.jewels[i] = take(want,true,ownedOnly);
+        if(item.jewels[i]!==want)throw Error("自訂配置缺少"+(ownedOnly?"已持有的舊版":"")+"寶石 "+want+"；已保留原配置。");
         jewelCount++;
       }
     }
@@ -5823,6 +5887,9 @@ export function prepareLearnedLeijiOutfit(ctx,hero,row,{historical=false}={}){
       const g=rows.find(x=>x.slot===slot);if(!g)continue;
       const item=map.get(g.uid);
       if(!sameRoll(item,g))return fail(label(slot)+"的原裝備已不在背包或精煉／詞條已變更");
+      const definition=ctx.itemsRegistry?.[item.itemId];
+      for(const key of g.cards??[])if(key&&(!ctx.cardsRegistry?.[key]||ctx.cardsRegistry[key].compound!==expectedCardCompound(ctx,slot,item)))return fail(label(slot)+"的原卡片已不合法");
+      for(const key of g.jewels??[])if(key){const gem=ctx.parseJewel?.(key);if(!gem||!definition||ctx.colorFits?.(gem.color,definition.slot)!==true||ctx.skillJewels?.official?.canUse?.(draft,gem)!==true)return fail(label(slot)+"的原寶石已不合法");}
       const changed=different(item.cards,g.cards)||different(item.jewels,g.jewels);
       if(protectedItem(item)&&(hero.equipped?.[slot]!==item.uid||changed)||ctx.unequipHolder?.(hero,item.uid))return fail(label(slot)+"的原裝備或孔位已鎖定／由其他角色使用");
       if(!trySlot(ctx,draft,draft.equipped,slot,[item]))return fail(label(slot)+"現在無法合法穿戴");
@@ -6471,7 +6538,7 @@ export function openLoadoutManager(ctx) {
     let p;try{p=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
     const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;
     const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
-    const difficulty=mode==="boss"&&String(stage).startsWith("local-mvp:")?p?.mvpPace??2:mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
+    const difficulty=mode==="boss"&&String(stage).startsWith("local-mvp:")?p?.mvpPace??2:mode==="raid"?(p&&p.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
     const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
     const q={account:ctx.learningAccount,mode,stage,ruleset:resolveLearningRuleset(ctx),difficulty,teamConfig};
     // Other flows remain visible when the last LeiJi plan refers to a different stage.
@@ -7949,7 +8016,7 @@ export function leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,r
     const cards=Array.from({length:cardHoles},(_,i)=>(expected?.cards??old.cards??[])[i]??null);
     for(let i=0;i<cards.length;i++){const id=cards[i];if(!id)continue;
       if(ctx.preparationCardLegal?.(target,id)===false)return {reason:"candidate-illegal-card"};
-      if((ctx.cardsRegistry?.[id]?.uniquePerCharacter||id===4128)&&unique.has(id))cards[i]=null;
+      if(ctx.cardsRegistry?.[id]?.uniquePerCharacter&&unique.has(id))cards[i]=null;
       else unique.add(id);
     }
     const gems=expected?.jewels?.length===2&&expected.jewels.every(k=>ctx.preparationGemLegal?.(draft,target,k)!==false&&(!/^[ry]\\./.test(k)||k.split(".")[1]===focus))?expected.jewels.slice():recommendedJewelsForSlot(spec,mode,slot,ctx.skillJewels,affix);
@@ -7972,7 +8039,7 @@ export function leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,r
         if(next)needs[field][next]=(needs[field][next]??0)+1;
       }
     }
-    slots.push({slot,id:target,affix,cards,gems,uid:spare?.uid??null,ready:!!existing,reuseWorn:!!reuse});
+    slots.push({slot,id:target,affix,cards,gems,uid:spare?.uid??null,expectedAffixes:spare?structuredClone(spare.affixes):null,ready:!!existing,reuseWorn:!!reuse});
   }
   if(!slots.length||!slots.some(s=>s.slot==="weapon"))return {reason:"candidate-incomplete-slots"};
   const result={focus,skills:selected.slice(),mode,talents:{...draft.talents},specs:[draft.spec,draft.secondarySpec].filter(Number.isInteger),primary:spec.primaryStats,secondary:spec.secondaryStats,slots};

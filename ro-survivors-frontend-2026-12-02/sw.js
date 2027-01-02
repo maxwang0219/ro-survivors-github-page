@@ -145,10 +145,18 @@ async function collisionModule(req) {
 // its verified packs. An incomplete deployment must not poison offline reload.
 const MANIFEST_HASH = PRECACHE.find(([file]) => file === 'assets/manifest.json')?.[2];
 async function manifest(req) {
-  // Only these exact bytes are accepted, so a verified copy needs no request.
-  const hit = await cached(await openCache(ASSETS), req, { ignoreVary: true });
-  if (MANIFEST_HASH && hit && await matchesHash(hit, MANIFEST_HASH).catch(() => false)) return hit;
-  return networkFirst(req, ASSETS, res => matchesHash(res, MANIFEST_HASH));
+  if (!MANIFEST_HASH) return Response.error();
+  const cache = await openCache(ASSETS);
+  const hit = await cached(cache, req, { ignoreVary: true });
+  if (hit?.status === 200 && await matchesHash(hit, MANIFEST_HASH).catch(() => false)) return hit;
+  if (hit) await cache.delete(req, { ignoreVary: true }).catch(() => {});
+  const url = new URL(req.url);
+  url.searchParams.set('v', MANIFEST_HASH);
+  const response = await fetch(url.href, { cache: 'no-store' }).catch(() => null);
+  if (response?.status !== 200 || !await matchesHash(response, MANIFEST_HASH).catch(() => false))
+    return Response.error();
+  await cache?.put(req, response.clone()).catch(() => {});
+  return response;
 }
 
 // A stalled mobile request neither fails nor finishes. Reloading while it is

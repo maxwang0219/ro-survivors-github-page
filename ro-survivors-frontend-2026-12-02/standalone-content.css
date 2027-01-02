@@ -1387,3 +1387,13 @@ body.in-shared-hunt #hud.has-battle-controls #speed-btn { display: none; }
 @media (max-width: 480px) {
   #stg-festival:not(.hidden), #stg-festival:not(.hidden) ~ .stg-go { min-width: 0; padding-inline: 14px; }
 }
+
+
+/* Custom ore merchant: retain the original quantities and keep bulk buttons tappable. */
+#shop-buy .ore-row-bulk { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
+#shop-buy .ore-row-bulk .ore-buy .ro-btn { white-space: nowrap; }
+@media (max-width: 600px) {
+  #shop-buy .ore-row-bulk { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  #shop-buy .ore-row-bulk .ore-buy { grid-column: 1 / -1; }
+  #shop-buy .ore-row-bulk .ore-buy .ro-btn { flex: 1 1 0; min-width: 0; padding-inline: 4px; }
+}

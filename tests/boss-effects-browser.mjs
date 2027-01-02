@@ -22,7 +22,8 @@ try {
   });
   browser = await chromium.launch({ ...(existsSync(chrome) ? { executablePath: chrome } : {}), args: ["--enable-unsafe-swiftshader"] });
   const views = [["desktop", 1280, 850], ["portrait", 390, 844, true], ["landscape", 844, 390, true]];
-  await Promise.all(views.map(async ([name, width, height, phone]) => {
+  // Render one viewport at a time so mobile GPU timers are not starved by independent WebGL worlds.
+  for (const [name, width, height, phone] of views) {
     const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", locale: "zh-TW", ...(phone ? { hasTouch: true, isMobile: true } : {}) });
     const page = await context.newPage(), errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -34,6 +35,8 @@ try {
         const hero = { ...OI("swordsman"), id: "boss-effects", name: "測試", slot: 0, job: "swordsman", look: { gender: "m", hair: 1, hairColor: 0, cloth: 0 }, record: II(), createdAt: Date.now(), level: 1, jobLevel: 1 };
         io(hero); window.dispatchEvent(new Event("ro-local-save-imported")); Gt.hide(); Ws();
         await Zi(st("boss-effects"), undefined, { ...An }, "prontera"); await W.world3d.whenReady();
+      }, async raid() {
+        cl(); await Zi(st("boss-effects"), undefined, { ...An, raidTank: false }, ABBEY_ID); await W.world3d.whenReady();
       } };` }));
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.bossTest && !document.querySelector("#sp-play").disabled, null, { timeout: 90000 });
@@ -52,21 +55,31 @@ try {
       };
       const bosses = [add("osiris", -90), add("ghostring", 90)];
       const step = n => { for (let i = 0; i < n; i++) { g.state = "playing"; g.tick(1 / 60); } bossTest.draw(); };
-      const read = async () => {
-        step(1); await wait(600); bossTest.draw();
-        return { rows: [...document.querySelectorAll("#boss-bar .boss-row")].map(row => [...row.querySelectorAll(".boss-effects span")].map(chip => chip.textContent)),
-          notes: bosses.map(boss => g.hpBars.get(boss)?.note?.text ?? "") };
+      const read = async (expected = () => true) => {
+        step(1);
+        // Wait for the actual 250ms extension update and paint, not only a
+        // fixed delay which can sample before the timer on a loaded runner.
+        await wait(600);
+        const deadline=performance.now()+4000;
+        for (;;) {
+          bossTest.draw();
+          const sample={ rows: [...document.querySelectorAll("#boss-bar .boss-row")].map(row => [...row.querySelectorAll(".boss-effects span")].map(chip => chip.textContent)),
+            notes: bosses.map(boss => g.hpBars.get(boss)?.note?.text ?? "") };
+          if(expected(sample)||performance.now()>=deadline)return sample;
+          await wait(80);
+        }
       };
+      const visible=sample=>[...sample.rows.flat(),...sample.notes].filter(Boolean);
       step(2);
       const before = await read();
-      g.ignite(bosses[0], 10000, "magnum", false, 5); const burn = await read();
-      step(60); g.ignite(bosses[0], 5000, "magnum", false, 5); const more = await read();
+      g.ignite(bosses[0], 10000, "magnum", false, 5); const burn = await read(sample=>visible(sample).some(text=>/🔥.*1萬/.test(text)));
+      step(60); g.ignite(bosses[0], 5000, "magnum", false, 5); const more = await read(sample=>visible(sample).some(text=>/🔥.*1\.3萬/.test(text)));
       Object.assign(bosses[0], { bleedDps: 250, bleedUntil: g.time + 3, bleedSrc: { part: "Sangrado" } });
       g.addPoison(bosses[0], "envenom", "Veneno", 90, 4); g.addPoison(bosses[0], "envenom", "Veneno", 90, 4);
       bosses[1].wound = 40; bosses[1].woundSrc = "caltrops";
-      const all = await read();
+      const all = await read(sample=>visible(sample).some(text=>text.includes("🔥"))&&visible(sample).some(text=>text.includes("🩸"))&&visible(sample).some(text=>text.includes("☠️")));
       window.finish = async () => {
-        bosses[1].wound = 0; step(60 * 7); const after = await read();
+        bosses[1].wound = 0; step(60 * 7); const after = await read(sample=>visible(sample).length===0);
         g.vanishEnemy(bosses[0]); step(1); const one = await read();
         return { after, one };
       };
@@ -86,9 +99,36 @@ try {
     if (name === "desktop") assert.deepEqual(state.all.rows[1], ["🩸 流血 每秒 40"], "the second boss has its own row");
     else assert.match(state.all.notes[0], /🔥.*🩸250\/s.*×2/);
     assert.deepEqual(flat(end.after[shown]), [], "nothing stays after the effects end");
+    // A raid hides the bar at the top, so its own panel shows them. On phones it shows none.
+    const raid = await page.evaluate(async () => {
+      await bossTest.raid();
+      const g = bossTest.world();
+      g.god = true; g.spawn = () => {};
+      const step = () => { g.state = "playing"; g.tick(1 / 60); bossTest.draw(); };
+      const read = async () => {
+        step(); await new Promise(done => setTimeout(done, 600)); step();
+        return { chips: [...document.querySelectorAll("#dark-lord-raid .boss-effects span")].map(chip => chip.textContent), note: g.hpBars.get(boss)?.note?.text ?? "", height: document.getElementById("dark-lord-raid").offsetHeight };
+      };
+      const boss = g.spawnBoss("beelzebub", g.player.x + 150, g.player.y);
+      const before = await read();
+      g.ignite(boss, 10000, "magnum", false, 8); boss.wound = 40; boss.woundSrc = "caltrops";
+      g.addPoison(boss, "envenom", "Veneno", 90, 8);
+      const all = await read();
+      window.endRaidBoss = async () => { g.vanishEnemy(boss); g.bosses = g.bosses.filter(b => b !== boss); return read(); };
+      return { before, all };
+    });
+    await page.screenshot({ path: results + name + "-raid.png" });
+    const gone = await page.evaluate(() => window.endRaidBoss());
+    console.log(name, "raid", JSON.stringify({ ...raid, gone }));
+    assert.deepEqual(raid.before.chips, []); assert.equal(raid.before.note, "");
+    assert.equal(raid.all.chips.length, phone ? 0 : 3, name + " raid panel");
+    if (phone) assert.equal(raid.all.height, raid.before.height, name + " raid panel keeps its height");
+    else assert.match(raid.all.chips[0], /燃燒 剩餘/);
+    assert.equal(raid.all.note, "", "not over the head");
+    assert.deepEqual(gone.chips, [], "nothing stays once the boss is gone");
     assert.deepEqual(errors, []);
     await context.close();
-  }));
+  }
   console.log("Boss effects: OK");
 } finally {
   await browser?.close();

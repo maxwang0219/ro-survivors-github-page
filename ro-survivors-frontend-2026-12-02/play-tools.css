@@ -629,3 +629,12 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 @media(max-width:540px){.ec-min .ec-toolbar .ec-mode-picker{width:90px}}
 @media(max-width:365px){.ec-min .ec-toolbar .ec-mode-picker{width:80px;font-size:12px}}
 :root:is([data-ro-size="large"],[data-ro-size="xl"]) .ec-min .ec-toolbar .ec-mode-picker{font-size:var(--ro-text)}
+
+/* In compact landscape, the centered report belongs above the bottom
+   minimal toolbar so neither touch target intercepts the other. */
+@media(max-height:510px) and (orientation:landscape){
+  body:has(.ec-panel.ec-min .ec-overview:not([hidden])) .ro-live{
+    bottom:calc(64px + env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}

@@ -8,7 +8,7 @@ import {mergeNativeWarehouseData} from "./custom-kafra-storage.js";
 import {saveHistory} from "./save-history.js";
 import {officialExport} from "./official-export.js";
 import {encodeLocal, decodeLocal} from "./tower-storage.js";
-import {guestPrefix, savePrefix, writeSaveJSON} from "./save-slots.js";
+import {guestPrefix, savePrefix, captureSaveSlot, writeSaveJSON} from "./save-slots.js";
 import {localLeijiHash} from "./standalone-local-learning.js";
 import {isProgressKey, mailKey, validMailState, progressStorage, progressSaved} from "./save-storage.js";
 
@@ -211,12 +211,12 @@ async function restoredProfileChanges(save){
   return reconcileLoadoutChanges(save,localStorage,changes,globalThis.RO_VERIFIED_LOADOUTS,globalThis.RO_VERIFIED_ALTERNATIVES);
 }
 // Keep device preferences in localStorage. Restore them only after the progress commit succeeds.
-export async function replaceCustom(previous, data, check, extras, progress=progressStorage, prefs=globalThis.localStorage) {
+export async function replaceCustom(previous, data, check, extras, progress=progressStorage, prefs=globalThis.localStorage, contextCurrent=()=>true) {
   const incoming=data;
   data=mergeNativeWarehouseData(Array.isArray(data[charactersKey])?keepPresets(data,previous):data);
   // Capture the account namespace before an asynchronous IndexedDB commit.
   // An authentication change must not redirect preference writes or rollback.
-  const prefix=savePrefix(), sameSlot=()=>savePrefix()===prefix;
+  const prefix=savePrefix(),slotCurrent=captureSaveSlot(),sameSlot=()=>slotCurrent()&&contextCurrent();
   const unchanged=()=>sameSlot()&&check();
   const original = new Map(extras.map(([key])=>[key,prefs.getItem(key)]));
   if(!unchanged())throw Error("進度已變更，請重新比對。");
@@ -224,9 +224,10 @@ export async function replaceCustom(previous, data, check, extras, progress=prog
   // The acknowledged entries describe the incoming cloud save, not local
   // compatibility transformations; the next sync can upload retained presets.
   const acknowledged=new Map(Object.entries(incoming).map(([key,value])=>[key,JSON.stringify(value)]));
-  if(!extras.length)return acknowledged;
+  if(!extras.length&&sameSlot())return acknowledged;
   const applied=[];
   try {
+    if(!sameSlot())throw Error("存檔帳號已變更，請重新比對。");
     for(const [key,value] of extras){
       if(!sameSlot()||prefs.getItem(key)!==original.get(key))throw Error("設定已變更，請重新比對。");
       prefs.setItem(key,value);
@@ -327,8 +328,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   async function applySave(save, previous, record, isCurrent, offerBackup) {
-    const prefix = savePrefix();
-    const check = () => isCurrent() && prefix === savePrefix() && sameProgress(readProgress(progressStorage), previous);
+    const slotCurrent=captureSaveSlot();
+    const contextCurrent=()=>slotCurrent()&&isCurrent();
+    const check = () => contextCurrent() && sameProgress(readProgress(progressStorage), previous);
     if (!check()) {
       throw new Error("Progress or active screen changed while saving");
     }
@@ -338,7 +340,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       backupUrl = file.url;
       offerBackup(file.link);
     }
-    return replaceCustom(previous, save.data, check,(record.reason==="restore"||record.reason==="import"&&save.cloudHash)&&save.customV1?await restoredProfileChanges(save):[]);
+    return replaceCustom(previous, save.data, check,(record.reason==="restore"||record.reason==="import"&&save.cloudHash)&&save.customV1?await restoredProfileChanges(save):[],progressStorage,localStorage,contextCurrent);
   }
 
   function openPanel(title) {
@@ -407,7 +409,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   if (cloudConfig.url && cloudConfig.publishableKey) {
     import("./google-cloud-save.js").then(({installCloud}) => installCloud(cloudConfig, {
       actions, openPanel, isSelecting, checkedSave, backupIssue,
-      ensureSaved:progressSaved,
+      ensureSaved:progressSaved,captureSlot:captureSaveSlot,
       officialFile,
       adviceScope(owner){
         try{
@@ -420,14 +422,16 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
         .map(key => [key, localStorage.getItem(key)])].sort(([a],[b])=>a.localeCompare(b)),
       read: recovery => runPreferences(withProfile(checkedSave(JSON.stringify(makeSave(readProgress(progressStorage)))),localStorage,recovery)),
       migratePresets: () => { if (isSelecting() && !writing) moveOldPresets(); },
-      async apply(save, unchanged) {
+      async apply(save, unchanged, identityCurrent=()=>true) {
         if (!isSelecting() || writing || !unchanged()) throw Error("進度已變更，請重新比對。");
+        const slotCurrent=captureSaveSlot(),contextCurrent=()=>slotCurrent()&&identityCurrent();
         writing = true;
         try {
           const previous = readProgress(progressStorage);
           await saveHistory(snapshot(previous, "restore"));
           if (!isSelecting() || !unchanged()) throw Error("進度已變更，請重新比對。");
-          await replaceCustom(previous, runPreferences(save,localStorage).data, () => isSelecting() && unchanged() && sameProgress(readProgress(progressStorage), previous), await restoredProfileChanges(save));
+          await replaceCustom(previous, runPreferences(save,localStorage).data, () => contextCurrent() && isSelecting() && unchanged() && sameProgress(readProgress(progressStorage), previous), await restoredProfileChanges(save),progressStorage,localStorage,contextCurrent);
+          if(!contextCurrent())throw Error("存檔帳號已變更，請重新比對。");
           window.dispatchEvent(new Event("ro-prefs-applied"));
           refresh();
         } finally {
@@ -472,7 +476,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     return prepareDownload({format: "ro-survivors-recovery", exportedAt: row.savedAt, raw: JSON.parse(row.content)}, "recovery");
   }
 
-  function historyRow(row) {
+  function historyRow(row,slotCurrent=()=>true) {
     const item = document.createElement("div");
     item.className = "save-history-row";
     const info = document.createElement("div");
@@ -506,6 +510,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
         recover.type="button";
         recover.textContent="下載異常設定原文";
         recover.onclick=()=>{
+          if(!slotCurrent())return;
           const {link,url}=prepareDownload({exportedAt:row.savedAt,records:row.profileRecovery},"settings-recovery");
           download(link);
           setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -513,7 +518,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
         info.append(recover);
       }
       if(row.customV1){save.customV1=row.customV1;summary.textContent+=" · 含自訂設定及統計"}
-      button.onclick = () => preview(save, false, true);
+      button.onclick = () => {if(slotCurrent())preview(save, false, true)};
     } catch {
       summary.className = "save-warning";
       summary.textContent = translate("Datos dañados", "Cannot restore damaged data", "資料損毀，無法還原", "Dados corrompidos", "データ破損");
@@ -521,6 +526,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       else {
         button.textContent = translate("Descargar", "Download raw", "下載原始資料", "Baixar", "ダウンロード");
         button.onclick = () => {
+          if(!slotCurrent())return;
           const file = backupFile(row);
           download(file.link);
           setTimeout(() => URL.revokeObjectURL(file.url), 60000);
@@ -531,6 +537,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   async function showHistory() {
+    const slotCurrent=captureSaveSlot();
     const panel = openPanel(historyTitle());
     const note = document.createElement("p");
     note.className = "save-note";
@@ -555,6 +562,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     rescue.id="save-rescue";
     rescue.textContent="下載本機救援副本（進度＋自訂設定）";
     rescue.onclick=()=>{
+      if(!slotCurrent())return;
       try{
         const raw=Object.fromEntries(readProgress(progressStorage));
         const settings=rescueSettings({data:{[charactersKey]:JSON.parse(raw[charactersKey]??"[]")}},localStorage);
@@ -566,6 +574,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     };
     panel.append(note, list, manual, rescue, status);
     async function update(backup) {
+      if(!slotCurrent())return;
       manual.disabled = true;
       status.textContent = "";
       let record,step="讀取紀錄";
@@ -578,8 +587,8 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
           step="寫入紀錄";
         }
         const rows = await saveHistory(record);
-        if (!panel.isConnected) return;
-        list.replaceChildren(...rows.map(historyRow));
+        if (!panel.isConnected||!slotCurrent()) return;
+        list.replaceChildren(...rows.map(row=>historyRow(row,slotCurrent)));
         if (!rows.length) list.textContent = translate("Aún no hay copias.", "No backups yet.", "尚無紀錄。可立即備份，匯入或還原前也會自動備份。", "Nenhum backup.", "履歴はまだありません。");
         status.className = "save-status";
         if (backup) status.textContent = translate("Copia guardada.", "Backed up.", "已備份目前進度。", "Backup salvo.", "バックアップしました。");
@@ -641,9 +650,8 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       "未能取代存檔，原進度已保留。", "Não foi possível substituir o save. O original foi mantido.", "セーブを変更できません。元のセーブは保持されています。");
   }
 
-  async function importSave(save, restoring) {
-    if (!isSelecting() || writing) return;
-    const prefix = savePrefix();
+  async function importSave(save, restoring,slotCurrent=captureSaveSlot()) {
+    if (!isSelecting() || writing || !slotCurrent()) return;
     writing = true;
     const title = restoring ? restoreTitle() : importTitle();
     let previous, backup, committed = false;
@@ -654,14 +662,16 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
         await checkedCloud(JSON.stringify(save),checkedSave);
         if(!confirm("完整備份含自訂設定與統計，是否一併還原？取消將停止匯入。"))return;
       }
+      if(!slotCurrent())throw Error("Save owner changed");
       const record = snapshot(previous, restoring ? "restore" : "import");
       dialog(title, "", []);
       document.getElementById("npc-text").textContent = translate("Guardando copia…", "Backing up…", "正在備份目前進度…", "Fazendo backup…", "バックアップ中…");
       await saveHistory(record);
       committed = true;
-      await applySave(save, previous, record, () => prefix === savePrefix() && isSelecting(), link => { backup = link; });
+      await applySave(save, previous, record, () => slotCurrent() && isSelecting(), link => { backup = link; });
     } catch (error) {
       console.error("Save transfer", error);
+      if(!slotCurrent())return;
       const reason = committed ? replacementError(error, previous, backup)
         : historyError() + " " + translate("Sin cambios.", "Save unchanged.", "目前進度未變更。", "Save inalterado.", "セーブは変更されていません。");
       showMessage(title, !committed && error?.name === "QuotaExceededError"
@@ -671,6 +681,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     } finally {
       writing = false;
     }
+    if(!slotCurrent())return;
     // File, save code and local history imports require a separate cloud decision.
     window.dispatchEvent(new Event("ro-local-save-replaced"));
     refresh();
@@ -705,6 +716,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   }
 
   function preview(save, exporting, restoring = false) {
+    const slotCurrent=captureSaveSlot();
     const characters = save.data[charactersKey];
     const runs = characters.filter(character => save.data[runPrefix + character.id]).length;
     const official = exporting ? officialFile(save) : null;
@@ -713,7 +725,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       primary: true,
       run: () => {
         try {
-          official.download();
+          if(slotCurrent())official.download();
         } catch (error) {
           exportError(error);
         }
@@ -723,7 +735,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
         ? translate("Cargar partida", "Load save", "讀取存檔", "Carregar save", "セーブを読み込む")
         : translate("Respaldar e importar", "Back up and import", "備份並匯入", "Fazer backup e importar", "バックアップして読み込む"),
       primary: true,
-      run: () => importSave(save, restoring),
+      run: () => importSave(save, restoring,slotCurrent),
     };
     dialog(exporting ? exportTitle() : restoring ? restoreTitle() : importTitle(), "", [
       restoring ? {label: translate("Volver", "Back", "返回", "Voltar", "戻る"), run: showHistory}
@@ -746,7 +758,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       button.textContent = "下載自訂版完整備份 · " + fileSize(JSON.stringify(save));
       button.onclick = () => {
         try {
-          exportSave(save);
+          if(slotCurrent())exportSave(save);
         } catch (error) { exportError(error); }
       };
       const note = document.createElement("p");
@@ -868,6 +880,8 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     summarize,
     restore: async (save, previous, isCurrent, {automatic = false, offerBackup, beforeApply}) => {
       if (writing) throw new Error("A save transfer is already running");
+      const slotCurrent=captureSaveSlot(),sourceCurrent=isCurrent;
+      isCurrent=()=>slotCurrent()&&sourceCurrent();
       if (!isCurrent()) throw new Error("Save owner or screen changed");
       writing = true;
       try {
@@ -877,6 +891,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
           await beforeApply();
         }
         const restored = await applySave(save, previous, record, isCurrent, offerBackup);
+        if(!isCurrent())throw Error("Save owner or screen changed");
         refresh();
         return restored;
       } finally {
@@ -901,19 +916,19 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   // The code dialog is optional. Load it only after the player opens it,
   // keeping the IndexedDB startup path within the title request budget.
   async function openCodePanel(button) {
-    const prefix = savePrefix();
+    const slotCurrent=captureSaveSlot();
     const panel = openPanel(button.textContent);
     panel.textContent = translate("Cargando…", "Loading…", "載入中…", "Carregando…", "読み込み中…");
-    const active = () => panel.isConnected && isSelecting() && prefix === savePrefix();
+    const active = () => panel.isConnected && isSelecting() && slotCurrent();
     try {
       const {showCopyCode, showPasteCode} = await import("./save-code-ui.js");
       if (!active()) return;
       panel.replaceChildren();
       if (button === copyButton) {
         const save = checkedSave(JSON.stringify(makeSave(readProgress(progressStorage))));
-        await showCopyCode(panel, save, translate);
+        await showCopyCode(panel, save, translate,active);
       } else {
-        showPasteCode(panel, previewText, translate);
+        showPasteCode(panel, text=>{if(active())previewText(text)}, translate);
       }
     } catch (error) {
       if (!active()) return;
@@ -933,6 +948,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     if (!isSelecting() || transfer.disabled) return;
     const pending = () => writing || document.getElementById("google-cloud-save")?.disabled;
     if (pending()) return alert("正在處理存檔，請等同步完成再複製。");
+    const slotCurrent=captureSaveSlot();
     let save, snapshot;
     try {
       snapshot = readProgress(progressStorage);
@@ -953,13 +969,13 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       } else {
         await navigator.clipboard.writeText(await code);
       }
-      if (!isSelecting() || pending() ||
+      if (!slotCurrent() || !isSelecting() || pending() ||
           !sameProgress(snapshot, readProgress(progressStorage))) {
         return alert("複製期間進度有變動，請勿貼上舊碼。請等同步完成後重新複製。");
       }
       location.assign("./official.html#copied");
     } catch {
-      if (isSelecting()) {
+      if (isSelecting()&&slotCurrent()) {
         alert("無法自動複製，已留在自訂版。請手動複製完整存檔碼，再開啟官方版。");
         copyButton.click();
       }
@@ -979,9 +995,10 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     }
     offerPaste();
   }
-  importButton.onclick = () => input.click();
+  let fileSlot;
+  importButton.onclick = () => {fileSlot=captureSaveSlot();input.click();};
   input.onchange = async () => {
-    const prefix = savePrefix();
+    const slotCurrent=fileSlot??captureSaveSlot();fileSlot=undefined;
     const file = input.files[0];
     input.value = "";
     if (!file) return;
@@ -989,10 +1006,10 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     try {
       if (file.size > maxFileBytes) throw new Error("Save file is too large");
       const text = await file.text();
-      if (savePrefix() === prefix) previewText(text);
+      if (slotCurrent()) previewText(text);
     } catch (error) {
       console.error("Read save", error);
-      if (isSelecting()) {
+      if (isSelecting()&&slotCurrent()) {
         showMessage(importTitle(), translate("Elige un archivo JSON de RO Survivors compatible.", "Choose a compatible RO Survivors JSON save.", "請選擇相容的 RO Survivors JSON 存檔。", "Escolha um save JSON compatível de RO Survivors.", "対応する RO Survivors の JSON セーブを選んでください。"));
       }
     } finally {

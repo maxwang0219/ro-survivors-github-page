@@ -30,10 +30,13 @@ window.__localMvpTest={app:Es,world:()=>W,defense:(w,b,n)=>limitFuryDamage(w,b,n
  assert.match(await page.locator("#npc-text").innerText(),/10%/);
  assert.match(await page.locator("#npc-text").innerText(),/5,000,000 Base EXP/);
  await page.screenshot({path:"../mvp-test-temp/mvp-npc-detail.png"});
+ await page.locator("#local-mvp-pace").selectOption("5");
  await page.locator("#npc-options button").filter({hasText:"虛擬隊友"}).click();
  await page.locator("#local-mvp-squad .squad-count button").last().click();
  assert.equal(await page.locator("#local-mvp-squad .squad-member").count(),4);
+ assert.match(await page.locator("#npc-text").innerText(),/依出戰人數調整/);
  await page.locator("#npc-options button").filter({hasText:"返回副本王"}).click();
+ assert.equal(await page.locator("#local-mvp-pace").inputValue(),"5");
  assert.match(await page.locator("#npc-text").innerText(),/5 人/);assert.match(await page.locator("#npc-text").innerText(),/HP ×75 · ATK ×13.5 · DEF ×7.5/);assert.match(await page.locator("#npc-text").innerText(),/5,000,000 Base EXP/);
  await page.locator("#npc-options button").filter({hasText:"開始挑戰"}).click();
  await page.waitForFunction(()=>window.__localMvpTest.world()?.stageId==="ant_nest"&&window.__localMvpTest.world()?.soloSquad?.members?.length===4,undefined,{timeout:120000});
@@ -46,7 +49,7 @@ window.__localMvpTest={app:Es,world:()=>W,defense:(w,b,n)=>limitFuryDamage(w,b,n
    w.spawnHold=true;w.fadeMobs();w.player.x=b.x-70;w.player.y=b.y;
    const hp0=b.hp;for(let i=0;i<900;i++){step();if(b.hp<hp0)break;}
    const teamDamage=hp0-b.hp;
-   const initial={id:b.def.id,maxHP:b.maxHp,native:b.__testNative,attack:b.damage,defenseHit:t.defense(w,b,300),balance:r.balance,phase:r.phase(),limit:w.script.runLength,stage:w.stageId,squad,teamDamage};
+   const initial={pace:r.pace,id:b.def.id,maxHP:b.maxHp,native:b.__testNative,attack:b.damage,defenseHit:t.defense(w,b,300),balance:r.balance,phase:r.phase(),limit:w.script.runLength,stage:w.stageId,squad,teamDamage};
    const brain=w.bossBrains.get(b);
    b.hp=b.maxHp*.64;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step(3);const p2=r.phase(),native2=brain.phase,share2=b.worldShare;
    b.hp=b.maxHp*.31;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step(3);const p3=r.phase(),native3=brain.phase,share3=b.worldShare;
@@ -54,7 +57,7 @@ window.__localMvpTest={app:Es,world:()=>W,defense:(w,b,n)=>limitFuryDamage(w,b,n
    t.collect(w,r);const before=JSON.stringify([w.runLoot,w.runCards,w.groundLoot]);t.collect(w,r);const after=JSON.stringify([w.runLoot,w.runCards,w.groundLoot]);
    const body=document.querySelector("#wb-hud")?.textContent,otherBaseExp=w.charExp.base-bossBaseExp;await t.finish(true);const savedBaseExp=t.progress(t.character("mvp-test"))-progressBefore;return {bossBaseExp,savedBaseExp,otherBaseExp,baseBefore,killTime:r.victoryGameSeconds,initial,p2,p3,native2,native3,share2,share3,win,reward,same:before===after,participation:r.participation,body};
  });
- console.log("maya",maya);assert.equal(maya.initial.id,"maya");assert.equal(maya.bossBaseExp,Math.max(0,Math.min(5000000,Math.floor(maya.killTime/2/60*500000))-Math.ceil(maya.baseBefore)));assert.equal(maya.savedBaseExp,Math.round(maya.bossBaseExp+maya.otherBaseExp));assert.equal(maya.initial.maxHP,maya.initial.native.hp*75);assert.equal(maya.initial.attack,Math.round(maya.initial.native.damage*13.5));assert.equal(maya.initial.defenseHit,40);assert.deepEqual(maya.initial.balance,{count:5,hp:75,attack:13.5,defense:7.5,baseExpCap:5000000});assert.equal(maya.initial.squad.length,4);assert.ok(maya.initial.teamDamage>0,"virtual teammates must actually damage the boss");assert.equal(maya.initial.limit,1800);assert.equal(maya.p2,2);assert.equal(maya.p3,3);assert.ok(maya.share2<.66&&maya.share3<.33);assert.ok(maya.native2>=1&&maya.native3>=2);assert.equal(maya.win,"defeated");assert.equal(maya.same,true);assert.ok([4146,2234,2235,2615].includes(maya.reward));assert.ok(maya.participation);
+ console.log("maya",maya);assert.equal(maya.initial.id,"maya");assert.equal(maya.initial.pace,5);assert.equal(maya.bossBaseExp,Math.max(0,Math.min(5000000,Math.floor(maya.killTime/5/60*500000))-Math.ceil(maya.baseBefore)));assert.equal(maya.savedBaseExp,Math.round(maya.bossBaseExp+maya.otherBaseExp));assert.equal(maya.initial.maxHP,maya.initial.native.hp*75);assert.equal(maya.initial.attack,Math.round(maya.initial.native.damage*13.5));assert.equal(maya.initial.defenseHit,40);assert.deepEqual(maya.initial.balance,{count:5,hp:75,attack:13.5,defense:7.5,baseExpCap:5000000});assert.equal(maya.initial.squad.length,4);assert.ok(maya.initial.teamDamage>0,"virtual teammates must actually damage the boss");assert.equal(maya.initial.limit,1800);assert.equal(maya.p2,2);assert.equal(maya.p3,3);assert.ok(maya.share2<.66&&maya.share3<.33);assert.ok(maya.native2>=1&&maya.native3>=2);assert.equal(maya.win,"defeated");assert.equal(maya.same,true);assert.ok([4146,2234,2235,2615].includes(maya.reward));assert.ok(maya.participation);
  // Fresh browser context, no real data, second boss through native battle.
  const page2=await browser.newPage({locale:"zh-TW",serviceWorkers:"block"}); await page2.route("**/*",r=>r.request().url().startsWith(url)?r.continue():r.abort());
  await page2.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"application/javascript",body:main+`

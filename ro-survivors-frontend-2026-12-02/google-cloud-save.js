@@ -180,6 +180,24 @@ export async function installCloud(config, game, makeClient = createClient) {
   const status = message => { trigger.textContent = message === "雲端存檔" ? "Google 雲端存檔" : message; };
   status("雲端存檔");
   let busy = false, panel, generation = 0;
+  let authIdentity, identityEpoch=0;
+  const identityCurrent=(owner,epoch)=>epoch===identityEpoch&&authIdentity===owner;
+  function observeIdentity(owner){
+    if(authIdentity===owner)return;
+    const previous=authIdentity;
+    authIdentity=owner;
+    identityEpoch++;
+    if(previous!==undefined){
+      // Do not erase another owner's durable baseline on account switch,
+      // but require an explicit comparison before it can ever be reused.
+      generation++;
+      verified=undefined;
+      reviewBase=localStorage.getItem(key);
+      syncDate(null);
+      status("請比對");
+    }
+  }
+  const scope=()=>game.captureSlot?.()??(()=>true);
   let failed = false, verified;
   const blocked = () => failed || localStorage.getItem(key + ".failed") === "1";
   window.addEventListener("ro-save-write-failed", () => {
@@ -240,7 +258,11 @@ export async function installCloud(config, game, makeClient = createClient) {
     b.className = "ro-btn";
     b.textContent = label;
     b.type = "button";
-    b.onclick = () => run(fn, true);
+    const epoch=identityEpoch,sameScope=scope();
+    b.onclick = () => run(async()=>{
+      if(fn!==open&&(epoch!==identityEpoch||!sameScope()))throw conflict();
+      await fn();
+    }, true);
     panel.append(b);
     return b;
   }
@@ -266,12 +288,19 @@ export async function installCloud(config, game, makeClient = createClient) {
     }
   }
   async function session() {
+    const epoch=identityEpoch,previous=authIdentity;
     const {data,error} = await client.auth.getSession();
-    if (error) throw error;
-    return data.session?.user;
+    if(error)throw error;
+    const user=data.session?.user;
+    if(epoch!==identityEpoch&&(previous!==undefined||authIdentity!==(user?.id??null)))throw conflict();
+    observeIdentity(user?.id??null);
+    return user;
   }
   async function rpc(user, args = {}) {
+    const epoch=identityEpoch;
+    if(!identityCurrent(user.id,epoch))throw conflict();
     const {data,error} = await client.rpc("ro_sync", {player_id:user.id, ...args});
+    if(!identityCurrent(user.id,epoch))throw conflict();
     if (error) throw error;
     if (!Number.isSafeInteger(data?.revision) || data.revision < 0) throw Error("Bad version");
     return data;
@@ -293,10 +322,10 @@ export async function installCloud(config, game, makeClient = createClient) {
     const now=game.stamp();
     return now.length===stamp.length&&stamp.every(([k,v],i)=>now[i][0]===k&&now[i][1]===v);
   }
-  function guard(local, manual) {
-    const token = generation, before = localStorage.getItem(key);
+  function guard(local, manual, user) {
+    const token = generation, before = localStorage.getItem(key), epoch=identityEpoch, sameScope=scope();
     const stamp=game.stamp?.(),original=stamp||!local?null:content(local);
-    return () => token === generation && before === localStorage.getItem(key) &&
+    return () => token === generation && identityCurrent(user.id,epoch) && sameScope() && before === localStorage.getItem(key) &&
       (manual ? shown() : idle()) && (stamp?matchesStamp(stamp):!local||original === content(game.read()));
   }
   // The IndexedDB adapter displays queued writes before their transaction
@@ -311,11 +340,11 @@ export async function installCloud(config, game, makeClient = createClient) {
     await requireLocalSave(safe);
     const {payload,hash}=await prepare(local);
     if(!safe()||blocked()||(await session())?.id!==user.id||!safe())throw conflict();
-    const epoch=generation,before=localStorage.getItem(key);
+    const epoch=generation,before=localStorage.getItem(key),sameScope=scope();
     const result=await rpc(user,{known:revision,upload:payload});
     // A selector upload can finish after play resumes. Acknowledge only its
     // snapshot, never apply it to the running game or claim later changes synced.
-    if(result.revision!==revision+1||epoch!==generation||blocked()||before!==localStorage.getItem(key))throw conflict();
+    if(result.revision!==revision+1||epoch!==generation||!sameScope()||blocked()||before!==localStorage.getItem(key))throw conflict();
     const current=safe();
     remember(user,result.revision,hash,local,result.history?.[0]?.at??new Date().toISOString());
     if(!current)status("待同步");
@@ -324,9 +353,10 @@ export async function installCloud(config, game, makeClient = createClient) {
     checkIssues(remote);
     const hash=await fingerprint(remote);
     if(!safe()||(await session())?.id!==user.id||!safe())throw conflict();
-    const token=generation;
-    await game.apply(remote,safe);
-    if(token!==generation)throw conflict();
+    const token=generation,epoch=identityEpoch,sameScope=scope();
+    const contextCurrent=()=>token===generation&&identityCurrent(user.id,epoch)&&sameScope();
+    await game.apply(remote,safe,contextCurrent);
+    if(!contextCurrent())throw conflict();
     failed=false;
     localStorage.removeItem(key+".failed");
     remember(user,revision,hash,remote,at);
@@ -336,7 +366,9 @@ export async function installCloud(config, game, makeClient = createClient) {
     if (!idle() || !localStorage.getItem(key)) return;
     if(needsReview())return status("請比對");
     if (paused()) return status("離線存檔");
+    const originScope=scope();
     const user = await session();
+    if (!originScope())throw conflict();
     if (!user) return status("請登入");
     if(!idle())return;
     const base = baseline(user);syncDate(base);
@@ -348,18 +380,18 @@ export async function installCloud(config, game, makeClient = createClient) {
       const now = game.stamp();
       return now.length === stamp.length && stamp.every(([k,v],i) => now[i][0] === k && now[i][1] === v);
     };
-    const before = localStorage.getItem(key);
+    const before = localStorage.getItem(key),epoch=identityEpoch,sameScope=scope();
     const cached = stamp && verified?.base === before && verified.stamp.length === stamp.length &&
       stamp.every(([k,v],i) => verified.stamp[i][0] === k && verified.stamp[i][1] === v);
     // Coalesce duplicate foreground/selection events only for verified, byte-identical saves.
     if(cached&&Date.now()>=verified.at&&Date.now()-verified.at<60000)return status("已同步");
     status("同步中");
     const remote = await rpc(user,{known:base.revision});
-    if (!idle() || before !== localStorage.getItem(key) || (stamp && !unchanged())) return status("請比對");
+    if (!idle() || !identityCurrent(user.id,epoch) || !sameScope() || before !== localStorage.getItem(key) || (stamp && !unchanged())) return status("請比對");
     if (cached && remote.revision === base.revision) {verified.at=Date.now();return status("已同步")}
     const excluded=[];
     let local;try{local=game.read(excluded)}catch{throw invalid("本機進度不完整，已停止同步。")}
-    const safe = guard(local,false);
+    const safe = guard(local,false,user);
     if(excluded.length){if(safe())requestReview(before);return}
     const hash = await fingerprint(local);
     if (!safe()) return;
@@ -401,11 +433,12 @@ export async function installCloud(config, game, makeClient = createClient) {
   }
   async function open() {
     if (!game.isSelecting()) return;
+    const originScope=scope();
     panel = game.openPanel("雲端存檔");
     notice("正在比對進度…");
     let user;
     try{user=await session()}catch(error){health.note(accessError(error));if(shown()){panel.replaceChildren();diagnostics()}throw error}
-    if (!shown()) return;
+    if (!shown()||!originScope()) return;
     panel.replaceChildren();
     if (!user) {
       diagnostics();
@@ -439,7 +472,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     try { local = game.read(recovery); }
     catch (error) { notice("無法讀取本機進度，已停止同步。請至存檔紀錄下載本機救援副本。[R2 · "+(game.backupIssue?.(error)??"讀取失敗")+"]","save-warning"); }
     if(recovery.length)notice("以下設定格式異常，保留在本機，未納入同步："+recovery.map(x=>x.type+(x.id?" ("+x.id+")":"")).join("、")+"。請至存檔紀錄按立即備份，下載異常設定原文。","save-warning");
-    const safe = guard(local,true);
+    const safe = guard(local,true,user);
     if(local){
       const bytes=new Blob([JSON.stringify(local)]).size;
       notice("本機 · "+deviceType()+" · JSON "+storageSize(bytes)+" ／ 16 MiB 上限");
@@ -535,7 +568,7 @@ export async function installCloud(config, game, makeClient = createClient) {
       const keys=(await archive("keys")).filter(k=>k.startsWith(pinPrefix)).reverse();
       for(const k of keys)option("下載封存 · "+k.slice(pinPrefix.length+16),async()=>{
         if((await session())?.id!==user.id)throw conflict();
-        const text=await archive("get",k);await verifiedSave(text);exportPin(text)
+        const text=await archive("get",k);await verifiedSave(text);if(!safe())throw conflict();exportPin(text)
       });
     }catch{explain.textContent="目前無法使用本機封存，請直接下載完整備份。"}
     if (cloud && game.officialFile) {
@@ -619,6 +652,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     if (remote.history.length > 1) notice("雲端歷史 · 含最新版本共保留最近 5 版，還原前會檢查完整性。");
     for (const entry of remote.history.slice(1)) {
       action("預覽 "+nameOf(entry.revision)+" · " + date(entry.at),async () => {
+        if(!safe())throw conflict();
         const row = await rpc(user,{restore_version:entry.revision});
         if (!safe() || row.revision !== remote.revision) throw Error("Changed");
         const save = await verifiedSave(row.payload);
@@ -646,6 +680,7 @@ export async function installCloud(config, game, makeClient = createClient) {
   let identity=null, accessEpoch=0, expiryTimer, retryTimer;
   function updateAccess(event,auth,watch){
     const who=event==="SIGNED_OUT"?null:auth?.user;
+    observeIdentity(who?.id??null);
     const epoch=++accessEpoch;
     clearTimeout(retryTimer);
     clearTimeout(expiryTimer);
@@ -679,6 +714,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     retryTimer=setTimeout(verify,0);
   }
   client.auth.onAuthStateChange((event,auth) => {
+    observeIdentity(event==="SIGNED_OUT"?null:auth?.user?.id??null);
     if(privateAccess){
       try{
         const marker=key+".login-active";

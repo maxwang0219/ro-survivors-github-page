@@ -15,11 +15,12 @@ async function open(url, respond, locale = "zh-TW") {
   const page = await context.newPage();
   await page.clock.install();
   await page.route("https://**", route => route.abort());
-  let loads = 0;
+  let loads = 0, attempted = false;
   page.on("request", request => { if (request.isNavigationRequest()) loads++; });
-  await page.route("**/standalone-friends.js", route => respond(route, loads));
+  await page.route("**/standalone-friends.js", route => { attempted = true; return respond(route, loads); });
   await page.goto(url, { waitUntil: "commit" });
   await page.locator("#sp-play").waitFor();
+  await until(page, () => attempted, 30);
   return { page, context, notice: page.locator("#boot-notice"), loads: () => loads };
 }
 // The simulated clock also drives animation frames, so keep it moving.
@@ -82,11 +83,11 @@ const scenarios = {
 try {
   const [line] = await once(server.stdout, "data", { signal: AbortSignal.timeout(10000) });
   const url = line.toString().match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
-  browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROME_PATH, args: ["--enable-unsafe-swiftshader"] } : {});
-  await Promise.all(Object.entries(scenarios).map(async ([name, run]) => {
+  browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROME_PATH, args: ["--enable-unsafe-swiftshader","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"] } : {});
+  for (const [name, run] of Object.entries(scenarios)) {
     try { await run(url); } catch (error) { error.message = name + ": " + error.message; throw error; }
     console.log("✔ " + name);
-  }));
+  }
 } finally {
   await browser?.close();
   server.kill();

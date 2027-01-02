@@ -3,7 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
-import {auditCatalog,loadAuditInput,readTipsPets} from "../scripts/check-upstream-compat.mjs";
+import {auditCatalog,loadAuditInput,readTipsPets,nativeFingerprint} from "../scripts/check-upstream-compat.mjs";
 const input=await loadAuditInput();
 const audit=changes=>auditCatalog({...input,...changes});
 const base=audit({});
@@ -74,4 +74,18 @@ test("missing upstream Git ref returns failure, never a fabricated empty diff",(
   const q=spawnSync(process.execPath,[fileURLToPath(script),"--catalog-only"],{encoding:"utf8"});
   assert.equal(q.status,0,q.stderr);
   assert.equal(JSON.parse(q.stdout).gitDiffSummary.status,"not-requested");
+});
+test("known IDs do not imply legal affixes, sockets or generic jewels",()=>{
+ const mutate=fn=>{const groups=structuredClone(input.referenceGroups);fn(groups.default["champion/clear"].gear.weapon);return audit({referenceGroups:groups});};
+ assert.equal(mutate(g=>g.affix="bash").requiresReview.badAffixes.length,1);
+ assert.equal(mutate(g=>g.jewels=["g.this_does_not_exist.4"]).requiresReview.badRecipe.length,1);
+ assert.equal(mutate(g=>g.jewels=["o.crit.4"]).requiresReview.badRecipe.length,1);
+ assert.ok(mutate(g=>g.cards=Array(200).fill(4001)).requiresReview.badCompounds.some(r=>r.reason==="card-capacity"));
+});
+test("native fingerprint covers changes to same-ID effects, formulas, talent rules and pet declarations",()=>{
+ const reference=nativeFingerprint(input);
+ const snapshot=JSON.parse(fs.readFileSync(new URL("../scripts/upstream-native-catalog-audit.json",import.meta.url)));
+ assert.deepEqual(reference,snapshot.fingerprint);
+ assert.notEqual(nativeFingerprint({...input,skills:{...input.skills,bash:{...input.skills.bash,name:"changed"}}}).skills,reference.skills);
+ assert.notEqual(nativeFingerprint({...input,petDeclaration:input.petDeclaration+"\nchanged"}).petDeclaration,reference.petDeclaration);
 });

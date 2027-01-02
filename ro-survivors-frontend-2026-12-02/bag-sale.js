@@ -48,7 +48,7 @@ export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,ca
       const cur = items.get(id);
       if (!cur || !allowed(cur)) selected.delete(id);
     }
-    render(forceUnprotect.checked ? "已啟用強制取消保護（僅跳過穿戴中裝備）" : "已恢復保護規則");
+    render(forceUnprotect.checked ? "已啟用強制取消一般保護（不跳過穿戴、初始裝備、鎖定或其他角色／試配預留）" : "已恢復保護規則");
   };
   all.onchange = () => {
     if (!active || busy) return;
@@ -238,7 +238,7 @@ export function createBagSale({protect=item=>item.safe,forceProtect=()=>false,ca
     }
     const summaryText = [...summaryMap.entries()].map(([k, n]) => `${k} ×${n}`).join(" · ");
     const forceWarn = force && protectedCount
-      ? `<div class="warn-note"><b>⚠️ 已啟用強制取消保護：</b>本次包含 <b>${protectedCount} 件</b>原本受保護的裝備（鎖定／皇冠／精煉／流派／非本職等），確認後將強制解除保護並出售。</div>`
+      ? `<div class="warn-note"><b>⚠️ 已啟用強制取消保護：</b>本次包含 <b>${protectedCount} 件</b>原本受一般保護的裝備（皇冠／精煉／非本職等），確認後將強制解除一般保護並出售。</div>`
       : "";
     const socketWarn = (cardsTotal || jewelsTotal)
       ? `<div class="warn-note"><b>⚠️ 注意：</b>所選裝備鑲有 ${[cardsTotal ? `${cardsTotal} 張卡片` : "", jewelsTotal ? `${jewelsTotal} 顆寶石` : ""].filter(Boolean).join("、")}，出售後將自動拔除並完整退回相簿／寶石袋。</div>`

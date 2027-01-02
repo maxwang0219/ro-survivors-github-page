@@ -13,3 +13,10 @@ test('native bridge exact authorized refinement, native repeated craft, conserve
 test('flat authority costs only actual supported virtual resources',()=>{const cost=flatLeijiCosts({dust:2,kafra:3,materials:{1010:4}});assert.deepEqual(cost,{dust:2,kafra:3,'material:1010':4});assert.deepEqual(flatLeijiBalances({dust:10,kafra:30,materials:{1010:7}},cost),{dust:10,kafra:30,'material:1010':7});});
 test('pause before native commit denies all state changes',async()=>{const f=fixture(),before=structuredClone(f.state()),original=f.native.commit;f.native.commit=async(s,d,active)=>{f.pause();return original(s,d,active)};const r=await makeNativeLeijiMaintenance(f.native).run();assert.equal(r.ok,false);assert.equal(r.reason,'durable-commit-failed');assert.deepEqual(f.state(),before);assert.equal(f.writes(),0);});
 test('no policy or arbitrary nonselected refine/non-demand craft cannot run',async()=>{const f=fixture(),before=structuredClone(f.state()),bridge=makeNativeLeijiMaintenance(f.native);assert.equal(bridge.plan(f.state(),{kind:'refine',uid:'a',target:10}).ok,false);assert.equal(bridge.plan(f.state(),{kind:'craft',key:'r.other.4',quantity:1}).ok,false);f.native.policy={};const r=await makeNativeLeijiMaintenance(f.native).run();assert.equal(r.summary.actions,0);assert.deepEqual(f.state(),before);});
+
+test('native maintenance never refines or sells gemLocked gear',async()=>{
+ const f=fixture();f.state().account.inventory.find(x=>x.uid==='w').gemLocked=true;f.state().account.inventory.find(x=>x.uid==='a').gemLocked=true;
+ const before=structuredClone(f.state()),bridge=makeNativeLeijiMaintenance(f.native),r=await bridge.run();
+ assert.equal(f.state().account.inventory.find(x=>x.uid==='w').refine,before.account.inventory.find(x=>x.uid==='w').refine);
+ assert(!f.actions.some(a=>a.uid==='w'&&a.kind==='refine'||a.uid==='a'&&a.kind==='warehouse'));
+});

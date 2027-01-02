@@ -156,7 +156,8 @@ export function adaptedSheet(source,ids,loadIcon,makeSheet,kind='native'){
     for(let i=0;i<source.frames.length;i++){
       const f=source.frames[i],d=directions.get(i)??0;
       const direction=apps[1]?Math.floor(d/2)*2:kind==='face'?(d>=2&&d<=5?2:0):0;
-      const signature=[f.x,f.y,f.w,f.h,direction].join(':');
+      const grip=kind==='linear'&&!apps[1]?[f.ox,f.oy]:[];
+      const signature=[f.x,f.y,f.w,f.h,direction,...grip].join(':');
       let pos=positions.get(signature);
       if(!pos){
         if(x+f.w>width){x=0;y+=rowHeight+1;rowHeight=0}

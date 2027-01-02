@@ -15,6 +15,7 @@ export function prepareLeijiCandidate(state,request,adapter){
       const matches=i=>i?.itemId===s.id&&i.tier===4&&i.quality===5&&i.affixes?.some(x=>x.stat==="cd"&&x.value>=.04)&&i.affixes?.some(x=>x.stat==="skill"&&x.skill===s.affix&&x.value>=.20)&&adapter.itemLegal(draft,i,s,request);
       const full=i=>matches(i)&&(!adapter.refinable(s.id)||i.refine===10)&&eq(i.cards??[],s.cards)&&eq(i.jewels??[],s.gems);
       let item=s.uid&&all().find(i=>i.uid===s.uid);
+      if(s.uid&&(!item||s.expectedAffixes&&!eq(s.expectedAffixes,item.affixes)))return fail("candidate-context-changed");
       if(s.reuseWorn){
         if(!item||h.equipped[s.slot]!==item.uid||!matches(item)||used.has(item.uid)||adapter.canReuseWorn?.(state,item)!==true||adapter.refinable(s.id)&&item.refine!==10||item.cards?.length!==s.cards.length||item.jewels?.length!==2)return fail("candidate-worn-reuse-invalid");
         used.add(item.uid);
@@ -23,10 +24,10 @@ export function prepareLeijiCandidate(state,request,adapter){
         for(const [field,want] of [["cards",s.cards],["jewels",s.gems]])for(let i=0;i<want.length;i++)if(want[i]&&want[i]!==item[field][i])looseNeed[field][want[i]]=(looseNeed[field][want[i]]??0)+1;
         continue;
       }
-      if(item&&(!matches(item)||used.has(item.uid)||adapter.protected(state,item)&&!(worn.has(item.uid)&&h.equipped[s.slot]===item.uid&&full(item)&&adapter.canReuseWorn?.(state,item)===true)||worn.has(item.uid)&&(!full(item)||h.equipped[s.slot]!==item.uid)))item=null;
+      if(item&&(!matches(item)||used.has(item.uid)||adapter.protected(state,item)&&!(worn.has(item.uid)&&h.equipped[s.slot]===item.uid&&full(item)&&adapter.canReuseWorn?.(state,item)===true)||worn.has(item.uid)&&(!full(item)||h.equipped[s.slot]!==item.uid)))return fail("candidate-context-changed");
       // Inventory may have changed between planning and preparation. Recheck
       // shortages before dispatch, picking an existing legal unmounted UID.
-      if(!item)item=all().filter(i=>matches(i)&&!used.has(i.uid)&&!worn.has(i.uid)&&!adapter.protected(state,i)).sort((x,y)=>Number(full(y))-Number(full(x))||(y.refine??0)-(x.refine??0)||x.uid.localeCompare(y.uid))[0];
+      if(!item)item=all().filter(i=>matches(i)&&!used.has(i.uid)&&!worn.has(i.uid)&&!adapter.protected(state,i)).sort((x,y)=>(adapter.compareGear?.(x,y)??((y.refine??0)-(x.refine??0)))||Number(full(y))-Number(full(x))||x.uid.localeCompare(y.uid))[0];
       if(!item){if((adapter.storageCount?.(draft)??all().length)>=6000)return fail("candidate-storage-capacity");item=adapter.issue(draft,s,request);if(!item||!matches(item)||all().some(i=>i.uid===item.uid))return fail("candidate-dispatch-illegal");all().push(item);report.gear++;changed.add(item.uid);}
       used.add(item.uid);
       if(s.cards.length!==item.cards?.length)return fail("candidate-card-slots");

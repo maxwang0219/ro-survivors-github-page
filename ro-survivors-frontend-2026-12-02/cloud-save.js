@@ -6,7 +6,7 @@ import {createCheckpointBudget, sameProgress} from "./cloud-checkpoint.js";
 import {installGuilds} from "./standalone-guilds.js";
 import {installGameFriends} from "./standalone-friends.js";
 import {createCloudPlay} from "./cloud-play.js";
-import {saveKey, savePrefix, selectSaveSlot} from "./save-slots.js";
+import {saveKey, savePrefix, selectSaveSlot, captureSaveSlot} from "./save-slots.js";
 import {eraseProgress, progressSaved, progressStorage} from "./save-storage.js";
 import {eraseOldPresets, moveOldPresets} from "./standalone-presets.js";
 
@@ -1195,9 +1195,9 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   async function loadHistory() {
     const owner = user.id;
-    const generation = accountGeneration;
+    const generation = accountGeneration,auth=authGeneration;
     const rows = check(await accountQuery(client, owner, "history"));
-    if (dialog.open && accountGeneration === generation && user?.id === owner) historyRows = rows;
+    if (dialog.open && auth===authGeneration && accountGeneration === generation && user?.id === owner) historyRows = rows;
   }
 
   function renderHistory() {
@@ -2425,15 +2425,15 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       result("emptyLocal", true);
       return;
     }
-    preview = {mode: "upload", save: validate(save), owner: user.id, row: remote, previous};
+    preview = {mode: "upload", generation:authGeneration, save: validate(save), owner: user.id, row: remote, previous};
   }
 
   async function previewRestore(revision) {
     const owner = user.id;
-    const generation = accountGeneration;
+    const generation = accountGeneration,auth=authGeneration;
     const previous = readLocal();
     const row = await readFullSave(owner, revision);
-    if (!dialog.open || accountGeneration !== generation || user?.id !== owner) return;
+    if (!dialog.open || auth!==authGeneration || accountGeneration !== generation || user?.id !== owner) return;
     if (!row) {
       if (revision) await loadHistory();
       else remote = null;
@@ -2442,7 +2442,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const {save, ...latest} = row;
     if (!revision) remote = latest;
     try {
-      preview = {mode: revision ? "history" : "restore", owner, row: latest, save: validate(save), previous, head: remote?.revision};
+      preview = {mode: revision ? "history" : "restore", generation:authGeneration, owner, row: latest, save: validate(save), previous, head: remote?.revision};
     } catch {
       result("invalidSave", true);
     }
@@ -2450,7 +2450,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   async function confirmPreview() {
     const selected = preview;
-    if (user?.id !== selected.owner || !canManage()) return;
+    if (!selected || user?.id !== selected.owner || selected.generation!==authGeneration || !canManage()) return;
+    const slotCurrent=captureSaveSlot(),authCurrent=()=>slotCurrent()&&user?.id===selected.owner&&selected.generation===authGeneration;
     preview = undefined;
     const imported = pendingImport();
     if (selected.mode !== "upload") {
@@ -2460,7 +2461,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         return;
       }
       const generation = accountGeneration;
-      const isCurrent = () => dialog.open && accountGeneration === generation && user?.id === selected.owner
+      const isCurrent = () => authCurrent() && dialog.open && accountGeneration === generation
         && canManage() && (!play || play.valid());
       const digest = await progressDigest(selected.save.data);
       let head = selected.row, restored;
@@ -2474,6 +2475,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           beforeApply: selected.mode === "history" ? restoreHistory : undefined,
         });
       } catch (error) {
+        if (!authCurrent())return;
         if (head) throw error;
         historyRows = undefined;
         await loadRemote(selected.owner);
@@ -2481,7 +2483,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         return;
       }
       historyRows = undefined;
-      if (user?.id === selected.owner) {
+      if (authCurrent()) {
         remember(selected.owner, head, digest, imported, restored);
         lastLocal = undefined;
       }
@@ -2489,13 +2491,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       return;
     }
     const digest = await progressDigest(selected.save.data);
-    if (user?.id !== selected.owner || imported !== pendingImport() || !sameProgress(selected.previous, readLocal())) {
+    if (!authCurrent() || imported !== pendingImport() || !sameProgress(selected.previous, readLocal())) {
       result("localChanged", true);
       return;
     }
     const row = play ? await play.commit(selected.row?.revision, selected.save, true)
       : await writeBackup(client, selected.owner, selected.row?.revision, selected.save);
-    if (user?.id !== selected.owner) return;
+    if (!authCurrent()) return;
     if (row) {
       remember(selected.owner, row, digest, imported, selected.previous);
       result("completeUpload");
@@ -2504,7 +2506,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       try {
         await loadRemote(selected.owner);
       } finally {
-        if (user?.id === selected.owner) result("uploadConflict", true);
+        if (authCurrent()) result("uploadConflict", true);
       }
     }
   }

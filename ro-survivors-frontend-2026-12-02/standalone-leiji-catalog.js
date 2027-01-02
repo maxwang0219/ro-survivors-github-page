@@ -29,15 +29,16 @@ function key(c){return `${c.kind}:${c.slot}:${c.hole??''}:${c.id}:${c.uid??''}`}
 function onlySafe(c){return c.legal===true&&c.owned===true&&!c.locked&&!c.unchanged}
 export function createLeijiCatalog(adapter){
   if(!adapter||typeof adapter!=='object')throw new TypeError('native catalogue adapter required');
-  let cache=null,version=null;
+  let cache=null,version=null;const scanSnapshots=new WeakMap();
   function staticDefs(){const next=String(adapter.version?.()??'');if(!cache||!next||version!==next){cache={gear:defs(adapter.gearDefinitions?.()),card:defs(adapter.cardDefinitions?.())};version=next}return cache}
-  function snapshot(hero){
+  function snapshot(hero,token){
+    if(token&&scanSnapshots.has(token))return scanSnapshots.get(token);
     // Clone once. All adapter reads, including inventory lookups, use clone.
     const draft=copy(hero),inv=adapter.inventory?.(draft)??{},slots=asArray(adapter.slots?.(draft)).sort((a,b)=>cmp(a.slot,b.slot));
     const base=staticDefs(), gems=defs(adapter.gemDefinitions?.(draft));
-    return {hero:draft,slots,gear:base.gear,cards:base.card,gems,index:gearIndex(inv.gear),gearKnown:Array.isArray(inv.gear),cardStock:inv.cards,gemStock:inv.gems};
+    const s={hero:draft,slots,gear:base.gear,cards:base.card,gems,index:gearIndex(inv.gear),gearKnown:Array.isArray(inv.gear),cardStock:inv.cards,gemStock:inv.gems};if(token)scanSnapshots.set(token,s);return s;
   }
-  function* singlesFrom(s,{kinds=['gear','card','gem'],slots}={}){
+  function* singlesFrom(s,{kinds=['gear','card','gem'],slots,offset=0}={}){
     for(const slot of s.slots){
       if(slots&&!slots.includes(slot.slot))continue;
       if(kinds.includes('gear'))for(const d of s.gear){
@@ -45,12 +46,12 @@ export function createLeijiCatalog(adapter){
         // A definition-only row exposes sourced-but-not-owned candidates; actual
         // copies (different affix/refine/socket/UID) are never collapsed.
         const candidates=own.length?own:[null];
-        for(const item of candidates){const v=safeVerdict(adapter.gearLegal,s.hero,slot,d,item);
+        for(const item of candidates){if(offset>0){offset--;continue}const v=safeVerdict(adapter.gearLegal,s.hero,slot,d,item);
           yield replaceRow('gear',slot,d,{uid:item?.uid??null,owned:item?true:s.gearKnown?false:null,locked:blocked(slot)||blocked(item),unchanged:item!=null&&String(slot.uid)===String(item.uid),item:copy(item)},v)}
       }
       for(const [kind,list,stock,holes,legal] of [['card',s.cards,s.cardStock,slot.cards,adapter.cardLegal],['gem',s.gems,s.gemStock,slot.gems,adapter.gemLegal]]){
         if(!kinds.includes(kind))continue;
-        for(const hole of holes??[])for(const d of list){const v=safeVerdict(legal,s.hero,slot,d,hole),qty=stockQty(stock,d.id),unchanged=String(hole.id??'')===d.id;
+        for(const hole of holes??[])for(const d of list){if(offset>0){offset--;continue}const v=safeVerdict(legal,s.hero,slot,d,hole),qty=stockQty(stock,d.id),unchanged=String(hole.id??'')===d.id;
           yield replaceRow(kind,slot,d,{hole:hole.index,prior:hole.id??null,owned:qty===null?null:qty>0||unchanged,quantity:qty,locked:blocked(slot)||blocked(hole),unchanged},v)}
       }
     }
@@ -78,7 +79,7 @@ export function createLeijiCatalog(adapter){
     }
     return {physical,models:rows.map(x=>x.length)};
   }
-  function* pairRows(s,rows){for(const a of rows[0])for(const b of rows[1]){
+  function* pairRows(s,rows,offset=0){for(let index=offset;index<rows[0].length*rows[1].length;index++){const a=rows[0][Math.floor(index/rows[1].length)],b=rows[1][index%rows[1].length];
       const sameUid=a.kind==='gear'&&b.kind==='gear'&&a.uid!=null&&String(a.uid)===String(b.uid);
       const scarce=a.kind===b.kind&&a.kind!=='gear'&&a.id===b.id&&(!Number.isFinite(a.quantity)||a.quantity<Number(!a.unchanged)+Number(!b.unchanged));
       const verdict=sameUid?{legal:false,reason:'same-uid'}:scarce?{legal:false,reason:'insufficient-paired-stock'}:safeVerdict(adapter.pairLegal,s.hero,[a,b]);
@@ -88,9 +89,9 @@ export function createLeijiCatalog(adapter){
     for(const row of singlesFrom(s,{kinds:opts.kinds,slots:opts.pairSlots}))addPairRow(rows,row,opts);
     extras(s,opts,rows);reducePairs(rows,opts.distinctModel);yield* pairRows(s,rows);
   }
-  async function scanPairs(hero,{batchSize=64,maxBatchSize=batchSize,sliceMs=0,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,...options}={}){
+  async function scanPairs(hero,{batchSize=64,maxBatchSize=batchSize,sliceMs=0,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,offset=0,scanToken,...options}={}){
     if(!Number.isInteger(batchSize)||batchSize<1||batchSize>512)throw new RangeError('batchSize 1..512');
-    const opts=pairOptions(options),s=snapshot(hero),rows=[[],[]];let prepared=0,count=0,legal=0,unknown=0,batch=[],work=0,chunk=0,start=performance.now();
+    const opts=pairOptions(options),s=snapshot(hero,scanToken),rows=[[],[]];let prepared=0,count=0,legal=0,unknown=0,batch=[],work=0,chunk=0,start=performance.now();
     if(!Number.isInteger(maxBatchSize)||maxBatchSize<batchSize||maxBatchSize>512)throw new RangeError("maxBatchSize");
     const due=()=>sliceMs>0&&performance.now()-start>=sliceMs;
     const reset=()=>{work=0;chunk=0;start=performance.now()};
@@ -100,8 +101,8 @@ export function createLeijiCatalog(adapter){
     }
     if(signal?.aborted)return {prepared,count,legal,unknown,aborted:true};
     extras(s,opts,rows);const coverage=reducePairs(rows,opts.distinctModel);reset();
-    let baselineStats;try{if(evaluateRows&&adapter.stats)baselineStats=copy(adapter.stats(copy(s.hero)))}catch{baselineStats=null}
-    for(const row of pairRows(s,rows)){
+    let baselineStats;try{if(evaluateRows&&adapter.stats){if(!Object.hasOwn(s,"baselineStats"))s.baselineStats=copy(adapter.stats(copy(s.hero)));baselineStats=s.baselineStats}}catch{baselineStats=null}
+    for(const row of pairRows(s,rows,offset)){
       if(signal?.aborted)return {prepared,count,legal,unknown,...coverage,aborted:true};
       count++;if(row.legal===true)legal++;if(row.legal===null)unknown++;
       const result=evaluateRows?evaluate(s.hero,row,{baselineStats}):row;batch.push(result);if(!evaluateRows||result.status!=="blocked")work++;
@@ -121,16 +122,16 @@ export function createLeijiCatalog(adapter){
       if(result?.ok!==true)return {status:'unknown',reason:result?.reason??'native-materialization-unavailable',row};
       const after=copy(adapter.stats(draft)),unknown=[...asArray(before?.unknown),...asArray(after?.unknown),...asArray(result.unknown)];
       if(before==null||after==null)return {status:'unknown',reason:'native-model-unavailable',row};
-      return {status:unknown.length?'partial':'modelled',row,before,after,unknown:[...new Set(unknown)],model:'native-static-not-combat'};
+      return {status:unknown.length?'partial':'modelled',row,before,after,unknown:[...new Set(unknown)],model:'native-static-not-combat',...(adapter.fingerprint?{afterBuild:adapter.fingerprint(draft)}:{})};
     }catch{return {status:'unknown',reason:'native-model-failed',row}}
   }
-  async function scan(hero,{kinds=['gear','card','gem'],batchSize=64,maxBatchSize=batchSize,sliceMs=0,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,hypothetical=false}={}){
+  async function scan(hero,{kinds=['gear','card','gem'],slots,offset=0,scanToken,batchSize=64,maxBatchSize=batchSize,sliceMs=0,signal,onBatch,yieldTask=()=>new Promise(r=>setTimeout(r,0)),evaluateRows=false,hypothetical=false}={}){
     if(!Number.isInteger(batchSize)||batchSize<1||batchSize>512)throw new RangeError('batchSize 1..512');
     let batch=[],count=0,legal=0,unknown=0,work=0,start=performance.now();
     if(!Number.isInteger(maxBatchSize)||maxBatchSize<batchSize||maxBatchSize>512)throw new RangeError("maxBatchSize");
-    const s=snapshot(hero);
-    let baselineStats;try{if(evaluateRows&&adapter.stats)baselineStats=copy(adapter.stats(copy(s.hero)))}catch{baselineStats=null}
-    for(const row of singlesFrom(s,{kinds})){
+    const s=snapshot(hero,scanToken);
+    let baselineStats;try{if(evaluateRows&&adapter.stats){if(!Object.hasOwn(s,"baselineStats"))s.baselineStats=copy(adapter.stats(copy(s.hero)));baselineStats=s.baselineStats}}catch{baselineStats=null}
+    for(const row of singlesFrom(s,{kinds,slots,offset})){
       if(signal?.aborted)return {count,legal,unknown,aborted:true};
       count++;if(row.legal===true)legal++;if(row.legal===null)unknown++;
       const result=evaluateRows?evaluate(s.hero,row,{hypothetical,baselineStats}):row;batch.push(result);if(!evaluateRows||result.status!=="blocked")work++;

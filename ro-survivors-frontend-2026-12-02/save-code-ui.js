@@ -35,7 +35,7 @@ function statusLine() {
   return line;
 }
 
-export async function showCopyCode(panel, save, t) {
+export async function showCopyCode(panel, save, t,active=()=>panel.isConnected) {
   const status = statusLine();
   status.textContent = t("Comprimiendo…", "Compressing…", "正在壓縮存檔…", "Comprimindo…", "圧縮中…");
   panel.append(status);
@@ -47,7 +47,7 @@ export async function showCopyCode(panel, save, t) {
     status.textContent = t("Usa la exportación JSON.", "Use JSON export instead.", "無法產生存檔碼，請改用匯出 JSON。", "Use a exportação JSON.", "JSON で書き出してください。");
     return;
   }
-  if (!panel.isConnected) return;
+  if (!active()) return;
   const format = field(t("Formato", "Format", "編碼", "Formato", "形式"), [
     ["base64", "Base64URL"],
     ["dense", t("Chino compacto", "Dense CJK", "中文高密度", "Chinês compacto", "漢字圧縮")],
@@ -73,11 +73,13 @@ export async function showCopyCode(panel, save, t) {
   panel.replaceChildren(note, format.row, size.row, summary, part.row, area, buttons, status);
   let codes;
   const display = () => {
+    if(!active())return;
     area.value = codes[part.select.selectedIndex];
     area.scrollTop = 0;
     status.textContent = "";
   };
   function update() {
+    if(!active())return;
     codes = encodeSaveCodes(bytes, format.select.value === "dense", Number(size.select.value));
     const count = codes.length;
     const chars = codes.reduce((n, code) => n + code.length, 0).toLocaleString();
@@ -91,13 +93,15 @@ export async function showCopyCode(panel, save, t) {
   }
   const controls = [format.select, size.select, part.select, copy, all];
   async function write(text) {
+    if(!active())return;
     for (const control of controls) control.disabled = true;
     try {
       await navigator.clipboard.writeText(text);
+      if(!active())return;
       status.className = "save-status";
       status.textContent = t("Copiado", "Copied", "已複製到剪貼簿", "Copiado", "コピーしました");
     } catch {
-      if (!panel.isConnected) return;
+      if (!active()) return;
       area.value = text;
       area.focus();
       area.select();

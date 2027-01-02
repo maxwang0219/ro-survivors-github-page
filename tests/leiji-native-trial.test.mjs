@@ -144,7 +144,7 @@ import {learnedLeijiOutfit,prepareLearnedLeijiOutfit} from "../ro-survivors-fron
 test("NPC learned recommendation mounts the exact owned kit only, without minting stock or overriding locks",()=>{
  const h=hero();h.inventory.push({uid:"weapon",itemId:1813,tier:4,quality:5,refine:10,affixes:[],cards:[],jewels:[]});h.equipped.weapon="weapon";
  const row={hero:h.id,level:h.level,jobLevel:h.jobLevel,spec:h.spec,secondarySpec:h.secondarySpec,stats:h.stats,talents:h.talents,focus:plan.focus,deity:plan.deity,skills:plan.skills,pet:null,build:exactGemBuild(h,plan.focus,plan.deity),gear:Object.entries(h.equipped).map(([slot,uid])=>({slot,...h.inventory.find(i=>i.uid===uid)}))};
- const ctx={statRules:{min:1,max:99,left:()=>0},equipItem:(draft,uid,slot)=>{draft.equipped[slot]=uid;return true},talentSelection:()=>[],validateTalents:entries=>Object.fromEntries(entries),flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:true}]))};
+ const ctx={itemsRegistry:{5038:{slot:"head_top"},5039:{slot:"head_top"},1813:{slot:"weapon"}},parseJewel:k=>({color:k.split(".")[0]}),colorFits:(color,slot)=>color==="o"&&slot==="head_top",skillJewels:{official:{canUse:()=>true}},statRules:{min:1,max:99,left:()=>0},equipItem:(draft,uid,slot)=>{draft.equipped[slot]=uid;return true},talentSelection:()=>[],validateTalents:entries=>Object.fromEntries(entries),flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:true}]))};
  const edited=structuredClone(h);edited.equipped.head_top="b";
  const after=learnedLeijiOutfit(ctx,edited,row);assert.ok(after);assert.equal(after.equipped.head_top,"a");assert.deepEqual(edited.inventory,after.inventory);assert.equal(edited.equipped.head_top,"b");
  edited.inventory.find(i=>i.uid==="b").safe=true;assert.ok(learnedLeijiOutfit(ctx,edited,row),"sale protection is not an equipment lock");
@@ -191,7 +191,7 @@ test("rapid flow switch can restore the historical same-UID sockets from owned m
  const row={hero:h.id,level:h.level,jobLevel:h.jobLevel,spec:h.spec,secondarySpec:h.secondarySpec,stats:h.stats,talents:h.talents,focus:plan.focus,deity:plan.deity,skills:plan.skills,pet:null,build:exactGemBuild(h,plan.focus,plan.deity),gear:Object.entries(h.equipped).map(([slot,uid])=>({slot,...structuredClone(h.inventory.find(i=>i.uid===uid))}))};
  const edited=structuredClone(h);edited.inventory.find(i=>i.uid==="weapon").cards=[null];edited.inventory.find(i=>i.uid==="weapon").jewels=[null];edited.cards={4001:1};
  const stock={jewels:{"g.str.4":1}};
- const ctx={statRules:{min:1,max:99,left:()=>0},equipItem:(draft,uid,slot)=>{draft.equipped[slot]=uid;return true},talentSelection:()=>[],validateTalents:entries=>Object.fromEntries(entries),flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:true}])),readAccount:()=>stock,
+ const ctx={itemsRegistry:{5038:{slot:"head_top"},5039:{slot:"head_top"},1813:{slot:"weapon"}},parseJewel:k=>({color:k.split(".")[0]}),colorFits:(color,slot)=>color==="o"&&slot==="head_top",skillJewels:{official:{canUse:()=>true}},statRules:{min:1,max:99,left:()=>0},equipItem:(draft,uid,slot)=>{draft.equipped[slot]=uid;return true},talentSelection:()=>[],validateTalents:entries=>Object.fromEntries(entries),flowSkills:()=>new Map(plan.skills.map(id=>[id,{deity:true}])),readAccount:()=>stock,
   socketCard:(d,uid,i,key)=>{d.inventory.find(x=>x.uid===uid).cards[i]=key;d.cards[key]--;return null},
   unsocketCard:(d,uid,i)=>{const it=d.inventory.find(x=>x.uid===uid),key=it.cards[i];it.cards[i]=null;d.cards[key]=(d.cards[key]||0)+1},
   parseJewel:key=>({color:key[0]}),colorFits:()=>true,jewelHoles:(tier,quality)=>2,itemsRegistry:{1813:{slot:"weapon"},5038:{slot:"head_top"}},cardsRegistry:{4001:{compound:"weapon"}},skillJewels:{official:{canUse:()=>true}}};
@@ -230,4 +230,9 @@ test("rapid flow switch can restore the historical same-UID sockets from owned m
  const missing=structuredClone(edited);missing.inventory=missing.inventory.filter(i=>i.uid!=="weapon");
  assert.match(prepareLearnedLeijiOutfit(ctx,missing,row).reason,/原裝備|不在背包/);
  assert.equal(prepareLearnedLeijiOutfit(ctx,{...edited,level:h.level-1},row,{historical:true}).draft,null);
+});
+
+test("gemLocked and jewelLocked share native protection anchor",()=>{
+ const a=hero(),b=structuredClone(a);a.inventory[0].gemLocked=true;b.inventory[0].jewelLocked=true;
+ assert.deepEqual(nativeLeijiProtection(a),nativeLeijiProtection(b));
 });

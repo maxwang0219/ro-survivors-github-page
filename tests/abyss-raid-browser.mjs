@@ -138,6 +138,11 @@ try {
   await act(healer, "ready").click();
   await act(healer, "ready").filter({ hasText: "取消準備" }).waitFor();
   await act(leader, "trip").click();
+  await leader.locator("#sd-go").click();
+  await leader.locator(".standalone-party").waitFor();
+  await leader.waitForTimeout(500);
+  assert.match(await act(healer, "ready").textContent(), /取消準備/, "confirming the same raid keeps the team ready");
+  await act(leader, "trip").click();
   await leader.locator('#sd-detail [data-bank="1"]').click();
   assert.match(await leader.locator('#sd-detail [data-out="bank"]').textContent(), /隊長.*全隊/);
   await leader.locator("#sd-go").click();

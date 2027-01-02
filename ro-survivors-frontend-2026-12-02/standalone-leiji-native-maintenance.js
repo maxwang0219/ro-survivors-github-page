@@ -17,7 +17,7 @@ export function makeNativeLeijiMaintenance(native){
   const policy={enabled:false,refine:false,craft:false,gem:false,warehouseSell:false,warehouse:false,...native.policy};
   const mergedHero=s=>({...s.hero,inventory:s.account.inventory});
   const own=s=>native.valid?.()===true&&native.isOwner?.(s)===true;
-  const protectedItem=(state,item,kind)=>!item||(!item.owner||item.owner===state.hero.id)===false||!!(item.locked||item.reserved||item.protected||item.equippedOther||item.transferProtected||item.cardLocked||item.jewelLocked||item.socketLocked)||native.protected?.(state,item,kind)!==false||(state.characters??[]).some(h=>h.id!==state.hero.id&&Object.values(h.equipped??{}).includes(item.uid));
+  const protectedItem=(state,item,kind)=>!item||(!item.owner||item.owner===state.hero.id)===false||!!(item.locked||item.reserved||item.protected||item.equippedOther||item.transferProtected||item.cardLocked||item.jewelLocked||item.gemLocked||item.socketLocked)||native.protected?.(state,item,kind)!==false||(state.characters??[]).some(h=>h.id!==state.hero.id&&Object.values(h.equipped??{}).includes(item.uid));
   function demand(state){
     const plan=native.planFor?.(state);
     if(!Array.isArray(plan?.skills)||!state.account?.inventory)return {holes:[],craft:[]};

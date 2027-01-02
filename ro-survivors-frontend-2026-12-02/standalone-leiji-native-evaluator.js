@@ -55,7 +55,7 @@ export function createLeijiNativeEvaluator(native){
     const item=current(hero,slot);
     return {slot,itemId:item?.itemId??null,uid:item?.uid??null,item,locked:!!item&&protectedItem(item),
       cards:(item?.cards??[]).map((id,index)=>({id,index,locked:!!(item.cardLocked||item.socketLocked||item.locked||item.safe||socketBlockedUids.has(item.uid))})),
-      gems:Array.from({length:item?jewelHoles(item.tier,item.quality):0},(_,index)=>({id:item.jewels?.[index]??null,index,locked:!!(item.jewelLocked||item.socketLocked||item.locked||item.safe||socketBlockedUids.has(item.uid))}))};
+      gems:Array.from({length:item?jewelHoles(item.tier,item.quality):0},(_,index)=>({id:item.jewels?.[index]??null,index,locked:!!(item.jewelLocked||item.gemLocked||item.socketLocked||item.locked||item.safe||socketBlockedUids.has(item.uid))}))};
   });
   const shape=(hero,slot,def,item)=>{
     const d=items[n(def.id)];if(!d)return unknown("native-item-missing");
@@ -155,7 +155,7 @@ export function createLeijiNativeEvaluator(native){
       const candidate=strictCopy(hero,changes),r=materialize(candidate,changes);
       return r.ok?ok():fail(r.reason);
     },
-    cloneForModel:strictCopy,materialize,stats:hero=>stats(strictCopy(hero))
+    cloneForModel:strictCopy,materialize,stats:hero=>stats(strictCopy(hero)),...(native.fingerprint?{fingerprint:native.fingerprint}:{})
   };
   function draftTrial(hero,stash,row){
     const changes=row?.kind==='pair'?row.changes:[row];

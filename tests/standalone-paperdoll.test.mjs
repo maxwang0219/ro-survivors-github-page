@@ -125,6 +125,20 @@ test('shared native atlas rectangles are treated once and keep per-frame anchors
   assert.deepEqual(front.data,tintFrame(img,iconAppearance(icon),null,{kind:'face',direction:0}).data);
   assert.deepEqual(canvas.pixels,img.data);
   assert.equal(await adaptedSheet(source,[2110],load,make,'face'),result);
+  // Shared native linear rectangles can have distinct grip origins. The
+  // compact pose subset may load in a different frame order.
+  const weapon=frame('parts/equip/wpn_knight_m_1117.json'),wc=new Canvas;
+  wc.width=weapon.width;wc.height=weapon.height;wc.getContext().putImageData(weapon,0,0);
+  const swordIcon=png('items/1101.png');
+  const origins=[{x:0,y:0,w:weapon.width,h:weapon.height,ox:27,oy:86},{x:0,y:0,w:weapon.width,h:weapon.height,ox:29,oy:84}];
+  const swordDirs=Array.from({length:8},()=>[[0,0,0],[1,0,0]]);
+  const build=frames=>adaptedSheet({canvas:wc,frames,actions:{ready:{dirs:swordDirs,delay:100}}},[1101],async()=>swordIcon,make,'linear');
+  const first=await build(origins),reversed=await build([...origins].reverse());
+  assert.notDeepEqual(first.frames[0].slice(0,2),first.frames[1].slice(0,2),'distinct native grips must not dedup');
+  const pixels=(sheet,i)=>sheet.canvas.getContext().getImageData(...sheet.frames[i].slice(0,4)).data;
+  assert.deepEqual(pixels(first,0),pixels(reversed,1));assert.deepEqual(pixels(first,1),pixels(reversed,0));
+  assert.deepEqual(wc.pixels,weapon.data);
+
  }finally{globalThis.document=oldDoc;globalThis.ImageData=oldImage}
 });
 test('existing weapon appearance may be used on main hand of a dual build without changing the other hand or stats',()=>{
