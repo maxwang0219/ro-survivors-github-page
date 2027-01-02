@@ -147,8 +147,7 @@ function readSave(text, rules) {
   return save;
 }
 
-function replaceProgress(storage, previous, data, check) {
-  const prefix = savePrefix();
+function replaceProgress(storage, previous, data, check, prefix=savePrefix()) {
   const physical = key => isProgressKey(key) ? prefix + key : key;
   const next = new Map(Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)]));
   const writes = [...next.keys()].filter(key => previous.get(key) !== next.get(key));
@@ -211,28 +210,43 @@ async function restoredProfileChanges(save){
   return reconcileLoadoutChanges(save,localStorage,changes,globalThis.RO_VERIFIED_LOADOUTS,globalThis.RO_VERIFIED_ALTERNATIVES);
 }
 // Keep device preferences in localStorage. Restore them only after the progress commit succeeds.
-async function replaceCustom(previous, data, check, extras) {
+export async function replaceCustom(previous, data, check, extras, progress=progressStorage, prefs=globalThis.localStorage) {
   data=mergeNativeWarehouseData(data);
-  const original = new Map(extras.map(([key])=>[key,localStorage.getItem(key)]));
-  if(!check())throw Error("進度已變更，請重新比對。");
-  await replaceProgress(progressStorage, previous, data, check);
+  // Capture the account namespace before an asynchronous IndexedDB commit.
+  // An authentication change must not redirect preference writes or rollback.
+  const prefix=savePrefix(), sameSlot=()=>savePrefix()===prefix;
+  const unchanged=()=>sameSlot()&&check();
+  const original = new Map(extras.map(([key])=>[key,prefs.getItem(key)]));
+  if(!unchanged())throw Error("進度已變更，請重新比對。");
+  await replaceProgress(progress, previous, data, unchanged, prefix);
   if(!extras.length)return;
   const applied=[];
   try {
     for(const [key,value] of extras){
-      if(localStorage.getItem(key)!==original.get(key))throw Error("設定已變更，請重新比對。");
-      localStorage.setItem(key,value);
-      applied.push(key);
+      if(!sameSlot()||prefs.getItem(key)!==original.get(key))throw Error("設定已變更，請重新比對。");
+      prefs.setItem(key,value);
+      applied.push([key,value]);
     }
   }catch(error){
-    for(const key of applied.reverse()){
-      const value=original.get(key);
-      if(value===null)localStorage.removeItem(key);
-      else localStorage.setItem(key,value);
+    let incomplete=false;
+    // Failure to restore one optional setting must not stop restoring all
+    // other settings or the committed core save. Never overwrite a value
+    // another tab changed after this operation wrote it.
+    for(const [key,written] of applied.reverse()){
+      try{
+        if(!sameSlot()||prefs.getItem(key)!==written){incomplete=true;continue}
+        const value=original.get(key);
+        if(value===null)prefs.removeItem(key);
+        else prefs.setItem(key,value);
+      }catch{incomplete=true}
     }
     const restored=new Map(Object.entries(data).map(([k,v])=>[k,JSON.stringify(v)]));
-    const stillCurrent=()=>sameProgress(readProgress(progressStorage),restored);
-    if(stillCurrent())await replaceProgress(progressStorage,restored,Object.fromEntries([...previous].map(([k,v])=>[k,JSON.parse(v)])),stillCurrent);
+    const stillCurrent=()=>sameProgress(readProgress(progress,prefix),restored);
+    try{
+      if(stillCurrent())await replaceProgress(progress,restored,Object.fromEntries([...previous].map(([k,v])=>[k,JSON.parse(v)])),stillCurrent,prefix);
+      else incomplete=true;
+    }catch{incomplete=true}
+    if(incomplete)throw Error("存檔復原不完整，請保留本機備份並重新比對。",{cause:error});
     throw error;
   }
 }
@@ -339,7 +353,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       ["Invalid achievements","成就"],["Invalid stage history","關卡紀錄"],
       ["Invalid save header","存檔標頭"],["Invalid save key","存檔欄位"],
       ["Unknown save entry","未知進度項目"],["Save too large","超過 16 MiB"],
-      ["History database blocked","存檔資料庫被占用"],["自訂資料檢查失敗","自訂設定"]
+      ["History database blocked","存檔資料庫被占用"],["自訂資料檢查失敗","自訂設定"],["存檔復原不完整，請保留本機備份並重新比對。","復原不完整，請保留本機備份並重新比對"]
     ]);
     return codes.get(error?.message) || ({QuotaExceededError:"儲存空間不足",SecurityError:"瀏覽器拒絕存取",SyntaxError:"JSON 格式錯誤",TypeError:"資料型別錯誤",RangeError:"資料超出範圍",AbortError:"寫入中斷"})[error?.name] || "未分類錯誤";
   }
