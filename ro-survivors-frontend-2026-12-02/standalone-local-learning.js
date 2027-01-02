@@ -1,6 +1,7 @@
 // Device-only learning. This key is deliberately outside cloud-profile and
 // save-transfer namespaces. Never write game saves, send requests or call an AI API here.
 import {BOSSES,WORLD_BOSS_PACE} from "./standalone-world-boss-protocol.js";
+import {LOCAL_MVP_PACES} from "./standalone-world-boss.js";
 import {LEIJI_TRIAL_MAX,validLeijiTrialReceipt,validLeijiSnapshot,sameLeijiSnapshot,prepareLeijiTrialReceipt,matchLeijiTrialRun,recordLeijiTrialProof,compareLeijiTrialReceipt,validLeijiRestoration} from "./standalone-leiji-trial.js";
 export const LOCAL_LEARNING_KEY="ro.device.ai-learning.v1";
 export const LOCAL_LEARNING_MAX=96*1024;
@@ -748,7 +749,7 @@ function localMvpBalanceKey(balance,party){
 }
 export function localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad}={},{environment,config,ruleset}={}){
   const stage=localMvpEvidenceStage(bossKey),b=localMvpBalanceKey(balance,soloSquad);
-  if(!stage||!b||!plan||plan.stage!==stage&&plan.stage!==BOSSES[bossKey].stage||!obj(difficulty)||difficulty.pace!==WORLD_BOSS_PACE||difficulty.raid!=null||difficulty.easy===1||
+  if(!stage||!b||!plan||plan.stage!==stage&&plan.stage!==BOSSES[bossKey].stage||!obj(difficulty)||!LOCAL_MVP_PACES.includes(difficulty.pace)||difficulty.raid!=null||difficulty.easy===1||
     !ordered(difficulty).every(([,x])=>x==null||typeof x==="boolean"||typeof x==="string"||Number.isFinite(x))||
     !Array.isArray(plan.skills)||!plan.skills.length||plan.skills.length>5||new Set(plan.skills).size!==plan.skills.length||
     !plan.skills.every(x=>typeof x==="string")||!plan.skills.includes(plan.focus)||!plan.skills.includes(plan.deity)||
@@ -765,7 +766,7 @@ function actualLocalMvp(game){
 // ant_nest / sograt_desert IDs are shared with ordinary expeditions.
 export function localMvpTrainingContext(game,{environment,config,ruleset}={}){
   const run=actualLocalMvp(game),plan=game?._m7Q?.plan,stage=localMvpEvidenceStage(run?.bossKey);
-  if(!run||!stage||plan?.stage!==stage||game.isStory||game.glastStory)return null;
+  if(!run||!stage||plan?.stage!==stage||run.pace!==game.difficulty?.pace||game.isStory||game.glastStory)return null;
   const context=localMvpGemContext({bossKey:run.bossKey,balance:run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset});
   if(!context)return null;
   try{
