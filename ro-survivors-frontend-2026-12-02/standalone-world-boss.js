@@ -401,9 +401,10 @@ export const LOCAL_MVP_BASE_EXP=5_000_000; // same maximum for every team size
 export const LOCAL_MVP_EXP_PER_ACTIVE_MIN=440_000;
 // Game time advances only during play; native MVP pace is fixed at 2x.
 // Count ordinary Base EXP toward the same budget, without changing its native reward.
-export function localMvpVictoryExp(gameSeconds,ordinaryBase=0){
-  if(!Number.isFinite(gameSeconds)||gameSeconds<=0||!Number.isFinite(ordinaryBase))return 0;
-  const budget=Math.floor(Math.min(gameSeconds,LOCAL_MVP_RUN_SECS)/WORLD_BOSS_PACE/60*LOCAL_MVP_EXP_PER_ACTIVE_MIN);
+export const LOCAL_MVP_PACES=Object.freeze([2,3,5]);
+export function localMvpVictoryExp(gameSeconds,ordinaryBase=0,pace=WORLD_BOSS_PACE){
+  if(!Number.isFinite(gameSeconds)||gameSeconds<=0||!Number.isFinite(ordinaryBase)||!LOCAL_MVP_PACES.includes(pace))return 0;
+  const budget=Math.floor(Math.min(gameSeconds,LOCAL_MVP_RUN_SECS)/pace/60*LOCAL_MVP_EXP_PER_ACTIVE_MIN);
   return Math.max(0,Math.min(LOCAL_MVP_BASE_EXP,budget)-Math.ceil(Math.max(0,ordinaryBase)));
 }
 const LOCAL_MVP_DEFAULT=Object.freeze({hp:10,attack:2.5,defense:2.5});
@@ -429,11 +430,12 @@ export function localMvpEligible(hero,byalanBosses=[]){
   return !!hero&&(hero.level>=30||byalanBosses.some(id=>hero.mvpsDefeated?.includes(id)));
 }
 // In-memory, no service, no leaderboard, no shared HP or persisted event.
-export function createLocalMvpRun(bossKey,{random=Math.random}={}){
+export function createLocalMvpRun(bossKey,{random=Math.random,pace=WORLD_BOSS_PACE}={}){
+  if(!LOCAL_MVP_PACES.includes(pace))throw Error("Invalid local MVP speed");
   const entry=localMvpCatalog().find(e=>e.key===bossKey&&e.available);if(!entry)throw Error("Unknown local MVP");
   const {boss,loot}=entry,target=1000*boss.bar;
   const listeners=new Set(),event={id:"local-mvp-"+bossKey,share:1,phase:1,max:target,left:target,result:null,prizes:true};
-  const run={mode:"dungeon",localMvp:true,bossKey,id:event.id,eventId:event.id,receivedAt:Date.now(),state:{active:true,event,me:{points:0}},joined:true,replaced:false,prizes:true,loot,earned:0,sent:0,failures:0,finished:false,closed:false,error:null,ended:null,landedLastHit:false,lastHitReward:null,
+  const run={mode:"dungeon",localMvp:true,bossKey,pace,id:event.id,eventId:event.id,receivedAt:Date.now(),state:{active:true,event,me:{points:0}},joined:true,replaced:false,prizes:true,loot,earned:0,sent:0,failures:0,finished:false,closed:false,error:null,ended:null,landedLastHit:false,lastHitReward:null,
     participation:null,rankReward:null,entry:null,arena:null,arenaSeat:null,left:null,game:null,
     get outstanding(){return 0},
     share(){return event.share},phase(){return event.phase},open(){return !run.closed&&!run.finished&&!event.result},ours(){return true},over(){return event.result},
@@ -457,6 +459,7 @@ export function createLocalMvpRun(bossKey,{random=Math.random}={}){
   };
   return run;
 }
+export function armedLocalMvpPace(stage){return armed?.localMvp&&BOSSES[armed.bossKey]?.stage===stage?armed.pace:null;}
 export function localMvpLayout(stage,expected){return armed?.localMvp&&(!expected||armed===expected)&&BOSSES[armed.bossKey]?.stage===stage?{runLength:LOCAL_MVP_RUN_SECS}:{};}
 export function armWorldBossRun(run) { armed = run; }
 export function disarmWorldBossRun() { armed?.release(); armed = null; }
