@@ -398,9 +398,8 @@ export function createWorldBossRun({ endpoint, access = null, pid, name, job, vi
 let armed = null, current = null;
 export const LOCAL_MVP_RUN_SECS=30*60;
 export const LOCAL_MVP_BASE_EXP=5_000_000; // same maximum for every team size
-// Conservative active-minute benchmark for local endgame challenge rewards.
-export const LOCAL_MVP_EXP_PER_ACTIVE_MIN=1_070_000;
-// Game time advances only during play; local MVP pace is selected once per run.
+export const LOCAL_MVP_EXP_PER_ACTIVE_MIN=440_000;
+// Game time advances only during play; native MVP pace is fixed at 2x.
 // Count ordinary Base EXP toward the same budget, without changing its native reward.
 export const LOCAL_MVP_PACES=Object.freeze([2,3,5]);
 export function localMvpVictoryExp(gameSeconds,ordinaryBase=0,pace=WORLD_BOSS_PACE){
