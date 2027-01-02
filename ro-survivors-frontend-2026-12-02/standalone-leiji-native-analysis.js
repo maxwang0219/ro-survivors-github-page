@@ -60,7 +60,7 @@ export function createNativeLeijiAnalysis(native){
       const gain=projection.metrics[raw.metric],safety=projection.safety;
       if(!number(gain)||gain<.03||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
       const proposal={id:localLeijiHash(['native-panel',snapshot.build,after.build,raw.row.kind,pair?raw.row.changes.map(x=>[x.slot,x.id,x.uid??null]):[raw.row.slot,raw.row.id,raw.row.hole??null]]),type:pair||raw.row.kind==='gear'?'equipment':raw.row.kind,beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,changes:pair?2:1,...(pair?{atomicPair:true,slots:['weapon','shield']}:{}),
-        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:raw.metric,gain,safety}}};
+        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:raw.metric,gain,safety,...(snapshot.mode==="boss"?{bossVerified:true}:{})}}};
       return {proposal,draft:prepared.draft,snapshot:after,restoreRef:{changes:prepared.restoreRef},legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true};
     }catch{return null}
   }
