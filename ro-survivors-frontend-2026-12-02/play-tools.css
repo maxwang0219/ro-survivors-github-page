@@ -576,3 +576,29 @@ body:has(.ec-panel:is(.ec-min,.ec-bot)) #hud #run-party.squad-live{display:none!
 .ec-current-skill[data-skill-id=""]{opacity:.6}
 @media(max-width:480px){.ec-bot .ec-current-skills{padding:4px;gap:5px}.ec-current-skill{font-size:11px;min-height:44px}.ec-current-skill-rank{font-size:10px}}
 @media(max-height:510px) and (orientation:landscape){.ec-bot .ec-current-skills{padding:2px 5px}.ec-current-skill{min-height:32px;font-size:11px;padding-block:2px}.ec-current-skill-rank{font-size:10px}}
+
+
+/* Minimal mode: give the mode picker more width than targeting priority.
+   Symmetric text inset leaves clear room for the dropdown arrow without shifting labels. */
+.ec-min .ec-toolbar button{text-align:center}
+.ec-min .ec-toolbar :is(.ec-priority,.ec-mode-select){
+  box-sizing:border-box;flex:0 0 auto;order:0;min-width:0!important;max-width:none!important;
+  min-height:44px;appearance:none;-webkit-appearance:none;
+  text-align:center;text-align-last:center;padding-inline:12px!important;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)!important;
+  background-position:calc(100% - 9px) center,calc(100% - 5px) center!important;
+  background-size:4px 4px!important;background-repeat:no-repeat!important;
+}
+.ec-min .ec-toolbar .ec-priority{width:88px}
+.ec-min .ec-toolbar .ec-mode-select{width:106px}
+@media(max-width:540px){
+  .ec-min .ec-toolbar .ec-priority{width:84px}
+  .ec-min .ec-toolbar .ec-mode-select{width:90px}
+}
+@media(max-width:365px){
+  .ec-min .ec-toolbar{width:max-content;max-width:calc(100vw - 10px);flex-wrap:wrap}
+  .ec-min .ec-toolbar :is(.ec-priority,.ec-mode-select){font-size:12px!important;padding-inline:11px!important}
+  .ec-min .ec-toolbar .ec-priority{width:74px}
+  .ec-min .ec-toolbar .ec-mode-select{width:80px}
+  .ec-min .ec-toolbar button{font-size:13px;padding-inline:4px;min-width:44px}
+}
