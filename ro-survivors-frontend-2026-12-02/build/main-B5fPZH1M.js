@@ -15669,7 +15669,7 @@ lobby.$uP10Q=$uP10Q;
           activeAdvancedTalents,
           specializationLimit,
           beginLoadout:hero=>npcAuthorityLoadout(hero,()=>ce===lobby && $wQ0Z()),
-          legendaryOnly:true,loadoutJeweler:(read,write,hero)=>$wQ6Z($wQ5Z(),read,write,hero),
+          legendaryOnly:true,nativeDraftJeweler:true,loadoutJeweler:(read,write,hero)=>$wQ6Z($wQ5Z(),read,write,hero),
           stats:K5,itemName:ea,gearName:id=>to(id,""),
           previewJeweler:(read,write,hero)=>createStandaloneJeweler({
             readStash:read,writeStash:write,parseJewel:na,jewelKey:f_,random:()=>0,
