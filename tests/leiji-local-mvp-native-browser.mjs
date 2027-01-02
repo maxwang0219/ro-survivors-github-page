@@ -41,7 +41,7 @@ window.__mvpJourney={
  status(){
    const d=JSON.parse(localStorage.getItem("ro.device.ai-learning.v1")||"{}"),h=st(this.id),task=trainingAuthorityTask,auth=leijiAuthority.snapshot(),report=nativeLeijiAnalysis?.snapshot();
    const snap=W?trainingTrialSnapshot(W,Ht):null;
-   return {round:W?._m7Q?.round??null,phase:auth.phase,stage:W?.stageId,semantic:W?._m7Q?.plan.stage,local:W?.localMvpTraining?.stage,pace:W?.difficulty?.pace,wb:W?.wbRun?.bossKey,runLength:W?.script?.runLength,time:W?.time,state:W?.state,generation:task?.generation,snap:snap&&{mode:snap.mode,stage:snap.stage,bossKey:snap.bossKey,context:snap.context,common:snap.common},proof:d.gemGroups?.filter(x=>x.id===this.id).map(x=>({mode:x.mode,stage:x.stage,bossKey:x.bossKey,n:x.samples.length,invalid:!!x.invalid,scoped:x.samples.filter(y=>y.accountScope&&y.commonScope).length,metrics:x.samples.at(-1)}))??[],receipt:d.autonomousTrials?.[this.id]?.status??null,analysis:report&&{completed:report.completed,n:report.diagnosis?.metrics?.n??0},combat:readPref("combat."+this.id,[])[0]??null,save:!!Ah(this.id),hero:h?.job,dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,400)};
+   return {round:W?._m7Q?.round??null,phase:auth.phase,stage:W?.stageId,semantic:W?._m7Q?.plan.stage,local:W?.localMvpTraining?.stage,pace:W?.difficulty?.pace,wb:W?.wbRun?.bossKey,runLength:W?.script?.runLength,time:W?.time,state:W?.state,learningStatus:W?.localMvpLearningStatus,actualSkills:W?.slots,actualDeity:W?.runItems?.skillDeity?.()?.item,plan:W?._m7Q?.plan,generation:task?.generation,snap:snap&&{mode:snap.mode,stage:snap.stage,bossKey:snap.bossKey,context:snap.context,common:snap.common},proof:d.gemGroups?.filter(x=>x.id===this.id).map(x=>({mode:x.mode,stage:x.stage,bossKey:x.bossKey,n:x.samples.length,invalid:!!x.invalid,scoped:x.samples.filter(y=>y.accountScope&&y.commonScope).length,metrics:x.samples.at(-1)}))??[],receipt:d.autonomousTrials?.[this.id]?.status??null,analysis:report&&{completed:report.completed,n:report.diagnosis?.metrics?.n??0},combat:readPref("combat."+this.id,[])[0]??null,save:!!Ah(this.id),hero:h?.job,dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,400)};
  },
  async chunk(){
    const g=W;Es.ticker.stop();if(!g?._m7Q)return this.status();
@@ -77,6 +77,7 @@ try{
       if(r.round!==n||r.phase!=="battle"&&r.state==="over")break;
       if(!r.ticks&&last?.time===r.time)stall++;else stall=0;
       if(stall>100)throw Error("MVP native paused/stalled "+JSON.stringify(r));
+      if(r.wb&&r.phase==="battle"&&!r.analysis?.completed&&r.time<70)await page.waitForFunction(()=>window.__mvpJourney.status().analysis?.completed===true,undefined,{timeout:120000,polling:500});
       if(!r.ticks)await page.waitForTimeout(30);last=r;
     }
     s=await call("status");actual.push(s.combat);console.log("MVP NATIVE",n,JSON.stringify(s));
