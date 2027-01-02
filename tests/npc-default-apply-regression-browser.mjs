@@ -28,7 +28,8 @@ window.__npcApplyRegression={
      if(locked&&slot==="weapon")i.locked=true;
      if(scarce)i.cards=i.cards.map(()=>null);hero.inventory.push(i);hero.equipped[slot]=i.uid;
    }
-   if(capacity){const sample=hero.inventory[0];for(let index=0;index<6000;index++)hero.inventory.push({...structuredClone(sample),uid:"capacity-filler-"+index,tier:1,quality:1,refine:0,affixes:[],cards:[],jewels:[]});}
+   if(capacity){for(const slot of missingGear){const g=row.gear[slot],old={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,ilvl:72,refine:0,affixes:[],cards:g.cards.map(()=>null),jewels:g.jewels.map(()=>null)};hero.inventory.push(old);hero.equipped[slot]=old.uid;}
+   const sample=hero.inventory[0];for(let index=0;index<6000;index++)hero.inventory.push({...structuredClone(sample),uid:"capacity-filler-"+index,tier:1,quality:1,refine:0,affixes:[],cards:[],jewels:[]});}
    Yo({inventory:hero.inventory,cards:scarce?{}:Object.fromEntries(Object.keys(Zt).map(id=>[id,100])),kafra:unfunded?0:100000000,dust:unfunded?0:1000000,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
    writePref("squad."+id,{enabled:false,count:1,stance:false,strategy:"safe",members:[]});
    writePref("learning",true);writePref("autoSockets",true);writePref("flow."+id,{jobId:job,mode});
