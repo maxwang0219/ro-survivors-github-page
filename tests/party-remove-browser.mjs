@@ -76,9 +76,11 @@ try{
   await a.setViewportSize({width:844,height:390});assert.ok(await fits(a));await shot(a,"leader-phone-landscape");
   await a.setViewportSize({width:1280,height:900});
   const button=target.locator("[data-party-remove]");
-  await button.click();assert.equal(await button.textContent(),"確定移出？");assert.ok(await fits(a));await shot(a,"armed");
   // The menu is closed on the other page: it opens to say why.
+  // Close it before arming, then complete the two taps within the real 4s
+  // confirmation window. Screenshot I/O and a second WebGL page can exceed it.
   await b.locator('[data-party-action="close"]').click();
+  await button.click();assert.equal(await button.textContent(),"確定移出？");assert.ok(await fits(a));
   await button.click();
   await b.getByText("你已被隊長移出這支隊伍，無法再次加入。").waitFor();await shot(b,"removed-phone");
   await a.waitForFunction(()=>document.querySelectorAll(".party-members li").length===2);
