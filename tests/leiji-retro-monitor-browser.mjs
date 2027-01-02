@@ -41,14 +41,15 @@ try{
     assert.match(await cells.nth(3).innerText(),/待習得/);
     assert.equal(await cells.nth(0).evaluate(el=>getComputedStyle(el).borderTopWidth),"2px");
     assert.equal(await cells.nth(1).evaluate(el=>getComputedStyle(el).borderTopWidth),"1px");
-    const stripBox=await strip.boundingBox(),controlsBox=await toolbar.boundingBox();
-    assert.ok(stripBox.y>=controlsBox.y+controlsBox.height-1,"skill strip below the toolbar");
+    const stripBox=await strip.boundingBox(),speedBox=await page.locator(".ec-speeds").boundingBox(),controlsBox=await toolbar.boundingBox();
+    assert.ok(stripBox.y+stripBox.height<=speedBox.y+1,"skill strip above speed controls");
+    assert.ok(speedBox.y+speedBox.height<=controlsBox.y+1,"speed controls above toolbar");
     assert.ok(stripBox.x>=0&&stripBox.x+stripBox.width<=width+1,"five skill grid fits viewport");
     await page.evaluate(()=>{game.slots=["atk_mace","smoke","acid","bottle","pet"];e.plan.focus="smoke"});
     await page.waitForFunction(()=>document.querySelector('.ec-current-skill[data-focus="true"]')?.dataset.skillId==="smoke");
     assert.match(await strip.locator('[data-focus="true"]').innerText(),/強酸火煙瓶.*專注.*Lv\. 6/s);
     const mb=await monitor.boundingBox(),tb=await toolbar.boundingBox(),left=await page.locator(".term-trace").boundingBox();
-    assert.ok(mb.y+mb.height<=tb.y+2,"monitor never overlaps battle controls");
+    assert.ok(mb.y+mb.height<=stripBox.y+2,"monitor never overlaps skill strip");
     if(width>=700)assert.ok(mb.x>=left.x+left.width-1,"monitor on the right");
     else assert.ok(mb.x>=0&&mb.x+mb.width<=width+1,"mobile fits without overflow");
     await details.locator("summary").click();
@@ -77,6 +78,7 @@ try{
     await page.locator(".ec-mode-select").selectOption("4");
     assert.equal(await monitor.isVisible(),true);
     assert.equal(await strip.isVisible(),true);
+    assert.equal(await strip.evaluate(el=>el.nextElementSibling?.className),"ec-speeds");
     assert.equal(await details.evaluate(e=>e.open),false);
     assert.deepEqual(errors,[]);
     console.log("Retro monitor:",width+"x"+height,"pass");
