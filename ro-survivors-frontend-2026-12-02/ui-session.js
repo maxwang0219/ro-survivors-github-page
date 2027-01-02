@@ -33,7 +33,7 @@ export function resumeSkills(session,rec){
   // prove a stage scope. New global updates explicitly carry null.
   const raidStage=Object.hasOwn(update??{},"raidStage")?update.raidStage:
     rec?.mode==="raid"&&rec.manualPick?rec.raidStage:null;
-  const matches=stage=>apply&&(!raidStage||stage===raidStage);
+  const matches=stage=>apply&&(!raidStage||stage===raidStage)&&(!String(stage).startsWith("local-mvp:")||rec?.mode==="boss");
   const merge=(p,stage)=>normalizeSkills(matches(stage)?{...p,skills:update.skills.slice(),focus:update.focus,
     deity:update.deity,strategy:update.strategy}:p);
   const next=merge(plan,plan.stage);
@@ -99,7 +99,8 @@ function ft(t,e,n,o,a){if(document.querySelector("#\u006c\u0065\u0069\u006a\u006
       <button class="inv-chip active" data-continue>\u7E7C\u7E8C\u81EA\u52D5\u7DF4\u529F\uFF08${s}\uFF0F${f.rounds}\uFF09</button>
       <button class="inv-chip" data-reset>\u91CD\u65B0\u8A2D\u5B9A\u7DF4\u529F</button>
       <button class="inv-chip" data-end>\u7D50\u675F\u672C\u6B21\u7DF4\u529F</button>
-    </section>`;const u=d=>i.querySelector(d),maintenance=mountTrainingMaintenance(i.querySelector("section"));u("[data-time]").textContent=t.timing?nt(t.timing):"\u63A5\u7E8C\u5F8C\u958B\u59CB\u8A08\u6642",u("section strong").textContent=e+" \xB7 \u5DF2\u5B8C\u6210 "+(s-1)+" \u5834",u("p").textContent=l?"\u4E0A\u4E00\u5834\u5DF2\u7D50\u7B97\uFF0C\u63A5\u8457\u958B\u59CB\u7B2C "+s+" \u5834\u3002":"\u7B2C "+s+" \u5834\u5DF2\u9032\u884C "+Math.floor(n/60)+" \u5206 "+Math.floor(n%60)+" \u79D2\u3002";const k=()=>{i.close(),i.remove()};u("[data-close]").onclick=k,u("[data-continue]").onclick=()=>{const selected=maintenance();k(),o(selected)};function c(d){u("p").textContent=(l?"\u5DF2\u5B8C\u6210\u7684\u5834\u6B21\u4E0D\u6703\u91CD\u8907\u7D50\u7B97\u3002":"\u5C07\u7D50\u7B97\u76EE\u524D\u95DC\u5361\uFF0C\u9818\u53D6\u5DF2\u53D6\u5F97\u7684\u7D93\u9A57\u53CA\u6230\u5229\u54C1\u3002")+(d?"\u91CD\u65B0\u8A2D\u5B9A\u5F8C\u6703\u5F9E\u7B2C 1 \u5834\u958B\u59CB\u3002":"\u5269\u9918\u9023\u6253\u5834\u6578\u5C07\u53D6\u6D88\u3002"),u("[data-end]").hidden=!0,u("[data-end]").style.display="none";const v=u("[data-continue]"),w=u("[data-reset]");v.textContent=d?"\u78BA\u8A8D\u91CD\u65B0\u8A2D\u5B9A":"\u78BA\u8A8D\u7D50\u675F\u7DF4\u529F",v.onclick=()=>{k(),a(d)},w.textContent="\u53D6\u6D88",w.onclick=()=>{k(),ft(t,e,n,o,a)},w.focus()}u("[data-reset]").onclick=()=>c(!0),u("[data-end]").onclick=()=>c(!1),i.onclose=()=>i.remove(),document.body.append(i),i.showModal()}function z16(a,u,c){return[["louyang","燈籠節"],[c,"薑餅城雪夜祭"],["newyear","天津跨年祭"]].flatMap(([i,name])=>{const e=a.find(r=>r.id===i);return!e?.map||!e.season||u<(e.gsMin??0)?[]:[{...e,event:!0,name,host:i==="newyear"?"神社巫女":"節慶主持人"}]})}function stageGroups(a,u,c,i,B,V){const e=[u.filter(t=>!t.event&&!t.special),u.filter(t=>t.event),u.filter(t=>t.special)],r=document.createElement("div");r.className="pt-wrap",r.dataset.stageGroups="",r.setAttribute("role","group"),r.setAttribute("aria-label","\u95DC\u5361\u5206\u985E");const l=document.createElement("small");a.parentElement.before(r),a.parentElement.after(l);const d=e.map(t=>t.find(o=>o.id===c)?.id||t[0]?.id);const z=document.createElement("div");z.dataset.offering="",l.after(z);function render(t){z.replaceChildren();if(!t?.event||!["louyang","xmas","newyear"].includes(t.id))return;const k=t.id,n=B[k]||0,w=h(z,"label",null,"lj-awake"),q=h(w,"input"),labels={louyang:["點香","墨蛇君"],xmas:["掛上許願襪","卡崙"],newyear:["使用御守平安符","元靈武士"]}[k];q.type="checkbox",q.disabled=n<1,q.checked=n>0&&V[k]===true,q.onchange=()=>{V[k]=q.checked&&!q.disabled},w.append(labels[0]+"（持有 "+n+" 個）");h(z,"small",labels[1]+"必定出現。每場消耗 1 個，用完後按原機率出現。")}let s=-1;function p(){d[s]=a.value;const t=e[s].find(o=>o.id===a.value);render(t),l.hidden=!t?.event,l.textContent=l.hidden?"":t.host+" · T"+t.tier+" · Lv."+t.levels+(t.id==="louyang"&&i?"　燈籠節需裝備分數 "+i:"")}function f(t){if(t===s||!e[t].length)return;const o=s>=0;s=t,a.replaceChildren(...e[t].map(n=>new Option(n.event&&n.host?n.host+" · "+n.name:n.name,n.id))),a.value=d[t];for(const[n,g]of[...r.children].entries())g.classList.toggle("active",n===t),g.setAttribute("aria-pressed",String(n===t));p(),o&&a.dispatchEvent(new Event("change",{bubbles:!0}))}["\u9060\u5F81\u95DC\u5361","\u6D3B\u52D5\u95DC\u5361","特殊副本"].forEach((t,o)=>{const n=document.createElement("button");n.type="button",n.className="inv-chip",n.textContent=t,n.disabled=!e[o].length,n.onclick=()=>f(o),r.append(n)}),a.addEventListener("change",p);const chosen=e.findIndex(t=>t.some(o=>o.id===c));f(chosen<0?e.findIndex(t=>t.length):chosen)}// Higher scores preserve useful fallback cards. A starting skill consumes a slot even before the first draw.
+    </section>`;const u=d=>i.querySelector(d),maintenance=mountTrainingMaintenance(i.querySelector("section"));u("[data-time]").textContent=t.timing?nt(t.timing):"\u63A5\u7E8C\u5F8C\u958B\u59CB\u8A08\u6642",u("section strong").textContent=e+" \xB7 \u5DF2\u5B8C\u6210 "+(s-1)+" \u5834",u("p").textContent=l?"\u4E0A\u4E00\u5834\u5DF2\u7D50\u7B97\uFF0C\u63A5\u8457\u958B\u59CB\u7B2C "+s+" \u5834\u3002":"\u7B2C "+s+" \u5834\u5DF2\u9032\u884C "+Math.floor(n/60)+" \u5206 "+Math.floor(n%60)+" \u79D2\u3002";const k=()=>{i.close(),i.remove()};u("[data-close]").onclick=k,u("[data-continue]").onclick=()=>{const selected=maintenance();k(),o(selected)};function c(d){u("p").textContent=(l?"\u5DF2\u5B8C\u6210\u7684\u5834\u6B21\u4E0D\u6703\u91CD\u8907\u7D50\u7B97\u3002":"\u5C07\u7D50\u7B97\u76EE\u524D\u95DC\u5361\uFF0C\u9818\u53D6\u5DF2\u53D6\u5F97\u7684\u7D93\u9A57\u53CA\u6230\u5229\u54C1\u3002")+(d?"\u91CD\u65B0\u8A2D\u5B9A\u5F8C\u6703\u5F9E\u7B2C 1 \u5834\u958B\u59CB\u3002":"\u5269\u9918\u9023\u6253\u5834\u6578\u5C07\u53D6\u6D88\u3002"),u("[data-end]").hidden=!0,u("[data-end]").style.display="none";const v=u("[data-continue]"),w=u("[data-reset]");v.textContent=d?"\u78BA\u8A8D\u91CD\u65B0\u8A2D\u5B9A":"\u78BA\u8A8D\u7D50\u675F\u7DF4\u529F",v.onclick=()=>{k(),a(d)},w.textContent="\u53D6\u6D88",w.onclick=()=>{k(),ft(t,e,n,o,a)},w.focus()}u("[data-reset]").onclick=()=>c(!0),u("[data-end]").onclick=()=>c(!1),i.onclose=()=>i.remove(),document.body.append(i),i.showModal()}function z16(a,u,c){return[["louyang","燈籠節"],[c,"薑餅城雪夜祭"],["newyear","天津跨年祭"]].flatMap(([i,name])=>{const e=a.find(r=>r.id===i);return!e?.map||!e.season||u<(e.gsMin??0)?[]:[{...e,event:!0,name,host:i==="newyear"?"神社巫女":"節慶主持人"}]})}const isLocalMvpStage=t=>typeof t?.id==="string"&&t.id.startsWith("local-mvp:")&&t.mvp===true;
+function stageGroups(a,u,c,i,B,V){const e=[u.filter(t=>!t.event&&!t.special&&!isLocalMvpStage(t)),u.filter(t=>t.event&&!isLocalMvpStage(t)),u.filter(t=>t.special&&!isLocalMvpStage(t)),u.filter(isLocalMvpStage)],r=document.createElement("div");r.className="pt-wrap",r.dataset.stageGroups="",r.setAttribute("role","group"),r.setAttribute("aria-label","\u95DC\u5361\u5206\u985E");const l=document.createElement("small");a.parentElement.before(r),a.parentElement.after(l);const d=e.map(t=>t.find(o=>o.id===c)?.id||t[0]?.id);const z=document.createElement("div");z.dataset.offering="",l.after(z);function render(t){z.replaceChildren();if(!t?.event||!["louyang","xmas","newyear"].includes(t.id))return;const k=t.id,n=B[k]||0,w=h(z,"label",null,"lj-awake"),q=h(w,"input"),labels={louyang:["點香","墨蛇君"],xmas:["掛上許願襪","卡崙"],newyear:["使用御守平安符","元靈武士"]}[k];q.type="checkbox",q.disabled=n<1,q.checked=n>0&&V[k]===true,q.onchange=()=>{V[k]=q.checked&&!q.disabled},w.append(labels[0]+"（持有 "+n+" 個）");h(z,"small",labels[1]+"必定出現。每場消耗 1 個，用完後按原機率出現。")}let s=-1;function p(){d[s]=a.value;const t=e[s].find(o=>o.id===a.value);render(t),l.hidden=!t?.event,l.textContent=l.hidden?"":t.host+" · T"+t.tier+" · Lv."+t.levels+(t.id==="louyang"&&i?"　燈籠節需裝備分數 "+i:"")}function f(t){if(t===s||!e[t].length)return;const o=s>=0;s=t,a.replaceChildren(...e[t].map(n=>new Option(n.event&&n.host?n.host+" · "+n.name:n.name,n.id))),a.value=d[t];for(const[n,g]of[...r.children].entries())g.classList.toggle("active",n===t),g.setAttribute("aria-pressed",String(n===t));p(),o&&a.dispatchEvent(new Event("change",{bubbles:!0}))}["\u9060\u5F81\u95DC\u5361","\u6D3B\u52D5\u95DC\u5361","特殊副本","MVP 打王"].forEach((t,o)=>{const n=document.createElement("button");n.type="button",n.className="inv-chip",n.textContent=t,n.disabled=!e[o].length,n.onclick=()=>f(o),r.append(n)}),a.addEventListener("change",p);const chosen=e.findIndex(t=>t.some(o=>o.id===c));f(chosen<0?e.findIndex(t=>t.length):chosen)}// Higher scores preserve useful fallback cards. A starting skill consumes a slot even before the first draw.
 export function rankSealOptions(pool,{mode,style,starts=[],pins=[],existing=[],rx=[],hasTank=false,hasHeal=false}={}){
   const defensive=style==="防禦",offensive=style==="攻擊",boss=mode==="boss",raid=mode==="raid";
   const score=id=>{
@@ -158,7 +159,7 @@ export function autoPickSkillSeals(available, chosenSkills, capacity, { protecte
   for (const id of pool) add(id);
   return picked;
 }
-function It({id:t,lootView,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,skills:o,fixed:a,max:i,held:heldName,weaponBasic,basic:s,osirisEquipped:f,reviveCost:l,revives:u,balance:k,items:c=[],hunts:d=[],sealCapacity=0,sealedSkills=[],sealAvailable=null,sealBuild=[],sealContext={},saveSeals=null,start:v}){if(document.querySelector("#\u006c\u0065\u0069\u006a\u0069-plan"))return;const w="\u006c\u0065\u0069\u006a\u0069.plan.v1."+t;let m={};try{m=normalizeSkills(JSON.parse(localStorage.getItem(w)))||{}}catch{}const x=document.createElement("dialog");x.className="pt-modal",x.id="\u006c\u0065\u0069\u006a\u0069-plan",x.innerHTML=`
+function It({id:t,initialStage=null,lootView,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,skills:o,fixed:a,max:i,held:heldName,weaponBasic,basic:s,osirisEquipped:f,reviveCost:l,revives:u,balance:k,items:c=[],hunts:d=[],sealCapacity=0,sealedSkills=[],sealAvailable=null,sealBuild=[],sealContext={},saveSeals=null,start:v}){if(document.querySelector("#\u006c\u0065\u0069\u006a\u0069-plan"))return;const w="\u006c\u0065\u0069\u006a\u0069.plan.v1."+t;let m={};try{m=normalizeSkills(JSON.parse(localStorage.getItem(w)))||{}}catch{}const x=document.createElement("dialog");x.className="pt-modal",x.id="\u006c\u0065\u0069\u006a\u0069-plan",x.innerHTML=`
     <header><strong>\u25C6 \u96F7\u57FA \xB7 \u81EA\u52D5\u7DF4\u529F</strong><button class="inv-chip" data-close>\u53D6\u6D88</button></header>
     <section>
       <div class="lj-total" data-last hidden></div><label>\u55AE\u4EBA\u95DC\u5361<select></select></label>
@@ -180,7 +181,7 @@ function It({id:t,lootView,stages:e,eventMin:evMin,supply:B0={},chestGroups:n,sk
       <label class="lj-awake"><input type="checkbox">\u7DF4\u529F\u6642\u4FDD\u6301\u87A2\u5E55\u4EAE\u8D77</label><small data-power>\u50C5\u9650\u524D\u666F\u4F7F\u7528\uFF0C\u6703\u589E\u52A0\u8017\u96FB\u3002\u82E5\u7CFB\u7D71\u62D2\u7D55\uFF0C\u505C\u6B62\u9375\u4E0B\u65B9\u6703\u63D0\u793A\u3002</small>
       <p>\u6BCF\u5834\u7ACB\u5373\u5347\u7D1A\uFF0C\u8ACB\u4FDD\u6301\u904A\u6232\u5728\u524D\u666F\u3002\u52DD\u6557\u90FD\u7B97\u4E00\u5834\u3002\u6309\u300C\u505C\u6B62\u300D\u53EF\u63A5\u624B\u672C\u5C40\u4E26\u53D6\u6D88\u9023\u6253\u3002</p>
     </section>
-    <footer><button class="inv-chip active">\u4E0B\u4E00\u6B65 \xB7 \u8A2D\u5B9A\u96E3\u5EA6</button></footer>`;const b=p=>x.querySelector(p),maintenance=mountTrainingMaintenance(x.querySelector("section"));try{const p=localStorage.getItem(ct(t));if(p){const M=b("[data-last]");M.hidden=!1,M.textContent="\u4E0A\u6B21"+p}}catch{}void Ht(b("[data-last]"),t,lootView);const S=b("select"),C=b(".lj-revive input");b("[data-osiris]").textContent=f?"\u5DF2\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u512A\u5148\u4F7F\u7528\u5361\u7247\u53CA\u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u3002":"\u672A\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u4ECD\u512A\u5148\u4F7F\u7528\u3002",C.checked=m.autoRevive!==!1;const z=p=>p.toLocaleString("zh-TW");b("[data-revive]").textContent=(u?"\u6BCF\u5834\u53EF\u4ED8\u8CBB\u5FA9\u6D3B "+u+" \u6B21\uFF0C\u76EE\u524D\u6BCF\u6B21 "+z(l)+" \u9EDE\uFF0C\u9918\u984D "+z(k)+" \u9EDE\u3002\u8CBB\u7528\u96A8\u7B49\u7D1A\u8ABF\u6574\u3002":"\u5FA9\u6D3B\u7279\u6B0A\u5C1A\u672A\u555F\u7528\uFF0C\u76EE\u524D\u7121\u6CD5\u4ED8\u8CBB\u5FA9\u6D3B\u3002")+"\u6B21\u6578\u7528\u5B8C\u6216\u9EDE\u6578\u4E0D\u8DB3\u6642\uFF0C\u6B7B\u4EA1\u5F8C\u7D50\u7B97\u4E26\u4F9D\u5834\u6578\u7E8C\u6253\u3002";const A=b(".lj-awake:not(.lj-revive) input");A.disabled=!navigator.wakeLock?.request,A.checked=!A.disabled&&m.awake===!0,A.disabled&&(b("[data-power]").textContent="\u6B64\u700F\u89BD\u5668\u4E0D\u652F\u63F4\u4FDD\u6301\u4EAE\u5C4F\uFF0C\u8ACB\u7559\u610F\u81EA\u52D5\u9396\u5B9A\u3002");const V0={};stageGroups(S,e,m.stage,evMin,B0,V0);
+    <footer><button class="inv-chip active">\u4E0B\u4E00\u6B65 \xB7 \u8A2D\u5B9A\u96E3\u5EA6</button></footer>`;const b=p=>x.querySelector(p),maintenance=mountTrainingMaintenance(x.querySelector("section"));try{const p=localStorage.getItem(ct(t));if(p){const M=b("[data-last]");M.hidden=!1,M.textContent="\u4E0A\u6B21"+p}}catch{}void Ht(b("[data-last]"),t,lootView);const S=b("select"),C=b(".lj-revive input");b("[data-osiris]").textContent=f?"\u5DF2\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u512A\u5148\u4F7F\u7528\u5361\u7247\u53CA\u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u3002":"\u672A\u88DD\u5099\u4FC4\u585E\u91CC\u65AF\u5361\u7247 \xB7 \u5176\u4ED6\u514D\u8CBB\u5FA9\u6D3B\u4ECD\u512A\u5148\u4F7F\u7528\u3002",C.checked=m.autoRevive!==!1;const z=p=>p.toLocaleString("zh-TW");b("[data-revive]").textContent=(u?"\u6BCF\u5834\u53EF\u4ED8\u8CBB\u5FA9\u6D3B "+u+" \u6B21\uFF0C\u76EE\u524D\u6BCF\u6B21 "+z(l)+" \u9EDE\uFF0C\u9918\u984D "+z(k)+" \u9EDE\u3002\u8CBB\u7528\u96A8\u7B49\u7D1A\u8ABF\u6574\u3002":"\u5FA9\u6D3B\u7279\u6B0A\u5C1A\u672A\u555F\u7528\uFF0C\u76EE\u524D\u7121\u6CD5\u4ED8\u8CBB\u5FA9\u6D3B\u3002")+"\u6B21\u6578\u7528\u5B8C\u6216\u9EDE\u6578\u4E0D\u8DB3\u6642\uFF0C\u6B7B\u4EA1\u5F8C\u7D50\u7B97\u4E26\u4F9D\u5834\u6578\u7E8C\u6253\u3002";const A=b(".lj-awake:not(.lj-revive) input");A.disabled=!navigator.wakeLock?.request,A.checked=!A.disabled&&m.awake===!0,A.disabled&&(b("[data-power]").textContent="\u6B64\u700F\u89BD\u5668\u4E0D\u652F\u63F4\u4FDD\u6301\u4EAE\u5C4F\uFF0C\u8ACB\u7559\u610F\u81EA\u52D5\u9396\u5B9A\u3002");const V0={};stageGroups(S,e,e.some(x=>x.id===initialStage)?initialStage:m.stage,evMin,B0,V0);
 const large=e.filter(x=>x.special&&x.levels);
 const raidPanel=h(S.parentElement.parentElement,"div",null,"solo-row");
 S.parentElement.after(raidPanel);
@@ -191,10 +192,16 @@ function raidChoice(title,rows,initial){
 }
 const raidLevel=raidChoice("大型遠征難度",(large[0]?.levels||[]).map((name,i)=>[i,name]),m.raidChoice?.raid??1);
 const raidPace=raidChoice("大型遠征速度",SOLO_SPEEDS.map(v=>[v,"×"+v]),abyssSpeed(t,m.raidChoice?.pace));
+const mvpPanel=h(S.parentElement.parentElement,"div",null,"solo-row");S.parentElement.after(mvpPanel);
+const mvpLabel=h(mvpPanel,"label","MVP 戰鬥倍速"),mvpPace=h(mvpLabel,"select");
+for(const pace of [2,3,5])mvpPace.add(new Option("×"+pace,String(pace)));
+mvpPace.value=String([2,3,5].includes(m.mvpPace)?m.mvpPace:2);
+h(mvpPanel,"small","自訂 MVP：標準難度、每場 30 分鐘上限，依實際戰鬥時間給經驗。僅能在場次間續打，不能恢復戰鬥中途進度。");
 raidPace.onchange=()=>rememberAbyssSpeed(t,+raidPace.value);
 function showRaidChoice(){
   raidPanel.hidden=!large.some(stage=>stage.id===S.value);
-  b("footer button").textContent=e.some(t=>t.id===S.value&&t.special)?"開始自動練功":"下一步 · 設定難度";
+  mvpPanel.hidden=!e.some(t=>t.id===S.value&&isLocalMvpStage(t));
+  b("footer button").textContent=!mvpPanel.hidden?"開始 MVP 自主訓練":e.some(t=>t.id===S.value&&t.special)?"開始自動練功":"下一步 · 設定難度";
 }
 S.addEventListener("change",showRaidChoice);showRaidChoice();
 const allSealSkills=Array.isArray(sealAvailable)?sealAvailable:o.map(p=>p.id);
@@ -282,7 +289,7 @@ if(!editSeals&&sealed.length<3){
     stage:S.selectedOptions[0]?.textContent||S.value,
     autoRevive:C.checked&&u>0,reviveBalance:k,reviveCost:l
   }));
-  b("footer button").onclick=()=>{if(!readFocusCap())return;if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),rememberPlayer(q),F[q]=r(),g.playerRecommendations=playerRecommendations,g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};syncAutoSeals(false,true);g.sealedSkills=sealed.slice();g.editedSkills=editedSkills;g.loadoutAt=loadoutFor(t)?.at||0;try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,x.close(),v(g,maintenance())}},document.body.append(x),x.showModal()}function trackingTrip(game){
+  b("footer button").onclick=()=>{if(!readFocusCap())return;if(Object.assign(g,{autoRevive:C.checked,awake:A.checked,stage:S.value}),!!wt()){Y(),rememberPlayer(q),F[q]=r(),g.playerRecommendations=playerRecommendations,g.strategy=E.value;g.distance=distance.value;g.skipGreedyLoot=greedyBox.checked;g.raidChoice={raid:+raidLevel.value,pace:+raidPace.value};g.mvpPace=+mvpPace.value;const selectedMvp=e.some(t=>t.id===g.stage&&isLocalMvpStage(t)),scheduled=[...(g.route??[]),...(g.hunts??[])];if(scheduled.some(r=>e.some(t=>t.id===r.id&&isLocalMvpStage(t))!==selectedMvp)){alert("MVP 打王與一般關卡請分開排程，以免混用學習配置。");return}if(selectedMvp)g.catchUp=false;syncAutoSeals(false,true);g.sealedSkills=sealed.slice();g.editedSkills=editedSkills;g.loadoutAt=loadoutFor(t)?.at||0;try{localStorage.setItem(w,JSON.stringify({...g,profiles:F,targets:g.targets.map(p=>p.id)}))}catch{alert("\u672C\u6A5F\u8A2D\u5B9A\u672A\u5132\u5B58");return}if(g.hunts.length&&(g.stage=g.hunts[0].id,g.remaining=g.hunts.slice()),g.route.length||g.hunts.length){const p=r();g.byStage=Object.fromEntries([...g.route,...g.hunts].map(M=>[M.id,y(F[M.id]||p)])),Object.assign(g,g.byStage[g.stage])}g.loadoutAt=loadoutFor(t)?.at||0,g.offers=V0,x.close(),v(g,maintenance())}},document.body.append(x),x.showModal()}function trackingTrip(game){
   const plan=game._m7Q?.plan;
   return !game.coop&&Number.isInteger(game.raid?.state?.floor)&&plan?.focus==="tracking"&&plan.strategy==="boss";
 }
@@ -304,7 +311,38 @@ function alternateUpgrade(game,hand,focus,planned){
   const pool=wanted.length?wanted:upgrades;
   return pool.slice().sort((a,b)=>LvOf(game,a.id)-LvOf(game,b.id)||(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity)||(b.rarity||0)-(a.rarity||0))[0];
 }
+// An authentic boss trial must acquire its planned skills and deity rather
+// than fill an empty slot with an unrelated fallback whenever a legal
+// planned upgrade/potion is available. Native rerolls remain bounded.
+export function localMvpPlannedSkill(game,hand){
+  const plan=game._m7Q?.plan;if(!plan||!Array.isArray(hand))return null;
+  const slots=game.slots??[],inside=id=>plan.skills.includes(id),desired=[...new Set([plan.deity,plan.focus,...plan.skills])];
+  if(slots.some(id=>!inside(id)))return null;
+  const fresh=cards=>cards.filter(c=>c.isNew&&inside(c.id)&&!slots.includes(c.id));
+  const early=game.level<=20&&!slots.includes(plan.deity);
+  let cards=hand;
+  // Spend native rerolls sparingly to obtain the selected deity before Lv20.
+  while(slots.length<plan.skills.length&&game.perksLeft?.reroll>0&&
+    (!fresh(cards).length||early&&game.perksLeft.reroll>1&&!fresh(cards).some(c=>c.id===plan.deity))){
+    const next=game.rerollDeck(cards);if(!next?.length||next===cards)break;cards=next;
+  }
+  // Use only the actually available native Banish perk to avoid consuming a
+  // valuable skill slot on an unrelated offer. No custom drops or unlocks.
+  while(slots.length<plan.skills.length&&!fresh(cards).length&&game.perksLeft?.banish>0&&typeof game.banishCard==="function"){
+    const index=cards.findIndex(c=>c.isNew&&!inside(c.id));if(index<0)break;
+    const before=game.perksLeft.banish,replacement=game.banishCard(cards[index],cards);
+    if(replacement)cards[index]=replacement;else cards.splice(index,1);
+    if(!cards.length)cards.push({id:"potion",rank:0,isNew:false,rarity:0});
+    if(game.perksLeft.banish>=before)break;
+  }
+  if(slots.length<plan.skills.length)for(const id of desired){const c=fresh(cards).find(x=>x.id===id);if(c)return c;}
+  const cap=normalizeFocusCap(plan.focusCap),focus=cap>0&&LvOf(game,plan.focus)>=cap?null:plan.focus;
+  const order=[...new Set([focus,...plan.skills.filter(id=>id!==plan.focus),plan.focus].filter(Boolean))];
+  for(const id of order){const c=cards.find(x=>!x.isNew&&x.id===id&&slots.includes(id));if(c){if(id===focus&&game.perksLeft?.focus>0&&!game.focused?.has(id))game.focusCard?.(c);return c}}
+  return cards.find(x=>x.id==="potion")??cards[0]??null;
+}
 function Lt(t,e){
+  if(String(t._m7Q.plan.stage).startsWith("local-mvp:")){const selected=localMvpPlannedSkill(t,e);if(selected)return selected;}
   const n=t._m7Q.plan,focus=n.focus==="@basic"?t.basicAttack:n.focus,full=t.slots.length>=t.maxSkills;
   const cap=normalizeFocusCap(n.focusCap),reached=!!(focus&&cap>0&&LvOf(t,focus)>=cap);
   const learned=!!(focus&&(t.slots.includes(focus)||focus===t.basicAttack));
@@ -1674,7 +1712,7 @@ function syncPause(){
   }
   v.disabled=paused&&!n.guard;
   if(n.viewMode===2)miniStatus.textContent=(speed?.difficultyLabel?"難度 "+speed.difficultyLabel+" · ":"")+"極簡模式　·　"+(paused?"已暫停":"自動練功中");
-  if(speedBar)for(const button of speedBar.children)button.disabled=n.guard||paused;
+  if(speedBar)for(const button of speedBar.children)button.disabled=n.guard||paused||speed.fixedSpeed===true&&Number(button.value)!==speed.get();
 }
 pause.onclick=()=>{
   if(n.guard||C||S||t._m7Q!==e||e.timer||t.coop||![2,4].includes(n.viewMode))return;
@@ -1701,12 +1739,13 @@ function syncSpeed(){
 }
 if(speedBar){
   speedBar.setAttribute("role","group");
-  speedBar.setAttribute("aria-label","戰鬥速度");
+  speedBar.setAttribute("aria-label",speed.fixedSpeed?"MVP 本場固定戰鬥速度":"戰鬥速度");
+  if(speed.fixedSpeed)speedBar.style.gridTemplateColumns="repeat(3,minmax(0,1fr))";
   for(const pace of speed.values){
     const button=h(speedBar,"button","×"+pace);
     button.type="button";button.value=String(pace);
     button.onclick=()=>{
-      if(S||C||n.guard||(n.viewMode!==2&&n.viewMode!==4)||t._m7Q!==e||t.state!=="playing"||pace===speed.get())return;
+      if(speed.fixedSpeed||S||C||n.guard||(n.viewMode!==2&&n.viewMode!==4)||t._m7Q!==e||t.state!=="playing"||pace===speed.get())return;
       speed.set(pace);syncSpeed();
     };
   }

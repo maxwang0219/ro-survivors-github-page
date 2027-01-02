@@ -143,8 +143,8 @@ test("real integration uses existing settlement save and does not expand cloud p
   assert.match(main,/if\(learn\)try\{learn\(hero,local,result\)/);
   assert.match(main,/effectRows=local\.entries\(\);[\s\S]*?buildCharacterStash\(hero,account/);
   assert.match(main,/await outfitStorage\.drainSettlementEffects/);
-  assert.match(main,/const learn=!e&&fixed&&game\.wbRun\?\.localMvp[\s\S]*?settleLocalMvpLearning[\s\S]*?!e&&W\._m7Q/);
-  assert.match(main,/!e&&isStandaloneGame\(\)&&!en\(\)&&!W\.serverDrops&&W\._m7Q/);
+  assert.match(main,/const learn=!e&&autoMvp&&game\.wbRun\?\.localMvp[\s\S]*?settleLocalMvpLearning[\s\S]*?autonomousTrial:trainingTrialSnapshot[\s\S]*?!e&&fixed&&game\.wbRun\?\.localMvp[\s\S]*?!e&&!W\.wbRun\?\.localMvp&&W\._m7Q/);
+  assert.match(main,/!e&&isStandaloneGame\(\)&&!en\(\)&&!W\.serverDrops&&!W\.wbRun\?\.localMvp&&W\._m7Q/);
   assert.match(main,/between&&trialTask\?\.stageChanged&&isStandaloneGame\(\)/);
   const nextStage=main.slice(main.indexOf("if(between&&trialTask?.stageChanged&&isStandaloneGame()"),main.indexOf("if((!bagChecked||traceError)"));
   assert.match(nextStage,/使用目前實際配置作為新關卡基準/);

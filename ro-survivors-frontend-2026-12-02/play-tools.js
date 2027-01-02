@@ -1,6 +1,6 @@
 import {retireMixedFlow} from './cloud-profile.js';
 import {requestManualLeijiAdviceSync} from "./standalone-leiji-advice-sync.js";
-import {localRunBuild,localLearningEvidence} from "./standalone-local-learning.js";
+import {localRunBuild,localLearningEvidence,localMvpEvidenceStage} from "./standalone-local-learning.js";
 try{retireMixedFlow(globalThis.localStorage)}catch{}
 // Custom published edition. Portable exports remain separate from cloud preferences.
 import { skillDamageFactor as squadDamageFactor } from "./standalone-skill-damage.js";
@@ -613,7 +613,7 @@ export function makeTools(api){
   function finish(game,hero,win,points,received){
     try{logDay(game,hero,win,points,received,api)}catch(err){console.warn("今日統計未更新",err)}
     try{realRun(game,hero,win,api,points)}catch{}
-    const data=readPref("runs."+hero.id),id=game.stageId;
+    const data=readPref("runs."+hero.id),id=game.wbRun?.localMvp?localMvpEvidenceStage(game.wbRun.bossKey)??game.stageId:game.stageId;
     const r=data[id]??={n:0,win:0,hits:{},gear:0,card:0,points:0};
     r.n++;r.win+=Number(!!win);r.gear+=game.runLoot.length;r.card+=game.runCards.length;r.points+=points;
     const keys=new Set([...game.runLoot.map(x=>"g"+x.id),...game.runCards.map(x=>"c"+x)]);
@@ -899,7 +899,8 @@ export function realRun(game,hero,win,api,points){
     if(value>0)sums.push([String(key),value]);
   }
   const total=sums.reduce((n,x)=>n+x[1],0),k="combat."+hero.id;
-  const row={at:Date.now(),stage:game.stageId,win,seconds:game.time,dps:total/Math.max(1,game.time),total,sums:sums.sort((a,b)=>b[1]-a[1])};
+  const localMvp=!!game._m7Q&&game.wbRun?.localMvp===true&&game.localMvpTraining?.run===game.wbRun,stage=localMvp?localMvpEvidenceStage(game.wbRun.bossKey):game.stageId;
+  const row={at:Date.now(),stage,win,seconds:game.time,dps:total/Math.max(1,game.time),total,sums:sums.sort((a,b)=>b[1]-a[1])};
   if(trainingLearningEnabled()){
     let loadout=null,plan=null;
     try{loadout=JSON.parse(localStorage.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}
@@ -921,7 +922,7 @@ export function realRun(game,hero,win,api,points){
     const d=game.difficulty??{};
     if(game._m7Q && deaths!==undefined){
       row.cardDifficulty=d.raid!=null?"副本等級 "+d.raid:game.raid?"固定":d.easy===1?"簡單":"普通";
-      row.stageTitle=String(api?.stageName?.(game.stageId)||game.stageId);
+      row.stageTitle=localMvp?"MVP · "+game.wbRun.bossKey:String(api?.stageName?.(game.stageId)||game.stageId);
     }
     const live=game.soloSquad;
     const party=scoreParty({enabled:!!live,count:1+(live?.members?.length||0),members:live?.members,stance:!!live?.selfTank||d.raidTank===true});
@@ -954,6 +955,7 @@ export function realRun(game,hero,win,api,points){
     row.allyDown=game.soloSquad.members.reduce((n,m)=>n+(m.falls||0),0);
     row.mvpSeconds=Math.round(game.teamBossTime||0);
   }
+  if(localMvp){row.mode="boss";row.cardDifficulty="MVP ×"+game.wbRun.pace;row.mvpSeconds=win?Math.round(game.wbRun.victoryGameSeconds||game.time):0;}
   if(row.auto){
     const key=row.job+"/"+row.mode;
     const stats={};
@@ -1947,7 +1949,7 @@ export function planTeam(config,job,mode,options={}){
   if(learning&&cfg.adapt!==false&&batch.length===5){
     const old=history.filter(r=>r.at<batch[4].at).slice(0,5);
     const danger=batch.reduce((v,r)=>v+Math.max(r.revives||0,r.deaths||0),0);
-    const bossTime=sum("mvpSeconds")/5;
+    const bossTime=sum("mvpSeconds")/5,localMvp=mode==="boss"&&String(stage).startsWith("local-mvp:"),bossTimeTarget=localMvp?780:30;
     const loss=raidRecord(batch);
     if(raid&&loss[4]>=2){
       intent="safe";priority=["heal","cover","wall","wave"];signal="danger";reason="毒池倒地，補續航並分散撤離";
@@ -1960,8 +1962,8 @@ export function planTeam(config,job,mode,options={}){
     }else if(sum("shieldMiss")>0){
       priority=["burst","heal","wall","burst"];signal="burst";reason="破盾失敗，補單體爆發";
     }else if(sum("allyDown")>=3){
-      intent="safe";priority=["heal","cover","backup"];signal="danger";reason="隊友頻繁倒地，增加協防及後援";
-    }else if(bossTime>30||old.length===5&&bossTime>10&&bossTime>1.25*old.reduce((v,r)=>v+(r.mvpSeconds||0),0)/5&&old.every(r=>r.mvpSeconds>0)){
+      intent="safe";priority=localMvp?["heal","cover","burst"]:["heal","cover","backup"];signal="danger";reason="隊友頻繁倒地，增加協防及後援";
+    }else if(bossTime>bossTimeTarget||old.length===5&&bossTime>(localMvp?120:10)&&bossTime>1.25*old.reduce((v,r)=>v+(r.mvpSeconds||0),0)/5&&old.every(r=>r.mvpSeconds>0)){
       priority=["burst","heal","aid"];signal="burst";reason="MVP 耗時偏長，補單體輸出";
     }else if(batch.every(r=>Number.isFinite(r.kills))&&rate(old,"kills")&&rate(batch,"kills")<rate(old,"kills")*.85){
       priority=["wave","aid","wave"];signal="wave";reason="清怪效率下降超過 15%";
@@ -2043,8 +2045,8 @@ export function planTeam(config,job,mode,options={}){
 export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false,safetyOnly=false){
   const key="squad."+hero.id,saved=readPref(key,null);
   if(!saved||blocked)return "";
-  const {job,mode:preferredMode}=teamFlow(hero),mode=raid?"raid":preferredMode==="raid"?"clear":preferredMode;
-  const difficulty=diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
+  const {job,mode:preferredMode}=teamFlow(hero),localMvp=String(stage).startsWith("local-mvp:"),mode=localMvp?"boss":raid?"raid":preferredMode==="raid"?"clear":preferredMode;
+  const difficulty=localMvp?"MVP ×"+diff.pace:diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
   const result=planTeam(saved,job,mode,{stage,difficulty,raid,rows:readPref("combat."+hero.id,[]),learning:trainingLearningEnabled(),safetyOnly});
   if(JSON.stringify(saved)!==JSON.stringify(result.config)&&!writePref(key,result.config))return "隊伍未儲存，保留現有設定";
   if(raid)diff.raidTank=result.config.stance===true;

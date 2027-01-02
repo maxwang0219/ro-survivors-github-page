@@ -1,6 +1,6 @@
 // Native LeiJi evidence and preflight adapter. Native caller owns account,
 // authority, actual game snapshot and atomic save/CAS implementation.
-import {exactGemBuild,gemEvidenceContext,leijiCommonEncounterContext,localLeijiHash,localLeijiTrial,beginLocalLeijiTrial,compareLocalLeijiTrial,clearLocalLeijiTrial} from "./standalone-local-learning.js";
+import {exactGemBuild,gemEvidenceContext,leijiCommonEncounterContext,localMvpTrainingContext,localLeijiHash,localLeijiTrial,beginLocalLeijiTrial,compareLocalLeijiTrial,clearLocalLeijiTrial} from "./standalone-local-learning.js";
 import {validLeijiSnapshot,sameLeijiSnapshot} from "./standalone-leiji-trial.js";
 const nonempty=x=>typeof x==="string"&&x.length>0;
 const hash=x=>typeof x==="string"&&/^[0-9a-f]{16}$/.test(x);
@@ -24,14 +24,16 @@ export function nativeLeijiFlowLock(session,record){
   return session?.plan?.lockSkills===true;
 }
 export function nativeLeijiBattleSnapshot(game,hero,{account,generation,mode,environment,config,ruleset,authorized,manualOverride,locked,flowLocked=false,protection=null}={}){
-  if(authorized!==true||!hero?.id||!hash(account)||!nonempty(generation)||!["clear","raid"].includes(mode)||
+  if(authorized!==true||!hero?.id||!hash(account)||!nonempty(generation)||!["clear","raid","boss"].includes(mode)||
     typeof manualOverride!=="boolean"||typeof locked!=="boolean"||typeof flowLocked!=="boolean"||protection!==null&&!hash(protection))return null;
-  const plan=game?._m7Q?.plan,context=gemEvidenceContext(game,{environment,config,ruleset});
-  const common=leijiCommonEncounterContext(game,{environment,config,ruleset});
+  const plan=game?._m7Q?.plan,local=mode==="boss"?localMvpTrainingContext(game,{environment,config,ruleset}):null;
+  if(mode==="boss"&&!local||mode!=="boss"&&game?.wbRun?.localMvp)return null;
+  const context=local?.context??gemEvidenceContext(game,{environment,config,ruleset});
+  const common=local?.common??leijiCommonEncounterContext(game,{environment,config,ruleset});
   const build=exactGemBuild(hero,plan?.focus,plan?.deity);
   if(!context||!common||!build)return null;
   const anchor=localLeijiHash(["native-kit-v1",build,plan.skills,plan.slots5??null,plan.focus,plan.deity,...(protection?[protection]:[]),...(flowLocked?["manual-skill-plan-v1"]:[])]);
-  const snapshot={account,hero:hero.id,build,context,common,anchor,generation,mode,stage:game.stageId,ruleset,manualOverride,locked,...(flowLocked?{flowLocked:true}:{})};
+  const snapshot={account,hero:hero.id,build,context,common,anchor,generation,mode,stage:local?.stage??game.stageId,...(local?{bossKey:local.bossKey}:{}),ruleset,manualOverride,locked,...(flowLocked?{flowLocked:true}:{})};
   return validLeijiSnapshot(snapshot)?snapshot:null;
 }
 // The receipt is attested only by the *atomic settlement* path. Loot is

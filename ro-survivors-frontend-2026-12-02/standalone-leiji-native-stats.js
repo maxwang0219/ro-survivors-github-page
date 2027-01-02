@@ -29,7 +29,7 @@ export function makeNativeLeijiStatProvider(native){
     if(inspect(inverse)?.build!==snapshot.build||!native.validatePlan(inverse,plan))return unavailable("native-exact-inverse-unverified");
     const proposal={id:localLeijiHash(["native-six-stat-v1",snapshot.build,after.build,original,afterStats]),type:"stats",changes:1,
       beforeBuild:snapshot.build,afterBuild:after.build,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,
-      model:{provenance:"native-panel",ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:report.axis,gain:report.gain,safety:report.safety,statVerified:true}}};
+      model:{provenance:"native-panel",ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis:report.axis,gain:report.gain,safety:report.safety,statVerified:true,...(snapshot.mode==="boss"?{bossVerified:true}:{})}}};
     return {report,candidate:{proposal,draft:{hero:draft,account:structuredClone(account)},snapshot:after,
       restoreRef:{kind:"stats",before:original,after:afterStats,locks:lockedSignature(locks)},legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true}};
   }

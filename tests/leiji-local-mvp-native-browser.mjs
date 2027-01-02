@@ -1,0 +1,116 @@
+// Isolated native local MVP journey. No outcome, HP, damage, reward or skill-pick injection.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {chromium} from "playwright";
+const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url)),origin="http://localhost/";
+const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
+const count=Number(process.env.MVP_TEST_ROUNDS??6);
+const key=process.env.MVP_TEST_BOSS??"maya",pace=Number(process.env.MVP_TEST_PACE??5),team=Number(process.env.MVP_TEST_TEAM??1),balanceTest=process.env.MVP_BALANCE_TEST==="1";
+const hook=`
+window.__mvpJourney={
+ id:"isolated-mvp-journey",
+ async setup(){
+   cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
+   localStorage.removeItem("ro.device.ai-learning.v1");
+   const j=LOADOUT_JOBS.find(x=>x.id==="lord_knight"),row=globalThis.RO_VERIFIED_LOADOUTS["lord_knight/boss"];
+   const hero={...OI(j.baseJob),id:this.id,name:"Isolated MVP",slot:0,job:j.baseJob,look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:1,level:99,jobLevel:100,spec:1,secondarySpec:2,talents:{...row.talents},stats:{...row.attributes},inventory:[],equipped:{},cards:{},starterGiven:true};
+   hero.advancedJob=glastAdvancement(hero)?.id;hero.talents=PE(Object.entries(hero.talents),hero.job,hero.jobLevel,Mv(hero,[hero.spec,hero.secondarySpec]));
+   for(const [slot,g] of Object.entries(row.gear)){
+     const i={...Lh(g.id,ig(g.id,5)),tier:4,quality:5,refine:10,cards:g.cards.slice(),jewels:g.jewels.slice(),affixes:[...g.roll.map(a=>({...a})),g.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:g.affix,value:.2}]};
+     hero.inventory.push(i);hero.equipped[slot]=i.uid;
+   }
+   const weapon=hero.inventory.find(i=>i.uid===hero.equipped.weapon);
+   if(!${balanceTest}){hero.inventory.push({...structuredClone(weapon),uid:"mvp-test-better-weapon",refine:10});weapon.refine=0;}
+   Yo({inventory:hero.inventory,cards:{},kafra:0,dust:0,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
+   // Isolated endgame account has the normal learned Chronicle perks.
+   // These are existing native unlock ranks, not injected battle outcomes.
+   ad({...wa(),perks:{...wa().perks,reroll:4,banish:4,focus:3,skill_seal:3}});
+   writePref("squad."+this.id,{enabled:${team}>1,count:${team},stance:false,strategy:${balanceTest}?"manual":"auto",members:${team}===1?[]:[{job:"paladin",role:"tank",stance:true,kit:"boss"},{job:"high_priest",role:"heal",kit:"boss"},{job:"sniper",role:"strike",kit:"boss"},{job:"high_wizard",role:"strike",kit:"boss"}]});
+   writePref("learning",true);writePref("autoSockets",true);writePref("flow."+this.id,{jobId:j.id,mode:"boss"});
+   const native=flowSkills(st(this.id));const selected=[...new Set([...native].filter(([id,v])=>v.starting).map(([id])=>id).concat([row.focus,row.deity],row.skills.filter(id=>native.has(id))))].slice(0,5);
+   for(const id of native.keys())if(selected.length<5&&!selected.includes(id))selected.push(id);
+   if(!selected.includes(row.focus)||!selected.includes(row.deity))throw Error("fixture focus not legal");
+   const stage=localMvpEvidenceStage(${JSON.stringify(key)});
+   const plan={stage,rounds:${count+1},mvpPace:${pace},skills:selected,focus:row.focus,deity:row.deity,focusCap:0,strategy:"boss",distance:"auto",targets:[],viewMode:4,autoRevive:false,editedSkills:true};
+   ds.setItem("leiji.loadout.v1."+this.id,JSON.stringify({jobId:j.id,mode:"boss",skill:row.focus,focus:row.focus,deity:row.deity,skills:selected,gearSkill:row.focus,manualPick:true,synced:{skills:selected,focus:row.focus,deity:row.deity}}));
+   localStorage.setItem("leiji.plan.v1."+this.id,JSON.stringify(plan));
+   this.stage=stage;this.plan=plan;
+   $uP0Q=true;verifiedTrainingUser="isolated-owner";
+   if(${process.env.MVP_PANEL_TEST==="1"?"true":"false"}){$uP8Q(this.id,stage);return {panel:!!document.getElementById("leiji-plan")};}
+   await startTrainingSession({id:this.id,round:1,plan:structuredClone(plan),difficulty:{...An,pace:${pace}}});Es.ticker.stop();
+   return this.status();
+ },
+ status(){
+   const d=JSON.parse(localStorage.getItem("ro.device.ai-learning.v1")||"{}"),h=st(this.id),task=trainingAuthorityTask,auth=leijiAuthority.snapshot(),report=nativeLeijiAnalysis?.snapshot();
+   const snap=W?trainingTrialSnapshot(W,Ht):null;
+   return {round:W?._m7Q?.round??null,phase:auth.phase,stage:W?.stageId,semantic:W?._m7Q?.plan.stage,local:W?.localMvpTraining?.stage,pace:W?.difficulty?.pace,wb:W?.wbRun?.bossKey,runLength:W?.script?.runLength,time:W?.time,state:W?.state,learningStatus:W?.localMvpLearningStatus,actualSkills:W?.slots,actualDeity:W?.runItems?.skillDeity?.()?.item,plan:W?._m7Q?.plan,generation:task?.generation,snap:snap&&{mode:snap.mode,stage:snap.stage,bossKey:snap.bossKey,context:snap.context,common:snap.common},proof:d.gemGroups?.filter(x=>x.id===this.id).map(x=>({mode:x.mode,stage:x.stage,bossKey:x.bossKey,n:x.samples.length,invalid:!!x.invalid,scoped:x.samples.filter(y=>y.accountScope&&y.commonScope).length,metrics:x.samples.at(-1)}))??[],receipt:d.autonomousTrials?.[this.id]?.status??null,receiptSamples:d.autonomousTrials?.[this.id]?.samples?.length??0,history:(d.autonomousHistory??[]).map(({type,outcome,reason})=>({type,outcome,reason})),recommendations:JSON.parse(localStorage.getItem("ro.device.ai-recommendations.v1")||"[]"),analysis:report&&{completed:report.completed,n:report.diagnosis?.metrics?.n??0},combat:readPref("combat."+this.id,[])[0]??null,save:!!Ah(this.id),hero:h?.job,dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,400)};
+ },
+ async chunk(){
+   const g=W;Es.ticker.stop();if(!g?._m7Q)return this.status();
+   await g.world3d.whenReady();let ticks=0;
+   for(;ticks<1000&&W===g&&g.state==="playing";ticks++)g.tick(.05);
+   await new Promise(r=>setTimeout(r,0));return {...this.status(),ticks};
+ }
+};
+`;
+let browser;
+try{
+  browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:"chrome"}),args:["--enable-unsafe-swiftshader","--no-sandbox"]});
+  const ctx=await browser.newContext({locale:"zh-TW",viewport:{width:1000,height:750},serviceWorkers:"block"});
+  await ctx.route("**/*",async r=>{
+    if(!r.request().url().startsWith(origin))return r.abort();
+    const f=decodeURIComponent(new URL(r.request().url()).pathname.slice(1))||"index.html";
+    if(f==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});
+    const full=path.resolve(root,f),rel=path.relative(root,full);
+    if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(full)||!fs.statSync(full).isFile())return r.fulfill({status:404,body:""});
+    return r.fulfill({path:full});
+  });
+  await ctx.addInitScript(()=>localStorage.setItem("ro-survivors:settings",JSON.stringify({lang:"zh-TW",muted:true})));
+  const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>{errors.push(e.message);console.log("PAGE ERROR",e.message)});
+  page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|MVP|Session unavailable|Resolved gem|配裝|出發/.test(m.text()))console.log("WARN",m.text())});
+  await page.goto(origin,{waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__mvpJourney&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
+  const call=method=>page.evaluate(m=>window.__mvpJourney[m](),method);
+  const initial=await call("setup");
+  if(process.env.MVP_PANEL_TEST==="1"){
+    assert.equal(initial.panel,true);const panel=page.locator("#leiji-plan");
+    await panel.getByRole("button",{name:"MVP 打王",exact:true}).click();
+    const stage=panel.locator("[data-stage-groups] + label select");
+    assert.deepEqual(await stage.locator("option").evaluateAll(options=>options.map(x=>x.value)),["local-mvp:maya","local-mvp:phreeoni"]);
+    const speeds=panel.locator("label").filter({hasText:"MVP 戰鬥倍速"}).locator("select");
+    assert.deepEqual(await speeds.locator("option").evaluateAll(options=>options.map(x=>x.value)),["2","3","5"]);
+    await speeds.selectOption("5");await panel.locator("[data-rounds]").getByRole("button",{name:"200 場",exact:true}).click();
+    assert.equal(await panel.locator("[data-rounds] button[aria-pressed=true]").textContent(),"200 場");
+    assert.ok(await panel.locator("[data-focus]").isVisible());assert.ok(await panel.locator("[data-deity]").isVisible());
+    await page.screenshot({path:"test-results-mvp-panel.png"});
+    assert.deepEqual(errors,[]);console.log("MVP PANEL VERIFIED: both native bosses, ×2/3/5, 200 rounds, independent controls");
+    process.exitCode=0;
+  }else{
+  console.log("MVP START",JSON.stringify(initial));assert.equal(initial.round,1);assert.equal(initial.semantic,"local-mvp:"+key);assert.equal(initial.pace,pace);assert.equal(initial.runLength,1800);assert.equal(initial.save,false);
+  const actual=[];let s=initial;
+  for(let n=1;n<=count;n++){
+    const start=Date.now();let last=null,stall=0;
+    while(Date.now()-start<240000){
+      const r=await call("chunk");
+      if(r.round!==n||r.phase!=="battle"&&r.state==="over")break;
+      if(!r.ticks&&last?.time===r.time)stall++;else stall=0;
+      if(stall>100)throw Error("MVP native paused/stalled "+JSON.stringify(r));
+      if(r.wb&&r.phase==="battle"&&!r.analysis?.completed&&r.time<70)await page.waitForFunction(()=>window.__mvpJourney.status().analysis?.completed===true,undefined,{timeout:120000,polling:500});
+      if(!r.ticks)await page.waitForTimeout(30);last=r;
+    }
+    s=await call("status");actual.push(s.combat);console.log("MVP NATIVE",n,JSON.stringify(s));
+    await page.waitForFunction(n=>window.__mvpJourney.status().round===n&&window.__mvpJourney.status().phase==="battle",n+1,{timeout:60000,polling:500});
+    s=await call("status");assert.equal(s.semantic,"local-mvp:"+key);assert.equal(s.generation,initial.generation);assert.equal(s.save,false);
+  }
+  assert.ok(actual.every(r=>r?.stage==="local-mvp:"+key&&r.mode==="boss"&&r.cardDifficulty==="MVP ×"+pace),"all native rows must be separated from ordinary map");
+  assert.equal(new Set(actual.map(r=>r.at)).size,count);
+  if(balanceTest){
+    assert.ok(actual.every(r=>r.squad===team),"native real team count must match the fixture");
+    console.log("MVP BALANCE",JSON.stringify({key,pace,team,runs:actual.map(r=>({win:r.win,gameSeconds:r.mvpSeconds,settlementSeconds:r.seconds,baseXP:r.baseXP,deaths:r.deaths,allyDown:r.allyDown??0}))}));
+  }else assert.ok(s.proof.some(g=>g.mode==="boss"&&g.stage==="local-mvp:"+key&&g.scoped>=Math.min(5,count)),"native boss evidence must be durable and scoped");
+  if(!balanceTest&&count>=6)assert.ok(s.receipt||s.history.length,"native training must actually open a candidate after the baseline");
+  if(!balanceTest&&count>=16)assert.ok(s.history.length||s.receiptSamples>=5,"extended native run must reach a candidate decision or five proof samples");
+  assert.deepEqual(errors,[]);console.log("MVP REAL SUMMARY",JSON.stringify({runs:count,wins:actual.filter(x=>x.win).length,proof:s.proof,receipt:s.receipt,receiptSamples:s.receiptSamples,history:s.history,recommendations:s.recommendations,pace}));
+  }
+}finally{await browser?.close()}

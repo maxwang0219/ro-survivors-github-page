@@ -1,6 +1,7 @@
 // Device-only learning. This key is deliberately outside cloud-profile and
 // save-transfer namespaces. Never write game saves, send requests or call an AI API here.
 import {BOSSES,WORLD_BOSS_PACE} from "./standalone-world-boss-protocol.js";
+import {LOCAL_MVP_PACES} from "./standalone-world-boss.js";
 import {LEIJI_TRIAL_MAX,validLeijiTrialReceipt,validLeijiSnapshot,sameLeijiSnapshot,prepareLeijiTrialReceipt,matchLeijiTrialRun,recordLeijiTrialProof,compareLeijiTrialReceipt,validLeijiRestoration} from "./standalone-leiji-trial.js";
 export const LOCAL_LEARNING_KEY="ro.device.ai-learning.v1";
 export const LOCAL_LEARNING_MAX=96*1024;
@@ -510,7 +511,7 @@ function rememberLeijiRecommendation(d,t,hero,feedback,storage){
     });
     const metric=rows=>({runs:rows.length,wins:rows.filter(r=>r.win).length,deaths:rows.reduce((n,r)=>n+r.deaths,0),down:rows.reduce((n,r)=>n+r.allyDown,0),shield:rows.reduce((n,r)=>n+r.shield,0),dps:median(rows,"dps"),time:median(rows,"time")});
     const row={hero:hero.id,account:t.after.account,build:t.after.build,common:t.after.common,mode:t.after.mode,stage:t.after.stage,ruleset:t.after.ruleset,at:Date.now(),type:t.type,level:hero.level,jobLevel:hero.jobLevel,spec:hero.spec,secondarySpec:hero.secondarySpec,skills:p.skills.slice(),focus:p.focus,deity:p.deity,stats:{...hero.stats},talents:{...hero.talents},gear,pet:typeof hero.pet==="string"?hero.pet:null,
-      difficulty:feedback.difficulty?.raid??feedback.difficulty?.easy??0,teamConfig:feedback.config??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
+      difficulty:t.before.mode==="boss"?feedback.difficulty?.pace??2:feedback.difficulty?.raid??feedback.difficulty?.easy??0,teamConfig:feedback.config??null,team:(feedback.team?.members??[]).map(m=>({job:m.job,role:m.role,kit:m.build?.kit??null})),baseline:metric(t.baseline),confirmed:metric([...t.samples,...t.confirmations])};
     const comparison=t.restoreRef?.comparison,prior=t.restoreRef?.prior?.top;
     if(comparison&&prior?.skills?.length){
       row.baseline={...row.baseline,source:comparison.baselineSource,focus:prior.focus,deity:prior.deity,module:JSON.stringify(prior.skills),npcExact:comparison.baselineNpcExact===true?"yes":"no",referenceId:comparison.referenceId??null};
@@ -748,7 +749,7 @@ function localMvpBalanceKey(balance,party){
 }
 export function localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad}={},{environment,config,ruleset}={}){
   const stage=localMvpEvidenceStage(bossKey),b=localMvpBalanceKey(balance,soloSquad);
-  if(!stage||!b||!plan||plan.stage!==stage&&plan.stage!==BOSSES[bossKey].stage||!obj(difficulty)||difficulty.pace!==WORLD_BOSS_PACE||difficulty.raid!=null||difficulty.easy===1||
+  if(!stage||!b||!plan||plan.stage!==stage&&plan.stage!==BOSSES[bossKey].stage||!obj(difficulty)||!LOCAL_MVP_PACES.includes(difficulty.pace)||difficulty.raid!=null||difficulty.easy===1||
     !ordered(difficulty).every(([,x])=>x==null||typeof x==="boolean"||typeof x==="string"||Number.isFinite(x))||
     !Array.isArray(plan.skills)||!plan.skills.length||plan.skills.length>5||new Set(plan.skills).size!==plan.skills.length||
     !plan.skills.every(x=>typeof x==="string")||!plan.skills.includes(plan.focus)||!plan.skills.includes(plan.deity)||
@@ -760,6 +761,25 @@ export function localMvpGemContext({bossKey,balance,plan,difficulty,soloSquad}={
 function actualLocalMvp(game){
   const run=game?.wbRun,boss=run&&Object.hasOwn(BOSSES,run.bossKey)&&BOSSES[run.bossKey];
   return run?.localMvp===true&&run.mode==="dungeon"&&boss&&game.stageId===boss.stage&&!game.coop&&!game.standaloneParty&&!game.serverDrops?run:null;
+}
+// Autonomous local MVP evidence uses a distinct semantic stage. The physical
+// ant_nest / sograt_desert IDs are shared with ordinary expeditions.
+export function localMvpTrainingContext(game,{environment,config,ruleset}={}){
+  const run=actualLocalMvp(game),plan=game?._m7Q?.plan,stage=localMvpEvidenceStage(run?.bossKey);
+  if(!run||!stage||plan?.stage!==stage||run.pace!==game.difficulty?.pace||game.isStory||game.glastStory)return null;
+  const context=localMvpGemContext({bossKey:run.bossKey,balance:run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset});
+  if(!context)return null;
+  try{
+    // The scheduled round count and HUD presentation do not change a single boss battle.
+    // Keep learning across a user extending the queue or switching display mode.
+    const perEncounter=k=>!treatmentFields.has(k)&&!["fails","rounds","viewMode"].includes(k);
+    const policy=Object.fromEntries(Object.entries(plan).filter(([k])=>perEncounter(k)));
+    if(obj(policy.profiles)&&obj(policy.profiles[stage]))policy.profiles={...policy.profiles,[stage]:Object.fromEntries(Object.entries(policy.profiles[stage]).filter(([k])=>perEncounter(k)))};
+    let commonEnvironment=environment;try{const env=JSON.parse(environment);if(Array.isArray(env)&&env.length===5&&Array.isArray(env[4]))commonEnvironment=JSON.stringify([env[0],env[1],null,null,env[4]])}catch{}
+    const body=["local-mvp-common-v1",run.bossKey,localMvpBalanceKey(run.balance,game.soloSquad),canonicalPolicy(game.difficulty),canonicalPolicy(policy),squadKey(game),commonEnvironment,config,ruleset];
+    if(size(JSON.stringify(body))>32768)return null;
+    return {mode:"boss",stage,bossKey:run.bossKey,context,common:hash(body)};
+  }catch{return null}
 }
 export function beginLocalMvpLearning(game,hero,{fixed=false,plan,environment,config,ruleset,storage,autonomousTrial}={}){
   const run=actualLocalMvp(game),stage=localMvpEvidenceStage(run?.bossKey);
@@ -808,32 +828,33 @@ export function recordLocalMvpDamage(game,{bossKey,damage,source,member,parts}={
   return true;
 }
 function localMvpOutcome(game,t,won,plan){
+  const reject=reason=>{game.localMvpLearningStatus=reason;return null};
   const run=t.run,actualWon=run.over?.()==="defeated"&&run.ended==="defeated";
   // Timeout events may surface a native won flag before the local result is
   // normalized. Accept only a definite final local result and its agreed flag.
-  if(typeof won!=="boolean"||won!==actualWon||!actualWon&&!["dead","time"].includes(run.ended))return null;
+  if(typeof won!=="boolean"||won!==actualWon||!actualWon&&!["dead","time"].includes(run.ended))return reject("結果未確定");
   if(typeof game.player?.dead!=="boolean"||!actualWon&&run.ended==="dead"&&!game.player.dead||
-    !actualWon&&run.ended==="time"&&game.player.dead)return null;
+    !actualWon&&run.ended==="time"&&game.player.dead)return reject("死亡或逾時狀態不一致");
   const end=actualWon?run.victoryGameSeconds:game.time,time=end-t.start;
-  if(!Number.isFinite(time)||time<30||time>86400||t.bad||!(t.player>0))return null;
+  if(!Number.isFinite(time)||time<30||time>86400||t.bad||!(t.player>0))return reject("戰鬥時間或個人王傷不足");
   const deity=game.runItems?.skillDeity?.();
   if(!Array.isArray(game.slots)||game.slots.length!==plan.skills.length||
     new Set(game.slots).size!==game.slots.length||!plan.skills.every(id=>game.slots.includes(id))||
-    deity?.item!==plan.deity||!Array.isArray(deity.vals)||!deity.vals.length)return null;
+    deity?.item!==plan.deity||!Array.isArray(deity.vals)||!deity.vals.length)return reject("實際技能／神祇未達所選配置");
   const max=game.perksMax?.revive,left=game.perksLeft?.revive;
   if(!Number.isSafeInteger(game.revivesUsed)||game.revivesUsed<0||
     max!=null&&(!Number.isSafeInteger(max)||max<0)||left!=null&&(!Number.isSafeInteger(left)||left<0)||
-    (max==null)!==(left==null)||max!=null&&left>max)return null;
+    (max==null)!==(left==null)||max!=null&&left>max)return reject("復活或隊友遙測不完整");
   const revives=game.revivesUsed+(max??0)-(left??0),deaths=Math.max(revives+Number(game.player.dead),game.deaths??game.deathCount??0);
   const allyDown=rangeAllyDown(game),sum=[...t.parts.values()].reduce((a,b)=>a+b,0);
   if(!Number.isSafeInteger(revives)||!Number.isSafeInteger(deaths)||revives<0||deaths<0||allyDown===null||
-    Math.abs(sum-t.player)>Math.max(.001,t.player*1e-9))return null;
+    Math.abs(sum-t.player)>Math.max(.001,t.player*1e-9))return reject("傷害或生存遙測不完整");
   const sorted=[...t.parts].sort((a,b)=>b[1]-a[1]);
   const r={at:Date.now(),win:Number(actualWon),time:Math.round(time),dps:Math.round(t.player/time),kills:Number(actualWon),
     deaths,revives,shield:0,allyDown,top:sorted.slice(0,4).map(([id,n])=>[id,Math.floor(n/t.player*100)]),
     bossDamage:t.player,squadDamage:t.team,unattributed:t.parts.get("unattributed")||0,bossKey:t.bossKey,localMvp:true,evidenceRun:t.runToken,
     ...(t.token?{trial:t.token}:{})};
-  return validLocalMvpSample(r,t.bossKey)?r:null;
+  if(!validLocalMvpSample(r,t.bossKey))return reject("原生王戰樣本格式不合格");game.localMvpLearningStatus="本場王戰有效證據";return r;
 }
 function validLocalMvpSample(r,bossKey){
   return validGemSample(r)&&r.localMvp===true&&r.bossKey===bossKey&&hash16(r.evidenceRun)&&Number.isFinite(r.bossDamage)&&r.bossDamage>0&&
@@ -854,8 +875,15 @@ export function settleLocalMvpLearning(game,hero,won,{fixed=false,plan,environme
     localMvpGemContext({bossKey:t.bossKey,balance:t.run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset})===t.context&&
     exactGemBuild(hero,t.focus,t.deity)===t.build;
   const sample=current?localMvpOutcome(game,t,won,plan):null;
+  if(!current)game.localMvpLearningStatus="結算機體／隊伍／技能條件已變更";
   if(sample&&deferDone===true)Object.assign(sample,nativeTrialScope(t.autoBegun,autonomousTrial));
-  if(!sample){g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null}
+  if(!sample){
+    // A native RNG miss is not evidence for the planned treatment; retain the prior
+    // complete five-run memory block for this exact context instead of forgetting it.
+    // All other integrity mismatches still invalidate the group and receipt.
+    const drawMiss=current&&game.localMvpLearningStatus==="實際技能／神祇未達所選配置";
+    if(!drawMiss)g.samples=[];g.invalid=true;if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,null);write(d,storage);return null
+  }
   delete g.invalid;g.samples.push(sample);g.samples=memoryBlocks(g.samples);
   if(t.autoToken)rememberAutonomousProof(d,t.id,t.autoToken,t.autoBegun,autonomousTrial,t.build,t.context,deferDone===true?sample:null);
   return write(d,storage)?sample:null;

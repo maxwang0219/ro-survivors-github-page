@@ -6209,7 +6209,7 @@ export function openLoadoutManager(ctx) {
     let p;try{p=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
     const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;
     const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
-    const difficulty=mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
+    const difficulty=mode==="boss"&&String(stage).startsWith("local-mvp:")?p?.mvpPace??2:mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
     const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
     const q={account:ctx.learningAccount,mode,stage,ruleset:resolveLearningRuleset(ctx),difficulty,teamConfig};
     // Other flows remain visible when the last LeiJi plan refers to a different stage.
@@ -7026,7 +7026,8 @@ export function fitSkillTree(ctx,c,p){
   return changed;
 }
 export function prepareSkillPlan(ctx,c,p,rec,manual){
-  const job=resolveLoadoutJobId(c),mode=rec?.jobId===job?rec.mode:ctx.mode;
+  const job=resolveLoadoutJobId(c),mode=rec?.jobId===job?rec.mode:ctx.mode,requestedDeity=p.deity;
+  const keepDeity=fallback=>p.skills?.includes(requestedDeity)&&ctx.flowSkills(c).get(requestedDeity)?.deity?requestedDeity:fallback;
   // Do not re-rank a complete, already legal measured tree using legacy skill lists.
   if(!manual&&rec?.jobId===job&&ctx.flowSkills&&ctx.talentsRegistry&&ctx.validateTalents&&ctx.talentSelection){
     const key=job+"/"+mode,stage=rec.raidStage||p.stage||"abyss_03";
@@ -7047,7 +7048,7 @@ export function prepareSkillPlan(ctx,c,p,rec,manual){
     const base=mode==="raid"?raidVariant(entry,job==="assassin_cross"&&raidHands(c)===1?1:0).modes.raid:entry.modes.clear;
     if(base){
       const next=compatibleWaveKit(ctx,c,job,mode,{...base,skill:p.focus||base.skill,skillIds:p.skills||base.skillIds},true);
-      Object.assign(p,{skills:next.skillIds,slots5:next.slots5,focus:next.skill,deity:next.deity});
+      Object.assign(p,{skills:next.skillIds,slots5:next.slots5,focus:next.skill,deity:next.deity});p.deity=keepDeity(p.deity);
     }
   }
   if(mode==="raid"&&rec?.jobId===job){
@@ -7055,13 +7056,13 @@ export function prepareSkillPlan(ctx,c,p,rec,manual){
     const allowed=raidFocusIds(job).filter(id=>job!=="assassin_cross"||id===(raidHands(c)===1?"venom_knife":"advanced_create_poison"));if(rec.manualPick&&rec.skill&&(rec.skill==="auto_counter"||dummyRanks[job+"/clear"]?.some(r=>r[0]===rec.skill)))allowed.push(rec.skill);
     const id=[p.focus,p.deity,...allowed].find(k=>allowed.includes(k)&&p.skills.includes(k)&&ctx.flowSkills(c).get(k)?.deity);
     if(!id)throw Error("請重新套用特殊副本推圖流，解鎖範圍技能「"+base.slots5[0].split("（")[0]+"」。");
-    p.focus=p.deity=id;
+    p.focus=id;p.deity=keepDeity(id);
   }
   if(mode==="boss"&&rec?.jobId===job){
     const ids=bossFocusIds(job);
-    if(!ids.includes(p.focus)||!p.skills.includes(p.focus)||!ctx.flowSkills(c).get(p.focus)?.deity)
+    if((!ids.includes(p.focus)&&!skillPower(ctx,p.focus))||!p.skills.includes(p.focus)||!ctx.flowSkills(c).get(p.focus)?.deity)
       throw Error("請重新套用極限打王 MVP 流或選擇有單王傷害紀錄的主攻。");
-    p.deity=p.focus;
+    p.deity=keepDeity(p.focus);
   }
   const clearKit=mode==="raid"&&rec?.manualPick&&rec.skill===p.focus&&dummyRanks[job+"/clear"]?.some(r=>r[0]===p.focus);
   const n=fitSkillTree(ctx,c,{...p,mode:clearKit?"clear":mode});
@@ -7789,12 +7790,21 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       }else {yield report(focus,"native-attribute-model-unavailable",{skills:selected,talents:draft.talents});continue}
       const model=equipmentFocusValue(ctx,ctx.stats(draft),spec,mode,scoringProfile(mode,activeParty(draft,mode,ctx),ctx.waveHistory),jobId);
       const specs=[draft.spec,draft.secondarySpec].filter(Number.isInteger);
-      const treatment=JSON.stringify([leijiSkillModuleId(next),Object.entries(draft.talents).sort(),specs,Object.entries(draft.equipped).sort(),Object.entries(draft.stats).sort(),kit.socketChanges??[]]);
-      if(seen.has(treatment)){yield report(focus,"identical-complete-treatment");continue}seen.add(treatment);
-      const unchanged=focus===plan.focus&&deity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats)&&JSON.stringify(specs)===JSON.stringify([hero.spec,hero.secondarySpec].filter(Number.isInteger))&&JSON.stringify(draft.equipped)===JSON.stringify(hero.equipped);
-      yield {focus,mode,skills:selected,deity,stats:draft.stats,talents:draft.talents,specs,equipped:draft.equipped,completeOwnedKit:true,source:request.source,baselineSource,baselineNpcExact,candidateNpcExact:request.source==="npc"&&matchesPublishedNpcKit(draft,next,npcReference),referenceId,primary:spec.primaryStats,secondary:spec.secondaryStats,
-        ready:!!model,reason:model?null:"native-model-unavailable",unmatched:[],unchanged:unchanged&&!kit.socketChanges?.length,model,socketChanges:kit.socketChanges??[],
-        proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
+      // Independently explore every legal deity in a generated native kit.
+      // Keep named NPC/player modules exact and honour an explicit skill lock.
+      // The panel is unchanged for deity-only variants; only real battle proof
+      // can establish that the different deity is better.
+      const deities=locks.flow||request.skills?[deity]:[...new Set([deity,...selected.filter(id=>native.get(id)?.deity===true)])];
+      for(const trialDeity of deities){
+        if(!selected.includes(trialDeity)||native.get(trialDeity)?.deity!==true)continue;
+        const variant={...next,deity:trialDeity};
+        const treatment=JSON.stringify([leijiSkillModuleId(variant),Object.entries(draft.talents).sort(),specs,Object.entries(draft.equipped).sort(),Object.entries(draft.stats).sort(),kit.socketChanges??[]]);
+        if(seen.has(treatment)){yield report(focus,"identical-complete-treatment",{deity:trialDeity});continue}seen.add(treatment);
+        const unchanged=focus===plan.focus&&trialDeity===plan.deity&&JSON.stringify(selected)===JSON.stringify(plan.skills)&&talentSignature(draft.talents)===talentSignature(hero.talents)&&JSON.stringify(draft.stats)===JSON.stringify(hero.stats)&&JSON.stringify(specs)===JSON.stringify([hero.spec,hero.secondarySpec].filter(Number.isInteger))&&JSON.stringify(draft.equipped)===JSON.stringify(hero.equipped);
+        yield {focus,mode,skills:selected,deity:trialDeity,stats:draft.stats,talents:draft.talents,specs,equipped:draft.equipped,completeOwnedKit:true,source:request.source,baselineSource,baselineNpcExact,candidateNpcExact:request.source==="npc"&&matchesPublishedNpcKit(draft,variant,npcReference),referenceId,primary:spec.primaryStats,secondary:spec.secondaryStats,
+          ready:!!model,reason:model?null:"native-model-unavailable",unmatched:[],unchanged:unchanged&&!kit.socketChanges?.length,model,socketChanges:kit.socketChanges??[],
+          proof:"native-current-kit-preview-not-combat",requiresAtomicFlowReceipt:true};
+      }
     }catch(error){yield report(focus,"native-complete-flow-unverified",{skills:selected});}
   }
 }

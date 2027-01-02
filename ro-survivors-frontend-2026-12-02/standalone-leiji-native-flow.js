@@ -45,7 +45,7 @@ const specs=h=>[h.spec,h.secondarySpec].filter(Number.isInteger);
 const validSpecs=x=>Array.isArray(x)&&x.length<=2&&new Set(x).size===x.length&&x.every(v=>Number.isInteger(v)&&v>=0&&v<=2);
 function setSpecs(h,x){if(!validSpecs(x))return false;delete h.spec;delete h.secondarySpec;if(x.length)h.spec=x[0];if(x.length>1)h.secondarySpec=x[1];return true;}
 const equippedSafe=(h,eqp)=>eqp&&typeof eqp==="object"&&!Array.isArray(eqp)&&Object.keys(eqp).length<=10&&new Set(Object.values(eqp)).size===Object.keys(eqp).length&&Object.values(eqp).every(uid=>typeof uid==="string"&&h.inventory.some(i=>i.uid===uid));
-function safeSnapshot(s){return validLeijiSnapshot(s)&&!s.manualOverride&&!s.locked&&['clear','raid'].includes(s.mode)}
+function safeSnapshot(s){return validLeijiSnapshot(s)&&!s.manualOverride&&!s.locked&&['clear','raid','boss'].includes(s.mode)}
 function validRow(r){return r?.ready===true&&r.unchanged!==true&&r.proof==='native-current-kit-preview-not-combat'&&r.requiresAtomicFlowReceipt===true&&validKit(r)&&completeStats(r.stats)&&safeRanks(r.talents)&&!(r.unmatched??[]).length;}
 export function makeNativeLeijiFlow(native){
   const panel=(hero,focus)=>nativeLeijiPanel(native.stats(hero),native.mods?.(hero),focus);
@@ -118,7 +118,7 @@ export function makeNativeLeijiFlow(native){
       const inverse=restore(draft,stock,nextPlan,restoreRef,{inspect,snapshot:after});
       if(!inverse||inverse.snapshot.build!==snapshot.build||inverse.snapshot.anchor!==snapshot.anchor||!eq(inverse.draft.plan,plan)||!eq(inverse.draft.account,account)||!eq(inverse.draft.hero.stats,original.stats)||!eq(inverse.draft.hero.talents,original.talents)||!eq(inverse.draft.hero.equipped,original.equipped)||!eq(specs(inverse.draft.hero),specs(original)))return null;
       const proposal={id:localLeijiHash(['native-panel-flow',snapshot.build,snapshot.context,after.build,after.context]),type:'flow',beforeBuild:snapshot.build,afterBuild:after.build,beforeContext:snapshot.context,afterContext:after.context,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,changes:1+Number(!eq(original.stats,draft.stats))+Number(!eq(original.talents,draft.talents))+Number(!eq(specs(original),specs(draft)))+changes.length,completeFlow:true,
-        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis,gain,safety,sameFamily,crossFocus,crossModule,namedComparison,skillExploration:explore,crossFamilySafe,completeOwnedKit:row.completeOwnedKit===true}}};
+        model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis,gain,safety,...(snapshot.mode==="boss"?{bossVerified:true}:{}),sameFamily,crossFocus,crossModule,namedComparison,skillExploration:explore,crossFamilySafe,completeOwnedKit:row.completeOwnedKit===true}}};
       return {proposal,draft:{hero:draft,account:stock,plan:nextPlan},snapshot:after,restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true,exploration:true,source:row.source??"generated"};
     }catch{return null}
   }
