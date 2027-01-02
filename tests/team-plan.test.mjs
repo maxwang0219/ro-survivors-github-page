@@ -45,7 +45,7 @@ test("cloud profile restores team and ignores invalid roster",()=>{
   assert.deepEqual(profileChanges(profile(base),{getItem:()=>null}),[[key,JSON.stringify(base)]]);
   assert.equal(profile({...base,members:[]}).customV1,undefined);
 });
-test("five synthetic results survive restore and update next party once",()=>{
+test("legacy synthetic results survive restore but do not authorize current native team changes",()=>{
   const mem=new Map(),storage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)};
   const key="ro.custom.tools.v1.squad.A",hero={id:"A",job:"hunter",equipped:{}};
   globalThis.localStorage=storage;
@@ -60,8 +60,8 @@ test("five synthetic results survive restore and update next party once",()=>{
     assert.equal(first.kitLog.length,4);
     assert.equal(first.kitLog[0][3],1);
     assert.deepEqual([first.baseXP,first.salePoints,first.mvpSeconds,first.allyDown],[650,123,13,1]);
-    assert.match(prepareTrainingTeam(hero,"ice",{},false),/復活/);
-    assert.equal(JSON.parse(mem.get(key)).members[0].role,"heal");
+    assert.doesNotMatch(prepareTrainingTeam(hero,"ice",{},false),/復活/);
+    assert.deepEqual(JSON.parse(mem.get(key)).members,base.members);
     assert.match(prepareTrainingTeam(hero,"ice",{},false),/0\/5/);
   }finally{delete globalThis.localStorage}
 });
@@ -88,4 +88,11 @@ test("four kits keep each teammate's selection across a cloud restore",()=>{
     const restored=withProfile(save,{getItem:k=>k===key?JSON.stringify(v):null});
     assert.deepEqual(profileChanges(restored,{getItem:()=>null}),[[key,JSON.stringify(v)]]);
   }
+});
+
+test("current native team evidence excludes stale machine and mismatched actual team kits",()=>{
+ const currentBuild="12345678",cfg=planTeam(base,job,"clear",{...opt,currentBuild}).config;
+ const rows=samples({build:currentBuild,kitLog:cfg.members.map(m=>[m.job,m.role,m.kit??"clear",0,1,0]),revives:1});
+ assert.match(planTeam(cfg,job,"clear",{...opt,currentBuild,rows}).reason,/復活/);
+ assert.match(planTeam(cfg,job,"clear",{...opt,currentBuild,rows:rows.map(r=>({...r,build:"aaaaaaaa"}))}).reason,/0\/5/);
 });

@@ -11,9 +11,13 @@ function access() {
     setTimeout(fn,ms){if(!ms)jobs.add(fn);return fn},
     clearTimeout(fn){jobs.delete(fn)},
     rpc(who,args){requests.push([who.id,args.known]);if(who.id!=="allowed")throw {code:"42501"}},
-    baseline(){return null}
+    baseline(){return null},
+    localStorage:{getItem(){return null}},
+    syncDate(){},status(){}
   });
   vm.runInContext(source.slice(source.indexOf("let ownerVerified"),source.indexOf("export async function installCloud")).replace("export function","function")+
+    "let generation=0,verified,reviewBase=null; const key='fixture';"+
+    source.slice(source.indexOf("  let authIdentity,"),source.indexOf("  const scope="))+
     source.slice(source.indexOf("  let identity="),source.indexOf("  client.auth.onAuthStateChange")),context);
   context.watchCloudOwner(value=>changes.push(value));
   return {context,requests,changes,login(id){
@@ -102,5 +106,16 @@ test("expired owner session revokes and a new valid session re-verifies",async()
   a.context.updateAccess("SIGNED_IN",{user:{id:"allowed"},expires_at:Date.now()/1000-1});
   assert.equal(a.changes.at(-1),false);
   a.login("allowed");await a.flush();
+  assert.deepEqual(a.changes,[false,true,false,true]);
+});
+
+test("access verification observes actual account epoch, not same-owner token refresh",async()=>{
+  const a=access();
+  a.login("allowed");await a.flush();
+  const first=vm.runInContext("identityEpoch",a.context);
+  a.login("allowed");await a.flush();
+  assert.equal(vm.runInContext("identityEpoch",a.context),first);
+  a.login("visitor");a.login("allowed");await a.flush();
+  assert.equal(vm.runInContext("identityEpoch",a.context),first+2);
   assert.deepEqual(a.changes,[false,true,false,true]);
 });

@@ -13,7 +13,7 @@ export function nativeLeijiProtection(hero,reserved=new Set()){
   for(const [slot,uid] of Object.entries(hero.equipped).sort(([a],[b])=>a.localeCompare(b))){
     if(!uid)continue;const i=items.get(uid);
     if(!i||i.owner&&i.owner!==hero.id||reserved.has(uid)){locked=true;continue}
-    const flags=[!!i.safe,!!i.locked,!!i.cardLocked,!!i.jewelLocked,!!i.socketLocked];
+    const flags=[!!i.safe,!!i.locked,!!i.cardLocked,!!(i.jewelLocked||i.gemLocked),!!i.socketLocked];
     if(flags.some(Boolean))slots.push([slot,uid,...flags]);
   }
   return {locked,protection:slots.length?localLeijiHash(["protected-slots-v1",slots]):null,protectedCount:slots.length};

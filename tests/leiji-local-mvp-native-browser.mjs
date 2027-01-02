@@ -6,7 +6,10 @@ import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url)),origin="http://localhost/";
 const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8").replace("batchSize:12,maxBatchSize:96,sliceMs:8,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,12))","batchSize:128,maxBatchSize:128,sliceMs:0,yieldTask:()=>new Promise(resolve=>setTimeout(resolve,0))");
-const count=Number(process.env.MVP_TEST_ROUNDS??6);
+const argValue=name=>process.argv.find(x=>x.startsWith("--"+name+"="))?.split("=")[1];
+const count=Number(process.env.MVP_TEST_ROUNDS??argValue("rounds")??6);
+const assetRetryTest=process.env.MVP_ASSET_RETRY_TEST??argValue("asset-retry")??"";
+let mapFailures=0,sceneRetries=0;
 const resourceTest=process.env.MVP_RESOURCE_TEST==="1",realTicker=process.env.MVP_REAL_TICKER==="1";
 if(resourceTest)assert.ok(count>=20,"resource regression needs at least twenty real restarts");
 const snapshotRounds=new Set((process.env.MVP_HEAP_SNAPSHOT??"").split(",").filter(Boolean).map(Number));
@@ -89,6 +92,7 @@ try{
   await ctx.route("**/*",async r=>{
     if(!r.request().url().startsWith(origin))return r.abort();
     const f=decodeURIComponent(new URL(r.request().url()).pathname.slice(1))||"index.html";
+    if(assetRetryTest&&f==="assets/maps/anthell02/map.json"&&mapFailures<(assetRetryTest==="stop"?9:3)){mapFailures++;return r.fulfill({status:503,body:"isolated map failure"});}
     if(f==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});
     if(f===soulFile&&soulProbe)return r.fulfill({contentType:"application/javascript",body:soulProbe});
     const full=path.resolve(root,f),rel=path.relative(root,full);
@@ -97,10 +101,20 @@ try{
   });
   await ctx.addInitScript(()=>localStorage.setItem("ro-survivors:settings",JSON.stringify({lang:"zh-TW",muted:true})));
   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>{errors.push(e.message);console.log("PAGE ERROR",e.message)});
-  page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|MVP|Session unavailable|Resolved gem|配裝|出發/.test(m.text()))console.log("WARN",m.text())});
+  page.on("console",m=>{if(m.text().includes("[leiji] Stage asset retry"))sceneRetries++;if(["warning","error"].includes(m.type())&&/LeiJi|MVP|Session unavailable|Resolved gem|配裝|出發/.test(m.text()))console.log("WARN",m.text())});
   await page.goto(origin,{waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__mvpJourney&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
   const call=method=>page.evaluate(m=>window.__mvpJourney[m](),method);
+  if(assetRetryTest==="stop"){
+    const pending=call("setup");
+    await page.waitForFunction(()=>document.querySelector(".lj-asset-retry-control")?.textContent.includes("自動重試"),undefined,{timeout:45000,polling:100});
+    await page.getByRole("button",{name:"停止並交還主控"}).click();
+    const result=await pending;
+    assert.ok(sceneRetries>=1);assert.ok(mapFailures>=3);assert.equal(result.round,null);assert.notEqual(result.phase,"battle");assert.deepEqual(errors,[]);
+    console.log("MVP ASSET STOP VERIFIED",JSON.stringify({mapFailures,sceneRetries,phase:result.phase}));
+  }else{
   const initial=await call("setup");
+  if(assetRetryTest){assert.equal(mapFailures,3);assert.equal(sceneRetries,1);assert.equal(initial.round,1);assert.equal(initial.phase,"battle");assert.equal(await page.locator(".lj-asset-retry-control").count(),0);assert.deepEqual(errors,[]);console.log("MVP ASSET RETRY VERIFIED",JSON.stringify({mapFailures,sceneRetries,round:initial.round,phase:initial.phase}));}
+
   if(process.env.MVP_PANEL_TEST==="1"){
     assert.equal(initial.panel,true);const panel=page.locator("#leiji-plan");
     await panel.getByRole("button",{name:"MVP 打王",exact:true}).click();
@@ -185,4 +199,5 @@ try{
   if(!balanceTest&&count>=16)assert.ok(s.history.length||s.receiptSamples>=5,"extended native run must reach a candidate decision or five proof samples");
   assert.deepEqual(errors,[]);console.log("MVP REAL SUMMARY",JSON.stringify({runs:count,wins:actual.filter(x=>x.win).length,proof:s.proof,receipt:s.receipt,receiptSamples:s.receiptSamples,history:s.history,recommendations:s.recommendations,pace}));
   }
+}
 }finally{await browser?.close()}

@@ -260,3 +260,21 @@ test("a stalled network cannot hold up files that are already cached", async () 
   assert.equal(requests, 1);
   assert.deepEqual(waits, [3000]);
 });
+
+test("manifest recovery never serves poisoned bytes and keeps the verified offline copy",async()=>{
+  const {createHash}=await import("node:crypto");
+  const hash=createHash("sha256").update("good").digest("hex");
+  const source=(await readFile(new URL("../ro-survivors-frontend-2026-12-02/sw.js",import.meta.url),"utf8"))
+    .replace("JSON.parse(atob('__PRECACHE__'))",JSON.stringify([["assets/manifest.json",4,hash]]));
+  const scope="https://game.test/fork/",self={registration:{scope},addEventListener(name,fn){this[name]=fn;}};
+  let cached="bad",net="wrong",downloads=0,quota=false;
+  vm.runInNewContext(source,{self,URL,Request,Response,crypto,AbortController,caches:{open:async()=>({
+    match:async()=>cached==null?undefined:new Response(cached),delete:async()=>{cached=null},put:async(_,r)=>{if(quota)throw Error("quota");cached=await r.text()}
+  })},fetch:async(url,options)=>{downloads++;assert.equal(new URL(url).searchParams.get("v"),hash);assert.equal(options.cache,"no-store");if(net==null)throw Error("offline");return new Response(net);}});
+  const load=()=>{let p;self.fetch({request:new Request(scope+"assets/manifest.json"),respondWith:v=>p=v});return p};
+  assert.equal((await load()).type,"error");assert.equal(cached,null);
+  net=null;assert.equal((await load()).type,"error");
+  net="good";assert.equal(await (await load()).text(),"good");assert.equal(cached,"good");
+  net=null;assert.equal(await(await load()).text(),"good");assert.equal(downloads,3);
+  cached="bad";net="good";quota=true;assert.equal(await(await load()).text(),"good");
+});

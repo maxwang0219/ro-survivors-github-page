@@ -21,7 +21,7 @@ async function play(lock) {
   window.addEventListener("pagehide",()=>release(),{once:true});
   window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
   try {await import("./build/main-B5fPZH1M.js")}
-  catch(error){console.error(error);stop("遊戲載入失敗，請確認網路連線後重試。")}
+  catch(error){console.error(error);if(window.roBoot?.moduleFailed)window.roBoot.moduleFailed();else stop("遊戲載入失敗，請確認網路連線後重試。")}
   await closed;
 }
 

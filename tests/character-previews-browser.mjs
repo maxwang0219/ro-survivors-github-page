@@ -59,12 +59,13 @@ export async function verifyCharacterPreviews(browser,url) {
           const look={gender,hair:4,hairColor:3,cloth,advancedOutfit};
           const still=await Ta(job,look,{cart:gear.cart,headTop:gear.headTop},idle);
           const moving=await Ta(job,look,gear,motion);
+          const fullStill=await Ta(job,look,{cart:gear.cart,headTop:gear.headTop});
           const full=await Ta(job,look,gear);
           const action=full.weapon||full.shield?"ready":"walk";
           for(const name of ["idle",action]){
             const count=name==="idle"?1:full.body.action(name).dirs[0].length;
             for(let i=0;i<count;i++){
-              if(draw(full,name,i)!==draw(name==="idle"?still:moving,name,i)){
+              if(draw(name==="idle"?fullStill:full,name,i)!==draw(name==="idle"?still:moving,name,i)){
                 throw Error("Character preview mismatch: "+job+" "+name+" "+i);
               }
               checked++;

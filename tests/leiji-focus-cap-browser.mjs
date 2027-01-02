@@ -1,35 +1,27 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import fs from "node:fs";import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
-const repo=fileURLToPath(new URL("../",import.meta.url));
-const server=spawn("python3",["serve_local.py","--no-browser","--port","0"],{cwd:repo});
-const url=await new Promise((resolve,reject)=>{
-  let output="";const timer=setTimeout(()=>reject(Error("server unavailable")),15000);
-  server.stdout.on("data",chunk=>{output+=chunk;const m=output.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(timer);resolve(m[0])}});
-  server.once("error",reject);
-});
+const root=fileURLToPath(new URL("../ro-survivors-frontend-2026-12-02/",import.meta.url)),url="http://localhost/";
 let browser;
 try{
   const lambda=process.env.RO_LAMBDA_CHROMIUM?(await import(process.env.RO_LAMBDA_CHROMIUM)).default:null,chrome=process.env.CHROME_PATH;
-  browser=await chromium.launch({headless:true,...(lambda?{executablePath:await lambda.executablePath(),args:[...lambda.args,"--enable-unsafe-swiftshader"]}:chrome?{executablePath:chrome,args:["--enable-unsafe-swiftshader"]}:{args:["--enable-unsafe-swiftshader"]})});
+  browser=await chromium.launch({headless:true,...(lambda?{executablePath:await lambda.executablePath(),args:[...lambda.args,"--enable-unsafe-swiftshader"]}:chrome?{executablePath:chrome,args:["--enable-unsafe-swiftshader","--no-sandbox"]}:{args:["--enable-unsafe-swiftshader","--no-sandbox"]})});
   const main=await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",import.meta.url),"utf8");
   const hook=`
 window.__focusCapTest={
   async start(){
-    cl();Gt.hide();Es.ticker.stop();
+    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
     const id='focus-cap-test';
     if(!st(id)){const c={...OI('swordsman'),id,name:'專注等級測試',slot:0,job:'swordsman',look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:60,jobLevel:50};io(c)}
-    await Zi(st(id),undefined,{...An,pace:1},'prontera');
-    const ids=W.freshChoices().map(c=>c.id);
-    const focus=ids.find(id=>we[id]?.kind==='weapon'&&we[id].create);
-    const selected=[focus,...ids.filter(x=>x!==focus)].slice(0,W.maxSkills-W.slots.length);
-    W.grantSkills(selected);
+    const native=flowSkills(st(id)),focus=[...native].find(([k,v])=>v.deity&&we[k]?.kind==='weapon'&&we[k].create)?.[0];
+    const skills=[...new Set([...native].filter(([k,v])=>v.starting).map(([k])=>k).concat([focus],[...native].filter(([k,v])=>we[k]?.create).map(([k])=>k)))].slice(0,5);
+    const plan={stage:'prontera',rounds:1,skills,focus,focusCap:11,deity:focus,strategy:'boss',targets:[],viewMode:4};
+    await startTrainingSession({id,round:1,plan,difficulty:{...An,pace:1}});Es.ticker.stop();
+    if(!W?._m7Q)throw Error('authorized training not attached');
+    W.grantSkills(skills.filter(k=>!W.slots.includes(k)));
     if(W.slots.length!==W.maxSkills||!W.slots.includes(focus))throw Error('cannot construct native five-skill loadout');
-    const plan={stage:'prontera',rounds:1,skills:W.slots.slice(),focus,focusCap:11,deity:focus,strategy:'boss',targets:[],viewMode:4};
-    $uP5Q(W,{id,round:1,plan,difficulty:{...An,pace:1}});
-    if(!W._m7Q)throw Error('training not attached');
     return {id,focus,skills:W.slots.slice()};
   },
   run(){
@@ -71,7 +63,7 @@ window.__focusCapTest={
 `;
   const context=await browser.newContext({viewport:{width:390,height:844},locale:"zh-TW",isMobile:true,hasTouch:true,serviceWorkers:"block"});
   const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
-  await page.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"text/javascript",body:main+hook}));
+  await context.route("**/*",async r=>{if(!r.request().url().startsWith(url))return r.abort();const f=decodeURIComponent(new URL(r.request().url()).pathname.slice(1))||"index.html";if(f==="build/main-B5fPZH1M.js")return r.fulfill({contentType:"application/javascript",body:main+hook});const full=path.resolve(root,f),rel=path.relative(root,full);if(rel.startsWith("..")||path.isAbsolute(rel)||!fs.existsSync(full)||!fs.statSync(full).isFile())return r.fulfill({status:404,body:""});return r.fulfill({path:full})});
   await page.goto(url,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.__focusCapTest&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
   const setup=await page.evaluate(()=>window.__focusCapTest.start());console.log("native setup",setup);
@@ -94,4 +86,4 @@ window.__focusCapTest={
   if(process.env.RO_FOCUS_SCREENSHOT){await cap.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.RO_FOCUS_SCREENSHOT})}
   console.log(JSON.stringify({setup,result,savedCap:30,errors}));
   assert.deepEqual(errors,[]);
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();}

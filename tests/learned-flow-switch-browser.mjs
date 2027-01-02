@@ -73,6 +73,18 @@ Object.assign(window.__npcApplyRegression,{
      baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0}};
    localStorage.setItem("ro.device.ai-recommendations.v1",JSON.stringify({v:1,rows:[row]}));this.qaRow=row;return {build:row.build,focus:row.focus,level:row.level,skills:row.skills};
  },
+ async invalidArchivePreview(){
+   const h=structuredClone(st(this.id)),stock=structuredClone(Pt()),row=structuredClone(this.qaRow),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+   const {prepareLearnedLeijiOutfit}=await import("../standalone-loadout-manager.js"),{exactGemBuild}=await import("../standalone-local-learning.js");
+   const ctx={...flowWeaponRules,itemsRegistry:Ae,cardsRegistry:Zt,parseJewel:na,colorFits:tx,jewelHoles:ub,skillJewels,equipItem:X5,validateTalents:PE,talentSelection:Mv,flowSkills,statRules:{min:el,max:ul,left:_r},readAccount:()=>stock,readPets:Ln};
+   const lawful=prepareLearnedLeijiOutfit(ctx,h,row);
+   const bad=row.gear.map(g=>({g,i:h.inventory.find(i=>i.uid===g.uid)})).find(({g,i})=>g.jewels?.length&&["r.acid_terror.4","b.hp.4","o.area.4","g.str.4"].some(key=>{const gem=na(key);return gem&&(!tx(gem.color,Ae[i.itemId].slot)||!skillJewels.official.canUse(h,gem))}));
+   if(!bad)return {lawful:!!lawful.draft,lawfulReason:lawful.reason,error:"no-native-illegal-socket-fixture"};
+   const key=["r.acid_terror.4","b.hp.4","o.area.4","g.str.4"].find(key=>{const gem=na(key);return gem&&(!tx(gem.color,Ae[bad.i.itemId].slot)||!skillJewels.official.canUse(h,gem))});
+   bad.i.jewels[0]=key;bad.g.jewels[0]=key;row.build=exactGemBuild(h,row.focus,row.deity);
+   const before=structuredClone(h),result=prepareLearnedLeijiOutfit(ctx,h,row);
+   return {lawful:!!lawful.draft,lawfulReason:lawful.reason,slot:bad.g.slot,key,result:!!result.draft,reason:result.reason,heroSame:eq(h,before),stockSame:eq(Pt(),stock)};
+ },
  socketDifference(){
    const h=st(this.id),row=this.qaRow,map=new Map(h.inventory.map(i=>[i.uid,i]));
    return row.gear.filter(g=>{const i=map.get(g.uid);return i&&(JSON.stringify(g.cards)!==JSON.stringify(i.cards)||JSON.stringify(g.jewels)!==JSON.stringify(i.jewels))}).map(g=>g.slot);
@@ -131,7 +143,9 @@ try{
    const snap=await call("snapshot");assert.equal(snap.rec.mode,mode);return snap;
  };
  const learned=()=>page.locator('.lm-dialog[open] [data-act="apply-learned"][data-job="creator"][data-mode="raid"]');
- await apply("raid");const row=await call("archive");await call("reopen");await open();await select();
+ await apply("raid");const row=await call("archive"),illegal=await call("invalidArchivePreview");
+ console.log("NATIVE UNCHANGED ARCHIVE LEGALITY",JSON.stringify(illegal));assert.equal(illegal.lawful,true,illegal.lawfulReason);assert.equal(illegal.error,undefined);assert.equal(illegal.result,false);assert.match(illegal.reason,/已不合法/);assert.equal(illegal.heroSame,true);assert.equal(illegal.stockSame,true);
+ await call("reopen");await open();await select();
  const first=await call("snapshot"),archive=first.archive;assert.equal(first.hash,row.build);
  // A→B→C→A in one native dialog, with actual weapon/socket changes.
  await apply("clear");await apply("boss");await select();

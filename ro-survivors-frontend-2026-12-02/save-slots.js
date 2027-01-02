@@ -52,16 +52,26 @@ if (typeof window !== "undefined") {
   try { legacy = bindLegacySlot(localStorage); } catch { /* Storage unavailable. */ }
 }
 export const guestPrefix = legacy ? slotPrefix + "guest:" : "";
-let activePrefix = guestPrefix;
+let activePrefix = guestPrefix, activeId = guestPrefix, slotEpoch = 0;
 
 export function selectSaveSlot(storageKey, owner) {
   const id = owner ? accountSlot(storageKey, owner) : guestPrefix;
   const inherited = owner && legacy?.id === id;
-  activePrefix = inherited ? "" : id;
+  const prefix = inherited ? "" : id;
+  // Physical prefix alone cannot distinguish a legacy owner from a guest,
+  // nor detect A -> B -> A while a preview or IndexedDB write was suspended.
+  if (activeId !== id || activePrefix !== prefix) slotEpoch++;
+  activeId=id;
+  activePrefix=prefix;
   return {id, previous: inherited ? legacy.base : null};
 }
 
 export const savePrefix = () => activePrefix;
+export const saveSlotEpoch = () => slotEpoch;
+export const captureSaveSlot = () => {
+  const epoch=slotEpoch;
+  return () => epoch===slotEpoch;
+};
 export const saveKey = key => activePrefix + key;
 
 // WebKit may charge two bytes per code unit for an entire JSON value with

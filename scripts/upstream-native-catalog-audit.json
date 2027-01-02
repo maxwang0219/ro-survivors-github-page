@@ -1,0 +1,14 @@
+{
+  "upstreamCommit": "d45990759a15fcfaeaabcf57306ad417a379e7d6",
+  "source": "Reconstructed fingerprint from exact published tree c55b954d14881bf03d0c9c9c40edb7cfc06fa43b, whose registries and native pool arrays were compared against the exact upstream ref during pre-loss audit. Independent upstream clone no longer available.",
+  "fingerprint": {
+    "items": "5785753df87ce02d6a54358cac0b2b03a7f76b880b1d6154c4e1e11e85b9c94b",
+    "cards": "49524e4935a8dcb28b8f2ad7e98efdd597ada4e7d688a47204b2633de319d2df",
+    "skills": "b3ee3145714991062ccf134f248199789b2ad2b2cc5ad2a993355cd3f89bee0c",
+    "nativeStages": "03bff7507ff426a6e9d520c945c235ae5f0319dc11f627b9ab9b21a446f01d43",
+    "talents": "bebd172a04e3b2235e35d504ee2705903ad4222ceaf95b9e5d85af91072a02a6",
+    "petDeclaration": "a67a118f5bc641a7d05d156b88253f3ad7176f6c0e2378be788a490a0395f668",
+    "gemRules": "7868fdeeaa7b676d5c5e842c8d19a55ea213843adedfcf26e45440ab27255aab",
+    "pools": "b76faa84dbc62de8276b7ec7e70368b261ab95869e3e76818c845642d628ad6c"
+  }
+}

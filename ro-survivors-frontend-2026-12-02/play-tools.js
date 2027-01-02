@@ -1,7 +1,7 @@
 import {canonicalStockSkill,exactVerifiedStock,verifiedItemSkills} from "./verified-stock.js";
 import {retireMixedFlow} from './cloud-profile.js';
 import {requestManualLeijiAdviceSync} from "./standalone-leiji-advice-sync.js";
-import {localRunBuild,localLearningEvidence,localMvpEvidenceStage} from "./standalone-local-learning.js";
+import {localRunBuild,localRunTeamBuild,teamBuildSignature,localLearningEvidence,localMvpEvidenceStage} from "./standalone-local-learning.js";
 try{retireMixedFlow(globalThis.localStorage)}catch{}
 // Custom published edition. Portable exports remain separate from cloud preferences.
 import { skillDamageFactor as squadDamageFactor } from "./standalone-skill-damage.js";
@@ -412,8 +412,8 @@ export function makeTools(api){
     note(regular,"預設開啟。比較時扣除卡片與寶石，空部位比對背包同部位最高分。符合願望一律免自售。");
     if(receipt){
       const undo=el("div",body,null,"pt-block");
-      btn(undo,"買回上筆 "+receipt.items.length+" 件 · "+fmt(receipt.cost)+" 點",()=>{
-        if(confirm("原價整批買回？已退回的卡片及寶石保留在背包。")&&buyBack(receipt))close();
+      btn(undo,"買回上筆 "+receipt.items.length+" 件 · "+fmt(receipt.cost)+" 點",async()=>{
+        if(confirm("原價整批買回？已退回的卡片及寶石保留在背包。")&&await buyBack(receipt))close();
       });
       note(undo,"僅限本次開啟遊戲，背包異動後失效。");
     }
@@ -887,7 +887,7 @@ export function buildSignature(character){
       (item.affixes??[]).map(x=>[x.stat,x.skill??"",Number(x.value)||0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))||String(a[1]).localeCompare(String(b[1]))),
       item.cards??[],item.jewels??[]];
   });
-  const payload=JSON.stringify([character?.job??character?.jobId??"",character?.spec??"",equipment,
+  const payload=JSON.stringify(["machine-v2",character?.job??character?.jobId??"",character?.advancedJob??null,character?.level??null,character?.jobLevel??null,character?.spec??"",character?.secondarySpec??null,equipment,Object.entries(character?.stats??{}).sort(([a],[b])=>a.localeCompare(b)),character?.pet??null,character?.sealedSkills??[],character?.mount??null,
     Object.entries(character?.talents??{}).sort(([a],[b])=>a.localeCompare(b)),
     Object.entries(character?.skills??{}).sort(([a],[b])=>a.localeCompare(b))]);
   let hash=2166136261;
@@ -929,7 +929,7 @@ export function realRun(game,hero,win,api,points){
     const live=game.soloSquad;
     const party=scoreParty({enabled:!!live,count:1+(live?.members?.length||0),members:live?.members,stance:!!live?.selfTank||d.raidTank===true});
     if(party.key)row.party=party.key;
-    Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(game._m7Q&&game.raid?"raid":loadout?.mode??""),build:localRunBuild(game)||buildSignature(hero),
+    Object.assign(row,{job:String(loadout?.jobId??hero.job??hero.jobId??""),mode:String(game._m7Q&&game.raid?"raid":loadout?.mode??""),build:localRunTeamBuild(game)||localRunBuild(game)||buildSignature(hero),
       auto:Boolean(game._m7Q),distance:["melee","ranged","auto"].includes(plan?.distance)?plan.distance:"auto",
       squad:party.count,
       ...(revives===undefined?{}:{revives}),...(deaths===undefined?{}:{deaths})});
@@ -1901,7 +1901,7 @@ export function kitSummary(members){
   return members.map(m=>squadRoles[m.role]+" "+(teamJobs.get(m.job)?.name||m.job)+"·"+kitModes[m.kit||"auto"]+(m.manualKit?"（指定）":"")).join("、");
 }
 export function planTeam(config,job,mode,options={}){
-  const {raid=false,blocked=false,rows=[],stage,difficulty,learning=true,safetyOnly=false}=options;
+  const {raid=false,blocked=false,rows=[],stage,difficulty,learning=true,safetyOnly=false,currentBuild}=options;
   const strategy=teamStrategy(config),count=blocked?1:teamCount(config);
   const cfg={...config,enabled:count>1,count,strategy,members:(config?.members||[]).map(m=>({...m}))};
   const originalTeam=scoreParty(config).key+"|"+currentTeamKitKey(config??{},mode);
@@ -1914,16 +1914,16 @@ export function planTeam(config,job,mode,options={}){
   if(count===1){cfg.stance=false;return done("單人出戰")}
   const locks=cfg.locks||[],preset=job.modes[mode].squad;
   const policy=strategy==="auto"?teamType(mode,raid):strategy;
-  const context=JSON.stringify([job.id,mode,stage,difficulty,raid,count,strategy,locks,cfg.autoJob,cfg.autoRole,cfg.autoTank,cfg.adapt]);
+  const context=JSON.stringify([job.id,mode,stage,difficulty,raid,count,strategy,locks,cfg.autoJob,cfg.autoRole,cfg.autoTank,cfg.adapt,...(currentBuild!==undefined?[currentBuild]:[])]);
   let signal="",intent=policy,reason="依流派及職業互補",priority=[];
   const same=stage&&context===cfg.context;
   if(!Array.isArray(rows))return done("紀錄無法讀取，保留原隊伍");
   const stageHistory=rows.filter(r=>r?.auto&&r.stage===stage&&r.mode===mode&&r.job===job.id&&r.squad===count&&
-    r.cardDifficulty===difficulty&&r.seconds>0&&typeof r.party==="string"&&r.party);
+    r.cardDifficulty===difficulty&&r.seconds>0&&typeof r.party==="string"&&r.party&&(currentBuild===undefined||!!currentBuild&&r.build===currentBuild));
   const history=stageHistory.filter(r=>r.teamMode===strategy);
   const current=scoreParty(cfg).key;
   const currentKit=currentTeamKitKey(cfg,mode);
-  const matchesCurrent=r=>r.party===current&&(!safetyOnly||teamKitKey(r.kitLog)===currentKit);
+  const matchesCurrent=r=>r.party===current&&((!safetyOnly&&currentBuild===undefined)||teamKitKey(r.kitLog)===currentKit);
   const recent=history.filter(r=>matchesCurrent(r)&&r.at>(cfg.reviewed||0));
   if(same&&(!learning||cfg.adapt===false||recent.length<5))
     return done(!learning||cfg.adapt===false?"連戰調整已關閉":"沿用隊伍，樣本 "+recent.length+"/5");
@@ -2044,12 +2044,12 @@ export function planTeam(config,job,mode,options={}){
   if(cfg.members.some((m,i)=>i<count-1&&m.kit==="safe"&&batch.filter(r=>r.kitLog?.[i]?.[0]===m.job&&r.kitLog[i][3]>0).length>=2))reason+="，個別倒地偏多改生存裝";
   return done(reason);
 }
-export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false,safetyOnly=false){
+export function prepareTrainingTeam(hero,stage,diff,raid,blocked=false,safetyOnly=false,machine){
   const key="squad."+hero.id,saved=readPref(key,null);
   if(!saved||blocked)return "";
   const {job,mode:preferredMode}=teamFlow(hero),localMvp=String(stage).startsWith("local-mvp:"),mode=localMvp?"boss":raid?"raid":preferredMode==="raid"?"clear":preferredMode;
   const difficulty=localMvp?"MVP ×"+diff.pace:diff.raid!=null?"副本等級 "+diff.raid:raid?"固定":diff.easy===1?"簡單":"普通";
-  const result=planTeam(saved,job,mode,{stage,difficulty,raid,rows:readPref("combat."+hero.id,[]),learning:trainingLearningEnabled(),safetyOnly});
+  const result=planTeam(saved,job,mode,{stage,difficulty,raid,rows:readPref("combat."+hero.id,[]),learning:trainingLearningEnabled(),safetyOnly,currentBuild:machine?teamBuildSignature(hero,machine.plan,machine.environment,machine.ruleset):null});
   if(JSON.stringify(saved)!==JSON.stringify(result.config)&&!writePref(key,result.config))return "隊伍未儲存，保留現有設定";
   if(raid)diff.raidTank=result.config.stance===true;
   return teamLabel(saved)===teamLabel(result.config)&&scoreParty(saved).key===scoreParty(result.config).key?result.summary:"原隊伍 "+teamLabel(saved)+" → "+result.summary;

@@ -30,7 +30,7 @@ function applySocketChanges(native,draft,stock,changes,reverse=false){
     if(!["card","gem"].includes(raw.kind))continue;
     const c=reverse?{...raw,prior:raw.next,next:raw.prior}:raw;
     const i=draft.inventory.find(x=>x.uid===c.uid),field=c.kind==="card"?"cards":"jewels",key=c.uid+"/"+field+"/"+c.index;
-    if(!i||seen.has(key)||!Number.isInteger(c.index)||c.index<0||c.index>=i[field]?.length||i[field][c.index]!==c.prior||i.safe||i.locked||i.cardLocked&&field==="cards"||i.jewelLocked&&field==="jewels"||i.socketLocked||i.owner&&i.owner!==draft.id||!Object.values(draft.equipped).includes(i.uid)||native.validateSocket?.(draft,i,c)!==true)return false;
+    if(!i||seen.has(key)||!Number.isInteger(c.index)||c.index<0||c.index>=i[field]?.length||i[field][c.index]!==c.prior||i.safe||i.locked||i.cardLocked&&field==="cards"||(i.jewelLocked||i.gemLocked)&&field==="jewels"||i.socketLocked||i.owner&&i.owner!==draft.id||!Object.values(draft.equipped).includes(i.uid)||native.validateSocket?.(draft,i,c)!==true)return false;
     seen.add(key);
     const loose=stock[field]??=(Object.create(null));
     if(c.next!=null&&!(loose[c.next]>0))return false;

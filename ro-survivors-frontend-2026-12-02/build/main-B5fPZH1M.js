@@ -96,6 +96,7 @@ import { progressStorage as outfitStorage, settlementEffectsKey } from "../save-
 import { settlementEffects, effectsStillCurrent } from "../settlement-effects.js";
 import { addGear, editGear, filterGear, writeBag } from "../bag-changes.js";
 import { planKafraGearMove } from "../custom-kafra-storage.js";
+import { manualInventoryProtection,prepareManualDisposition } from "../manual-inventory-transaction.js";
 import { stockPreview, prepareStockCleanup, planNewStock, sharedStorageCounts, fitLoadoutCapacity, canCarryForJob, referencedStockUids } from "../smart-warehouse.js";
 import { favorite as warehouseFavorite, matchesKeep as warehouseKeep, explicitLoadoutProtected } from "../play-tools.js";
 
@@ -8937,6 +8938,7 @@ function albumSources(id) {
   return [...sources];
 }
 function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandalonePvpBuild(a);
+  let canNeverDispose=manualProtection(Pt(),a);
   const gearSearch=Se("cp-gear-search");
   const normalizeGear=text=>text.normalize("NFKC").toLowerCase().replace(/\s+/g,"");
   let query="";
@@ -9000,7 +9002,8 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     if(vaultView==="vault")vaultButton(vaultBar,vaultJobOnly?"本職業裝備":"全部職業裝備",()=>{vaultJobOnly=!vaultJobOnly;bagSale.reset();_=viewedNewUid=F=null;J()},vaultJobOnly);
     if(!en())vaultButton(vaultBar,"智慧整理",()=>showSmartStock());
     vaultButton(vaultBar,"卡片・寶石・材料",()=>showStock("cards"));
-    const moveItems=(vaultView==="vault"?groups.vault.filter(item=>carryForHero(t,item,skills)):groups[vaultView]).filter(item=>!Ae[item.itemId]?.starter);if(vaultView!=="worn"&&!en())vaultButton(vaultBar,vaultView==="vault"?"批次提出裝備":"批次存入裝備",()=>showGearBatch(moveItems,vaultView==="vault")).disabled=!moveItems.length;
+    const foreignBag=new Set(Object.entries(stash.kafraBag?.byHero??{}).filter(([id])=>id!==t.id).flatMap(([,uids])=>Array.isArray(uids)?uids:[]));
+    const moveItems=(vaultView==="vault"?groups.vault.filter(item=>carryForHero(t,item,skills)&&!foreignBag.has(item.uid)):groups[vaultView]).filter(item=>!Ae[item.itemId]?.starter);if(vaultView!=="worn"&&!en())vaultButton(vaultBar,vaultView==="vault"?"批次提出裝備":"批次存入裝備",()=>showGearBatch(moveItems,vaultView==="vault")).disabled=!moveItems.length;
 
     if(e.warehouse)vaultButton(vaultBar,"預設組合",()=>{K3();talkToPresetKafra(a)});
     if(pin&&!h(pin))pin=null;
@@ -9135,7 +9138,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     const actions=document.createElement("div");
     actions.style.cssText="display:flex;flex-wrap:wrap;gap:5px;margin:5px 0";
     panel.querySelector(".inv-detail-heading").after(actions);
-    if(!worn&&!en()&&(vaultView==="bag"||carryForHero(t,item)))vaultButton(actions,vaultView==="bag"?"存入倉庫":"提出至背包",()=>moveStock("gear",item.uid,vaultView==="bag"?-1:1),true);
+    if(!worn&&!en()&&!Ae[item.itemId]?.starter&&(vaultView==="bag"||carryForHero(t,item)&&!Object.entries(Pt().kafraBag?.byHero??{}).some(([id,uids])=>id!==t.id&&Array.isArray(uids)&&uids.includes(item.uid))))vaultButton(actions,vaultView==="bag"?"存入倉庫":"提出至背包",()=>moveStock("gear",item.uid,vaultView==="bag"?-1:1),true);
     vaultButton(actions,pin===item.uid?"取消 A":"設為 A",()=>{pin=pin===item.uid?null:item.uid;J()});
     function compare(left,heading){
       const body=kafraDialog("裝備比較");
@@ -9286,8 +9289,8 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   bagRules = gearSkillOptions(t),
   checkStatMismatch = createStatSkillMatcher(LOADOUT_JOBS, bagRules.catalogue, nativeStockSkillLegal),
   bagSale = createBagSale({
-    protect:protectedGear,
-    forceProtect:item=>!!item.jewels?.some(key=>key && (en() || !na(key))),
+    protect:item=>canNeverDispose(item)||protectedGear(item),
+    forceProtect:item=>canNeverDispose(item)||!!item.jewels?.some(key=>key && (en() || !na(key))),
     canEquip:item=>!!(Ae[item.itemId] && Ao(t, Ae[item.itemId])),
     isMismatch:item=>!!checkStatMismatch(item),
     describe: item => gl(item, "", t),
@@ -9324,7 +9327,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     }
     return u(slot).name;
   },
-  J=rt("inv",()=>{const stash=Pt();Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),inScope=renderVault(stash),P=inScope.filter(xe=>(!prefs.loved||favorite(xe.uid))&&Lo(t,xe)&&Ae[xe.itemId]&&passes(xe,prefs.multi)),jobItems=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,
+  J=rt("inv",()=>{const stash=Pt();canNeverDispose=manualProtection(stash,a);Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),inScope=renderVault(stash),P=inScope.filter(xe=>(!prefs.loved||favorite(xe.uid))&&Lo(t,xe)&&Ae[xe.itemId]&&passes(xe,prefs.multi)),jobItems=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,
   skillIds=onlyMySkills ? inventorySkillsFor(t) : null,
   skillMatched=skillIds ? jobItems.filter(item=>item.affixes?.some(affix=>affix?.stat==="skill" && skillIds.has(affix.skill))) : jobItems,
   mismatchCount=skillMatched.reduce((n,item)=>n+(checkStatMismatch(item)?1:0),0),
@@ -9446,13 +9449,12 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       }catch(err){alert(err.message);return false}
     },
     receipt:!en()&&lastGearSale?.heroId===a&&lastGearSale.key===xa(Ir)&&lastGearSale.stamp===ds.getItem(xa(Ir))?lastGearSale:null,
-    buyBack:receipt=>{
-      const stash=Pt(),ids=new Set(stash.inventory.map(i=>i.uid));
+    buyBack:async receipt=>{
+      const key=saveKey(Ir),heroKey=saveKey(Cw),expected={stash:outfitStorage.getItem(key),heroes:outfitStorage.getItem(heroKey)},stash=Pt(),ids=new Set(stash.inventory.map(i=>i.uid));
       if(en()||bagSale.active()||receipt!==lastGearSale||receipt.key!==xa(Ir)||receipt.stamp!==ds.getItem(xa(Ir))||stash.kafra<receipt.cost||receipt.items.some(i=>ids.has(i.uid))){
         alert("請先退出出售模式，確認點數及背包未變動。");return false;
       }
-      Yo({...stash,inventory:[...stash.inventory,...receipt.items],kafra:stash.kafra-receipt.cost});
-      if(Pt().kafra!==stash.kafra-receipt.cost){alert("買回未寫入，請檢查本機空間。");return false}
+      try{await commitManualInventory({...stash,inventory:[...stash.inventory,...receipt.items],kafra:stash.kafra-receipt.cost},expected)}catch(error){alert("買回未寫入，請檢查本機空間。"+error.message);return false}
       lastGearSale=null;t=st(a);Ja();return true;
     },
     save:(gear,fitted)=>{
@@ -9572,7 +9574,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     </button>`;
   }).join("");
   const canSocket=isStandaloneGame()&&!P.owner&&!P.unid&&ub(P.tier,P.quality)>0;
-  const canDispose=!Z&&!ae&&!P.safe;
+  const canDispose=!Z&&!ae&&!P.safe&&!canNeverDispose(P);
   const canForceSell=!Z&&!ae&&bagSale.canForceSellOne(P);
   const statMismatch=checkStatMismatch(P), statReview=statSkillReview(P,nativeStockSkillLegal);
   const preventDiscard=favorite(P.uid)||matchesKeep(P);
@@ -9630,7 +9632,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     }else saleButton.onclick=()=>bagSale.sellOne(P);
   }
   const forceSaleButton=I.querySelector("#cp-force-sell");
-  if(forceSaleButton)forceSaleButton.onclick=()=>bagSale.forceSellOne(P);const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};
+  if(forceSaleButton)forceSaleButton.onclick=()=>bagSale.forceSellOne(P);const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>{const before=JSON.stringify(P);ga(d("Tirar objeto"),en()?d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}):`確定丟棄 <b>${ot(l(P))}</b>？鑲嵌卡片及寶石將完整退回。`,d("Tirar"),async()=>{if(en()){J5(t,P.uid),F4(P.uid),_=null,n(),Ja();return}try{await sellStashItems(new Set([P.uid]),new Map(),a,false,{discard:true,expected:before});F4(P.uid);_=null;t=st(a);Ja()}catch(error){equipmentSaveError(true)}})})};
   let renderAlbum;
   const ht = rt("cards", async () => {
     if (renderAlbum) return renderAlbum();
@@ -10085,39 +10087,33 @@ document.querySelectorAll("#chronicle .tab-btn").forEach(f=>f.onclick=()=>u(f.da
   return protectedByRules(item) || !!item.jewels?.some(key=>key && (en() || !na(key)));
 }
 let lastGearSale=null;
-function sellStashItems(o,i,heroId,force=false){
-  const stash=Pt(),worn=Zm(),cards={...stash.cards},jewels={...stash.jewels};
-  let gain=0;
-  const inventory=stash.inventory.filter(item=>{
-    const blocked=force?!!item.jewels?.some(key=>key&&(en()||!na(key))):protectedGear(item);
-    if(!o.has(item.uid)||worn.has(item.uid)||blocked)return true;
-    for(const key of item.jewels??[]){
-      if(!key)continue;
-      const count=jewels[key]??0;
-      if(!Number.isSafeInteger(count)||count<0||count>=Number.MAX_SAFE_INTEGER)throw new Error("寶石數量異常，未出售。");
-      jewels[key]=count+1;
-    }
-    gain+=Kd(item);
-    for(const card of item.cards)if(card)cards[card]=(cards[card]??0)+1;
-    return false;
-  });
-  for(const [id,qty] of i){
-    const count=Math.min(qty,cards[id]??0);
-    gain+=Vd(id)*count;
-    cards[id]-=count;
-    if(cards[id]<=0)delete cards[id];
-  }
-  Yo({...stash,inventory,cards,jewels,kafra:stash.kafra+gain});
+function manualProtection(stash,heroId,rollback=currentRollbackReservations()){
+  return manualInventoryProtection(stash,heroId,{worn:Zm(),rollback,explicit:item=>explicitLoadoutProtected(item)||!Ae[item.itemId]||Du(item.itemId)});
+}
+async function commitManualInventory(stash,expected){
+  const key=saveKey(Ir),heroKey=saveKey(Cw),rev=Qr();
+  const valid=()=>!en()&&!cloudPlayBlocked&&canContinueCloudPlay()&&Qr()===rev&&saveKey(Ir)===key&&saveKey(Cw)===heroKey&&
+    outfitStorage.getItem(key)===expected.stash&&outfitStorage.getItem(heroKey)===expected.heroes&&!outfitStorage.hasSettlementEffects;
+  if(!valid()||!outfitStorage.commitLoadout)throw Error("存檔已變動，未變更裝備。");
+  trimKafraBag(stash);
+  if(await outfitStorage.commitLoadout(new Map([[key,encodeLocal(Ir,JSON.stringify(stash))]]),valid,[key,heroKey])!==true)throw Error("儲存失敗，未變更裝備。");
+  try{afterStashSave(stash);notifyCloudCheckpoint()}catch(error){console.warn("Inventory saved locally",error)}
+}
+async function sellStashItems(o,i,heroId,force=false,{discard=false,expected=null,receipt=true}={}){
+  const key=saveKey(Ir),heroKey=saveKey(Cw),snapshot={stash:outfitStorage.getItem(key),heroes:outfitStorage.getItem(heroKey)},source=Pt();
+  const rollback=currentRollbackReservations(),hard=manualProtection(source,heroId,rollback);
+  if(discard&&(o.size!==1||!source.inventory.some(item=>o.has(item.uid)&&JSON.stringify(item)===expected)))throw Error("裝備已變動，未丟棄。");
+  const blocked=item=>hard(item)||(discard?item.safe||warehouseFavorite(item.uid)||warehouseKeep(item):!force&&protectedGear(item));
+  const {stash,gain,sold}=prepareManualDisposition(source,o,i,{blocked,price:Kd,cardPrice:Vd,validItem:item=>!!Ae[item.itemId],validCard:id=>!!Zt[id],validJewel:gem=>!!na(gem),rollback,discard});
+  await commitManualInventory(stash,snapshot);
   lastGearSale=null;
-  if(heroId&&gain>0&&!i.size){
-    const ids=new Set(inventory.map(item=>item.uid));
-    const items=stash.inventory.filter(item=>!ids.has(item.uid)).map(item=>({...item,cards:item.cards.map(()=>null),jewels:[]}));
-    if(items.length&&Pt().kafra===stash.kafra+gain)lastGearSale={heroId,cost:gain,items,stamp:ds.getItem(xa(Ir)),key:xa(Ir)};
-  }
+  if(receipt&&heroId&&gain>0&&!i.size&&sold.length&&!discard)lastGearSale={heroId,cost:gain,items:sold,stamp:ds.getItem(xa(Ir)),key:xa(Ir)};
   return gain;
 }
+
 function KU(onClose,e){
   const grid = Xt("shop-items");
+  let shopHard=manualProtection(Pt(),e);const shopProtected=item=>shopHard(item)||protectedGear(item);
   const pages = createItemPages(grid, S);
   const shopSkills = createInventorySkills({
     ...gearSkillOptions(e && st(e)), root: Xt("shop-skills"), allowExclude: true,
@@ -10134,7 +10130,7 @@ function KU(onClose,e){
   const l = () => o.size + [...i.values()].reduce((total, count) => total + count, 0);
   let outsideSelection = 0;
   const c = () => {
-    const v=Pt(),x=Zm();
+    const v=Pt(),x=Zm();shopHard=manualProtection(v,e);
     Xt("shop-kafra").innerHTML=Xc(v.kafra,fs);
     const available = v.inventory.filter(item => Ae[item.itemId] && (!e || !item.owner || item.owner === e));
     const stock = shopSkills.refresh(available, t === "cards");
@@ -10176,7 +10172,7 @@ function KU(onClose,e){
       };
     }
     const gear = tierGear.filter(item => matchesSlot(category, item));
-    const sellable = gear.filter(item => !x.has(item.uid) && !protectedGear(item));
+    const sellable = gear.filter(item => !x.has(item.uid) && !shopProtected(item));
     const rows = showCards(t) ? gear.concat(tierCards) : gear;
     const onPage = new Map();
     const refreshSelection = () => {
@@ -10239,7 +10235,7 @@ function KU(onClose,e){
       outsideSelection = selectedTotal - selectedHere - visibleCards;
       Xt("shop-info").innerHTML=n||`<span class="muted">${d("Haz clic en lo que quieras vender para marcarlo. En las cartas, cada clic marca una copia más. Lo que lleva puesto algún personaje o está protegido no se puede vender.")}</span>`;const G=selectedTotal;Xt("shop-total").innerHTML=G?`${d(G===1?"{n} seleccionado":"{n} seleccionados",{n:G})} · <b>${fs(r(v))}</b> ${d("Puntos Kafra")}`:"",Xt("shop-sell-btn").disabled=G===0;
     };
-    tn(grid,"[data-uid], [data-card]",A=>{if(A.dataset.card){const V=Number(A.dataset.card);return rd(V,`<div class="tip-price">${d("{n} Puntos Kafra cada una",{n:fs(Vd(V))})}</div>`)}const _=onPage.get(A.dataset.uid);if(!_)return"";const F=x.get(_.uid);return gl(_,F?`<div class="worn-note">${d("lo lleva {who}. Quítaselo para poder venderlo.",{who:Fn(F)})}</div>`:protectedGear(_)?`<div class="safe-note">${d("Protegido. Quítale la protección en el inventario para venderlo.")}</div>`:`<div class="tip-price">${fs(Kd(_))} ${d("Puntos Kafra")}</div>`)});
+    tn(grid,"[data-uid], [data-card]",A=>{if(A.dataset.card){const V=Number(A.dataset.card);return rd(V,`<div class="tip-price">${d("{n} Puntos Kafra cada una",{n:fs(Vd(V))})}</div>`)}const _=onPage.get(A.dataset.uid);if(!_)return"";const F=x.get(_.uid);return gl(_,F?`<div class="worn-note">${d("lo lleva {who}. Quítaselo para poder venderlo.",{who:Fn(F)})}</div>`:shopProtected(_)?`<div class="safe-note">${d("Protegido. Quítale la protección en el inventario para venderlo.")}</div>`:`<div class="tip-price">${fs(Kd(_))} ${d("Puntos Kafra")}</div>`)});
     pages.show(rows, [t, shopSkills.scope, ...s].join("/"), items => {
       onPage.clear();
       grid.innerHTML = items.length ? items.map(item => {
@@ -10253,10 +10249,10 @@ function KU(onClose,e){
         if (item.quality) classes.push(`q${item.quality}`);
         if (o.has(item.uid)) classes.push("picked");
         if (x.has(item.uid)) classes.push("worn");
-        else if (protectedGear(item)) classes.push("safe");
-        return `<div class="${classes.join(" ")}" data-uid="${Fn(item.uid)}"><img src="${Ee(item.itemId)}">${protectedGear(item) ? AA : ""}<span class="price">${fs(Kd(item))}</span></div>`;
+        else if (shopProtected(item)) classes.push("safe");
+        return `<div class="${classes.join(" ")}" data-uid="${Fn(item.uid)}"><img src="${Ee(item.itemId)}">${shopProtected(item) ? AA : ""}<span class="price">${fs(Kd(item))}</span></div>`;
       }).join("") : `<div class="empty-note">${d("No tienes nada de este tipo para vender.")}</div>`;
-      grid.querySelectorAll("[data-uid]").forEach(A=>{A.onclick=()=>{const _=A.dataset.uid,F=onPage.get(_),V=x.get(_);if(V)n=`<b>${Fn(ea(F))}</b>: ${d("lo lleva {who}. Quítaselo para poder venderlo.",{who:Fn(V)})}`;else if(protectedGear(F))o.delete(_),n=`<b>${Fn(ea(F))}</b>: ${d("Protegido. Quítale la protección en el inventario para venderlo.")}`;else{o.has(_)?o.delete(_):o.add(_);const J=F.quality??0;n=`<b style="color:${J?ia(J):"inherit"}">${Fn(ea(F))}</b> · ${Ue[J].name} · ${fs(Kd(F))} ${d("Puntos Kafra")}${F.cards.some(Boolean)?`<br><span class="muted">${d("Las cartas encajadas vuelven a tu álbum al venderla.")}</span>`:""}`}refreshSelection()}});
+      grid.querySelectorAll("[data-uid]").forEach(A=>{A.onclick=()=>{const _=A.dataset.uid,F=onPage.get(_),V=x.get(_);if(V)n=`<b>${Fn(ea(F))}</b>: ${d("lo lleva {who}. Quítaselo para poder venderlo.",{who:Fn(V)})}`;else if(shopProtected(F))o.delete(_),n=`<b>${Fn(ea(F))}</b>: ${d("Protegido. Quítale la protección en el inventario para venderlo.")}`;else{o.has(_)?o.delete(_):o.add(_);const J=F.quality??0;n=`<b style="color:${J?ia(J):"inherit"}">${Fn(ea(F))}</b> · ${Ue[J].name} · ${fs(Kd(F))} ${d("Puntos Kafra")}${F.cards.some(Boolean)?`<br><span class="muted">${d("Las cartas encajadas vuelven a tu álbum al venderla.")}</span>`:""}`}refreshSelection()}});
       grid.querySelectorAll("[data-card]").forEach(A=>{A.onclick=()=>{const _=Number(A.dataset.card),F=v.cards[_]??0,V=((i.get(_)??0)+1)%(F+1);V?i.set(_,V):i.delete(_),n=`<b>${Fn(jt(_))}</b> · ${d("{n} Puntos Kafra cada una",{n:fs(Vd(_))})} · ${d("vendes {k} de {have}",{k:V,have:F})}`,refreshSelection()}});
     });
     refreshSelection();
@@ -10285,7 +10281,7 @@ function KU(onClose,e){
       c();
       return;
     }
-    if(en()){CB([...o],[...i]).then(E=>h(v,E)).catch(E=>{n=Fn(E.message),c()});return}h(v,sellStashItems(o,i))};let f="";const g=()=>{const v=Pt();Xt("shop-kafra").innerHTML=Xc(v.kafra,fs);const x=UU.map(k=>{const M=hb[k],E=v.materials[k]??0,$=C=>`<button class="ro-btn small" data-ore="${k}" data-n="${C}"${v.kafra>=M*C?"":" disabled"}>×${C} · ${fs(M*C)}</button>`;return`<div class="ore-row"><img src="${Ee(k)}"><div class="cand-info"><b>${Fn(kt(k))}</b><small>${d(mb[k])}</small></div><span class="qty-tag">${d("tienes {n}",{n:fs(E)})}</span><div class="ore-buy">${$(1)}${$(10)}</div></div>`}).join("");Xt("shop-buy").innerHTML=`<div class="ore-list">${x}</div><div class="info-panel">${f||`<span class="muted">${d("Minerales para refinar el equipo. Para refinar, habla con el herrero Hollgrehenn en la plaza.")}</span>`}</div>`,Xt("shop-buy").querySelectorAll("[data-ore]").forEach(k=>{k.onclick=()=>{const M=Number(k.dataset.ore),E=Number(k.dataset.n),$=Pt(),C=hb[M]*E;if($.kafra<C)return;const L=()=>{H.ui("ef_coin",.5),f=d("Has comprado {n} {what} por {price}.",{n:E,what:`<b>${Fn(kt(M))}</b>`,price:`<b>${fs(C)} ${d("Puntos Kafra")}</b>`}),g()};if(en()){k.disabled=!0,TB(M,E).then(L).catch(T=>{f=Fn(T.message),g()});return}$.kafra-=C,$.materials[M]=($.materials[M]??0)+E,Yo($),L()}})},y=v=>{shopSkills.close();v==="buy"?g():c(),document.querySelectorAll("#shop .tab-btn").forEach(x=>x.classList.toggle("active",x.dataset.shop===v)),Xt("shop-sell").classList.toggle("hidden",v!=="sell"),Xt("shop-buy").classList.toggle("hidden",v!=="buy"),Xt("shop-sell-btn").classList.toggle("hidden",v!=="sell"),Xt("shop-total").classList.toggle("hidden",v!=="sell")};document.querySelectorAll("#shop .tab-btn").forEach(v=>v.onclick=()=>y(v.dataset.shop));const p=()=>{shopSkills.close();window.removeEventListener("keydown",b),ll(),ve("shop"),onClose()},b=v=>{v.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&p()};window.addEventListener("keydown",b),Xt("shop-close").onclick=p,Xt("shop-sell-btn").onclick=u,y("sell"),gt("shop")}const Rl=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Wd=a=>a.toLocaleString(d("es-ES")),YA="Armero";const collectionAdapters = {
+    if(en()){CB([...o],[...i]).then(E=>h(v,E)).catch(E=>{n=Fn(E.message),c()});return}sellStashItems(new Set(o),new Map(i),e,false,{receipt:false}).then(E=>h(v,E)).catch(E=>{n=Fn(E.message),c()})};let f="";const g=()=>{const v=Pt();Xt("shop-kafra").innerHTML=Xc(v.kafra,fs);const x=UU.map(k=>{const M=hb[k],E=v.materials[k]??0,$=C=>`<button class="ro-btn small" data-ore="${k}" data-n="${C}"${v.kafra>=M*C?"":" disabled"}>×${C} · ${fs(M*C)}</button>`;return`<div class="ore-row"><img src="${Ee(k)}"><div class="cand-info"><b>${Fn(kt(k))}</b><small>${d(mb[k])}</small></div><span class="qty-tag">${d("tienes {n}",{n:fs(E)})}</span><div class="ore-buy">${$(1)}${$(10)}</div></div>`}).join("");Xt("shop-buy").innerHTML=`<div class="ore-list">${x}</div><div class="info-panel">${f||`<span class="muted">${d("Minerales para refinar el equipo. Para refinar, habla con el herrero Hollgrehenn en la plaza.")}</span>`}</div>`,Xt("shop-buy").querySelectorAll("[data-ore]").forEach(k=>{k.onclick=()=>{const M=Number(k.dataset.ore),E=Number(k.dataset.n),$=Pt(),C=hb[M]*E;if($.kafra<C)return;const L=()=>{H.ui("ef_coin",.5),f=d("Has comprado {n} {what} por {price}.",{n:E,what:`<b>${Fn(kt(M))}</b>`,price:`<b>${fs(C)} ${d("Puntos Kafra")}</b>`}),g()};if(en()){k.disabled=!0,TB(M,E).then(L).catch(T=>{f=Fn(T.message),g()});return}$.kafra-=C,$.materials[M]=($.materials[M]??0)+E,Yo($),L()}})},y=v=>{shopSkills.close();v==="buy"?g():c(),document.querySelectorAll("#shop .tab-btn").forEach(x=>x.classList.toggle("active",x.dataset.shop===v)),Xt("shop-sell").classList.toggle("hidden",v!=="sell"),Xt("shop-buy").classList.toggle("hidden",v!=="buy"),Xt("shop-sell-btn").classList.toggle("hidden",v!=="sell"),Xt("shop-total").classList.toggle("hidden",v!=="sell")};document.querySelectorAll("#shop .tab-btn").forEach(v=>v.onclick=()=>y(v.dataset.shop));const p=()=>{shopSkills.close();window.removeEventListener("keydown",b),ll(),ve("shop"),onClose()},b=v=>{v.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&p()};window.addEventListener("keydown",b),Xt("shop-close").onclick=p,Xt("shop-sell-btn").onclick=u,y("sell"),gt("shop")}const Rl=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Wd=a=>a.toLocaleString(d("es-ES")),YA="Armero";const collectionAdapters = {
   canExchangeCards: () => $wQ0Z(),
   isStandalone: isStandaloneGame,
   getCharacter: st,
@@ -15018,6 +15014,18 @@ function enableNpcLabel(plaza, npc) {
   label.addEventListener("click", choose);
   label.addEventListener("keydown", choose);
 }
+// The private custom plaza's additional NPC labels use the existing town
+// target mechanism, but keep their original positions, sprites and names.
+function enableCustomPlazaNpcLabel(plaza,id,approachDistance=null){
+  if(!isStandaloneGame()||plaza?.map?.name!==Hf)return;
+  const npc=plaza.npcs.find(n=>n.id===id);
+  if(!npc)return;
+  if(approachDistance!==null)npc.approachDistance=approachDistance;
+  if(npc.label.dataset.townService===id)return;
+  enableNpcLabel(plaza,npc);
+  npc.label.style.pointerEvents="auto";
+  npc.label.style.cursor="pointer";
+}
 function mountTownExtensions(map, characterId) {
   // The visible plaza is ready. Menu media must never hold the loading screen.
   void re.entryMedia?.warmMenu().catch(error => console.warn("[menu media]", error));
@@ -15986,7 +15994,12 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
   const spacing=Math.round(Math.hypot(festival[0]-oldSpot[0],festival[1]-oldSpot[1]));
   const dungeon=[festival[0],festival[1]-spacing];
   let eventNpc, $uP11Q=false;
-  function $uP10Q(){if(ce!==lobby)return;const i=custom&&$uP0Q,e=lobby.npcs.find(n=>n.id==="\u006c\u0065\u0069\u006a\u0069");if(!i&&e&&(lobby.near===e&&(lobby.near=null,lobby.prompt.classList.add("hidden"),lobby.prompt.textContent=""),lobby.talkTo===e&&(lobby.talkTo=null,lobby.movePath=null),lobby.npcs.splice(lobby.npcs.indexOf(e),1),lobby.labelSize.delete(e.label),e.label.remove(),e.view.destroy({children:!0})),eventNpc){const[n,l]=lobby.spot(...i?dungeon:oldSpot);eventNpc.x=eventNpc.avatar.x=eventNpc.view.x=n,eventNpc.y=eventNpc.avatar.y=eventNpc.view.y=l}!i||e||$uP11Q||($uP11Q=!0,Ta("knight",{gender:"m",hair:1,hairColor:0,cloth:1},{}).then(n=>{ce===lobby&&$uP0Q&&lobby.addAvatarNpc("\u006c\u0065\u0069\u006a\u0069",_e("knight"),n,"\u96F7\u57FA","\u8207\u96F7\u57FA\u4EA4\u8AC7",...oldSpot,0,()=>{ce===lobby&&$uP0Q&&$uP8Q(a)})}).catch(n=>console.warn("NPC appearance failed",n)).finally(()=>{$uP11Q=!1}))}
+  function $uP10Q(){if(ce!==lobby)return;const i=custom&&$uP0Q,e=lobby.npcs.find(n=>n.id==="\u006c\u0065\u0069\u006a\u0069");if(!i&&e&&(lobby.near===e&&(lobby.near=null,lobby.prompt.classList.add("hidden"),lobby.prompt.textContent=""),lobby.talkTo===e&&(lobby.talkTo=null,lobby.movePath=null),lobby.npcs.splice(lobby.npcs.indexOf(e),1),lobby.labelSize.delete(e.label),e.label.remove(),e.view.destroy({children:!0})),eventNpc){const[n,l]=lobby.spot(...i?dungeon:oldSpot);eventNpc.x=eventNpc.avatar.x=eventNpc.view.x=n,eventNpc.y=eventNpc.avatar.y=eventNpc.view.y=l}!i||e||$uP11Q||($uP11Q=!0,Ta("knight",{gender:"m",hair:1,hairColor:0,cloth:1},{}).then(n=>{if(ce===lobby&&$uP0Q){lobby.addAvatarNpc("\u006c\u0065\u0069\u006a\u0069",_e("knight"),n,"\u96F7\u57FA","\u8207\u96F7\u57FA\u4EA4\u8AC7",...oldSpot,0,()=>{ce===lobby&&$uP0Q&&$uP8Q(a)});
+      // A 102-unit approach from the north can land inside the fountain
+      // collision mask and snap beyond the interaction radius. The existing
+      // native shorter approach parameter keeps this NPC safely reachable.
+      enableCustomPlazaNpcLabel(lobby,"leiji",64);
+    }}).catch(n=>console.warn("NPC appearance failed",n)).finally(()=>{$uP11Q=!1}))}
 lobby.$uP10Q=$uP10Q;
   Ta(eV,aV,sV).then(parts=>{
     if(ce!==lobby)return;
@@ -15996,6 +16009,8 @@ lobby.$uP10Q=$uP10Q;
   $uP10Q();
 }if(isStandaloneGame()){
   const lobby=ce;
+  enableCustomPlazaNpcLabel(lobby,"presets");
+  enableCustomPlazaNpcLabel(lobby,"postman");
   let ownerNpcsMounted=false;
   const mountOwnerNpcs=()=>{
     if(ce!==lobby||ownerNpcsMounted||!$wQ0Z())return;
@@ -16023,7 +16038,7 @@ lobby.$uP10Q=$uP10Q;
       shortcut.onclick=showDesk;place.append(shortcut);
       lobby.cleanup.push(()=>shortcut.remove());
     }
-    const styleNpcLabel=(id,color)=>{const n=lobby.npcs.find(x=>x.id===id);if(n?.label){const s=n.label.style;s.setProperty("color",color,"important");s.setProperty("background","rgba(15,23,42,0.92)","important");s.setProperty("border",`2px solid ${color}`,"important");s.setProperty("box-shadow","0 2px 8px rgba(0,0,0,0.65)","important");s.setProperty("font-size","16px","important");s.setProperty("font-weight","900","important");s.setProperty("padding","3px 12px","important");s.setProperty("letter-spacing","1px","important");s.setProperty("text-shadow","0 1px 2px #000","important")}};
+    const styleNpcLabel=(id,color)=>{enableCustomPlazaNpcLabel(lobby,id);const n=lobby.npcs.find(x=>x.id===id);if(n?.label){const s=n.label.style;s.setProperty("color",color,"important");s.setProperty("background","rgba(15,23,42,0.92)","important");s.setProperty("border",`2px solid ${color}`,"important");s.setProperty("box-shadow","0 2px 8px rgba(0,0,0,0.65)","important");s.setProperty("font-size","16px","important");s.setProperty("font-weight","900","important");s.setProperty("padding","3px 12px","important");s.setProperty("letter-spacing","1px","important");s.setProperty("text-shadow","0 1px 2px #000","important")}};
     re.loadSheets(["npc_counselor","npc_lab_director","npc_bishop","npc_butler","npc_blacksmith","npc_royalguard"]).catch(()=>{}).then(()=>{
       if(ce!==lobby||!$wQ0Z())return;
       lobby.addNpc("local-mvp","npc_royalguard","MVP","挑戰個人副本王",-360,584,5,()=>{if(ce===lobby&&!W&&!cloudPlayBlocked)openLocalMvp(a,lobby)});
@@ -16039,6 +16054,7 @@ lobby.$uP10Q=$uP10Q;
       });
       styleNpcLabel("skill-guide","#f0abfc");
       lobby.addNpc("adventure-center",re.sheetInfo("npc_counselor")?"npc_counselor":"npc_minister","冒險者管理中心","開啟冒險者管理中心",-240,584,5,showDesk);
+      enableCustomPlazaNpcLabel(lobby,"adventure-center");
       lobby.addNpc("artifact-exchange",re.sheetInfo("npc_blacksmith")?"npc_blacksmith":"npc_counselor","神器","公會神器兌換與戰功寶箱",120,584,5,()=>{
         if(ce!==lobby||!$wQ0Z()||document.querySelector("dialog[open]"))return;
         openArtifactExchangeDialog({
@@ -16525,7 +16541,7 @@ function trainingDraftSafe(original,draft,account){
   const exactTransfers=exactSocketTransferUIDs(original,draft,id=>Ae[id]?!!au(Ae[id]):undefined);
   for(const old of before){const next=map.get(old.uid);if(!next)return false;const {cards:oc,jewels:oj,...a}=old,{cards:nc,jewels:nj,...b}=next;if(!equal(a,b))return false;
     if((old.safe||warehouseKeep(old))&&!equal(old,next)&&!exactTransfers.has(old.uid))return false;
-    if(old.locked||old.cardLocked||old.jewelLocked||old.socketLocked||old.owner&&old.owner!==original.id||reserved.has(old.uid)){
+    if(old.locked||old.cardLocked||old.jewelLocked||old.gemLocked||old.socketLocked||old.owner&&old.owner!==original.id||reserved.has(old.uid)){
       if(!equal(old,next)||Object.entries(original.equipped||{}).some(([slot,uid])=>uid===old.uid&&draft.equipped?.[slot]!==uid)||Object.entries(draft.equipped||{}).some(([slot,uid])=>uid===old.uid&&original.equipped?.[slot]!==uid))return false;
     }
   }
@@ -16562,7 +16578,7 @@ function startTrainingSession(session,between=false,options={}){if(!trainingAuth
 
 function trainingNativeMode(hero,session){let rec;try{rec=JSON.parse(ds.getItem("leiji.loadout.v1."+hero.id)||"null")}catch{}rec??=readPref("flow."+hero.id,null);return trainingMvpKey(session.plan.stage)?"boss":isRaidStage(session.plan.stage)?"raid":rec?.mode==="boss"?"boss":"clear"}
 function trainingNativeGearProtected(state,item,kind){
-  if(!item||state.rollback?.gear?.includes(item.uid)||item.locked||item.cardLocked||item.jewelLocked||item.socketLocked||item.safe||item.owner&&item.owner!==state.hero.id||item.unid)return true;
+  if(!item||state.rollback?.gear?.includes(item.uid)||item.locked||item.cardLocked||item.jewelLocked||item.gemLocked||item.socketLocked||item.safe||item.owner&&item.owner!==state.hero.id||item.unid)return true;
   const foreign=Object.entries(state.account.kafraBag?.byHero??{}).some(([id,uids])=>id!==state.hero.id&&uids?.includes(item.uid));
   if(foreign||(state.characters??[]).some(h=>h.id!==state.hero.id&&Object.values(h.equipped??{}).includes(item.uid)))return true;
   return ["warehouse","warehouseSell"].includes(kind)&&(warehouseFavorite(item.uid)||warehouseKeep(item)||explicitLoadoutProtected(item)||Ae[item.itemId]?.starter||Du(item.itemId));
@@ -16601,12 +16617,13 @@ async function runNativeLeijiPreparation(session,task,active){
     const pool=gearRules.pool(row.id,candidate.job,4);
     return request.skills.includes(row.affix)&&pool.includes(row.affix)&&(pool.includes(request.focus)?row.affix===request.focus:request.focus.startsWith("advanced_")&&!row.affix.startsWith("advanced_"));
   };
-  const adapter={valid,slotLegal,protected:protectedItem,canReuseWorn:(s,i)=>!trainingNativeGearProtected(s,i,"equip"),storageCount:s=>sharedStorageCounts(s.account,new Set((s.characters??[]).flatMap(h=>Object.values(h.equipped??{})))).total,refinable:id=>!!au(Ae[id]),
+  const gs=new WeakMap(),gearScore=i=>{if(!gs.has(i))gs.set(i,Number(Xo(i,candidate.job,candidate))||0);return gs.get(i)};
+  const adapter={valid,slotLegal,compareGear:(a,b)=>compareFlowMainStats(a,b,spec)||compareFlowSecondaryStats(a,b,spec)||(b.refine??0)-(a.refine??0)||gearScore(b)-gearScore(a),protected:protectedItem,canReuseWorn:(s,i)=>!trainingNativeGearProtected(s,i,"equip"),storageCount:s=>sharedStorageCounts(s.account,new Set((s.characters??[]).flatMap(h=>Object.values(h.equipped??{})))).total,refinable:id=>!!au(Ae[id]),
     itemLegal:(s,i,row)=>Lo(candidate,i)&&slotLegal(s,row)&&(i.affixes??[]).every(x=>x.stat!=="skill"||x.skill===row.affix),
     issue:(s,row)=>{if(!valid()||!slotLegal(s,row))return null;const item=makeOwnerItem(candidate,row.id);if(!item)return null;return Object.assign(item,{tier:4,quality:5,ilvl:72,refine:0,isNew:true,affixes:[...stats.map(stat=>({stat,value:4})),{stat:"cd",value:.04},{stat:"spd",value:.04},{stat:"skill",skill:row.affix,value:.2}]})},
     refine:(draft,item,next)=>{const type=au(Ae[item.itemId]),mat=type?pb(type,next):null;if(!mat||next>10||ic(next)!==100||!(draft.account.materials?.[mat]>=1))return false;if(--draft.account.materials[mat]===0)delete draft.account.materials[mat];return D_(item)&&item.refine===next;},
     cardLegal:(id,c)=>!!Zt[c]&&c!==94147&&c!==94148&&Zt[c].compound===LE(Ae[id]?.slot),
-    cardUnique:c=>c===4128||Zt[c]?.uniquePerCharacter===true,
+    cardUnique:c=>Zt[c]?.uniquePerCharacter===true,
     cardSet:(draft,item,index,id)=>{const c=draft.account.cards,old=item.cards[index];if(old)c[old]=(c[old]??0)+1;if(id){if(!(c[id]>0))return false;if(--c[id]===0)delete c[id];}item.cards[index]=id??null;return true;},
     gemLegal:(draft,id,key)=>{const g=na(key);return !!g&&g.quality===4&&tx(g.color,Ae[id].slot)&&skillJewels.official?.canCraft(candidate,g)===true&&skillJewels.official?.canUse(candidate,g)===true},
     craft:(draft,key)=>{const a=draft.account;if((a.dust??0)<Tr||a.kafra<Ar)return false;
@@ -16875,7 +16892,7 @@ async function trainingGenericPreflight(hero,session,probe,environment,config,ru
           if(!task.prepareCandidate&&p.completed&&preparations.length){
             task.prepareFailures??=new Map();
             for(const prep of preparations){
-              const key=localLeijiHash([stage,hero.job,prep.focus,prep.skills,prep.talents,prep.specs,prep.slots.map(s=>prep.primaryRepair?[s.slot,s.id,s.uid,s.prior,s.refine,s.affixes]:[s.slot,s.id,s.affix,s.cards,s.gems])]);
+              const key=localLeijiHash([stage,hero.job,prep.focus,prep.skills,prep.talents,prep.specs,prep.slots.map(s=>prep.primaryRepair?[s.slot,s.id,s.uid,s.prior,s.refine,s.affixes]:[s.slot,s.id,s.uid,s.expectedAffixes,s.affix,s.cards,s.gems])]);
               if((task.prepareFailures.get(key)??0)>session.round)continue;
               task.prepareCandidate={...prep,key,stage,hero:hero.id,level:hero.level,jobLevel:hero.jobLevel};
               if(prep.primaryRepair)Object.assign(trainingFlowReport,{pendingPreparation:true,candidateFocus:prep.focus,candidateSkills:prep.skills,primaryRepairSlots:prep.slots.map(s=>s.slot)});
@@ -17073,7 +17090,7 @@ const localTrialHold=genericHold||preservePlan||legacyTrialHold;
 const teamTrialHold=genericHold||!!trialTask?.prepareCandidate||isStandaloneGame()&&!en()&&!ce&&hasLocalPending(t.id,localStorage);
 let teamReport="";
 if(!teamTrialHold&&isStandaloneGame()&&!en()&&!ce){
-  try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!mvpKey&&(!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed()),between&&!trialTask?.stageChanged)}
+  try{teamReport=prepareTrainingTeam(t,n,diff,isRaidStage(n),!mvpKey&&(!!pt[n]?.worldRun||!!pt[n]?.guildWar||n===ANT_NEST_STAGE&&worldBossRunArmed()),between&&!trialTask?.stageChanged,{plan:e.plan,environment:resolvedGemEnvironment(t,{artifact:localGuildArtifactRules.isGuildArtifact(activeGuildArtifact())?activeGuildArtifact():null,perks:_I(),pet:Zn(t),seals:savedSkillSeals(t.sealedSkills,Yu(aC()??{},skillSealPerk.id))}),ruleset:flowWeaponRules.learningRuleset()})}
   catch(error){console.warn("配團保留原設定",error)}
 }
 const flowTrace=trainingTrace({gearName:id=>to(id,""),skillRegistry:we,cardName:jt,jewelName:k=>na(k)?Yn(na(k)):k},t,e,trainingStageTitle(n),between);
@@ -17251,7 +17268,7 @@ function openLocalMvp(characterId,lobby=ce){
   const catalogue=localMvpCatalog(canLaunch);
   const available=()=>localMvpEligible(st(characterId),(pt.byalan?.bosses||[]).map(b=>b.id));
   const eligible=available();
-  const open=entry=>{
+  const open=(entry,initialPace=2)=>{
     const {key,boss,loot}=entry,name=bossText("dungeon",S,key).name;
     const totalLast=loot.gear.reduce((n,g)=>n+g[2],0);
     const gear=loot.gear.map(([id,,weight])=>jo(worldBossRewardName(id,S))+" "+(totalLast?((100-loot.card)*weight/totalLast).toFixed(1):"0")+"%").join("、");
@@ -17267,17 +17284,17 @@ function openLocalMvp(characterId,lobby=ce){
       '<p><b>個人擊敗獎勵：</b>'+card+' '+loot.card+'%，其餘依上游原權重抽取一件 T4 聖物。</p><p><b>裝備：</b>'+gear+'</p><p><b>參與獎：</b>'+egg+'（首次未持有時），已持有則依上游權重抽裝備。無尾刀競賽、無全服排行。</p>';
     const setup=()=>{
       const c=st(characterId);if(!c||ce!==lobby||W||cloudPlayBlocked)return;
-      qe("MVP：虛擬隊友",'<p>沿用現有虛擬隊友配置。選 1 人單獨挑戰，或 2–5 人與虛擬隊友討伐。調整會同步至原本的虛擬隊友設定。王的血量及獎勵不變。</p><div id="local-mvp-squad"></div>',[{label:"返回副本王",primary:true,run:()=>open(entry)}]);
+      qe("MVP：虛擬隊友",'<p>沿用現有虛擬隊友配置。選 1 人單獨挑戰，或 2–5 人與虛擬隊友討伐。調整會同步至原本的虛擬隊友設定。王的血量、攻擊和防禦依出戰人數調整；經驗值仍依實際戰鬥時間計算，適用相同上限。</p><div id="local-mvp-squad"></div>',[{label:"返回副本王",primary:true,run:()=>open(entry,selectedPace)}]);
       squadSetup(document.getElementById("local-mvp-squad"),c);
     };
     const fixed=fixedLocalMvpPlan(st(characterId),key);
     const fixedInfo=fixed?`<p><b>固定技能測試：</b> ${fixed.skills.map(id=>jo(Wm(id))).join(" / ")}<br>專注：${jo(Wm(fixed.focus))} · 神祇：${jo(Wm(fixed.deity))}</p><p>僅本場自動選擇已顯示的合法技能卡與神祇，不重抽、不代為移動、不自動連戰。沒有合法選項時轉回手動，不採計本場學習樣本。只有同王及完整機體有五場有效證據時，才可能使用已擁有的寶石試換一顆。</p>`:localMvpLearningVerified(key)?"<p>欲開啟固定技能測試，請先套用合法的打王流配裝。</p>":"<p>此王尚未驗證 AI 學習，目前只開放手動挑戰。</p>";
-    let selectedPace=2;
+    let selectedPace=LOCAL_MVP_PACES.includes(initialPace)?initialPace:2;
     const start=async(fixedMode=false)=>{
       if(ce!==lobby||W||X0||!$wQ0Z()||cloudPlayBlocked||lobby.inParty?.()||standalonePartyLaunch||!available()||!canLaunch(key,boss))return;
       const c=st(characterId);if(!c)return;
       const plan=fixedMode?fixedLocalMvpPlan(c,key):null;
-      if(fixedMode&&(!plan||JSON.stringify(plan)!==JSON.stringify(fixed))){qe("MVP","配裝或技能設定已改變，請重新確認。",[{label:"確定",primary:true,run:()=>open(entry)}]);return;}
+      if(fixedMode&&(!plan||JSON.stringify(plan)!==JSON.stringify(fixed))){qe("MVP","配裝或技能設定已改變，請重新確認。",[{label:"確定",primary:true,run:()=>open(entry,selectedPace)}]);return;}
       // A saved expedition belongs to the player; never discard it silently.
       if(Ah(characterId)){qe("MVP","請先完成或正常結束目前保存的遠征。",[{label:"確定",primary:true}]);return;}
       const hunt=createLocalMvpRun(key,{pace:selectedPace});armWorldBossRun(hunt);
@@ -17287,7 +17304,7 @@ function openLocalMvp(characterId,lobby=ce){
       finally{if(!W||W.stageId!==boss.stage)disarmWorldBossRun();}
     };
     qe("MVP："+name,html+fixedInfo+'<p><b>出戰人數：</b>'+count+' 人（含自己）</p><label>本場戰鬥倍速 <select id="local-mvp-pace"><option value="2">×2</option><option value="3">×3</option><option value="5">×5</option></select></label>',[{label:"返回",run:()=>openLocalMvp(characterId,lobby)},{label:"虛擬隊友",run:setup},{label:"開始挑戰",primary:true,run:()=>start(false)},...fixed?[{label:"固定技能測試／AI 學習",run:()=>start(true)}]:[],...trainingMvpEntries(hero).some(x=>x.id===localMvpEvidenceStage(key))?[{label:"雷基 MVP 自主訓練",run:()=>$uP8Q(characterId,localMvpEvidenceStage(key))}]:[]]);
-    const pace=document.getElementById("local-mvp-pace");if(pace)pace.onchange=()=>{const n=Number(pace.value);if(LOCAL_MVP_PACES.includes(n))selectedPace=n};
+    const pace=document.getElementById("local-mvp-pace");if(pace){pace.value=String(selectedPace);pace.onchange=()=>{const n=Number(pace.value);if(LOCAL_MVP_PACES.includes(n))selectedPace=n}};
   };
   const buttons=[{label:"離開"},...catalogue.filter(e=>e.available&&eligible).map(e=>({label:bossText("dungeon",S,e.key).name,primary:true,run:()=>open(e)}))];
   const missing=catalogue.filter(e=>!e.available).map(e=>jo(bossText("dungeon",S,e.key).name));

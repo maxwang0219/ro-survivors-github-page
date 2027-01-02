@@ -19,7 +19,7 @@ function affordable(account,cost,reserve,budget){
 }
 function deduct(account,cost){for(const k of ['dust','kafra'])if(cost[k])account[k]-=cost[k];for(const [k,v] of Object.entries(cost.materials??{})){if(!v)continue;account.materials[k]-=v;if(account.materials[k]===0)delete account.materials[k]}}
 const worn=(s,uid)=>[...(s.characters??[]),s.hero].some(h=>Object.values(h?.equipped??{}).includes(uid));
-function unlocked(state,item,kind,adapter){return !!item&&typeof item.uid==='string'&&!!item.uid&&(!item.owner||item.owner===state.hero?.id)&&!item.locked&&!item.reserved&&!item.protected&&!item.equippedOther&&!item.transferProtected&&!item.cardLocked&&!item.jewelLocked&&!item.socketLocked&&adapter.protected?.(state,item,kind)===false;}
+function unlocked(state,item,kind,adapter){return !!item&&typeof item.uid==='string'&&!!item.uid&&(!item.owner||item.owner===state.hero?.id)&&!item.locked&&!item.reserved&&!item.protected&&!item.equippedOther&&!item.transferProtected&&!item.cardLocked&&!item.jewelLocked&&!item.gemLocked&&!item.socketLocked&&adapter.protected?.(state,item,kind)===false;}
 function exactGearKey(item){const x={...item};delete x.uid;return canon(x);}
 function noSocket(item){return (item.refine??0)===0&&!(item.cards??[]).some(x=>x!=null)&&!(item.jewels??[]).some(x=>x!=null);}
 function stableInventory(state){const ids=new Set();if(!Array.isArray(state.account?.inventory))return false;for(const i of state.account.inventory){if(!i||typeof i.uid!=='string'||!i.uid||ids.has(i.uid))return false;ids.add(i.uid)}return true;}

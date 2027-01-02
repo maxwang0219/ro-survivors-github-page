@@ -241,3 +241,7 @@ test("primary repair discovers all owned wrong-main +10 slots vs +0 correct, ref
  assert.equal(leijiPrimaryRefinementDemand(ctx,locked,plan,"clear").slots.length,8);
  assert.equal(leijiPrimaryRefinementDemand({...ctx,ownerPreparation:false},hero,plan,"clear"),null);
 });
+
+test("stale owned candidate UID cannot silently dispatch another item",()=>{
+ const f=prepFixture();f.request.slots[0].uid="missing-exact-uid";const before=structuredClone(f.state);const r=prepareLeijiCandidate(f.state,f.request,f.adapter);assert.equal(r.ok,false);assert.equal(r.reason,"candidate-context-changed");assert.deepEqual(f.state,before);
+});

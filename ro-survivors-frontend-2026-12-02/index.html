@@ -118,7 +118,8 @@
         }
         function onError(event) {
           const module = event.target?.tagName === "SCRIPT" && event.target.type === "module";
-          if (module || event.filename?.startsWith(location.origin + "/")) failed ||= Date.now();
+          const preload = event.target?.matches?.('link[rel="modulepreload"][data-startup-module]');
+          if (module || preload || event.filename?.startsWith(location.origin + "/")) failed ||= Date.now();
         }
         function onLoad(event) { arrived.add(event.target); }
         window.addEventListener("error", onError, true);
@@ -128,7 +129,8 @@
           observer.observe({ type: "resource", buffered: true });
         } catch { /* The time limits still apply. */ }
         return {
-          loaded() { waiting = false; if (!busy) clear(); },
+          moduleFailed() { failed ||= Date.now(); },
+          loaded() { waiting = false; failed = 0; if (!busy) clear(); },
           done() {
             finished = true;
             stop();
@@ -198,6 +200,7 @@
     <link data-startup-module rel="modulepreload" crossorigin href="./extensions/registry.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./kafra-storage.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./local-archive.js" />
+    <link data-startup-module rel="modulepreload" crossorigin href="./manual-inventory-transaction.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./official-account.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./official-export.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./play-tools.js" />
