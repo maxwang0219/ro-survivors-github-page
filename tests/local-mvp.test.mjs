@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {BOSSES,defaultLoot,WORLD_BOSS_RUN_SECS,WORLD_BOSS_PACE} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
-import {LOCAL_MVP_RUN_SECS,LOCAL_MVP_BASE_EXP,LOCAL_MVP_EXP_PER_ACTIVE_MIN,localMvpVictoryExp,localMvpBalance,localMvpCatalog,localMvpEligible,createLocalMvpRun,localMvpLayout,armWorldBossRun,disarmWorldBossRun,claimWorldBossRun,closeWorldBossRun,saveWorldBossRewards,worldBossResultHtml} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
+import {LOCAL_MVP_RUN_SECS,LOCAL_MVP_BASE_EXP,LOCAL_MVP_EXP_PER_ACTIVE_MIN,localMvpVictoryExp,LOCAL_MVP_PACES,armedLocalMvpPace,localMvpBalance,localMvpCatalog,localMvpEligible,createLocalMvpRun,localMvpLayout,armWorldBossRun,disarmWorldBossRun,claimWorldBossRun,closeWorldBossRun,saveWorldBossRewards,worldBossResultHtml} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
 const text=(es,en,zh)=>zh;
 test("MVP catalogue follows upstream and exposes both native dungeon bosses, never hardcodes a UI list",()=>{
  const list=localMvpCatalog();assert.deepEqual(list.map(e=>e.key),Object.keys(BOSSES));
@@ -35,4 +35,14 @@ test("Local MVP Base EXP tracks active real minutes, counts normal mob EXP and c
  assert.equal(LOCAL_MVP_EXP_PER_ACTIVE_MIN,440_000);
  for(const n of [1,2,3,4,5])assert.equal(localMvpBalance(n).baseExpCap,5_000_000);
  for(const [seconds,mobs,expected] of [[0,0,0],[60,0,220_000],[120,0,440_000],[900,0,3_300_000],[1800,0,5_000_000],[3600,0,5_000_000],[120,123.1,439876],[60,300000,0],[-1,0,0],[NaN,0,0],[120,NaN,0]])assert.equal(localMvpVictoryExp(seconds,mobs),expected);
+});
+test("custom MVP supports 2/3/5 pace with identical XP for equal active time; official pace unchanged",()=>{
+  assert.deepEqual(LOCAL_MVP_PACES,[2,3,5]);
+  for(const pace of LOCAL_MVP_PACES){
+    assert.equal(localMvpVictoryExp(pace*60,0,pace),440000);
+    const run=createLocalMvpRun("maya",{pace});assert.equal(run.pace,pace);
+    armWorldBossRun(run);assert.equal(armedLocalMvpPace("ant_nest"),pace);assert.equal(armedLocalMvpPace("sograt_desert"),null);disarmWorldBossRun();
+  }
+  assert.throws(()=>createLocalMvpRun("maya",{pace:4}));
+  assert.equal(localMvpVictoryExp(60,0,4),0);
 });
