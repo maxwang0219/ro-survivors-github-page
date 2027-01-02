@@ -22,9 +22,10 @@ window.__attributeTest={
     localStorage.setItem("leiji.plan.v1."+id,JSON.stringify({stage:"prontera",rounds:20,skills:row.skills,focus:row.focus,deity:row.deity}));
     await os(id);Es.ticker.start();if(ce?.world3d?.whenReady)await ce.world3d.whenReady();
     $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();this.id=id;
-    const npc=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!npc)throw Error("No NPC");npc.onTalk();
+
     return {id,focus:row.focus,skills:row.skills};
   },
+  launch(){const n=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!n)return false;if(!document.querySelector(".lm-dialog[open]"))n.onTalk();return !!document.querySelector(".lm-dialog[open]")},
   training(){document.querySelector(".lm-dialog[open]")?.close();$uP8Q(this.id);return !!document.querySelector("#leiji-plan")},
   monitor(){
     document.querySelector("#leiji-plan")?.close();
@@ -34,7 +35,7 @@ window.__attributeTest={
     nativeLeijiAnalysis={snapshot:()=>report};trainingAnalysisHero=this.id;trainingFlowReport={id:this.id,stage:"prontera",count:2,ready:2,explorable:2,candidateFocus:"advanced_acid_bomb",candidateSkills:["advanced_acid_bomb","acid_terror","call_homunculus"]};
     const host=document.createElement("div");host.id="attribute-monitor-fixture";host.style.cssText="position:fixed;inset:auto 0 0 auto;z-index:999999;width:min(100%,440px);background:#101e35;color:white";document.body.append(host);
     const panel=trainingAnalysisPanel(host,this.id,"autonomy");panel.box.open=true;
-    nativeLeijiAnalysis=original.analysis;trainingAnalysisHero=original.hero;trainingFlowReport=original.report;
+    // Context is closed after the snapshot; no live profile exists.
     return host.textContent;
   }
 };`;
@@ -63,18 +64,18 @@ try{
   await acid.waitFor({state:"attached"});
   assert.equal(await acid.locator(".sg-scale").textContent(),"STR");
   await acid.click();assert.match(await guide.locator("article").innerText(),/主要成長屬性[\s\S]*STR/);
-  await page.screenshot({path:path.join(results,`guide-${w}.png`)});
+  await guide.locator("article").evaluate(el=>el.scrollTop=0);await page.screenshot({path:path.join(results,`guide-${w}.png`)});
   const overflow=await guide.evaluate(x=>x.scrollWidth-x.clientWidth);assert.ok(overflow<=2,`guide width ${w}: ${overflow}`);
   await page.goto(origin,{waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__attributeTest&&!document.querySelector("#sp-play")?.disabled,undefined,{timeout:120000});
-  const info=await page.evaluate(()=>window.__attributeTest.npc());const npc=page.locator(".lm-dialog[open]");await npc.waitFor({timeout:90000});
+  const info=await page.evaluate(()=>window.__attributeTest.npc());await page.waitForFunction(()=>window.__attributeTest.launch(),undefined,{timeout:30000,polling:500});const npc=page.locator(".lm-dialog[open]");await npc.waitFor({timeout:90000});
   assert.match(await npc.innerText(),/專注技能：[\s\S]*〔(?:STR|INT|DEX)/);assert.match(await npc.innerText(),/神祈：[\s\S]*〔(?:STR|INT|DEX)/);
-  await page.screenshot({path:path.join(results,`npc-${w}.png`)});
+  await npc.locator(".lm-card").first().scrollIntoViewIfNeeded();await page.screenshot({path:path.join(results,`npc-${w}.png`)});
   assert.equal(await page.evaluate(()=>window.__attributeTest.training()),true);
   const training=page.locator("#leiji-plan");await training.waitFor();
   assert.match(await training.locator("[data-skills]").innerText(),/〔(?:STR|INT|DEX)/);
   assert.match(await training.locator("[data-focus]").innerText(),/〔(?:STR|INT|DEX)/);
   assert.match(await training.locator("[data-deity]").innerText(),/〔(?:STR|INT|DEX)/);
-  await page.screenshot({path:path.join(results,`training-${w}.png`)});
+  await training.locator("[data-skills]").scrollIntoViewIfNeeded();await page.screenshot({path:path.join(results,`training-${w}.png`)});
   const monitor=await page.evaluate(()=>window.__attributeTest.monitor());
   assert.match(monitor,/強酸火煙瓶投擲〔INT＋DEX〕/);assert.match(monitor,/強酸攻擊〔STR〕/);
   await page.screenshot({path:path.join(results,`monitor-${w}.png`)});

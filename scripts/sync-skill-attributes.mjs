@@ -61,7 +61,7 @@ const special={
   magnificat:[null,"指定天賦可依最大 HP 持續回復。"],
   union:[null,"固定輔助效果並消耗目前 HP 10%。"],
 };
-const sha=x=>crypto.createHash("sha256").update(x).digest("hex").slice(0,16);
+const sha=x=>crypto.createHash("sha256").update(x.replace(/\r\n/g,"\n")).digest("hex").slice(0,16);
 const rows={};
 for(const d of Object.values(skills).filter(d=>d.kind==="weapon").sort((a,b)=>a.id.localeCompare(b.id))){
  const w=d.create();
