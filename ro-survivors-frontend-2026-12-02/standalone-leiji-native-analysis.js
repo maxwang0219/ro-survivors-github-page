@@ -3,7 +3,7 @@
 import {createNativeCatalogueDefinitions} from './standalone-leiji-native-catalog.js';
 import {createLeijiNativeEvaluator} from './standalone-leiji-native-evaluator.js';
 import {createLeijiAnalysisRuntime} from './standalone-leiji-autonomy.js';
-import {gemEvidenceContext,leijiCommonEncounterContext,exactGemBuild,localBrainEvidence,localLeijiHash} from './standalone-local-learning.js';
+import {gemEvidenceContext,leijiCommonEncounterContext,localMvpTrainingContext,exactGemBuild,localBrainEvidence,localLeijiHash} from './standalone-local-learning.js';
 const number=x=>typeof x==='number'&&Number.isFinite(x);
 const positive=x=>number(x)&&x>0;
 const canonical=x=>x===null||typeof x!=="object"?JSON.stringify(x):Array.isArray(x)?`[${x.map(canonical).join(",")}]`:`{${Object.keys(x).sort().map(k=>`${JSON.stringify(k)}:${canonical(x[k])}`).join(",")}}`;
@@ -69,15 +69,17 @@ export function createNativeLeijiAnalysis(native){
   }
   async function start(game,hero,{environment,config,ruleset,accountScope,generation,manualOverride=false,locked=false,flowLocked=false,flowCandidates,valid=()=>false}={}){
     if(valid()!==true||!game?._m7Q?.plan||game.standaloneParty||game.coop||game.serverDrops||game.isStory||game.glastStory||!hero?.id)return {status:'cancelled',reason:'not-eligible-native-battle'};
-    const stage=game.stageId,plan=game._m7Q.plan,mode=game.raid?'raid':'clear',context=gemEvidenceContext(game,{environment,config,ruleset}),common=leijiCommonEncounterContext(game,{environment,config,ruleset});
+    const local=game.wbRun?.localMvp?localMvpTrainingContext(game,{environment,config,ruleset}):null;
+    if(game.wbRun?.localMvp&&!local)return {status:'incomplete',completed:false,reason:'native-local-mvp-context-incomplete'};
+    const stage=local?.stage??game.stageId,plan=game._m7Q.plan,mode=local?'boss':game.raid?'raid':'clear',context=local?.context??gemEvidenceContext(game,{environment,config,ruleset}),common=local?.common??leijiCommonEncounterContext(game,{environment,config,ruleset});
     // Incomplete resolved encounter cannot masquerade as evidence. Catalogue
     // analysis may still run only when native explicit exact context exists.
     if(!hash16(context)||!hash16(common))return {status:'incomplete',completed:false,reason:'native-encounter-context-incomplete'};
     const account=native.readAccount?.();if(!Array.isArray(account?.inventory))return {status:'incomplete',completed:false,reason:'account-snapshot-unavailable'};
     const snapshot=structuredClone({...hero,inventory:account.inventory}),stock={inventory:snapshot.inventory,cards:structuredClone(account.cards??{}),jewels:structuredClone(account.jewels??{})};
     const build=exactGemBuild(snapshot,plan.focus,plan.deity);if(!hash16(build))return {status:'incomplete',completed:false,reason:'native-build-incomplete'};
-    const ctx={mode,stage,context,common,ruleset,build,account:accountScope,generation,manualOverride,locked,flowLocked};
-    const found=hash16(accountScope)?localBrainEvidence(snapshot,{mode,stage,focus:plan.focus,deity:plan.deity,context,ruleset,build,account:accountScope,common,includeProtected:true},native.storage)?.[0]??null:null;
+    const ctx={mode,stage,...(local?{bossKey:local.bossKey}:{}),context,common,ruleset,build,account:accountScope,generation,manualOverride,locked,flowLocked};
+    const found=hash16(accountScope)?localBrainEvidence(snapshot,{mode,stage,bossKey:local?.bossKey,focus:plan.focus,deity:plan.deity,context,ruleset,build,account:accountScope,common,includeProtected:true},native.storage)?.[0]??null:null;
     const baseline=found?{...found,samples:found.samples.slice(-5)}:null;
     const risk=baseline?.samples?.map(r=>[r.win,r.deaths,r.revives,r.allyDown,r.shield])??[];
     const signature=localLeijiHash(["scan-v1",ctx,stock.inventory,stock.cards,stock.jewels,risk]);
