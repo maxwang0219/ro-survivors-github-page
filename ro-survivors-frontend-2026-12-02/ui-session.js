@@ -1258,6 +1258,48 @@ export function terminalExp(label,level,exp,needed){
   const percent=max?"MAX":(Math.floor(ratio*1000)/10).toFixed(1)+"%";
   return label.padEnd(4)+" Lv."+String(level).padStart(3)+" ["+"#".repeat(filled)+"-".repeat(14-filled)+"] "+percent.padStart(6);
 }
+// Read the current battle slots, not a stale NPC recommendation. Show unlearned
+// selected skills in the empty positions until the actual slot is acquired.
+export function currentTrainingSkills(game,plan,skillName){
+  const basic=new Set([canonicalId(game.basicAttack),canonicalId(game.weaponBasic),"@basic"]);
+  const eligible=id=>typeof id==="string"&&!!id&&!basic.has(id);
+  const actual=[...new Set((Array.isArray(game.slots)?game.slots:[]).map(canonicalId).filter(eligible))];
+  const wanted=(Array.isArray(plan?.skills)?plan.skills:[]).map(canonicalId).filter(eligible);
+  const ids=[...new Set([...actual,...wanted])].slice(0,5);
+  const focus=canonicalId(plan?.focus);
+  return Array.from({length:5},(_,i)=>{
+    const id=ids[i];
+    if(!id)return {id:"",name:"未配置",rank:0,learned:false,focus:false};
+    let name=id;
+    try{name=skillName?.(id)||game.skillDef?.(id)?.name||id}catch{}
+    const learned=actual.includes(id);
+    return {id,name,rank:learned?LvOf(game,id):0,learned,focus:id===focus};
+  });
+}
+function trainingSkillStrip(root,game,session,controls){
+  const strip=h(root,"div",null,"ec-current-skills");
+  strip.setAttribute("role","group");strip.setAttribute("aria-label","目前技能（不含預設武器）");
+  const cells=Array.from({length:5},()=>{
+    const cell=h(strip,"div",null,"ec-current-skill");
+    const name=h(cell,"span",null,"ec-current-skill-name"),rank=h(cell,"small",null,"ec-current-skill-rank");
+    return {cell,name,rank};
+  });
+  let last="";
+  function update(){
+    const rows=currentTrainingSkills(game,session.plan,controls?.skillName),next=JSON.stringify(rows);
+    if(next===last)return;last=next;
+    rows.forEach((item,i)=>{
+      const {cell,name,rank}=cells[i],status=item.id?(item.learned?(item.rank>0?"Lv. "+item.rank:"已習得"):"待習得"):"—";
+      cell.dataset.skillId=item.id;cell.dataset.focus=String(item.focus);cell.dataset.learned=String(item.learned);
+      name.textContent=item.name;
+      rank.textContent=(item.focus?"★ 專注 · ":"")+status;
+      cell.title=item.name+" · "+rank.textContent;
+      cell.setAttribute("aria-label",cell.title);
+    });
+  }
+  update();
+  return {root:strip,update};
+}
 let retroMonitorExpanded=null;
 function trainingConsole(root,game,session,controls){
   const header=h(root,"div",null,"term-head");
@@ -1565,6 +1607,7 @@ export function trainingSummary(e){
   ].join("\n");
 }
 function Rt(t,e,speed){if(!document.body?.append||!e.button?.addEventListener)return;const n=e.plan,o=h(document.body,"div",null,"ec-panel"),a=h(o,"div",null,"ec-overview"),i=h(a,"div",null,"ec-card");n.oled&&(a.style.background="#000",i.style.background="#000",i.style.boxShadow="none");const miniStatus=h(i,"small","\u6975\u7C21\u6A21\u5F0F\u3000\xB7\u3000\u81EA\u52D5\u7DF4\u529F\u4E2D");const s=h(i,"b"),f=h(i,"div",null,"ec-times"),l=h(i,"progress");l.max=1;const lifeLine=h(i,"div",null,"ec-life"),u=h(lifeLine,"span"),miniRevives=reviveLabel(lifeLine),k=h(i,"div",null,"ec-data"),terminal=h(a,"div",null,"ec-card term-root"),updateTerminal=trainingConsole(terminal,t,e,speed),c=h(o,"div",null,"ec-toolbar"),pause=h(c,"button","暫停","term-pause"),d=h(c,"select",null,"ec-mode-select"),priority=h(c,"select",null,"ec-priority"),drawer=runDropPanel(o,c,t,e,speed?.loot,()=>n.guard||C||S||t._m7Q!==e||![2,4].includes(n.viewMode)),v=h(c,"button","\u9396\u5B9A"),w=h(o,"div",null,"ec-guard"),m=h(w,"button","\u9577\u6309 1.2 \u79D2\u89E3\u9396");for(const modeIndex of viewSelectOrder){const option=document.createElement("option");option.value=String(modeIndex);option.textContent=et[modeIndex];d.append(option)}d.style.cssText="font:700 14px system-ui;color:#fff;background:#13325bed;border:1px solid #a9c6ea;border-radius:14px;padding:8px 9px;min-height:44px;min-width:88px;max-width:120px;touch-action:manipulation";for(const r of[v,m])r.type="button";
+const skillStrip=trainingSkillStrip(terminal,t,e,speed);
 priority.setAttribute("aria-label","雷基優先目標");
 for(const [value,label] of trainingPriorities){
   const option=document.createElement("option");
@@ -1658,8 +1701,8 @@ if(speedBar){
     };
   }
 }
-let x=0,b=null,S=!1,C=!1;function z(){clearTimeout(x),x=0,b=null,m.classList.remove("ec-press")}function A(r){if(speedBar)for(const button of speedBar.children)button.disabled=r;z(),n.guard=r,live.hidden=r,o.classList.toggle("ec-locked",r),w.hidden=!r,c.hidden=r||C,e.button.disabled=r,r&&t.keys?.clear(),(n.viewMode===2||n.viewMode===4)&&syncPause()}function G(r){if(!(b!==null||r.button!==0||r.isPrimary===!1)){r.preventDefault(),b=r.pointerId;try{m.setPointerCapture(b)}catch{}m.classList.add("ec-press"),x=setTimeout(()=>{!S&&b!==null&&!document.hidden&&A(!1)},1200)}}m.onpointerdown=G,m.onpointermove=r=>{if(b!==r.pointerId)return;const y=m.getBoundingClientRect();(r.clientX<y.left-8||r.clientX>y.right+8||r.clientY<y.top-8||r.clientY>y.bottom+8)&&z()},m.onpointerup=m.onpointercancel=m.onlostpointercapture=z,m.oncontextmenu=r=>r.preventDefault(),m.onclick=r=>{r.detail===0&&r.isTrusted&&confirm("\u89E3\u9664\u9632\u8AA4\u89F8\u9396\u5B9A\uFF1F")&&A(!1)};for(const r of["pointerdown","pointerup","pointermove","touchstart","touchmove","touchend","mousedown","click","contextmenu"])o.addEventListener(r,y=>{y.stopPropagation(),r==="contextmenu"&&y.preventDefault()});document.addEventListener("visibilitychange",z),window.addEventListener("blur",z);function U(){refreshLive();if(S||document.hidden||t.state==="over"||(n.viewMode!==2&&n.viewMode!==4))return;syncPause();syncSpeed();drawer.refresh();if(n.viewMode===4)return updateTerminal();l.dataset.revive=String(Math.min(2,miniRevives(t)));const r=e.timing,y=r.total+r.current;s.textContent="\u7B2C "+e.round+" / "+n.rounds+" \u5834",f.textContent="本場 "+roundElapsed(r.current)+"　總計 "+Q(y)+"\n"+roundEstimate(r,n,e.round);const I=Math.max(1,t.stats?.maxHp||1);l.value=Math.max(0,(t.hp||0)/I),u.textContent="HP "+T(Math.max(0,Math.ceil(t.hp||0)))+" / "+T(Math.ceil(I)),k.textContent="\u64CA\u6BBA "+T(t.kills||0)+"\u3000\u982D\u76EE "+T(t.bossKills||0)+`
-\u672C\u5834\u62FE\u53D6\u88DD\u5099 `+(t.runLoot?.length||0)+"\u3000\u5361\u7247 "+(t.runCards?.length||0)}let g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0;function R(r){n.viewMode=r,g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0,d.value=String(r),d.setAttribute("aria-label","\u5207\u63DB\u639B\u6A5F\u756B\u9762\uFF0C\u76EE\u524D"+et[r]),a.hidden=r!==2&&r!==4,i.hidden=r!==2,terminal.hidden=r!==4,speedBar&&(r===4?terminal:i).append(speedBar),(r===4?terminal:o).append(c),c.append(...(r===4?[pause,priority,d,...(exitRaid?[exitRaid]:[]),drawer.trigger,v]:[pause,priority,d,drawer.trigger,v,...(exitRaid?[exitRaid]:[])])),o.classList.toggle("ec-min",r===2),o.classList.toggle("ec-bot",r===4),refreshAnalysis(),U()}d.onchange=()=>R(Number(d.value)),v.onclick=()=>A(!0),R(et[n.viewMode]?n.viewMode:0),A(n.guard===!0);const _=setInterval(U,500),O=t.app?.renderer,W=O?.render,V=()=>!S&&t.state==="playing"&&!t.world3d?.loading&&t._m7Q===e;function D(...r){if(!(!H&&r[0]?.container===t.app.stage&&V()))return W.apply(this,r)}typeof W=="function"&&(O.render=D);e.frame=r=>{
+let x=0,b=null,S=!1,C=!1;function z(){clearTimeout(x),x=0,b=null,m.classList.remove("ec-press")}function A(r){if(speedBar)for(const button of speedBar.children)button.disabled=r;z(),n.guard=r,live.hidden=r,o.classList.toggle("ec-locked",r),w.hidden=!r,c.hidden=r||C,e.button.disabled=r,r&&t.keys?.clear(),(n.viewMode===2||n.viewMode===4)&&syncPause()}function G(r){if(!(b!==null||r.button!==0||r.isPrimary===!1)){r.preventDefault(),b=r.pointerId;try{m.setPointerCapture(b)}catch{}m.classList.add("ec-press"),x=setTimeout(()=>{!S&&b!==null&&!document.hidden&&A(!1)},1200)}}m.onpointerdown=G,m.onpointermove=r=>{if(b!==r.pointerId)return;const y=m.getBoundingClientRect();(r.clientX<y.left-8||r.clientX>y.right+8||r.clientY<y.top-8||r.clientY>y.bottom+8)&&z()},m.onpointerup=m.onpointercancel=m.onlostpointercapture=z,m.oncontextmenu=r=>r.preventDefault(),m.onclick=r=>{r.detail===0&&r.isTrusted&&confirm("\u89E3\u9664\u9632\u8AA4\u89F8\u9396\u5B9A\uFF1F")&&A(!1)};for(const r of["pointerdown","pointerup","pointermove","touchstart","touchmove","touchend","mousedown","click","contextmenu"])o.addEventListener(r,y=>{y.stopPropagation(),r==="contextmenu"&&y.preventDefault()});document.addEventListener("visibilitychange",z),window.addEventListener("blur",z);function U(){refreshLive();if(S||document.hidden||t.state==="over"||(n.viewMode!==2&&n.viewMode!==4))return;syncPause();syncSpeed();drawer.refresh();if(n.viewMode===4)return (skillStrip.update(),updateTerminal());l.dataset.revive=String(Math.min(2,miniRevives(t)));const r=e.timing,y=r.total+r.current;s.textContent="\u7B2C "+e.round+" / "+n.rounds+" \u5834",f.textContent="本場 "+roundElapsed(r.current)+"　總計 "+Q(y)+"\n"+roundEstimate(r,n,e.round);const I=Math.max(1,t.stats?.maxHp||1);l.value=Math.max(0,(t.hp||0)/I),u.textContent="HP "+T(Math.max(0,Math.ceil(t.hp||0)))+" / "+T(Math.ceil(I)),k.textContent="\u64CA\u6BBA "+T(t.kills||0)+"\u3000\u982D\u76EE "+T(t.bossKills||0)+`
+\u672C\u5834\u62FE\u53D6\u88DD\u5099 `+(t.runLoot?.length||0)+"\u3000\u5361\u7247 "+(t.runCards?.length||0)}let g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0;function R(r){n.viewMode=r,g=0,H=!0,F=0,q=17,X=0,E=30,lastRate=0,d.value=String(r),d.setAttribute("aria-label","\u5207\u63DB\u639B\u6A5F\u756B\u9762\uFF0C\u76EE\u524D"+et[r]),a.hidden=r!==2&&r!==4,i.hidden=r!==2,terminal.hidden=r!==4,speedBar&&(r===4?terminal:i).append(speedBar),(r===4?terminal:o).append(c),r===4&&terminal.append(skillStrip.root),c.append(...(r===4?[pause,priority,d,...(exitRaid?[exitRaid]:[]),drawer.trigger,v]:[pause,priority,d,drawer.trigger,v,...(exitRaid?[exitRaid]:[])])),o.classList.toggle("ec-min",r===2),o.classList.toggle("ec-bot",r===4),refreshAnalysis(),U()}d.onchange=()=>R(Number(d.value)),v.onclick=()=>A(!0),R(et[n.viewMode]?n.viewMode:0),A(n.guard===!0);const _=setInterval(U,500),O=t.app?.renderer,W=O?.render,V=()=>!S&&t.state==="playing"&&!t.world3d?.loading&&t._m7Q===e;function D(...r){if(!(!H&&r[0]?.container===t.app.stage&&V()))return W.apply(this,r)}typeof W=="function"&&(O.render=D);e.frame=r=>{
   const mode=n.viewMode,pace=t.difficulty?.pace;
   const eco=document.documentElement?.classList?.contains("ro-eco");if(!V()||(!mode&&!eco)){H=true;g=F=0;return true}
   let rate=!mode&&eco?15:2;e.autoRate=0;
