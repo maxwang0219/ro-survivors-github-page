@@ -102,7 +102,9 @@
     "test:leiji-real": "node tests/leiji-native-trial-journey-browser.mjs --real-battle --manual-pick",
     "test:leiji-npc-feedback": "node tests/leiji-native-trial-journey-browser.mjs --accept --manual-pick --npc-feedback",
     "test:leiji-real-sockets": "node tests/leiji-native-trial-journey-browser.mjs --real-gear --manual-pick && node tests/leiji-native-trial-journey-browser.mjs --real-card --manual-pick && node tests/leiji-native-trial-journey-browser.mjs --real-gem --manual-pick",
-    "test:leiji-real-feedback": "node tests/leiji-native-trial-journey-browser.mjs --real-confirmation --manual-pick"
+    "test:leiji-real-feedback": "node tests/leiji-native-trial-journey-browser.mjs --real-confirmation --manual-pick",
+    "test:npc": "node tests/npc-default-apply-regression-browser.mjs",
+    "test:npc:matrix": "node -e \"process.env.NPC_MATRIX='1'; import('./tests/npc-default-apply-regression-browser.mjs')\""
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
