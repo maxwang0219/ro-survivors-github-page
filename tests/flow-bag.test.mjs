@@ -43,6 +43,10 @@ for(const job of LOADOUT_JOBS)test(job.id+' verified flow stock, withdrawal and 
   const original=c.inventory[1];original.refine=10;
   const spare={...structuredClone(original),uid:'spare'};
   c.inventory.push(spare);
+  const upgraded=syncFlowBag(ctx,c,a);
+  // Two identical daggers occupy different hands; a new +10 copy can upgrade the second +0 hand once.
+  assert.equal(upgraded.changed,job.id==='assassin_cross');
+  if(job.id==='assassin_cross')assert.ok(upgraded.selected.has(original.uid)&&upgraded.selected.has(spare.uid));
   assert.equal(syncFlowBag(ctx,c,a).changed,false);
   blocked.add(original.uid);
   const fromVault=syncFlowBag(ctx,c,a);

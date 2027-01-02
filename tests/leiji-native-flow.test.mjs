@@ -214,3 +214,30 @@ test("flow diagnosis reports each rejected source without exposing character or 
  native.stats=h=>({powerMelee:h.stats.str*10,maxHp:1000,damageReduction:.2});
  const x=await flow.pick(hero,account,plan,{...opts,allowedProposal:()=>false});assert.equal(x.sources.generated.reasons["previously-rejected"],1);assert.equal(x.explorable,0);
 });
+
+import {leijiPrimaryRefinementDemand} from '../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js';
+import {prepareLeijiPrimaryRefinement} from '../ro-survivors-frontend-2026-12-02/standalone-leiji-preparation.js';
+test("primary repair discovers all owned wrong-main +10 slots vs +0 correct, refines exact spares only",()=>{
+ const make=(uid,id,stat,refine,slot)=>({uid,itemId:id,tier:4,quality:5,refine,safe:slot==="old",affixes:[{stat:"skill",skill:"acid_terror",value:.2},{stat:"cd",value:.04},{stat,value:4}],cards:[slot==="old"?42:null],jewels:[slot==="old"?"g.str.4":null,null]});
+ const equipped={},inventory=[],defs={};
+ for(const [n,slot] of ["weapon","shield","head_top","head_mid","head_low","armor","cloak","shoes","acc1","acc2"].entries()){
+   const id=1055+n,old=make("old"+n,id,"int",10,"old"),fresh=make("better"+n,id,"str",0,"spare");
+   inventory.push(old,fresh);equipped[slot]=old.uid;defs[id]={slot,wtype:slot==="weapon"?"mace":undefined};
+ }
+ const hero={id:"h",job:"alchemist",equipped,inventory,talents:{x:1}};
+ const ctx={ownerPreparation:true,itemsRegistry:defs,gearRules:{pool:()=>["acid_terror"]},skillRegistry:{acid_terror:{tags:["physical","melee"]}},preparationRefinable:()=>true};
+ const plan={focus:"acid_terror",skills:["acid_terror"]};
+ const before=structuredClone(hero),request=leijiPrimaryRefinementDemand(ctx,hero,plan,"clear");
+ assert.equal(request?.slots.length,10);assert.deepEqual(request.slots.map(s=>s.uid),inventory.filter(i=>i.refine===0).map(i=>i.uid));assert.deepEqual(hero,before);
+ const state={hero:{...hero,inventory:undefined},account:{inventory,cards:{42:10},jewels:{"g.str.4":10},materials:{ore:100},kafra:1,dust:1}},original=structuredClone(state);
+ const adapter={valid:()=>true,protected:()=>false,repairLegal:()=>true,refinable:()=>true,refine:(d,i,n)=>{if(!(d.account.materials.ore>0))return false;d.account.materials.ore--;i.refine=n;return true}};
+ const r=prepareLeijiPrimaryRefinement(state,request,adapter);
+ assert.equal(r.ok,true,r.reason);assert.equal(r.report.refined,100);assert.equal(r.report.gear,0);assert.equal(r.costs["material:ore"],100);
+ assert.deepEqual(r.draft.hero,state.hero);assert.deepEqual(r.draft.account.cards,state.account.cards);assert.deepEqual(r.draft.account.jewels,state.account.jewels);assert.deepEqual(r.draft.account.inventory.map(i=>({...i,refine:0})),inventory.map(i=>({...i,refine:0})));assert.deepEqual(state,original);
+ assert.equal(prepareLeijiPrimaryRefinement(state,request,{...adapter,protected:(s,i)=>i.uid==="better5"}).ok,false);
+ assert.equal(prepareLeijiPrimaryRefinement({...state,account:{...state.account,inventory:inventory.filter(i=>i.uid!=="better0")}},request,adapter).ok,false);
+ assert.equal(prepareLeijiPrimaryRefinement({...state,account:{...state.account,materials:{ore:99}}},request,adapter).ok,false);
+ const locked={...hero,inventory:inventory.map(i=>i.uid==="better0"?{...i,locked:true}:i.uid==="better1"?{...i,owner:"other"}:i)};
+ assert.equal(leijiPrimaryRefinementDemand(ctx,locked,plan,"clear").slots.length,8);
+ assert.equal(leijiPrimaryRefinementDemand({...ctx,ownerPreparation:false},hero,plan,"clear"),null);
+});

@@ -26,4 +26,23 @@ test("verified same-item primary improvement below 3 percent is only a strict sa
  assert.equal(nativeLeijiPrimaryProjection(a,b,{focusPower:"powerMelee"}).trialEligible,false);
  const fit=nativeLeijiPrimaryProjection(a,b,{focusPower:"powerMelee",fit:true});assert.equal(fit.trialEligible,true);assert.equal(fit.primaryFitVerified,true);assert.equal(fit.gain,.01);
  assert.equal(nativeLeijiPrimaryProjection(a,{...b,maxHp:999},{focusPower:"powerMelee",fit:true}).trialEligible,false);
+});test("same-ID non-refinable +0 accessories qualify for primary fit with authoritative native rule only",()=>{
+ for(const [id,focus,stat,wrong] of [[2678,"finger_offensive","str","dex"],[2677,"estin","int","agi"]]){
+  const old={itemId:id,tier:4,quality:5,refine:0,affixes:[{stat:wrong,value:4},{stat:"cd",value:.04},{stat:"skill",skill:focus,value:.2}]},next={...old,affixes:[{stat,value:4},...old.affixes.slice(1)]};
+  assert.equal(verifiedPrimaryFit(old,next,focus,[stat],x=>x===id?false:undefined),true);
+  assert.equal(verifiedPrimaryFit(old,next,focus,[stat],()=>true),false);
+  assert.equal(verifiedPrimaryFit(old,next,focus,[stat]),false);
+ }
+});
+import {verifiedStatRollOrder} from "../ro-survivors-frontend-2026-12-02/standalone-leiji-native-analysis.js";
+test("legal chosen skill beats main, main beats secondary, secondary beats panel gain",()=>{
+ const item=(stat,secondary,skill="finger_offensive",id=2678)=>({itemId:id,tier:4,quality:5,refine:0,affixes:[{stat,value:4},{stat:secondary,value:4},{stat:"cd",value:.04},{stat:"skill",skill,value:.2}]});
+ const old=item("str","luk"),better=item("str","vit"),wrong=item("dex","vit"),other=item("str","vit","other");
+ const order=(a,b)=>verifiedStatRollOrder(a,b,"finger_offensive",["str"],["vit"]);
+ assert(order(old,better)>0);assert(order(better,wrong)<0);assert(order(better,other)<0);assert(order(other,wrong)>0);
+ assert.equal(verifiedPrimaryFit(old,better,"finger_offensive",["str"],()=>false,["vit"]),true);
+ assert.equal(verifiedPrimaryFit(better,wrong,"finger_offensive",["str"],()=>false,["vit"]),false);
+ const a=nativeLeijiPanel({powerMelee:1000,maxHp:1000,damageReduction:.2},{},'finger_offensive'),b=nativeLeijiPanel({powerMelee:1000,maxHp:1005,damageReduction:.2},{},'finger_offensive');
+ assert.equal(nativeLeijiPrimaryProjection(a,b,{focusPower:"powerMelee",fit:true}).trialEligible,true);
+ assert.equal(nativeLeijiPrimaryProjection(a,{...b,powerMelee:2000},{focusPower:"powerMelee",orderedDowngrade:true}).trialEligible,false);
 });

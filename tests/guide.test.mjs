@@ -49,7 +49,7 @@ test("the librarian can open current skill multipliers and the guides for newer 
   const rows = corpus.docs.filter(doc=>doc.section==="news" && doc.key?.startsWith("factor-"));
   assert.equal(rows.length,66);
   assert.match(passage("news:factor-advanced_spiral"),/單體 ×2.14511 · 群體 ×1.9501/);
-  assert.match(passage("skills:knight-advanced_spiral"),/每一刺.*\n技能傷害倍率/);
+  assert.match(passage("skills:knight-advanced_spiral"),/每一刺.*\n主要成長：STR。[^\n]*\n技能傷害倍率/);
   assert.match(passage("more:skill-seals"),/10、20、30/);
   for (const id of ["pvp:pk-arena","special:goblin-defense","special:raid-roles","online:raid-levels"]) {
     const extra = corpus.docs.find(doc=>doc.id===id);

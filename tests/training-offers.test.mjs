@@ -6,11 +6,11 @@ const source=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/mai
 const extract=(start,end)=>source.split(start)[1].split(end)[0];
 const body=["useLocalFestivalIncense","useXmasStocking"].map(name=>"function "+name+extract("function "+name,"\n}")+"\n}").join("\n");
 const spawn=extract("if(localFestival&&m.rare&&!e){","\n  }");
-const launch=extract("await Zi(t,void 0,diff,n,null,1,null,null,null,", ",{session:e,trace:");
+const launch=extract("await Zi(t,void 0,diff,physicalStage,null,1,null,null,null,",",launch)");
 for(const stage of ["louyang","xmas","newyear"]){
   test(stage+" training consumes only its own enabled offering, retaining manual preferences",()=>{
     const evaluate=new Function("s","e","manual","materials","festivalOfStage","festivalControls",`
-      const n=s,offer=e?(${launch}):undefined,ku=7555,XMAS_STAGE="xmas",XMAS_STOCKING={item:7219,chance:1},$b={incenseChance:1};
+      const n=s,mvpKey=null,offer=e?(${launch}):undefined,ku=7555,XMAS_STAGE="xmas",XMAS_STOCKING={item:7219,chance:1},$b={incenseChance:1};
       let xmasStockingLit=manual,lit=manual,count=0;
       const Pt=()=>({materials}),Yo=t=>{materials=t.materials},dT=()=>lit,uT=v=>{lit=v};
       const festivalPanels=new Map();

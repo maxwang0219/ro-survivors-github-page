@@ -286,6 +286,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     reviewBase=null;
     verified=undefined;
     status("已同步");
+    if (game.isSelecting()) game.migratePresets?.();
   }
   // A delayed request must not change the save after leaving the selector or switching users.
   function matchesStamp(stamp){
@@ -365,6 +366,7 @@ export async function installCloud(config, game, makeClient = createClient) {
     const choice = direction(base,hash,remote.revision,characters(local).length > 0);
     if (choice === "same") {
       if(!base.progress)remember(user,remote.revision,hash,local,remote.history?.[0]?.at);
+      else if(safe() && idle())game.migratePresets?.();
       if (stamp) verified = {base:before, stamp, at:Date.now()};
       return status("已同步");
     }

@@ -1,4 +1,4 @@
-import {BAG_LIMIT,WAREHOUSE_LIMIT} from "./kafra-storage.js";
+import {BAG_LIMIT,WAREHOUSE_LIMIT,isStarterGear} from "./kafra-storage.js";
 import {ACCOUNT,NATIVE_WAREHOUSE,NATIVE_RESERVE,mergeNativeWarehouseData} from "./custom-kafra-storage.js";
 // Keep official placement and every UID, even above capacity (legacy reserve).
 export function splitOfficialInventory(data){
@@ -11,7 +11,7 @@ export function splitOfficialInventory(data){
   const gear=account.inventory??[],seen=new Set();
   for(const item of gear){if(!item?.uid||seen.has(item.uid))throw Error("Duplicate equipment UID");seen.add(item.uid)}
   const carried=[],warehouse=[],reserve=[],other=[];
-  for(const item of gear){if(worn.has(item.uid))carried.push(item);else other.push(item)}
+  for(const item of gear){if(worn.has(item.uid)||isStarterGear(item))carried.push(item);else other.push(item)}
   let bag=0;
   const pending=[];
   for(const item of other){if((!account.kafraBag||bagIds.has(item.uid))&&bag<BAG_LIMIT){carried.push(item);bag++}else pending.push(item)}

@@ -16,7 +16,7 @@ try {
     });
     server.once("error", reject);
   });
-  browser = await chromium.launch({ headless: true, args: ["--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}), args: ["--enable-unsafe-swiftshader"] });
   const page = await browser.newPage({ locale: "zh-TW", serviceWorkers: "block", viewport: { width: 1200, height: 850 } });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -27,6 +27,7 @@ try {
     contentType: "text/javascript",
     body: main + `
       import {progressStorage as fixtureProgress} from "../save-storage.js";
+      import {STORAGE_KEYS} from "../kafra-storage.js";
       window.stockTest = {
         skillInventory() {
           const inventory = ["envenom","sonic_blow","venom_dust","venom_knife","advanced_soul_rend","bash","basic",null]
@@ -51,6 +52,49 @@ try {
             equipped: { weapon: inventory[0].uid } });
           st("seller");
         },
+        // V2.18 starter protection is tested through the custom shared
+        // inventory, which intentionally does not retain the native split
+        // modal or force-sell capacity overflow.
+        looseStarters() {
+          const heroes = ["swordsman","archer"].map((job,slot) => ({
+            ...OI(job), id:slot ? "archer" : "seller", name:slot ? "弓手" : "劍士", slot, job,
+            look:{gender:"m",hair:1,hairColor:0,cloth:0}, record:II(), createdAt:Date.now(),starterGiven:true,equipped:{},
+          }));
+          sd(heroes);
+          const inventory=[
+            {...Lh(1101),uid:"starter-seller",owner:"seller"},
+            {...Lh(1701),uid:"starter-bow",owner:"archer"},
+            {...Lh(2301),uid:"starter-shirt",owner:"archer"}
+          ];
+          Yo({...Pt(),inventory,kafraBag:{byHero:{seller:[],archer:[]}}});
+          for (const key of STORAGE_KEYS) fixtureProgress.removeItem(saveKey(key));
+          A3("archer");
+        },
+        async fullWithLegacyGear() {
+          const hero=st("archer"), weapon={...Lh(1702),uid:"legacy-worn-bow"},
+            armor={...Lh(2302),uid:"legacy-worn-armor"};
+          const ordinary=Array.from({length:1000},(_,i)=>({...Lh(1702),uid:"legacy-ordinary-"+i}));
+          const inventory=[...Pt().inventory,weapon,armor,...ordinary];
+          hero.inventory=inventory;hero.equipped={weapon:weapon.uid,armor:armor.uid};io(hero);
+          Yo({...Pt(),inventory,kafraBag:{byHero:{archer:ordinary.map(x=>x.uid)}}});
+          const shirt={...Lh(2301),uid:"legacy-starter-shirt",owner:"archer",safe:true};
+          const bow={...Lh(1701),uid:"legacy-starter-bow",owner:"archer"};
+          const vault={...Lh(1702),uid:"legacy-vault-ordinary"};
+          fixtureProgress.setItem(saveKey(STORAGE_KEYS[0]),JSON.stringify([shirt,vault]));
+          fixtureProgress.setItem(saveKey(STORAGE_KEYS[1]),JSON.stringify([bow]));
+          await fixtureProgress.flush();
+          return {equipped:hero.equipped,returned:[shirt,bow],uidCount:inventory.length+3};
+        },
+        starterState() {
+          const hero=st("archer"),stash=Pt(),worn=new Set(Zm().keys());
+          const counts=sharedStorageCounts(stash,worn);
+          const returned=["legacy-starter-shirt","legacy-starter-bow"].map(uid=>stash.inventory.find(item=>item.uid===uid));
+          if(returned.some(Boolean)&&!returned.every(item=>item&&Lo(hero,item)&&!Lo({id:"seller"},item)))throw Error("Changed starter owner");
+          return {equipped:hero.equipped,returned,uidCount:stash.inventory.length,unique:new Set(stash.inventory.map(x=>x.uid)).size,
+            counts,remainingSplit:STORAGE_KEYS.map(key=>fixtureProgress.getItem(saveKey(key)))};
+        },
+        openArcherWarehouse:()=>LG("archer",{warehouse:true,onBack(){}}),
+
         panel: () => A3("seller"),
         openDancer() {
           const archer = { ...OI("archer"), id: "performer", name: "測試舞者", slot: 1, job: "archer",
@@ -379,7 +423,12 @@ try {
   assert.deepEqual(await shown(), ["bonus-1"]);
   await click("#cp-only-new");
   await click("#cp-only-skills");
-  assert.equal((await shown()).length, 8);
+  // Only compatible skill items may be carried; the foreign Bash affix
+  // remains accessible in the shared warehouse, not in the Assassin bag.
+  assert.deepEqual(await shown(), ["bonus-0","bonus-1","bonus-2","bonus-3","bonus-4","bonus-6","bonus-7"]);
+  await page.locator("#kafra-bar button").filter({hasText:/^倉庫 /}).click();
+  assert.deepEqual(await shown(), ["bonus-5"]);
+  await page.locator("#kafra-bar button").filter({hasText:/^隨身 /}).click();
   await click("#cp-back");
   const permissions = await page.evaluate(() => window.stockTest.openDancer());
   assert.match(await page.locator("#cp-title").innerText(), /舞孃/);
@@ -466,6 +515,35 @@ try {
     await apply.click();
     assert.deepEqual(await whipState(), baseline);
   }
+  await click("#cp-back");
+  await page.evaluate(() => window.stockTest.looseStarters());
+  await click('#charpanel [data-tab="inv"]');
+  await click('#cp-inv-filters [data-f="all"]');
+  assert.match(await page.locator("#kafra-bar").innerText(),/背包 0\/1000.*官方總容量 0\/6000/);
+  assert.equal(await count('#cp-inventory [data-uid^="starter-"]'),2,
+    "both loose starter pieces remain carried and usable by their owner");
+  const loose=await page.evaluate(()=>window.stockTest.starterState());
+  assert.deepEqual(loose.counts,{worn:0,bag:0,warehouse:0,total:0,overflow:0});
+  await click("#cp-back");
+  const legacy=await page.evaluate(()=>window.stockTest.fullWithLegacyGear());
+  await page.setViewportSize({width:390,height:844});
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator("#sp-play:enabled").waitFor({timeout:90000});
+  await click("#sp-play");
+  await page.locator("#charselect:not(.hidden)").waitFor();
+  const recovered=await page.evaluate(()=>window.stockTest.starterState());
+  assert.deepEqual(recovered.equipped,legacy.equipped);
+  assert.deepEqual(recovered.returned,legacy.returned,"restore both exact starter UIDs, owner and protection without switching equipment");
+  assert.equal(recovered.uidCount,legacy.uidCount);
+  assert.equal(recovered.unique,recovered.uidCount,"no loss or duplication of native legacy inventory");
+  assert.deepEqual(recovered.remainingSplit,[null,null],"native split warehouse/reserve merged once into custom shared inventory");
+  assert.deepEqual(recovered.counts,{worn:2,bag:1000,warehouse:1,total:1001,overflow:0});
+  await page.evaluate(()=>window.stockTest.openArcherWarehouse());
+  await click('#charpanel [data-tab="inv"]');
+  assert.match(await page.locator("#kafra-bar").innerText(),/背包 1000\/1000.*卡普拉倉庫 1.*官方總容量 1001\/6000/);
+  assert.deepEqual(await page.evaluate(()=>window.stockTest.starterState()),recovered,
+    "opening custom warehouse must not alter a full bag or returned starter items");
+
   assert.deepEqual(errors, []);
   console.log("Inventory, equipment, shield visibility, whips, wardrobe, save failures and shop passed.");
 } finally {
