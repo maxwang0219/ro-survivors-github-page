@@ -6209,7 +6209,7 @@ export function openLoadoutManager(ctx) {
     let p;try{p=JSON.parse(ctx.storage.getItem("leiji.plan.v1."+target.id)||"null")}catch{}
     const stage=mode==="raid"?ctx.raidStage||p?.stage:p?.stage;
     const prior=readPref("combat."+target.id,[]),last=Array.isArray(prior)?prior.find(r=>r.auto&&r.stage===stage&&r.mode===mode):null;
-    const difficulty=mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
+    const difficulty=mode==="boss"&&String(stage).startsWith("local-mvp:")?p?.mvpPace??2:mode==="raid"?(p?.stage===stage?p.raidChoice?.raid:null):last?.cardDifficulty==="簡單"?1:last?.cardDifficulty==="普通"?0:null;
     const teamConfig=localPartyConfigKey(readPref("squad."+target.id,null));
     const q={account:ctx.learningAccount,mode,stage,ruleset:resolveLearningRuleset(ctx),difficulty,teamConfig};
     // Other flows remain visible when the last LeiJi plan refers to a different stage.
