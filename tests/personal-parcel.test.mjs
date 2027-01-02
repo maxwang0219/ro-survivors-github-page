@@ -7,7 +7,7 @@ import {readFileSync} from "node:fs";
 const file = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", import.meta.url),"utf8");
 const src = file.slice(file.indexOf("const parcelKey="),file.indexOf("async function hT()"));
 function fixture(includeNewYear=false){
-  const store=new Map([["account",JSON.stringify({inventory:[],cards:{4318:3},unlocks:["old",...(includeNewYear?[]:["parcel-v2171-amatsu-headwear18-v1","parcel-v2171-amatsu-cards3x100-v1","parcel-v2171-rev615-fix12-v1"])],kafra:93})],["pets",JSON.stringify({pets:{poring:{intimacy:810,acc:true}}})]]);
+  const store=new Map([["account",JSON.stringify({inventory:[],cards:{4318:3},unlocks:["old",...(includeNewYear?[]:["parcel-v2171-amatsu-headwear18-v1","parcel-v2171-amatsu-cards3x100-v1","parcel-v2171-rev615-fix12-v1","parcel-v2171-rev615-all-p1-v1","parcel-v2171-rev615-all-p2-v1","parcel-v2171-rev615-all-p3-v1","parcel-v2171-rev615-all-p4-v1"])],kafra:93})],["pets",JSON.stringify({pets:{poring:{intimacy:810,acc:true}}})]]);
   const get=k=>JSON.parse(store.get(k));
   const ctx={LOADOUT_JOBS,Ir:"account",bw:"pets",xa:k=>k,ds:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},Lw:get,
     encodeLocal:(_,v)=>v,$wQ0Z:()=>true,D5:250,Aa:k=>k,d:k=>k,notifyCloudCheckpoint(){},
@@ -2240,4 +2240,45 @@ test("owner rev615 fix parcel delivers 12 T4 relics with +4% cd, +20% skill, mix
   assert.ok(get("account").unlocks.includes("parcel-v2171-rev615-fix12-v1"));
   assert.ok(!ctx.customInbox().mail.some(m=>m.id===-21710020));
   assert.throws(()=>ctx.claimV2171Rev615Fix());
+});
+
+
+test("owner rev615 4-batch parcel delivers remaining 378 T4 relics with +4% cd, +20% skill, mixed stats and non-discovery slot4",()=>{
+  const {ctx,get}=fixture(true);
+  let uid=0;
+  Object.assign(ctx,{
+    Ae:new Proxy({},{get:(_,id)=>({id:Number(id)})}),
+    we:new Proxy({},{get:()=>({})}),
+    ig:()=>2,
+    Lh:(itemId,n)=>({itemId,uid:String(++uid),cards:Array(n).fill(null)})
+  });
+  const inbox=ctx.customInbox();
+  const ids=[-21710021,-21710022,-21710023,-21710024];
+  const letters=ids.map(id=>inbox.mail.find(m=>m.id===id));
+  assert.ok(letters.every(Boolean));
+  const counts=letters.map(l=>l.attach.gear.length);
+  assert.deepEqual(counts,[95,95,95,93]);
+  const slot4Set=new Set();
+  for(const l of letters){
+    for(const it of l.attach.gear){
+      assert.equal(it.tier,4);assert.equal(it.quality,5);assert.equal(it.ilvl,72);assert.equal(it.refine,0);
+      assert.equal(it.affixes[0].value,4);assert.equal(it.affixes[1].value,4);
+      assert.notEqual(it.affixes[0].stat,it.affixes[1].stat);
+      assert.equal(it.affixes[2].stat,"cd");assert.equal(it.affixes[2].value,0.04);
+      assert.ok(["armor","hp","spd","flee"].includes(it.affixes[3].stat));
+      slot4Set.add(it.affixes[3].stat);
+      assert.equal(it.affixes[4].stat,"skill");assert.equal(it.affixes[4].value,0.20);
+    }
+  }
+  assert.deepEqual([...slot4Set].sort(),["armor","flee","hp","spd"]);
+  ctx.$wQ0Z=()=>false;
+  assert.equal(ctx.customInbox().pending,0);
+  assert.throws(()=>ctx.claimV2171Rev615All(0));
+  ctx.$wQ0Z=()=>true;
+  for(let i=0;i<4;i++){
+    ctx.claimV2171Rev615All(i);
+    assert.throws(()=>ctx.claimV2171Rev615All(i));
+  }
+  assert.equal(get("account").inventory.length,378);
+  assert.ok(ids.every(id=>!ctx.customInbox().mail.some(m=>m.id===id)));
 });
