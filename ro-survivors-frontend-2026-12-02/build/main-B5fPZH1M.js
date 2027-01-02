@@ -40,7 +40,7 @@ import { XMAS_STAGE, XMAS_STAGE_ENTRY, XMAS_BALLS, XMAS_BALL_IDS, XMAS_PANEL, XM
 import { renderCharacterSlot } from "../standalone-character-previews.js";
 import { loadPortrait } from "../standalone-entry-media.js";
 import { collisionLoader, EnemyCollisions } from "../standalone-collision.js";
-import { requireSheets } from "../standalone-map-assets.js";
+import { requireSheets, createLeijiAssetRetry, settleLeijiAssetBatch } from "../standalone-map-assets.js";
 import { extensions, loadLocalExtensions } from "../extensions/index.js";
 import {isDuel} from "../standalone-duel-protocol.js";
 import {createPvpCharacterSnapshots} from "../standalone-pvp-character.js";
@@ -17519,7 +17519,7 @@ function V1(a,e){
   if(isStandaloneGame()&&!en()&&!e.rk&&a.id!=="dev")return settleStoredAtomic(a,xI(e),{expectedCheckpoint:JSON.stringify(e)});
   return td(a.id),e.rk&&t1(e.rk,e.run,e.stage??"prontera"),Rw(a,xI(e));
 }async function WV(a,e,t,flow){var i;const s=e.rk?await oB(e.rk):{s:"open",run:e.run},n=st(a);if(!n)return;if(!s)return void qe(d("Sin conexión"),"<p>"+d("Sin conexión con el servidor no se puede empezar una partida. Comprueba tu conexión e inténtalo de nuevo.")+"</p>",[{label:d("Vale"),primary:!0}]);const o=()=>t&&Hg(n,t,void 0,flow);if(s.s==="ended")return td(a),void qe(d("Partida a medias"),d("Esa partida ya terminó y se cobró: no se puede seguir."),[{label:d("Vale"),primary:!0,run:o}]);if(s.s==="mailed"){const r=await V1(n,{...e,run:s.run??e.run});if(!r)return;const l=(i=e.drops)!=null&&i.seed?d("Esa partida ya había terminado (se acabó su tiempo o empezaste otra): su botín entra en tu cuenta. Cobras la EXP que llevabas: <b>+{exp}</b> EXP base y <b>+{job}</b> EXP de job.",{exp:r.exp,job:r.jobExp}):d("Esa partida ya había terminado (se acabó su tiempo o empezaste otra): su botín te llega por el Cartero. Cobras la EXP que llevabas: <b>+{exp}</b> EXP base y <b>+{job}</b> EXP de job.",{exp:r.exp,job:r.jobExp});return void qe(d("Partida a medias"),l,[{label:d("Vale"),primary:!0,run:o}])}disarmWorldBossRun();e.rk&&t1(e.rk,s.run??e.run,e.stage??"prontera");if(flow)return void flow(n,e,void 0,e.stage);Ws(),Zi(n,e,void 0,e.stage)}
-async function retrySceneAssets(error, plaza = false) {
+async function retrySceneAssets(error, plaza = false, training = null) {
   console.warn(plaza ? "[plaza] Could not load assets" : "[battle] Could not load assets", error);
   ve("loading");
   let retry = false;
@@ -17533,7 +17533,7 @@ async function retrySceneAssets(error, plaza = false) {
       "Could not load the battle. Check your connection.",
       "無法載入戰鬥素材，請檢查網路連線後重試。",
       "Não foi possível carregar a batalha. Verifique sua conexão.",
-      "戦闘データを読み込めませんでした。接続を確認してください。"), [
+      "戦闘データを読み込めませんでした。接続を確認してください。") + (training ? "<br>雷基自動重試已達上限；第 "+training.round+"／"+training.rounds+" 場尚未開始，未扣除場次。可手動重試或返回廣場。" : ""), [
       { label: plaza ? S("Elegir personaje", "Character selection", "返回選角", "Escolher personagem", "キャラクター選択") : d("Volver a la plaza") },
       { label: d("Reintentar"), primary: true, run: () => { retry = true; } },
     ]);
@@ -17541,6 +17541,44 @@ async function retrySceneAssets(error, plaza = false) {
   await od();
   if (retry) gt("loading");
   return retry;
+}
+
+function trainingSceneAssetRetry(launch, stage) {
+  if(!launch||launch.kind==="localMvp")return null;
+  const session=launch.session,proofStage=launch.kind==="localMvpAuto"?localMvpEvidenceStage(launch.run?.bossKey):stage;
+  const task=trainingAuthorityFor(session,"preflight",proofStage);
+  if(!task)return null;
+  const ownerSame=()=>launch.owner===verifiedTrainingUser&&launch.keys?.[0]===saveKey(Ir)&&launch.keys?.[1]===saveKey(Cw);
+  const current=()=>X0&&!W&&!ce&&ownerSame()&&trainingAuthorityFor(session,"preflight",proofStage)===task;
+  const stopController=new AbortController();
+  let panel=null,label=null;
+  const policy=createLeijiAssetRetry({active:current,signal:stopController.signal,onRetry:({attempt,maximum,error})=>{
+    console.warn("[leiji] Stage asset retry",attempt,maximum,error);
+    if(label)label.textContent="雷基素材載入失敗，自動重試 "+attempt+"／"+maximum+"；本場尚未開始";
+  }});
+  const show=()=>{
+    if(panel||!policy.current())return;
+    panel=document.createElement("div");panel.className="lj-asset-retry-control";
+    Object.assign(panel.style,{position:"fixed",top:"max(10px,env(safe-area-inset-top))",left:"50%",transform:"translateX(-50%)",zIndex:"99999",background:"#161b2b",color:"#fff",border:"1px solid #646f8e",borderRadius:"9px",padding:"10px 12px",display:"flex",gap:"10px",alignItems:"center",maxWidth:"calc(100vw - 20px)",fontSize:"14px"});
+    label=document.createElement("span");label.textContent="雷基正在載入戰鬥素材";
+    const stop=document.createElement("button");stop.type="button";stop.className="inv-chip";stop.textContent="停止並交還主控";
+    stop.onclick=()=>{stop.disabled=true;label.textContent="正在停止";stopController.abort();revokeTrainingAuthority()};
+    panel.append(label,stop);document.body.append(panel);
+  };
+  const hide=()=>{panel?.remove();panel=null;label=null};
+  const recover=async error=>{
+    const result=await policy.afterFailure(error);
+    if(result==="retry")return true;
+    hide();
+    if(result==="cancelled"||!policy.current())return false;
+    const again=await retrySceneAssets(error,false,{round:session.round,rounds:session.plan.rounds});
+    if(!again||!policy.current())return false;
+    show();return true;
+  };
+  // The prior settlement is already committed. A cancelled launch never opens
+  // another game nor settles the same round again; do not touch a new account.
+  const returnToPlayer=id=>ownerSame()&&!W&&!ce?returnFromFailedLaunch(id):undefined;
+  return {current:policy.current,show,hide,recover,returnToPlayer};
 }
 
 async function returnFromFailedLaunch(id) {
@@ -17602,11 +17640,24 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   }
   if (!raid && !pt[s]) s="prontera";
   const m=s === DARK_LORD_RAID ? darkLordStage(localParty?.room.members,localParty?.client.me) : pt[s];r5();const f=document.querySelector("#loading .loading-text");f.textContent=d("Entrando en {stage}…",{stage:Th(s)}),gt("loading");
-  if (isRaidStage(s)) try { await loadRaidBattle(s); } catch (error) {
-    console.error(error);
-    ve("loading");
-    qe(FLOOR_RAID_NAMES[s] ? uiText(FLOOR_RAID_NAMES[s]) : RAID_NAME, uiText("載入失敗，請確認連線後重新整理頁面。"), [{label:d("Recargar"),primary:true,run:()=>location.reload()}]);
-    return void os(a.id);
+  const assetRetry=standalone&&!n&&!i&&!southGateSoloLaunching?trainingSceneAssetRetry(trainingLaunch,s):null;
+  if (isRaidStage(s)) {
+    assetRetry?.show();
+    try {
+      for (;;) {
+        try { await loadRaidBattle(s); break; } catch (error) {
+          if(assetRetry){
+            if(await assetRetry.recover(error))continue;
+            return assetRetry.returnToPlayer(a.id);
+          }
+          console.error(error);
+          ve("loading");
+          qe(FLOOR_RAID_NAMES[s] ? uiText(FLOOR_RAID_NAMES[s]) : RAID_NAME, uiText("載入失敗，請確認連線後重新整理頁面。"), [{label:d("Recargar"),primary:true,run:()=>location.reload()}]);
+          return void os(a.id);
+        }
+      }
+      if(assetRetry&&!assetRetry.current())return assetRetry.returnToPlayer(a.id);
+    } finally { assetRetry?.hide(); }
   }
   const g=n?Xf:null;Xf=null;const y=!!m.story||!!m.arena,p=!standalone&&!a.dev&&a.id!=="dev"&&!c?await Z4(s,!!e,y?1:DT(Sn((e==null?void 0:e.difficulty)??t,!n)),(e==null?void 0:e.time)??0,a.id,zv(a)&&!y,g??"",!y&&((e==null?void 0:e.difficulty)??t).easy===1,n||y?1:Sn((e==null?void 0:e.difficulty)??t,!0).pace??1,y||xn(s)<Oi?0:kN(Sn((e==null?void 0:e.difficulty)??t,!n))):{ok:!0,sl:!1};if(!p.ok)return ve("loading"),p.old?(FC(),qe(d("Versión nueva"),"<p>"+d("Hay una versión nueva del juego. Recarga la página para ponerla: se descarga en la portada y vuelves a entrar.")+"</p>",[{label:d("Recargar"),primary:!0,run:()=>location.reload()}]),void os(a.id)):(qe(d("Sin conexión"),"<p>"+d("Sin conexión con el servidor no se puede empezar una partida. Comprueba tu conexión e inténtalo de nuevo.")+"</p>",[{label:d("Vale"),primary:!0}]),void os(a.id));const b=p.sl;!a.dev&&a.id!=="dev"&&PD(),W||(re.releaseScene([m.map,Hf]),re.parkMap(Hf));const v=Zn(a);
   const glastExpedition = standalone && s === "glast_heim" && !i;
@@ -17637,9 +17688,12 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   if (xn(s) >= 4) k.push(BIOLAB_AURA);
   void collisionLoader.preload();
   let M, glastActors, labActors, palace, pyramidState;
+  assetRetry?.show();
+  try {
   for (;;) {
+    if(assetRetry&&!assetRetry.current())return assetRetry.returnToPlayer(a.id);
     try {
-      [M, , , glastActors, labActors, palace, pyramidState] = await Promise.all([
+      const tasks=[
         Ta(Cn(a),characterSpriteLook(a),Qs(a)), re.loadMap(m.map),
         requireSheets(re, [...x,...k,...v?[Wo(oo(v,a.pvpPets??Ln()))]:[]]),
         showGlastStory ? loadGlastStoryAssets(!e || e.time <= 0 ||
@@ -17649,16 +17703,21 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
         showBiolabStory ? re.loadMap(GLAST_EPILOGUE_MAP) : null,
         s === "pyramid" ? import("../standalone-stage-state.js") : null,
         re.loadBattle(), loadBattleHud(),
-      ]);
+      ];
+      [M, , , glastActors, labActors, palace, pyramidState] = await (assetRetry?settleLeijiAssetBatch(tasks):Promise.all(tasks));
       if (s === CLOCK_TOWER_ID) re.str("str_stonecurse");
       if (s === BIOLAB_ID) re.str("str_lightning");
       break;
     } catch (error) {
       // The south gate and party launchers already restore their own session.
       if (!standalone || n || i || southGateSoloLaunching) throw error;
-      if (!await retrySceneAssets(error)) return returnFromFailedLaunch(a.id);
+      if(assetRetry){
+        if(!await assetRetry.recover(error))return assetRetry.returnToPlayer(a.id);
+      }else if (!await retrySceneAssets(error)) return returnFromFailedLaunch(a.id);
     }
   }
+  if(assetRetry&&!assetRetry.current())return assetRetry.returnToPlayer(a.id);
+  } finally { assetRetry?.hide(); }
   if (standalone && c && !i) {
     try {
       const entry = localTowerLaunch(a, r, l);
