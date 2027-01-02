@@ -177,7 +177,16 @@ export function checkProfile(save){
 function localValue(type,raw){
   let v;
   try{v=type==="last"?raw:JSON.parse(raw)}catch{return undefined}
-  if(type==="plan"&&record(v))v=Object.fromEntries(fields.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]]));
+  if(type==="plan"&&record(v)){
+    v=Object.fromEntries(fields.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]]));
+    // Native stage editor stores a local boolean marker alongside the existing
+    // portable skill plan. Omit only that known marker from the wire profile;
+    // never relax validation of incoming backups or unknown nested fields.
+    if(record(v.profiles))v.profiles=Object.fromEntries(Object.entries(v.profiles).map(([stage,p])=>{
+      if(record(p)&&typeof p.editedSkills==="boolean"){const {editedSkills,...portable}=p;return [stage,portable]}
+      return [stage,p];
+    }));
+  }
   return valid(type,v)?v:undefined;
 }
 export function withProfile(save,storage,recovery=[]){
@@ -224,6 +233,21 @@ export function profileChanges(save,storage){
       const previous=JSON.parse(raw);
       for(const k of deviceFields)
         if(Object.hasOwn(previous,k))value={...value,[k]:previous[k]};
+      // These controls are device-local until a new compatible wire format
+      // exists. Do not lose their values when applying a portable plan.
+      if([2,3,5].includes(previous.mvpPace))value={...value,mvpPace:previous.mvpPace};
+      if(record(previous.raidChoice)&&Number.isInteger(previous.raidChoice.raid)&&previous.raidChoice.raid>=0&&[1,2,3,4,5].includes(previous.raidChoice.pace))
+        value={...value,raidChoice:previous.raidChoice};
+      if(typeof previous.lockSkills==="boolean")value={...value,lockSkills:previous.lockSkills};
+      const sameModule=(a,b)=>Array.isArray(a?.skills)&&Array.isArray(b?.skills)&&JSON.stringify(a.skills)===JSON.stringify(b.skills)&&a.focus===b.focus&&a.deity===b.deity;
+      if(typeof previous.editedSkills==="boolean"&&sameModule(previous,value))value={...value,editedSkills:previous.editedSkills};
+      if(record(value.profiles)&&record(previous.profiles)){
+        const profiles=Object.fromEntries(Object.entries(value.profiles).map(([stage,p])=>{
+          const old=previous.profiles[stage];
+          return [stage,typeof old?.editedSkills==="boolean"&&sameModule(old,p)?{...p,editedSkills:old.editedSkills}:p];
+        }));
+        value={...value,profiles};
+      }
     }
     return [[key,type==="last"?value:JSON.stringify(value)]];
   });
