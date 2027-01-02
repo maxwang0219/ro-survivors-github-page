@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBagSale, createStatSkillMatcher } from "../ro-survivors-frontend-2026-12-02/bag-sale.js";
+import { createBagSale, createStatSkillMatcher, statSkillReview } from "../ro-survivors-frontend-2026-12-02/bag-sale.js";
 import { LOADOUT_JOBS } from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
 
 function makeDom() {
@@ -56,10 +56,10 @@ function makeDom() {
 test("bag-sale supports force-unprotect for protected/non-class gear while always blocking worn items", async () => {
   const dom = makeDom();
   const inv = [
-    { uid: "u-worn", itemId: 1219, tier: 4, quality: 5, refine: 10, safe: true, cards: [], jewels: [] },
+    { uid: "u-worn", itemId:1219, tier: 4, quality: 5, refine: 10, safe: true, cards: [], jewels: [] },
     { uid: "u-other-crown", itemId: 1477, tier: 4, quality: 5, refine: 5, safe: true, cards: [4140], jewels: ["r.pierce.4"] },
     { uid: "u-other-normal", itemId: 1648, tier: 4, quality: 4, refine: 0, cards: [], jewels: [] },
-    { uid: "u-own-normal", itemId: 1219, tier: 4, quality: 4, refine: 0, cards: [], jewels: [] },
+    { uid: "u-own-normal", itemId:1219, tier: 4, quality: 4, refine: 0, cards: [], jewels: [] },
   ];
   let soldArgs = null;
   let lastConfirm = null;
@@ -120,11 +120,11 @@ test("bag-sale supports force-unprotect for protected/non-class gear while alway
   assert.equal(dom.forceInput.checked, false);
 });
 
-test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with venom_knife) with 0 false positives on all 51 BiS builds", async () => {
+test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with venom_knife) by actual native skill formula; only definite mismatches bulk-select", async () => {
   const matcher = createStatSkillMatcher(LOADOUT_JOBS);
-  const mkGear = (s1, s2, skill) => ({
+  const mkGear = (s1, s2, skill, itemId=1219) => ({
     uid: `${s1}-${s2}-${skill}`,
-    itemId: 1219,
+    itemId,
     tier: 4,
     quality: 5,
     affixes: [
@@ -139,37 +139,30 @@ test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with
   const badVenom = matcher(mkGear("int", "dex", "venom_knife"));
   assert.ok(badVenom);
   assert.deepEqual(badVenom.primary, ["str"]);
-  // Missing primary STR (AGI+VIT with venom_knife) -> mismatched!
-  assert.ok(matcher(mkGear("agi", "vit", "venom_knife")));
+  // Missing all main attributes is a confirmed missing-primary candidate.
+  assert.equal(matcher(mkGear("agi", "vit", "venom_knife"))?.status,"missing_primary");
+  assert.equal(statSkillReview(mkGear("agi", "vit", "venom_knife")),null);
   // Valid STR+LUK with venom_knife -> NOT mismatched!
   assert.equal(matcher(mkGear("str", "luk", "venom_knife")), null);
-  // Valid DEX+INT with acid_terror / arrow_vulcan -> NOT mismatched!
-  assert.equal(matcher(mkGear("dex", "int", "acid_terror")), null);
-  assert.equal(matcher(mkGear("dex", "int", "arrow_vulcan")), null);
+  // Correct old inverted assertion: acid_terror is STR, not INT+DEX.
+  assert.deepEqual(matcher(mkGear("dex", "int", "acid_terror",1528))?.primary,["str"]);
+  assert.equal(matcher(mkGear("str","agi","acid_terror",1528)),null);
+  assert.equal(matcher(mkGear("dex","int","acid_terror",999999)),null);
   // Mismatched STR+AGI with magnus_exorcismus -> mismatched!
-  assert.ok(matcher(mkGear("str", "agi", "magnus_exorcismus")));
+  assert.ok(matcher(mkGear("str", "agi", "magnus_exorcismus",1557)));
   // Unidentified or basic-only items -> NOT flagged
   assert.equal(matcher({ uid: "unid", unid: true, affixes: [{ stat: "int", value: 4 }, { stat: "skill", skill: "venom_knife", value: 0.2 }] }), null);
   assert.equal(matcher({ uid: "basic", affixes: [{ stat: "int", value: 4 }, { stat: "dex", value: 4 }, { stat: "basic", value: 0.2 }] }), null);
 
-  // Zero false positives across all 17 jobs x 4 modes (51 builds)
-  for (const job of LOADOUT_JOBS) {
-    for (const mode of ["clear", "boss", "raid"]) {
-      const spec = job.modes[mode];
-      const p0 = spec.primaryStats[0];
-      const s0 = spec.secondaryStats[0] || spec.primaryStats[1];
-      for (const sk of [...(spec.gearSkills || []), ...(spec.weaponSkills || [])]) {
-        if (!sk || sk === "basic") continue;
-        assert.equal(matcher(mkGear(p0, s0, sk)), null, `False positive on ${job.id}/${mode} (${p0}+${s0} + ${sk})`);
-      }
-    }
-  }
+  // The separate custom-kafra-storage suite tests all 870 actual full-kit
+  // pieces (89 loadouts). Synthetic profession-default rolls were not proof
+  // because the old defaults themselves used incorrect skill scaling.
 
   // Batch sale quick-pick "mismatch" selects ONLY mismatched items
   const dom = makeDom();
   const goodItem = mkGear("str", "luk", "venom_knife");
   const badItem = mkGear("int", "dex", "venom_knife");
-  const inv = [goodItem, badItem];
+  const inv = [goodItem, badItem,mkGear("agi","vit","venom_knife"),mkGear("int","dex","acid_terror",999999)];
   let soldIds = null;
   let lastConfirm = null;
   const bag = createBagSale({
@@ -194,5 +187,5 @@ test("createStatSkillMatcher flags mismatched stat+skill gear (e.g. INT+DEX with
   dom.submit.onclick();
   assert.ok(lastConfirm);
   await lastConfirm();
-  assert.deepEqual(soldIds, [badItem.uid]);
+  assert.deepEqual(soldIds, [badItem.uid,"agi-vit-venom_knife"]);
 });

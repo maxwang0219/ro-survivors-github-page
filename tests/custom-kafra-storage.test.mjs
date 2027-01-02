@@ -43,7 +43,7 @@ test("smart stock keeps exact item/skill/star ID, primary and secondary stats, e
  assert.equal(attributeFit(off).bad,1);assert.equal(attributeFit(unknown).known,false);
  assert.deepEqual(result.excess.map(x=>x.item.uid),["c","d"]);
  assert.deepEqual(result.offstats.map(x=>x.item.uid),["off"]);
- assert.ok(result.keep.some(i=>i.uid==="star"));assert.ok(result.keep.some(i=>i.uid==="unknown"));
+ assert.ok(result.dataOffstats.some(i=>i.item.uid==="star"));assert.ok(result.dataOffstats.some(i=>i.item.uid==="unknown"));
  assert.equal(result.protected,5);assert.deepEqual(p,before);
  assert.notEqual(stockKey(high[0]),stockKey(p.at(-1)));
  assert.equal(stockPreview(high,{limit:()=>4}).excess.length,0);
@@ -100,7 +100,7 @@ test("all 89 verified full kits including Knight variants are protected by exact
  for(const [key,row] of references)for(const [slot,piece] of Object.entries(row.gear)){
    const item=exactFixture(key+"/"+slot,piece);items.push(item);
    assert.equal(exactVerifiedStock(item),true,item.uid);
-   assert.equal(matcher(item),null,item.uid);
+   assert.equal(!!matcher(item),attributeFit(item).missing===true,item.uid);
    assert.equal(loadoutProtected(item),true,item.uid);
    assert.equal(protectedGear(item),true,item.uid);
    assert.equal(saleRule(item,slot,true,new Set(),20,{foreign:true,requirePair:true,pair:["hp"]}),0,item.uid);
@@ -110,10 +110,11 @@ test("all 89 verified full kits including Knight variants are protected by exact
  }
  assert.equal(items.length,870);
  const snapshot=structuredClone(items),preview=stockPreview(items);
- assert.equal(preview.offstats.length,0);assert.equal(preview.tradeoffs.length,0);
+ const obsolete=items.filter(x=>attributeFit(x).missing===true);
+ assert.equal(preview.offstats.length,obsolete.length);assert.equal(preview.tradeoffs.length,0);
  assert.ok(preview.excess.every(row=>row.safe&&row.exact));
  const expected=new Map();
- for(const item of items){
+ for(const item of items.filter(x=>!attributeFit(x).missing)){
    const k=exactStockKey(item);expected.set(k,Math.min((expected.get(k)??0)+1,Math.max(1,requiredVerifiedCopies(item))));
  }
  assert.equal(preview.keep.length,[...expected.values()].reduce((a,b)=>a+b,0));

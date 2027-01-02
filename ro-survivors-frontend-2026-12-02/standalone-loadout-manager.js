@@ -3809,11 +3809,30 @@ function swapTrainingAffixes(ctx,draft,base,spec){
   return changed;
 }
 
+// Rank actual native selected skill attributes before inventory-location convenience.
+// For dual-primary hybrid skills, coverage of both eligible attributes matters;
+// max(melee,magic) kick skills use the stronger one, not artificial split rolls.
+// Compare verified +10 readiness before main rolls, unless native preparation will refine.
+export const compareFlowRefine=(a,b)=>Number((b.refine??0)>=10)-Number((a.refine??0)>=10);
+const compareFlowReadiness=(a,b)=>Number((a.affixes??[]).some(x=>x.stat==="discovery"))-Number((b.affixes??[]).some(x=>x.stat==="discovery"))||compareFlowRefine(a,b);
+export function compareFlowMainStats(a,b,spec){
+  const primary=[...new Set((spec.primaryStats??[]).map(k=>String(k).toLowerCase()))].filter(k=>STAT_AFFIXES.has(k));
+  if(!primary.length)return 0;
+  const rank=item=>{
+    const values=primary.map(k=>(item.affixes??[]).reduce((sum,r)=>String(r.stat).toLowerCase()===k&&Number.isFinite(Number(r.value))&&Number(r.value)>0?sum+Number(r.value):sum,0));
+    const coverage=values.filter(v=>v>0).length,total=values.reduce((sum,v)=>sum+v,0);
+    return spec.wavePower==="powerKick"?[Math.max(0,...values),coverage,total]:[coverage,total];
+  };
+  const left=rank(a),right=rank(b);
+  for(let i=0;i<left.length;i++)if(left[i]!==right[i])return right[i]-left[i];
+  return 0;
+}
 // Per-character equipment lists reference the shared stock. Never copy item data.
 export function syncFlowBag(ctx,hero,account,active){
   const job=LOADOUT_JOBS.find(j=>j.id===resolveLoadoutJobId(hero));
   if(!job||!ctx.bagBlocked||!ctx.isOwner||!ctx.gearRules)return null;
-  const blocked=ctx.bagBlocked(hero), worn=new Set(Object.values(hero.equipped||{}));
+  const blocked=gearTransferBlocked(ctx,hero), worn=new Set(Object.values(hero.equipped||{}));
+  if(!blocked)return null;
   const bag={...account.kafraBag}, prior=bag.byHero?.[hero.id]??bag.gear??[];
   const carried=new Set(prior), pool=new Map(), selected=new Set(), added=[];
   const register=x=>{
@@ -3834,13 +3853,13 @@ export function syncFlowBag(ctx,hero,account,active){
     const shown=fullVerifiedEntry(c,stageBuild(mode==="raid"&&job.id==="assassin_cross"?raidVariant(job,pickRaid(hero,c.cardSelections?.["assassin_cross/raid"],c)):job,mode,c.raidStage),mode,hero);
     const spec=flowWeapons(c,hero,job.id,mode,classAffixes(job.id,mode,shown.modes[mode])).spec;
     const proof=verifiedRow(c,shown,mode,spec);
-    if(!proof)return spec;
+    if(!proof)return waveAttributes(ctx,job.id,mode,spec);
     const slots=Object.entries(proof.gear);
-    return {...spec,skill:proof.focus,deity:proof.deity,skillIds:proof.skills.slice(),
+    return waveAttributes(ctx,job.id,mode,{...spec,skill:proof.focus,deity:proof.deity,skillIds:proof.skills.slice(),
       primaryStats:proof.primary.slice(),secondaryStats:proof.secondary.slice(),
       gear:{...spec.gear,...Object.fromEntries(slots.map(([slot,it])=>[slot,[spec.fixedWeapon?.[slot]??it.id]]))},
       slotAffixes:Object.fromEntries(slots.map(([slot,it])=>[slot,[it.affix]])),
-      inactiveAffixes:slots.filter(([,it])=>it.inactive).map(([slot])=>slot)};
+      inactiveAffixes:slots.filter(([,it])=>it.inactive).map(([slot])=>slot)});
   });
   for(const spec of [...presets,...(active?[active]:[])]){
     const used=new Set();
@@ -3851,7 +3870,7 @@ export function syncFlowBag(ctx,hero,account,active){
       if(skill!=="basic"&&((!spec.skillIds.includes(skill)&&!spec.allowInactiveAffix&&!spec.inactiveAffixes?.includes(slot))||!ctx.gearRules.pool(id,hero.job,4).includes(skill)))continue;
       const score=x=>(x.refine||0)+(x.affixes||[]).reduce((n,a)=>n+(spec.primaryStats.includes(a.stat)?30:spec.secondaryStats.includes(a.stat)?10:0),0);
       const options=(pool.get(id+"."+skill)||[]).filter(x=>spec.verifiedGear||x.affixes?.some(a=>a.stat==="cd"&&a.value>=.04));
-      let item=options.filter(x=>!used.has(x.uid)).sort((a,b)=>order(a)-order(b)||score(b)-score(a))[0];
+      let item=options.filter(x=>!used.has(x.uid)&&(!x.locked||hero.equipped?.[slot]===x.uid)).sort((a,b)=>compareFlowReadiness(a,b)||compareFlowMainStats(a,b,spec)||score(b)-score(a)||order(a)-order(b))[0];
       if(!item&&canIssue&&(!spec.verifiedGear&&!active?.verifiedGear||nativeOwnerSupply(ctx)&&spec===active)){
         item=issueFlowItem(ctx,hero,id,skill,spec,added);
         if(item)register(item);
@@ -5185,7 +5204,15 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
         slot==="shoes"&&preferredIds[0]===2418 || slot==="acc2"&&mode==="boss"&&preferredIds[0]===2678)
         ? preferredIds[0] : priorityArmor[jobEntry.id+"/"+mode]?.[slot];
       if (preferred && preferredIds.includes(preferred) && (a.itemId === preferred) !== (b.itemId === preferred)) return a.itemId === preferred ? -1 : 1;
-      return priority(a) - priority(b) || (preferredIds.includes(a.itemId)&&preferredIds.includes(b.itemId)&&reserve?Number(reserve.selected.has(b.uid))-Number(reserve.selected.has(a.uid)):0) || score(b) - score(a);
+      const skillOrder=priority(a)-priority(b);
+      if(skillOrder)return skillOrder;
+      const reserveOrder=preferredIds.includes(a.itemId)&&preferredIds.includes(b.itemId)&&reserve?Number(reserve.selected.has(b.uid))-Number(reserve.selected.has(a.uid)):0;
+      // Within the same native item/skill, actual main rolls and full score
+      // beat the old wardrobe preference. Only exact ties prefer the carried
+      // item; different equipment families retain the existing ordering.
+      const mainOrder=a.itemId===b.itemId?compareFlowMainStats(a,b,{...spec,primaryStats}):0;
+      return a.itemId===b.itemId?compareFlowReadiness(a,b)||mainOrder||score(b)-score(a)||reserveOrder:
+        reserveOrder||score(b)-score(a);
     });
 
     const chosen = trySlot(ctx, target, equipped, slot, compatibleCandidates);
@@ -7616,6 +7643,7 @@ function exactVerifiedBuild(hero,spec,plan){
 function describeVerifiedResult(hero,spec,plan){
   if(!spec.verifiedGear)return "";
   const exact=exactVerifiedBuild(hero,spec,plan);
+  if(spec.verifiedRollRevision){spec.verifiedExact=false;return "主屬與冷卻詞條修訂後尚未實戰；以下僅為修訂前歷史成績。"}
   if(exact&&spec.talentRevision)return "天賦修訂版已套用，尚未實戰";
   spec.verifiedExact=exact;
   if(exact&&spec.verifiedSummary?.startsWith("配石調整前"))return "已套用新版寶石，調整前戰績僅供參考";
@@ -7654,7 +7682,7 @@ function fullVerifiedEntry(ctx,job,mode,hero){
     gearSkill:affixes.weapon[0],gearSkills:affixes.armor,weaponSkills:affixes.weapon,
     slotAffixes:affixes,inactiveAffixes:Object.entries(row.gear).filter(([,it])=>it.inactive).map(([slot])=>slot),
     twoHand:!row.gear.shield,primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
-    requiredAffixes:[],verifiedDefault:true,talentRevision:row.talentRevision,verifiedFocus:row.focus,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
+    requiredAffixes:[],verifiedDefault:true,talentRevision:row.talentRevision,verifiedRollRevision:row.rollRevision,verifiedFocus:row.focus,verifiedSummary:row.summary,verifiedGear:row.gear,verifiedTalents:row.talents,
     verifiedAttributes:row.attributes,verifiedAttributes70:row.attributes70,verifiedSkillNames:row.skillNames,verifiedSpear:!!row.metrics?.beforeSpear,verifiedSword:!!row.metrics?.beforeSword,verifiedHammerShield:!!row.metrics?.beforeHammerShield,verifiedGladius:!!row.metrics?.beforeGladius,verifiedAccessoryChange:!!row.metrics?.beforeAccessoryChange,verifiedPreOsiris:!!row.metrics?.preOsirisBinding};
   return {...job,trees:{...job.trees,[mode]:main,[mode+"_first"]:initial},
     modes:{...job.modes,[mode]:next}};
@@ -7712,13 +7740,13 @@ function verifiedRankedFlow(ctx,c,job,mode,spec,actual){
   const alternatives=options?[VERIFIED_LOADOUTS[optionKey].focus,...options.map(x=>x.row.focus)]:[row.focus,...(old.alternatives||[]).slice(1)];
   const pool=[...new Set([...(old.raidMenu?.pool||[]),...row.skills,...(available?[...available.keys()]:[])])];
   const raidMenu={...old.raidMenu,pick:choice?.value||"",pool,clear:old.raidMenu?.clear||job.modes.clear.skill,other:old.raidMenu?.other||alternatives[1]||row.focus};
-  return {...old,talentRevision:row.talentRevision,gear,cards,testedJewels,skill:row.focus,deity:row.deity,skillIds:row.skills.slice(),
+  return {...old,talentRevision:row.talentRevision,verifiedRollRevision:row.rollRevision,gear,cards,testedJewels,skill:row.focus,deity:row.deity,skillIds:row.skills.slice(),
     gearSkill:slotAffixes.weapon[0],weaponSkills:slotAffixes.weapon,gearSkills:slotAffixes.armor,slotAffixes,inactiveAffixes,
     slots5:row.skills.map(names),primaryStats:row.primary.slice(),secondaryStats:row.secondary.slice(),
     alternatives,raidMenu,verifiedDefault:true,verifiedSummary:row.summary,verifiedSkillNames:row.skillNames,verifiedVitFloor:row.vitFloor||0,manualPick:selectedOption,
     ...(mode==="boss"?{bossKit:true,cooldownOnly:true}:{}),
     calibration:{...spec.calibration,samples:0,tuned:{},top:row.focus,
-      skillReason:(row.talentRevision?"天賦修訂版 · ":"完整配裝實戰參考（非目前裝備成績） · ")+names(row.focus)+" · "+row.summary}};
+      skillReason:(row.rollRevision?"主屬詞條修訂版（尚未實戰） · ":row.talentRevision?"天賦修訂版 · ":"完整配裝實戰參考（非目前裝備成績） · ")+names(row.focus)+" · "+row.summary}};
 }
 export function rankedFlow(ctx,c,job,mode,spec,actual=false){
   const verified=verifiedRankedFlow(ctx,c,job,mode,spec,actual);
@@ -7797,21 +7825,24 @@ function leijiItemMatches(ctx,hero,item,selected){
 // Complete owned kit, with the same slot and hand layout. Prefer an already
 // socketed/refined compatible alternative; never issue, craft, consume or
 // move a locked item just to make a candidate eligible.
-export function leijiOwnedFlowKit(ctx,hero,draft,selected,focus,allowRebuild=true,reference=null){
+export function leijiOwnedFlowKit(ctx,hero,draft,selected,focus,allowRebuild=true,reference=null,flowSpec=null){
   const items=new Map((hero.inventory??[]).map(i=>[i.uid,i])),equipped={...draft.equipped},used=new Set(Object.values(equipped));
-  const locked=i=>!i||i.safe||i.locked||i.cardLocked||i.jewelLocked||i.socketLocked||i.unid||i.owner&&i.owner!==hero.id||ctx.gearProtected?.(hero,i);
+  const locked=i=>!i||i.locked||i.cardLocked||i.jewelLocked||i.gemLocked||i.socketLocked||i.unid||i.owner&&i.owner!==hero.id||ctx.gearProtected?.(hero,i);
+  const actual=flowSpec??waveAttributes(ctx,resolveLoadoutJobId(hero),"clear",{skill:focus,skillIds:selected,primaryStats:reference?.primary??[],secondaryStats:reference?.secondary??[]});
   const chosen=[];
   for(const [slot,uid] of Object.entries(equipped)){
     const old=items.get(uid),def=ctx.itemsRegistry?.[old?.itemId];if(!old||!def)return null;
     const matches=leijiItemMatches(ctx,draft,old,selected),expected=reference?.gear?.[slot];
     const exact=i=>!!expected&&i.itemId===expected.id&&i.tier===4&&i.quality===5&&i.refine===10&&JSON.stringify(i.cards??[])===JSON.stringify(expected.cards??[])&&JSON.stringify(i.jewels??[])===JSON.stringify(expected.jewels??[])&&(i.affixes??[]).some(x=>affixId(x)===expected.affix&&x.value>=.2)&&(expected.roll??[]).every(x=>(i.affixes??[]).some(y=>x.stat===y.stat&&x.value===y.value));
     const score=i=>Number(exact(i))*10000+(i.affixes??[]).filter(x=>x.stat==="skill"&&affixId(x)===focus).reduce((n,x)=>n+x.value*100,0)+(i.refine??0);
+    const legalRoll=i=>i.tier===4&&i.quality===5&&(i.affixes??[]).some(x=>x.stat==="cd"&&x.value>=.04)?(i.affixes??[]).filter(x=>x.stat==="skill"&&x.value>=.2&&selected.includes(affixId(x))&&nativeAffixPool(ctx,i.itemId,draft.job,4).includes(affixId(x))).map(affixId):[];
+    const compare=(a,b)=>a.itemId===b.itemId&&legalRoll(a).some(k=>legalRoll(b).includes(k))?compareFlowMainStats(a,b,actual)||score(b)-score(a):score(b)-score(a);
     if(!allowRebuild||!ctx.equipItem||locked(old)){if(!matches)return null;chosen.push(old);continue}
     const alternatives=(hero.inventory??[]).filter(i=>{
       const d=ctx.itemsRegistry?.[i.itemId];
       return !used.has(i.uid)&&!locked(i)&&d?.slot===def.slot&&d.wtype===def.wtype&&(exact(i)||i.tier>=old.tier&&i.quality>=old.quality&&(i.refine??0)>=(old.refine??0)&&
-        (i.cards??[]).filter(Boolean).length>=(old.cards??[]).filter(Boolean).length&&(i.jewels??[]).filter(Boolean).length>=(old.jewels??[]).filter(Boolean).length)&&leijiItemMatches(ctx,draft,i,selected)&&(!matches||score(i)>score(old));
-    }).sort((a,b)=>score(b)-score(a)||a.uid.localeCompare(b.uid));
+        (i.cards??[]).filter(Boolean).length>=(old.cards??[]).filter(Boolean).length&&(i.jewels??[]).filter(Boolean).length>=(old.jewels??[]).filter(Boolean).length)&&leijiItemMatches(ctx,draft,i,selected)&&(!matches||compare(i,old)<0);
+    }).sort((a,b)=>compare(a,b)||a.uid.localeCompare(b.uid));
     let next;
     for(const item of alternatives){
       const probe={...draft,inventory:[...Object.values(equipped).map(k=>items.get(k)).filter(Boolean),item],equipped:{...equipped}};delete probe.equipped[slot];
@@ -7828,7 +7859,8 @@ export function leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,r
   const equipped=hero.equipped??{},items=new Map((hero.inventory??[]).map(i=>[i.uid,i]));
   const slots=[],used=new Set(),worn=new Set(Object.values(equipped)),unique=new Set(),socketChanges=[],needs={cards:{},jewels:{}};
   const eq=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
-  const available=i=>i&&!i.safe&&!i.locked&&!i.cardLocked&&!i.jewelLocked&&!i.socketLocked&&!i.unid&&(!i.owner||i.owner===hero.id)&&!ctx.gearProtected?.(hero,i);
+  const available=i=>i&&!i.locked&&!i.cardLocked&&!i.jewelLocked&&!i.gemLocked&&!i.socketLocked&&!i.unid&&(!i.owner||i.owner===hero.id)&&!ctx.gearProtected?.(hero,i);
+  const mutable=i=>available(i)&&!i.safe&&!ctx.socketProtected?.(hero,i);
   const sameRoll=(i,skill)=>i?.tier===4&&i.quality===5&&(i.affixes??[]).some(x=>x.stat==="cd"&&x.value>=.04)&&(i.affixes??[]).some(x=>x.stat==="skill"&&affixId(x)===skill&&x.value>=.2)&&(i.affixes??[]).every(x=>x.stat!=="skill"||selected.includes(affixId(x))&&nativeAffixPool(ctx,i.itemId,draft.job,4).includes(affixId(x)));
   for(const [slot,uid] of Object.entries(equipped)){
     const old=items.get(uid),def=ctx.itemsRegistry?.[old?.itemId],expected=reference?.gear?.[slot];
@@ -7853,13 +7885,13 @@ export function leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,r
     const full=i=>sameRoll(i,affix)&&leijiItemMatches(ctx,draft,i,selected)&&(!ctx.preparationRefinable?.(target)||i.refine===10)&&eq(i.cards??[],cards)&&eq(i.jewels??[],gems);
     // Match distinct UIDs, including two weapons and two accessories. Only
     // use current equipment in its actual slot, never another hero's stock.
-    const choices=(hero.inventory??[]).filter(i=>i.itemId===target&&!used.has(i.uid)&&(i.uid===uid?available(i):!worn.has(i.uid)&&available(i))&&sameRoll(i,affix)).sort((x,y)=>Number(full(y))-Number(full(x))||Number(y.uid===uid)-Number(x.uid===uid)||(y.refine??0)-(x.refine??0)||x.uid.localeCompare(y.uid));
-    const existing=choices.find(full);
+    const choices=(hero.inventory??[]).filter(i=>i.itemId===target&&!used.has(i.uid)&&(i.uid===uid?available(i):!worn.has(i.uid)&&available(i))&&sameRoll(i,affix)&&(full(i)||mutable(i))).sort((x,y)=>compareFlowMainStats(x,y,spec)||Number(full(y))-Number(full(x))||Number(y.uid===uid)-Number(x.uid===uid)||(y.refine??0)-(x.refine??0)||x.uid.localeCompare(y.uid));
+    const best=choices[0],existing=best&&full(best)?best:null;
     // A matching worn +10 item is not a shortage: reuse it, and stage only
     // the socket difference with a reversible flow receipt. Never dispatch
     // a second copy merely because the advanced skill needs another jewel.
-    const reuse=!existing&&ctx.preparationStocks&&old.itemId===target&&available(old)&&sameRoll(old,affix)&&(!ctx.preparationRefinable?.(target)||old.refine===10)&&!used.has(uid);
-    const spare=existing??(reuse?old:choices.find(i=>!worn.has(i.uid)));
+    const reuse=!existing&&ctx.preparationStocks&&best?.uid===uid&&old.itemId===target&&mutable(old)&&sameRoll(old,affix)&&(!ctx.preparationRefinable?.(target)||old.refine===10)&&!used.has(uid);
+    const spare=existing??(reuse?old:choices.find(i=>!worn.has(i.uid)&&mutable(i)));
     if(spare)used.add(spare.uid);
     if(reuse){
       for(const [field,want,kind] of [["cards",cards,"card"],["jewels",gems,"gem"]])for(let index=0;index<want.length;index++){
@@ -7992,8 +8024,13 @@ export function* autonomousFlowCandidates(ctx,hero,mode,plan={},locks={}){
       if(talentSignature(valid)!==talentSignature(draft.talents)||selected.some(id=>!native.has(id))||!native.get(focus)?.deity)throw Error("native-tree-or-skills");
       if(attackPathMode(mode)&&Object.keys(draft.talents).some(id=>leftAttackPath(ctx.talentsRegistry,ctx.talentsRegistry[id])))throw Error("right-attack-path");
       let kit;
-      const owned=leijiOwnedFlowKit(ctx,hero,draft,selected,focus,!locks.flow,request.reference);
-      if(ctx.ownerPreparation===true&&!locks.flow&&(focus!==plan.focus||!owned)){
+      const owned=leijiOwnedFlowKit(ctx,hero,draft,selected,focus,!locks.flow,request.reference,spec);
+      const mainUpgrade=ctx.ownerPreparation===true&&!locks.flow&&owned&&Object.entries(owned.equipped).some(([slot,uid])=>{
+        const old=owned.inventory.find(i=>i.uid===uid),affix=old?.affixes?.find(a=>a.stat==="skill"&&a.value>=.2&&selected.includes(affixId(a)));
+        if(!old||!affix||old.locked||old.cardLocked||old.jewelLocked||old.gemLocked||old.socketLocked||ctx.gearProtected?.(hero,old))return false;
+        return (hero.inventory??[]).some(i=>i.itemId===old.itemId&&i.uid!==uid&&!Object.values(hero.equipped??{}).includes(i.uid)&&!i.safe&&!ctx.socketProtected?.(hero,i)&&!i.locked&&!i.cardLocked&&!i.jewelLocked&&!i.gemLocked&&!i.socketLocked&&!i.unid&&(!i.owner||i.owner===hero.id)&&!ctx.gearProtected?.(hero,i)&&i.tier===4&&i.quality===5&&(i.refine??0)>=(old.refine??0)&&(i.affixes??[]).some(a=>a.stat==="cd"&&a.value>=.04)&&(i.affixes??[]).some(a=>affixId(a)===affixId(affix)&&a.value>=.2)&&compareFlowMainStats(i,old,spec)<0);
+      });
+      if(ctx.ownerPreparation===true&&!locks.flow&&(focus!==plan.focus||!owned||mainUpgrade)){
         const demand=leijiPreparationDemand(ctx,hero,draft,selected,focus,spec,mode,request.reference);
         if(demand.preparation){yield report(focus,"candidate-kit-needs-preparation",{skills:selected,preparation:demand.preparation});continue}
         if(!demand.kit){yield report(focus,demand.reason??"candidate-native-kit-unverified",{skills:selected});continue}

@@ -165,3 +165,11 @@ test("same gear and focus but different skill module is legal only with exact di
  assert.equal(decide({current:{...current,context:"old-module"},candidates:[{...c,afterContext:"old-module"}]}).action,"hold");
  assert.equal(decide({current:{...current,context:"mismatch"},candidates:[c]}).action,"hold");
 });
+
+test("small positive verified primary-fit equipment hypothesis requires native exact evidence, no safety loss and real validation",()=>{
+ const model={provenance:"native-panel",ruleset:context.ruleset,context:context.context,panel:{axis:"powerMelee",gain:.01,safety:{hp:0,ehp:0,dr:0},primaryFitVerified:true}};
+ const c=candidate({type:"equipment",model});
+ assert.equal(decide({candidates:[c]}).action,"propose");assert.equal(decide({candidates:[{...c,model:{...model,panel:{...model.panel,primaryFitVerified:false}}}]}).action,"hold");
+ assert.equal(decide({candidates:[c],baseline:group(context,"build-A",{},4)}).action,"hold");
+ assert.equal(compare().action,"rollback");
+});

@@ -42,11 +42,16 @@ window.stockSettlementAudit={
    loot(accessory),
    loot(accessory),
    loot(weapon,[{stat:"skill",skill:weapon.affix,value:.2},{stat:"int",value:4}]),
-   loot(weapon,roll(weapon),4)
+   loot(weapon,roll(weapon),4),
+   {id:2527,quality:5,tier:4,ilvl:95,affixes:[{stat:"skill",skill:"acid_terror",value:.2},{stat:"int",value:4},{stat:"dex",value:4},{stat:"cd",value:.04},{stat:"spd",value:.04}]},
+   {id:2527,quality:5,tier:4,ilvl:95,affixes:[{stat:"skill",skill:"acid_terror",value:.2},{stat:"str",value:4},{stat:"agi",value:4},{stat:"cd",value:.04},{stat:"spd",value:.04}]},
+   {id:2527,quality:5,tier:4,ilvl:95,affixes:[{stat:"skill",skill:"acid_terror",value:.2},{stat:"agi",value:4},{stat:"vit",value:4},{stat:"cd",value:.04},{stat:"spd",value:.04}]}
   ];
   this.expectedCredit=Kd({...Lh(accessory.id,ig(accessory.id,5)),quality:5,tier:4,ilvl:95,affixes:roll(accessory)})
      +Kd({...Lh(weapon.id,ig(weapon.id,5)),quality:5,tier:4,ilvl:95,affixes:this.drops[4].affixes})
-     +Kd({...Lh(weapon.id,ig(weapon.id,4)),quality:4,tier:4,ilvl:95,affixes:this.drops[5].affixes});
+     +Kd({...Lh(weapon.id,ig(weapon.id,4)),quality:4,tier:4,ilvl:95,affixes:this.drops[5].affixes})
+     +Kd({...Lh(2527,ig(2527,5)),quality:5,tier:4,ilvl:95,affixes:this.drops[6].affixes})
+     +Kd({...Lh(2527,ig(2527,5)),quality:5,tier:4,ilvl:95,affixes:this.drops[8].affixes});
   return this.read();
  },
  read(){const a=Pt();return {inventory:structuredClone(a.inventory),kafra:a.kafra,cards:a.cards,jewels:a.jewels,bag:a.kafraBag,record:st(this.id)?.record}},
@@ -89,7 +94,9 @@ try{
   const prev=new Set(launch.before.inventory.map(i=>i.uid)),current=new Set(result.inventory.map(i=>i.uid));
   for(const id of prev)assert.ok(current.has(id),kind+" lost "+id);
   const added=result.inventory.filter(i=>!prev.has(i.uid));
-  assert.equal(added.length,3,kind+" must keep two distinct weapon rolls and second accessory only");
+  assert.equal(added.length,4,kind+" must keep two distinct weapon rolls, second accessory and matching STR acid gear only");
+  assert.ok(added.some(i=>i.itemId===2527&&i.affixes.some(a=>a.stat==="str")));
+  assert.ok(!added.some(i=>i.itemId===2527&&i.affixes.some(a=>a.stat==="int")));
   assert.equal(added.filter(i=>i.itemId===1813).length,2);
   assert.ok(added.some(i=>i.itemId===1813&&i.affixes.some(a=>a.stat==="flee")));
   const pair=result.inventory.find(i=>i.uid==="pair-old");

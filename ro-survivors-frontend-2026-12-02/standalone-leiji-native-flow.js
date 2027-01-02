@@ -70,41 +70,42 @@ export function makeNativeLeijiFlow(native){
       return {draft:{hero:draft,account:stock,plan:nextPlan},snapshot:after,restoreRef:clone(restoreRef),legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true};
     }catch{return null}
   }
-  function stage(hero,account,plan,row,{snapshot,inspect,diagnosis,locks={}}={}){
+  function stage(hero,account,plan,row,{snapshot,inspect,diagnosis,locks={},onReject}={}){
+    const fail=reason=>{onReject?.(reason);return null};
     try{
-      if(!safeSnapshot(snapshot)||typeof inspect!=='function'||!validRow(row)||locks.talents||row.mode!==snapshot.mode||plan.stage!==snapshot.stage)return null;
+      if(!safeSnapshot(snapshot)||typeof inspect!=='function'||!validRow(row)||locks.talents||row.mode!==snapshot.mode||plan.stage!==snapshot.stage)return fail("snapshot-or-flow-condition");
       const original={...clone(hero),inventory:clone(account.inventory)};
-      const old=inspect(original,plan);if(!safeSnapshot(old)||!sameLeijiEncounter(snapshot,old)||old.build!==snapshot.build||old.anchor!==snapshot.anchor)return null;
+      const old=inspect(original,plan);if(!safeSnapshot(old)||!sameLeijiEncounter(snapshot,old)||old.build!==snapshot.build||old.anchor!==snapshot.anchor)return fail("original-context-unverified");
       const lockedFlow=locks.flow===true||snapshot.flowLocked===true;
-      if(lockedFlow&&(!eq(row.skills,plan.skills)||row.focus!==plan.focus||row.deity!==plan.deity||!eq(row.stats,original.stats)))return null;
+      if(lockedFlow&&(!eq(row.skills,plan.skills)||row.focus!==plan.focus||row.deity!==plan.deity||!eq(row.stats,original.stats)))return fail("player-flow-locked");
       const next={skills:row.skills.slice(),focus:row.focus,deity:row.deity,slots5:row.skills.map(k=>String(native.skillName?.(k)??k))};
       const prior=capturePlan(plan,snapshot.stage),target=lockedFlow?prior:{top:next,profile:prior.profile===null?null:next},nextPlan=mountPlan(plan,snapshot.stage,target);
-      if(!nextPlan||!unchangedNonTreatment(plan,nextPlan,snapshot.stage))return null;
+      if(!nextPlan||!unchangedNonTreatment(plan,nextPlan,snapshot.stage))return fail("plan-preservation-unverified");
       const stock=clone(account),draft={...clone(original),stats:clone(row.stats),talents:clone(row.talents)};
-      if(row.specs&&(!validSpecs(row.specs)||lockedFlow&&!eq(row.specs,specs(original))||!setSpecs(draft,row.specs)))return null;
+      if(row.specs&&(!validSpecs(row.specs)||lockedFlow&&!eq(row.specs,specs(original))||!setSpecs(draft,row.specs)))return fail("specialization-unverified");
       const changes=[];
       if(row.equipped&&!eq(row.equipped,original.equipped)){
-        if(lockedFlow||row.completeOwnedKit!==true||!equippedSafe(original,row.equipped)||!eq(Object.keys(row.equipped).sort(),Object.keys(original.equipped).sort()))return null;
+        if(lockedFlow||row.completeOwnedKit!==true||!equippedSafe(original,row.equipped)||!eq(Object.keys(row.equipped).sort(),Object.keys(original.equipped).sort()))return fail("equipment-slot-or-lock");
         for(const [slot,next] of Object.entries(row.equipped))if(next!==original.equipped[slot])changes.push({kind:"gear",slot,prior:original.equipped[slot],next});
-        draft.equipped=clone(row.equipped);if(native.validateEquipment?.(draft)!==true)return null;
+        draft.equipped=clone(row.equipped);if(native.validateEquipment?.(draft)!==true)return fail("native-equipment-invalid");
       }
       if(row.socketChanges?.length){
-        if(lockedFlow||row.completeOwnedKit!==true||!Array.isArray(row.socketChanges)||row.socketChanges.length>54||row.socketChanges.some(c=>!["card","gem"].includes(c.kind)||!Object.values(original.equipped).includes(c.uid)))return null;
-        if(!applySocketChanges(native,draft,stock,row.socketChanges))return null;
+        if(lockedFlow||row.completeOwnedKit!==true||!Array.isArray(row.socketChanges)||row.socketChanges.length>54||row.socketChanges.some(c=>!["card","gem"].includes(c.kind)||!Object.values(original.equipped).includes(c.uid)))return fail("socket-treatment-invalid");
+        if(!applySocketChanges(native,draft,stock,row.socketChanges))return fail("socket-stock-or-lock");
         changes.push(...row.socketChanges.map(clone));
-      }else if(!sameInventory(original,draft))return null;
-      if(!validate(draft,nextPlan,snapshot.mode))return null;
-      const after=inspect(draft,nextPlan);if(!safeSnapshot(after)||!sameLeijiEncounter(snapshot,after)||after.build===snapshot.build&&after.context===snapshot.context)return null;
+      }else if(!sameInventory(original,draft))return fail("inventory-conservation");
+      if(!validate(draft,nextPlan,snapshot.mode))return fail("native-plan-invalid");
+      const after=inspect(draft,nextPlan);if(!safeSnapshot(after)||!sameLeijiEncounter(snapshot,after)||after.build===snapshot.build&&after.context===snapshot.context)return fail("candidate-context-or-no-change");
       const priorPower=native.focusPower?.(original,plan.focus),nextPower=native.focusPower?.(draft,nextPlan.focus);
       const powers=['powerMelee','powerMagic','powerRanged','powerHybrid','powerKick'];
-      if(!powers.includes(priorPower)||!powers.includes(nextPower))return null;
+      if(!powers.includes(priorPower)||!powers.includes(nextPower))return fail("attack-family-unresolved");
       const crossFocus=plan.focus!==nextPlan.focus,crossModule=plan.focus!==nextPlan.focus||plan.deity!==nextPlan.deity||!eq(plan.skills,nextPlan.skills),sameFamily=priorPower===nextPower;
       const stable=diagnosis?.status==="ready"&&diagnosis.metrics?.failures===0&&diagnosis.metrics?.deaths===0&&diagnosis.metrics?.revives===0&&diagnosis.metrics?.shield===0;
       // Cross-family raw attack power is not comparable. An owned, complete
       // native kit may nominate a neutral experiment only after stable play
       // and no loss of native safety; real results, not panel estimates, win.
       const crossFamilySafe=!sameFamily&&crossFocus&&stable&&row.completeOwnedKit===true;
-      if(!sameFamily&&!crossFamilySafe)return null;
+      if(!sameFamily&&!crossFamilySafe)return fail("cross-family-unstable-or-incomplete");
       const projection=nativeLeijiPanelProjection(panel(original,plan.focus),panel(draft,nextPlan.focus),{diagnosis,focusPower:priorPower});
       const survival=diagnosis?.issues?.some(k=>['player-survival','clear-failure'].includes(k));
       const namedComparison=row.source!==undefined&&row.source!=="generated"&&(after.build!==snapshot.build||after.context!==snapshot.context);
@@ -112,23 +113,23 @@ export function makeNativeLeijiFlow(native){
       const nativeGain=projection.metrics[nativeAxis],neutralModule=(crossModule||namedComparison)&&stable&&row.completeOwnedKit===true&&(crossFamilySafe||!number(nativeGain)||nativeGain<.03);
       const axis=neutralModule?"skillExploration":nativeAxis,gain=neutralModule?0:nativeGain,safety=projection.safety;
       const explore=(crossModule||namedComparison)&&stable&&gain>=0;
-      if(!number(gain)||gain<(explore?0:.03)||!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return null;
+      if(!Object.values(safety).every(v=>number(v)&&v>=-1e-9))return fail("native-safety-loss-or-unknown");if(!number(gain)||gain<(explore?0:.03))return fail("native-model-gain-insufficient");
       const restoreRef={kind:'flow',stage:snapshot.stage,stats:clone(original.stats),talents:clone(original.talents),prior,next:capturePlan(nextPlan,snapshot.stage),comparison:{baselineSource:row.baselineSource??"generated",candidateSource:row.source??"generated",baselineNpcExact:row.baselineNpcExact===true,candidateNpcExact:row.candidateNpcExact===true,referenceId:row.referenceId??null},...(!eq(specs(original),specs(draft))?{specs:{prior:specs(original),next:specs(draft)}}:{}),...(changes.length?{changes}:{})};
-      if(new TextEncoder().encode(JSON.stringify(restoreRef)).length>4096)return null;
+      if(new TextEncoder().encode(JSON.stringify(restoreRef)).length>4096)return fail("restore-receipt-too-large");
       const inverse=restore(draft,stock,nextPlan,restoreRef,{inspect,snapshot:after});
-      if(!inverse||inverse.snapshot.build!==snapshot.build||inverse.snapshot.anchor!==snapshot.anchor||!eq(inverse.draft.plan,plan)||!eq(inverse.draft.account,account)||!eq(inverse.draft.hero.stats,original.stats)||!eq(inverse.draft.hero.talents,original.talents)||!eq(inverse.draft.hero.equipped,original.equipped)||!eq(specs(inverse.draft.hero),specs(original)))return null;
+      if(!inverse||inverse.snapshot.build!==snapshot.build||inverse.snapshot.anchor!==snapshot.anchor||!eq(inverse.draft.plan,plan)||!eq(inverse.draft.account,account)||!eq(inverse.draft.hero.stats,original.stats)||!eq(inverse.draft.hero.talents,original.talents)||!eq(inverse.draft.hero.equipped,original.equipped)||!eq(specs(inverse.draft.hero),specs(original)))return fail("inverse-unverified");
       const proposal={id:localLeijiHash(['native-panel-flow',snapshot.build,snapshot.context,after.build,after.context]),type:'flow',beforeBuild:snapshot.build,afterBuild:after.build,beforeContext:snapshot.context,afterContext:after.context,legal:true,owned:true,unlocked:true,noSpend:true,atomicRestore:true,manualProtected:false,changes:1+Number(!eq(original.stats,draft.stats))+Number(!eq(original.talents,draft.talents))+Number(!eq(specs(original),specs(draft)))+changes.length,completeFlow:true,
         model:{provenance:'native-panel',ruleset:snapshot.ruleset,context:snapshot.common,panel:{axis,gain,safety,...(snapshot.mode==="boss"?{bossVerified:true}:{}),sameFamily,crossFocus,crossModule,namedComparison,skillExploration:explore,crossFamilySafe,completeOwnedKit:row.completeOwnedKit===true}}};
       return {proposal,draft:{hero:draft,account:stock,plan:nextPlan},snapshot:after,restoreRef,legal:true,owned:true,noSpend:true,conservation:true,atomicRestore:true,exploration:true,source:row.source??"generated"};
-    }catch{return null}
+    }catch{return fail("native-stage-exception")}
   }
   async function pick(hero,account,plan,opts={}){
     const valid=opts.valid??(()=>false),yieldTask=opts.yieldTask??(()=>Promise.resolve());let best=null,count=0,ready=0,explorable=0;const reasons={},sources={},preparations=[];
     try{if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};
       for(const row of native.candidates(hero,opts.snapshot.mode,plan,opts.locks??{})){
-        if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};count++;const source=row.source??"generated",summary=sources[source]??=({count:0,ready:0,eligible:0});summary.count++;
-        if(!validRow(row)){if(row?.reason)reasons[row.reason]=(reasons[row.reason]??0)+1;if(row?.preparation&&preparations.length<32)preparations.push(row.preparation);}
-        else{ready++;summary.ready++;const p=stage(hero,account,plan,row,opts);if(p&&(!opts.allowedProposal||opts.allowedProposal(p.proposal)===true)){explorable++;summary.eligible++;const a=p.proposal.model.panel,b=best?.proposal.model.panel,rank=x=>({npc:0,player:1,"npc-learned":2,"npc-alternative":3,generated:4}[x?.source]??5);const important=x=>!!(x.crossModule||x.namedComparison);if(!best||Number(important(a))>Number(important(b))||important(a)===important(b)&&(rank(p)<rank(best)||rank(p)===rank(best)&&a.gain>b.gain))best=p}}
+        if(valid()!==true)return {candidate:null,count,ready,explorable,completed:false};count++;const source=row.source??"generated",summary=sources[source]??=({count:0,ready:0,eligible:0,reasons:{}});summary.count++;const reject=reason=>{reasons[reason]=(reasons[reason]??0)+1;summary.reasons[reason]=(summary.reasons[reason]??0)+1};
+        if(!validRow(row)){reject(row?.unchanged===true?"unchanged-treatment":row?.reason??"row-not-ready");if(row?.preparation&&preparations.length<32)preparations.push(row.preparation);}
+        else{ready++;summary.ready++;const p=stage(hero,account,plan,row,{...opts,onReject:reject});if(p&&opts.allowedProposal&&opts.allowedProposal(p.proposal)!==true){reject("previously-rejected")}else if(p){explorable++;summary.eligible++;const a=p.proposal.model.panel,b=best?.proposal.model.panel,rank=x=>({npc:0,player:1,"npc-learned":2,"npc-alternative":3,generated:4}[x?.source]??5);const important=x=>!!(x.crossModule||x.namedComparison);if(!best||Number(important(a))>Number(important(b))||important(a)===important(b)&&(rank(p)<rank(best)||rank(p)===rank(best)&&a.gain>b.gain))best=p}}
         await yieldTask();
       }
       return {candidate:valid()===true?best:null,count,ready,explorable,reasons,sources,preparations,completed:valid()===true};
