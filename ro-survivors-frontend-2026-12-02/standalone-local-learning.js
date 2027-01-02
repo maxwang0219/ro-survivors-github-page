@@ -770,8 +770,11 @@ export function localMvpTrainingContext(game,{environment,config,ruleset}={}){
   const context=localMvpGemContext({bossKey:run.bossKey,balance:run.balance,plan,difficulty:game.difficulty,soloSquad:game.soloSquad},{environment,config,ruleset});
   if(!context)return null;
   try{
-    const policy=Object.fromEntries(Object.entries(plan).filter(([k])=>!treatmentFields.has(k)&&k!=="fails"));
-    if(obj(policy.profiles)&&obj(policy.profiles[stage]))policy.profiles={...policy.profiles,[stage]:Object.fromEntries(Object.entries(policy.profiles[stage]).filter(([k])=>!treatmentFields.has(k)))};
+    // The scheduled round count and HUD presentation do not change a single boss battle.
+    // Keep learning across a user extending the queue or switching display mode.
+    const perEncounter=k=>!treatmentFields.has(k)&&!["fails","rounds","viewMode"].includes(k);
+    const policy=Object.fromEntries(Object.entries(plan).filter(([k])=>perEncounter(k)));
+    if(obj(policy.profiles)&&obj(policy.profiles[stage]))policy.profiles={...policy.profiles,[stage]:Object.fromEntries(Object.entries(policy.profiles[stage]).filter(([k])=>perEncounter(k)))};
     let commonEnvironment=environment;try{const env=JSON.parse(environment);if(Array.isArray(env)&&env.length===5&&Array.isArray(env[4]))commonEnvironment=JSON.stringify([env[0],env[1],null,null,env[4]])}catch{}
     const body=["local-mvp-common-v1",run.bossKey,localMvpBalanceKey(run.balance,game.soloSquad),canonicalPolicy(game.difficulty),canonicalPolicy(policy),squadKey(game),commonEnvironment,config,ruleset];
     if(size(JSON.stringify(body))>32768)return null;
