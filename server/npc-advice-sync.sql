@@ -24,6 +24,10 @@ declare
   merged jsonb := '[]'::jsonb;
   row jsonb;
   candidate jsonb;
+  gear_row jsonb;
+  affix_row jsonb;
+  team_row jsonb;
+  counter_name text;
   today date := timezone('UTC',clock_timestamp())::date;
   budget_day date;
   sent bigint;
@@ -63,6 +67,80 @@ begin
     if (row->>'at')::bigint<=0 or (row->>'at')::bigint > (extract(epoch from clock_timestamp())*1000+300000)::bigint
       or jsonb_array_length(row->'skills') not between 1 and 5
       or jsonb_array_length(row->'gear') not between 1 and 10 then raise exception 'Invalid advice'; end if;
+    -- Match the portable client shape, including nested records. A single
+    -- corrupt row previously passed the RPC but made every device reject the
+    -- entire returned archive. Do not change or delete previously stored rows.
+    if row->>'hero' in ('__proto__','constructor','prototype')
+      or jsonb_typeof(row->'hero') is distinct from 'string'
+      or jsonb_typeof(row->'account') is distinct from 'string'
+      or jsonb_typeof(row->'build') is distinct from 'string'
+      or jsonb_typeof(row->'common') is distinct from 'string'
+      or jsonb_typeof(row->'mode') is distinct from 'string'
+      or jsonb_typeof(row->'stage') is distinct from 'string'
+      or jsonb_typeof(row->'ruleset') is distinct from 'string'
+      or jsonb_typeof(row->'teamConfig') is distinct from 'string'
+      or jsonb_typeof(row->'at') is distinct from 'number'
+      or jsonb_typeof(row->'difficulty') is distinct from 'number'
+      or jsonb_typeof(row->'focus') is distinct from 'string'
+      or jsonb_typeof(row->'deity') is distinct from 'string'
+      or not (row->'skills' @> jsonb_build_array(row->'focus'))
+      or not (row->'skills' @> jsonb_build_array(row->'deity'))
+      or exists(select 1 from jsonb_array_elements(row->'skills') s(value)
+        where jsonb_typeof(value)<>'string' or (value#>>'{}') !~ '^[A-Za-z0-9_-]{1,80}$'
+          or (value#>>'{}') in ('__proto__','constructor','prototype'))
+      or jsonb_typeof(row->'team') is distinct from 'array'
+      or jsonb_typeof(row->'baseline') is distinct from 'object'
+      or jsonb_typeof(row->'confirmed') is distinct from 'object'
+      or jsonb_typeof(row->'baseline'->'runs') is distinct from 'number'
+      or jsonb_typeof(row->'confirmed'->'runs') is distinct from 'number'
+      then raise exception 'Invalid advice'; end if;
+    if jsonb_array_length(row->'team')>4
+      or exists(select 1 from jsonb_each(row->'stats') e(k,v)
+        where k not in ('str','agi','vit','int','dex','luk') or jsonb_typeof(v) not in ('number','string','null'))
+      or exists(select 1 from jsonb_each(row->'talents') e(k,v)
+        where k !~ '^[A-Za-z0-9_.-]{1,100}$' or jsonb_typeof(v)<>'number' or (v#>>'{}') !~ '^(0|[1-9][0-9]?|100)$')
+      or exists(select 1 from jsonb_each(row->'baseline') e(k,v)
+        where k not in ('runs','wins','deaths','down','shield','dps','time','source','focus','deity','module','npcExact','referenceId')
+          or jsonb_typeof(v) not in ('number','string','null'))
+      or exists(select 1 from jsonb_each(row->'confirmed') e(k,v)
+        where k not in ('runs','wins','deaths','down','shield','dps','time','source') or jsonb_typeof(v) not in ('number','string','null'))
+      then raise exception 'Invalid advice'; end if;
+    foreach counter_name in array array['wins','deaths','down','shield'] loop
+      if jsonb_typeof(row->'confirmed'->counter_name) is distinct from 'number'
+        or coalesce(row->'confirmed'->>counter_name,'') !~ '^[0-9]{1,16}$' then raise exception 'Invalid advice'; end if;
+      if (row->'confirmed'->>counter_name)::numeric>9007199254740991 then raise exception 'Invalid advice'; end if;
+    end loop;
+    if (row->'confirmed'->>'wins')::numeric>10 then raise exception 'Invalid advice'; end if;
+    for gear_row in select value from jsonb_array_elements(row->'gear') loop
+      if jsonb_typeof(gear_row)<>'object' then raise exception 'Invalid advice'; end if;
+      if coalesce(gear_row->>'slot','') not in ('weapon','shield','head_top','head_mid','head_low','armor','garment','shoes','acc1','acc2')
+        or jsonb_typeof(gear_row->'slot') is distinct from 'string'
+        or jsonb_typeof(gear_row->'itemId') is distinct from 'number'
+        or coalesce(gear_row->>'itemId','') !~ '^[0-9]{1,16}$'
+        or jsonb_typeof(gear_row->'cards') is distinct from 'array'
+        or jsonb_typeof(gear_row->'jewels') is distinct from 'array'
+        or jsonb_typeof(gear_row->'affixes') is distinct from 'array'
+        or exists(select 1 from jsonb_each(gear_row) e(k,v) where k not in
+          ('slot','uid','itemId','tier','quality','refine','affixes','cards','jewels') or
+          (k not in ('affixes','cards','jewels') and jsonb_typeof(v) not in ('number','string','null')))
+        then raise exception 'Invalid advice'; end if;
+      if (gear_row->>'itemId')::numeric>9007199254740991
+        or exists(select 1 from jsonb_array_elements(gear_row->'cards') s(value) where jsonb_typeof(value)<>'null' and
+          (jsonb_typeof(value)<>'number' or coalesce(value#>>'{}','') !~ '^[0-9]{1,16}$'
+            or case when coalesce(value#>>'{}','') ~ '^[0-9]{1,16}$' then (value#>>'{}')::numeric>9007199254740991 else false end))
+        or exists(select 1 from jsonb_array_elements(gear_row->'jewels') s(value) where jsonb_typeof(value) not in ('string','null'))
+        then raise exception 'Invalid advice'; end if;
+      for affix_row in select value from jsonb_array_elements(gear_row->'affixes') loop
+        if jsonb_typeof(affix_row)<>'object' then raise exception 'Invalid advice'; end if;
+        if exists(select 1 from jsonb_each(affix_row) e(k,v) where k not in ('stat','skill','value')
+          or jsonb_typeof(v) not in ('number','string','null')) then raise exception 'Invalid advice'; end if;
+      end loop;
+    end loop;
+    for team_row in select value from jsonb_array_elements(row->'team') loop
+      if jsonb_typeof(team_row)<>'object' then raise exception 'Invalid advice'; end if;
+      if exists(select 1 from jsonb_each(team_row) e(k,v) where k not in ('job','role','kit')
+        or jsonb_typeof(v) not in ('number','string','null')) then raise exception 'Invalid advice'; end if;
+    end loop;
   end loop;
   select revision,advice,sent_day,sent_bytes into head,previous,budget_day,sent from ro_private.npc_advice where player=who;
   if not found then head:=0;previous:='[]'::jsonb;sent:=0;budget_day:=today; end if;

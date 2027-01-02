@@ -33,6 +33,20 @@ test("private NPC sync merges devices without modifying ordinary saves, preserve
   assert.deepEqual(call(owner,3,[row(1,Date.now()-10000)]),{revision:3,rows:null});
   assert.throws(()=>call(other,0,[]),/Access denied/);assert.throws(()=>call(owner,0,[],other),/Access denied/);
   assert.throws(()=>call(owner,3,[{...row(4),rawBattleLogs:[1]}]),/Invalid advice/);
+  // A nested invalid upload must be rejected atomically at the RPC, not
+  // corrupt the archive so every receiving client refuses its valid rows.
+  const candidate=row(4),gear=candidate.gear[0],goodAdvice=sql("select advice::text from ro_private.npc_advice where player='"+owner+"'");
+  const malformed=[{skills:[123]},{focus:"non_member"},{deity:"non_member"},{skills:["constructor"]},
+   {at:String(candidate.at)},{difficulty:"0"},{baseline:{runs:"5"}},
+   {confirmed:{runs:10,wins:10,deaths:0,shield:0}},{confirmed:{...candidate.confirmed,wins:11}},
+   {confirmed:{...candidate.confirmed,down:-1}},{gear:["bad"]},{gear:[{...gear,itemId:"1101"}]},
+   {gear:[{...gear,slot:"invalid"}]},{gear:[{...gear,cards:["4115"]}]},{gear:[{...gear,jewels:[123]}]},
+   {gear:[{...gear,affixes:[{stat:"skill",rawBattleLogs:[1]}]}]},
+   {stats:{str:99,rawBattleLogs:[1,2]}},{talents:{"test":101}},{team:[{job:"sniper",rawBattleLogs:[1]}]},
+   {team:Array.from({length:5},()=>({job:"sniper",role:"strike"}))}];
+  for(const patch of malformed){assert.throws(()=>call(owner,3,[{...candidate,...patch}]),/Invalid advice/);assert.deepEqual(call(owner,3,[]),{revision:3,rows:null});}
+  assert.equal(sql("select advice::text from ro_private.npc_advice where player='"+owner+"'"),goodAdvice);
+  assert.equal(sql("select jsonb_agg(to_jsonb(s)) from ro_private.saves s"),before);
   assert.throws(()=>call(owner,3,Array.from({length:129},(_,i)=>row(i))),/quota/);
   const batch=Array.from({length:128},(_,i)=>row(i+100,Date.now()-i));const capped=call(owner,3,batch);assert.ok(capped.rows.length<=128);
   assert.ok(+sql("select octet_length(advice::text) from ro_private.npc_advice")<=262144);
