@@ -151,3 +151,13 @@ test("autonomous MVP snapshot is keyed by boss, pace and full resolved kit; deit
   const bad={...f.game,difficulty:{...f.game.difficulty,pace:3}};
   assert.equal(localMvpTrainingContext(bad,opts),null);
 });
+
+test("native RNG miss preserves the last five complete local MVP samples without counting the miss",()=>{
+ const h=hero(),s=storage(),base=fixture();
+ for(let n=0;n<5;n++){const x=fixture();begin(h,s,x);finish(h,s,x)}
+ const miss=fixture();begin(h,s,miss);assert.equal(finish(h,s,miss,{custom:x=>x.game.slots.pop()}),null);
+ const retained=JSON.parse(s.getItem(LOCAL_LEARNING_KEY)).gemGroups.find(g=>g.stage==="local-mvp:maya");
+ assert.equal(retained.samples.length,5);assert.equal(retained.invalid,true);
+ const next=fixture();begin(h,s,next);finish(h,s,next);
+ assert.equal(localGemEvidence(h,scope(base),s)[0].samples.length,6);
+});
