@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {compareFlowMainStats,compareFlowRefine,waveAttributes,npcPrimaryOrder,compareFlowSecondaryStats} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
+import {compareFlowMainStats,compareFlowRefine,waveAttributes,npcPrimaryOrder,cachedNpcPrimaryOrder,compareFlowSecondaryStats} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-manager.js";
 import "../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js";
 const rows={...globalThis.RO_VERIFIED_LOADOUTS,...globalThis.RO_VERIFIED_ALTERNATIVES,...globalThis.RO_KNIGHT_VARIANTS};
 const attrs=["str","agi","vit","int","dex","luk"];
@@ -32,4 +32,19 @@ test("explicit NPC order: main, secondary, exact refine, native GS with fixed le
  const main=item(0,1,[["str",4]]),wrong=item(10,999,[["vit",8],["int",4]]),secondary=item(0,1,[["str",4],["agi",4]]);
  assert(npcPrimaryOrder(ctx,main,wrong,spec,{})<0);assert(compareFlowSecondaryStats(secondary,main,spec)<0);
  assert(npcPrimaryOrder(ctx,secondary,{...main,refine:10,gs:999},spec,{})<0);assert(npcPrimaryOrder(ctx,{...secondary,refine:8,gs:1},{...secondary,refine:7,gs:999},spec,{})<0);assert(npcPrimaryOrder(ctx,{...secondary,refine:8,gs:999},{...secondary,refine:8,gs:1},spec,{})<0);
+});
+
+test("large NPC inventory: cached native GS preserves order and is computed once per candidate per pass",()=>{
+ const spec={primaryStats:["str"],secondaryStats:["agi","vit"]},hero={id:"fixture"};
+ const items=Array.from({length:1200},(_,i)=>({uid:"item"+i,refine:i%11,gs:(i*137)%103,affixes:[{stat:i%3?"str":"int",value:4},{stat:i%2?"agi":"vit",value:4}]}));
+ let calls=0;
+ const ctx={isOwner:true,preparePrimaryItem:()=>({ok:true}),itemGearScore:(h,i)=>{assert.equal(h,hero);calls++;return i.gs}};
+ const expected=[...items].sort((a,b)=>npcPrimaryOrder(ctx,a,b,spec,hero)).map(x=>x.uid);
+ assert(calls>items.length);calls=0;
+ const rank=cachedNpcPrimaryOrder(ctx,hero);
+ assert.deepEqual([...items].sort((a,b)=>rank(a,b,spec)).map(x=>x.uid),expected);
+ assert(calls<=items.length);
+ const item=items[1],other={...item,gs:item.gs+1};
+ assert(rank(other,item,spec)<0);item.gs=other.gs+1;
+ assert(cachedNpcPrimaryOrder(ctx,hero)(other,item,spec)>0);
 });
