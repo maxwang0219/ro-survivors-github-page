@@ -941,7 +941,9 @@ test("training toolbar follows the five speed columns, preserves paused exit and
   attach(g,{round:1,plan:{rounds:2,viewMode:4,guard:false}},speed);
   try{
     const toolbar=nodes.find(n=>n.className==="ec-toolbar"),speeds=nodes.find(n=>n.className==="ec-speeds");
-    const select=nodes.find(n=>n.className==="ec-mode-select"),pause=nodes.find(n=>n.className==="term-pause");
+    const select=nodes.find(n=>n.className==="ec-mode-select"),pause=nodes.find(n=>n.className==="term-pause"),strip=nodes.find(n=>n.className==="ec-current-skills");
+    const verifyOrder=()=>assert.deepEqual(speeds.parentNode.children.slice(-3),[strip,speeds,toolbar]);
+    verifyOrder();
     const visible=()=>toolbar.children.filter(n=>n.style.display!=="none").map(n=>n.className||n.textContent);
     assert.deepEqual(speeds.children.map(n=>n.textContent),["×1","×2","×3","×4","×5"]);
     assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
@@ -952,6 +954,7 @@ test("training toolbar follows the five speed columns, preserves paused exit and
     select.value="2";select.onchange();
     assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
     select.value="4";select.onchange();
+    verifyOrder();
     assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
     const css=readFileSync(new URL("../ro-survivors-frontend-2026-12-02/play-tools.css",import.meta.url),"utf8");
     assert.match(css,/\.ec-bot \.ec-card \.ec-speeds,\.ec-bot \.ec-card \.ec-toolbar\{[^}]*display:grid;grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:5px/);
