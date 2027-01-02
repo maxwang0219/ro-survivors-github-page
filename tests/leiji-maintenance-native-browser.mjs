@@ -14,8 +14,14 @@ window.__maintenanceNative={
   const def=Ae[itemId],item={uid:"maint-worn",itemId,tier:4,quality:5,refine:0,ilvl:72,affixes:[],cards:Array(ig(itemId,5)).fill(null),jewels:[null,null]};
   hero.inventory.push(item);hero.equipped={weapon:item.uid};io(hero);await outfitStorage.flush();hero=st(this.id);
   const choices=flowSkills(hero),skills=[...choices.keys()].slice(0,5),focus=skills.find(id=>choices.get(id).deity);if(!focus)throw Error("no legal focus");
-  const skill=gearRules.pool(itemId,hero.job,4).find(id=>id===focus)||gearRules.pool(itemId,hero.job,4)[0]||focus;
-  const account=Pt(),worn=account.inventory.find(i=>i.uid===item.uid);worn.affixes=[{stat:"skill",skill,value:.2}];
+  const {stockSkillFormula}=await import("../skill-attribute-fit.js"),pool=gearRules.pool(itemId,hero.job,4);
+  const strSkill=id=>stockSkillFormula(id).primary.includes("str")&&stockSkillFormula(id).kind==="single";
+  const skill=pool.find(id=>id===focus&&strSkill(id))||pool.find(strSkill);
+  if(!skill)throw Error("No legal native STR weapon skill for duplicate-maintenance fixture");
+  // This tests exact duplicate maintenance, not the newly distinct missing-main
+  // cleanup. A completely rolled native STR kit must include its attack axis.
+  const account=Pt(),worn=account.inventory.find(i=>i.uid===item.uid);
+  worn.affixes=[{stat:"str",value:4},{stat:"agi",value:4},{stat:"cd",value:.04},{stat:"spd",value:.04},{stat:"skill",skill,value:.2}];
   const base={...worn,refine:0,cards:worn.cards.slice(),jewels:[null,null]};
   const names=["maint-duplicate-a","maint-duplicate-b","maint-duplicate-c","maint-locked","maint-safe","maint-reserved","maint-foreign-worn"];
   for(const uid of names)account.inventory.push({...structuredClone(base),uid,...(uid==="maint-locked"?{locked:true}:uid==="maint-safe"?{safe:true}:{})});
