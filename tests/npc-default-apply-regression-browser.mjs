@@ -37,7 +37,7 @@ window.__npcApplyRegression={
    $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();this.id=id;return {job,mode,stage,focus:row.focus,deity:row.deity,skills:row.skills,level,owner:$wQ0Z(),replaceSlots,replaced,oldKey,missingGear,gear:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,{id:g.id,affix:g.affix,cards:g.cards.length}])),dust:Pt().dust,kafra:Pt().kafra,gems:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,g.jewels.slice()])),npc:ce?.npcs?.map(n=>n.id)};
  },
  launch(){if(document.querySelector(".lm-dialog[open]"))return true;const n=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!n)return false;n.onTalk();return !!document.querySelector(".lm-dialog[open]")},
- async check(id=this.id){await outfitStorage.flush();const h=st(id),a=Pt(),plan=JSON.parse(ds.getItem("leiji.plan.v1."+id)||"null");const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+id)||"null");const active=flowSkills(h),specs=[h.spec,h.secondarySpec].filter(x=>x!=null),canonical=PE(Object.entries(h.talents),h.job,h.jobLevel,Mv(h,specs));return {statValid:legalLeijiStats({min:el,max:ul,left:_r},h.level,h.stats),talentValid:JSON.stringify(Object.entries(canonical).sort())===JSON.stringify(Object.entries(h.talents).sort()),skillValid:plan?.skills?.every(id=>active.has(id))&&active.get(plan.deity)?.deity===true,equipped:h?.equipped,skills:plan?.skills,focus:plan?.focus,deity:plan?.deity,rec,stats:h.stats,talents:h.talents,auth:leijiAuthority.snapshot().mode,unique:new Set(a.inventory.map(i=>i.uid)).size===a.inventory.length,dust:a.dust,kafra:a.kafra,jewels:a.jewels,count:a.inventory.length,gear:Object.fromEntries(Object.entries(h.equipped).filter(([slot,uid])=>uid).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)])),mounted:Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)?.jewels]))}}
+ async check(id=this.id){await outfitStorage.flush();const h=st(id),a=Pt(),plan=JSON.parse(ds.getItem("leiji.plan.v1."+id)||"null");const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+id)||"null");const active=flowSkills(h),specs=[h.spec,h.secondarySpec].filter(x=>x!=null),canonical=PE(Object.entries(h.talents),h.job,h.jobLevel,Mv(h,specs));return {statValid:legalLeijiStats({min:el,max:ul,left:_r},h.level,h.stats),talentValid:JSON.stringify(Object.entries(canonical).sort())===JSON.stringify(Object.entries(h.talents).sort()),skillValid:plan?.skills?.every(id=>active.has(id))&&!!active.get(plan.deity)?.deity,equipped:h?.equipped,skills:plan?.skills,focus:plan?.focus,deity:plan?.deity,rec,stats:h.stats,talents:h.talents,auth:leijiAuthority.snapshot().mode,unique:new Set(a.inventory.map(i=>i.uid)).size===a.inventory.length,dust:a.dust,kafra:a.kafra,jewels:a.jewels,count:a.inventory.length,gear:Object.fromEntries(Object.entries(h.equipped).filter(([slot,uid])=>uid).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)])),mounted:Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)?.jewels]))}}
 };
 `;
 
@@ -52,6 +52,7 @@ if(process.env.NPC_MATRIX==="1"){
  fixtures=fixtures.filter((_,i)=>i%total===index);
 }
 if(process.env.NPC_EXPECT_OLD_FAILURE==="1")fixtures=[cases[3]];
+if(process.env.NPC_SCARCE_ONLY==="1")fixtures=cases.filter(x=>x.scarce||x.locked);
 let browser;
 const failures=[];
 try{
