@@ -11,10 +11,11 @@ const origin="http://localhost/";
 const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8");
 const hook=`
 window.__npcApplyRegression={
- async setup({job,mode,stage,level,missing=false,dual=false,unfunded=false,scarce=false,locked=false}){
+ async setup({job,mode,stage,level,missing=false,dual=false,unfunded=false,scarce=false,locked=false,choice=null}){
    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
    localStorage.removeItem("ro.device.ai-learning.v1");const id="npc-apply-"+job;
-   const row=globalThis.RO_VERIFIED_LOADOUTS[job+"/"+mode+(mode==="raid"?"/"+stage+(dual?"/dual":""):"")],j=LOADOUT_JOBS.find(x=>x.id===job);
+   const key=job+"/"+mode+(mode==="raid"?"/"+stage+(dual?"/dual":""):"");
+   const row=choice?(globalThis.RO_VERIFIED_ALTERNATIVES?.[key+"/"+choice]??globalThis.RO_KNIGHT_VARIANTS?.[key+"/"+choice]):globalThis.RO_VERIFIED_LOADOUTS[key],j=LOADOUT_JOBS.find(x=>x.id===job);
    if(!row||!j)throw Error("Missing native fixture "+job+"/"+mode+"/"+stage);
    const replaceSlots=missing==="all"?["weapon","shield","acc1","acc2"]:["sniper","sniper-empty"].includes(missing)?["weapon","acc1","acc2"]:missing?["shield","acc1","acc2"]:[];
    const oldKey=["g.luk.4","g.vit.4","g.agi.4","g.int.4"].find(k=>!Object.values(row.gear).some(g=>g.jewels.includes(k)));let replaced=0;
@@ -51,6 +52,10 @@ if(process.env.NPC_MATRIX==="1"){
  const [index,total]=(process.env.NPC_SHARD??"0/1").split("/").map(Number);
  fixtures=fixtures.filter((_,i)=>i%total===index);
 }
+if(process.env.NPC_ALTERNATIVES==="1"){
+ await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
+ fixtures=Object.keys({...globalThis.RO_VERIFIED_ALTERNATIVES,...globalThis.RO_KNIGHT_VARIANTS}).map(key=>{const [job,mode,stageOrChoice,choice]=key.split("/");return {job,mode,stage:mode==="raid"?stageOrChoice:"prontera",choice:mode==="raid"?choice:stageOrChoice,level:99,missing:"all",scarce:true};});
+}
 if(process.env.NPC_EXPECT_OLD_FAILURE==="1")fixtures=[cases[3]];
 if(process.env.NPC_SCARCE_ONLY==="1")fixtures=cases.filter(x=>x.scarce||x.locked);
 let browser;
@@ -81,6 +86,7 @@ try{
    await selector.selectOption(fixture.stage);
    if(fixture.job==="assassin_cross")await page.locator(".lm-dialog [data-raid-weapon]").selectOption(fixture.dual?"dual":"katar");
  }
+ if(fixture.choice)await page.locator('.lm-dialog [data-skill-choice="'+fixture.job+'/'+fixture.mode+'"]').selectOption(fixture.choice);
  await btn.click();
  await page.locator("#lm-status.show").waitFor({timeout:30000});
  const status=await page.locator("#lm-status").innerText();console.log("NPC RESULT",JSON.stringify(fixture),status);
@@ -101,11 +107,11 @@ try{
  for(const [slot,g] of Object.entries(expected.gear)){const item=result.gear[slot];assert.ok(item,slot);assert.equal(item.itemId,g.id,slot);assert.ok(item.affixes.some(a=>(a.skill===g.affix||a.stat===g.affix)&&a.value===.2),slot);assert.equal(item.cards.length,g.cards,slot);assert.ok(item.cards.every(Boolean),slot);assert.ok(item.jewels.every(k=>k?.endsWith(".4")),slot);if(expected.missingGear.includes(slot))assert.ok(item.affixes.some(a=>a.stat==="cd"&&a.value===.04),slot);}
  assert.equal(result.statValid,true);assert.equal(result.talentValid,true);assert.equal(result.skillValid,true);assert.equal(result.rec.focus??result.rec.skill,expected.focus);assert.equal(result.rec.deity??result.rec.synced?.deity,expected.deity);
  assert(result.equipped?.weapon);assert.equal(result.auth,"manual");assert.equal(result.unique,true);assert.equal(result.focus,expected.focus);assert.equal(result.deity,expected.deity);assert(result.skills.includes(expected.focus));
- if(fixture.scarce&&process.env.NPC_MATRIX!=="1"){
+ if(fixture.scarce&&process.env.NPC_MATRIX!=="1"&&process.env.NPC_ALTERNATIVES!=="1"){
    await page.reload({waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__npcApplyRegression&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});const again=await page.evaluate(id=>window.__npcApplyRegression.check(id),"npc-apply-"+fixture.job);for(const k of ["equipped","skills","focus","deity","rec","stats","talents","gear","dust","kafra","jewels","count"])assert.deepEqual(again[k],result[k],"reload "+k);
  }
  assert.deepEqual(errors,[]);console.log("PASS native NPC default apply",JSON.stringify(fixture));
- }catch(error){failures.push({fixture,error:String(error)});console.error("NPC FAILURE",JSON.stringify(failures.at(-1)));if(process.env.NPC_MATRIX!=="1")throw error;}
+ }catch(error){failures.push({fixture,error:String(error)});console.error("NPC FAILURE",JSON.stringify(failures.at(-1)));if(process.env.NPC_MATRIX!=="1"&&process.env.NPC_ALTERNATIVES!=="1")throw error;}
  finally{await ctx?.close()}
  }
  console.log("NPC MATRIX SUMMARY",JSON.stringify({total:fixtures.length,passed:fixtures.length-failures.length,failures}));
