@@ -864,7 +864,7 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
     Object.assign(account.jewels,next.jewels);
     account.dust=next.dust;
     account.kafra=next.kafra;
-  },target);
+  },...(ctx.nativeDraftJeweler===true?[target]:[]));
   let unfunded = 0;
   function materialShortage() {
     if (!unfunded || !ctx.craftDust || !ctx.craftKafra) return "";
