@@ -613,7 +613,7 @@ export function makeTools(api){
   function finish(game,hero,win,points,received){
     try{logDay(game,hero,win,points,received,api)}catch(err){console.warn("今日統計未更新",err)}
     try{realRun(game,hero,win,api,points)}catch{}
-    const data=readPref("runs."+hero.id),id=game.stageId;
+    const data=readPref("runs."+hero.id),id=game.wbRun?.localMvp?localMvpEvidenceStage(game.wbRun.bossKey)??game.stageId:game.stageId;
     const r=data[id]??={n:0,win:0,hits:{},gear:0,card:0,points:0};
     r.n++;r.win+=Number(!!win);r.gear+=game.runLoot.length;r.card+=game.runCards.length;r.points+=points;
     const keys=new Set([...game.runLoot.map(x=>"g"+x.id),...game.runCards.map(x=>"c"+x)]);
