@@ -588,7 +588,7 @@ export function reconcileFocusSockets(ctx,hero,spec,mode,stock,take){
       if(replacement)stock[replacement]=(stock[replacement]||0)+1;
       // An occupied incompatible socket must not be silently committed. The
       // caller discards the entire private draft and retains its prior plan.
-      if(current)missing.push((SLOT_LABELS[slot]||slot)+" "+want);
+      if(current||spec.verifiedGear)missing.push((SLOT_LABELS[slot]||slot)+" "+want);
       continue;
     }
     row[k]=replacement;changed++;
@@ -864,7 +864,7 @@ function jewelSupply(ctx,target,stock,crafted,missing) {
     Object.assign(account.jewels,next.jewels);
     account.dust=next.dust;
     account.kafra=next.kafra;
-  });
+  },target);
   let unfunded = 0;
   function materialShortage() {
     if (!unfunded || !ctx.craftDust || !ctx.craftKafra) return "";
@@ -5182,7 +5182,7 @@ function applyBuiltInLoadoutInner(ctx, jobEntry, mode, target) {
   let alreadyJewels = 0;
   let noRecipe=false;
   const openSockets = [];
-  const {account,take,materialShortage} = jewelSupply(spec.verifiedGear?{...ctx,loadoutJeweler:null}:ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
+  const {account,take,materialShortage} = jewelSupply(ctx,target,ctx.readAccount?.() ?? {},craftedJewels,missingJewels);
   const stashJewels = account.jewels;
   const restoreUnfilled=rememberJewels(ctx,target);
 
