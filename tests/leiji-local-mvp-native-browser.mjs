@@ -38,6 +38,7 @@ window.__mvpJourney={
    localStorage.setItem("leiji.plan.v1."+this.id,JSON.stringify(plan));
    this.stage=stage;this.plan=plan;
    $uP0Q=true;verifiedTrainingUser="isolated-owner";
+   if(${process.env.MVP_PANEL_TEST==="1"?"true":"false"}){$uP8Q(this.id,stage);return {panel:!!document.getElementById("leiji-plan")};}
    await startTrainingSession({id:this.id,round:1,plan:structuredClone(plan),difficulty:{...An,pace:${pace}}});Es.ticker.stop();
    return this.status();
  },
@@ -71,7 +72,22 @@ try{
   page.on("console",m=>{if(["warning","error"].includes(m.type())&&/LeiJi|MVP|Session unavailable|Resolved gem|配裝|出發/.test(m.text()))console.log("WARN",m.text())});
   await page.goto(origin,{waitUntil:"domcontentloaded"});await page.waitForFunction(()=>window.__mvpJourney&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
   const call=method=>page.evaluate(m=>window.__mvpJourney[m](),method);
-  const initial=await call("setup");console.log("MVP START",JSON.stringify(initial));assert.equal(initial.round,1);assert.equal(initial.semantic,"local-mvp:"+key);assert.equal(initial.pace,pace);assert.equal(initial.runLength,1800);assert.equal(initial.save,false);
+  const initial=await call("setup");
+  if(process.env.MVP_PANEL_TEST==="1"){
+    assert.equal(initial.panel,true);const panel=page.locator("#leiji-plan");
+    await panel.getByRole("button",{name:"MVP 打王",exact:true}).click();
+    const stage=panel.locator("section select").first();
+    assert.deepEqual(await stage.locator("option").evaluateAll(options=>options.map(x=>x.value)),["local-mvp:maya","local-mvp:phreeoni"]);
+    const speeds=panel.locator("label").filter({hasText:"MVP 戰鬥倍速"}).locator("select");
+    assert.deepEqual(await speeds.locator("option").evaluateAll(options=>options.map(x=>x.value)),["2","3","5"]);
+    await speeds.selectOption("5");await panel.locator("[data-rounds]").getByRole("button",{name:"200 場",exact:true}).click();
+    assert.equal(await panel.locator("[data-rounds] button[aria-pressed=true]").textContent(),"200 場");
+    assert.ok(await panel.locator("[data-focus]").isVisible());assert.ok(await panel.locator("[data-deity]").isVisible());
+    await page.screenshot({path:"test-results-mvp-panel.png"});
+    assert.deepEqual(errors,[]);console.log("MVP PANEL VERIFIED: both native bosses, ×2/3/5, 200 rounds, independent controls");
+    process.exitCode=0;
+  }else{
+  console.log("MVP START",JSON.stringify(initial));assert.equal(initial.round,1);assert.equal(initial.semantic,"local-mvp:"+key);assert.equal(initial.pace,pace);assert.equal(initial.runLength,1800);assert.equal(initial.save,false);
   const actual=[];let s=initial;
   for(let n=1;n<=count;n++){
     const start=Date.now();let last=null,stall=0;
@@ -93,4 +109,5 @@ try{
   if(count>=6)assert.ok(s.receipt||s.history.length,"native training must actually open a candidate after the baseline");
   if(count>=16)assert.ok(s.history.length||s.receiptSamples>=5,"extended native run must reach a candidate decision or five proof samples");
   assert.deepEqual(errors,[]);console.log("MVP REAL SUMMARY",JSON.stringify({runs:count,wins:actual.filter(x=>x.win).length,proof:s.proof,receipt:s.receipt,receiptSamples:s.receiptSamples,history:s.history,recommendations:s.recommendations,pace}));
+  }
 }finally{await browser?.close()}
