@@ -16457,7 +16457,7 @@ function $uP5Q(e,t){e.teamStarted=Date.now();if(e.wbRun||e.script?.worldRun||!ma
     const prior=trainingAuthorityTask;if(prior&&prior.pendingRestore===t.round&&trainingAuthorityOwner(prior)&&prior.context.heroId===t.id&&prior.context.stageId===e.stageId){prior.pendingRestore=null;trainingAuthoritySessions.set(t,prior)}
     else if(prior||!trainingAuthorityStart(t))return;
   }
-  const task=trainingAuthorityFor(t,"preflight",e.stageId);if(!task||!leijiAuthority.advance("battle",task.context))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(FLOOR_RAIDS.includes(e.stageId)){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel:trainingAnalysisPanel,stage:Th(e.stageId),
+  const task=trainingAuthorityFor(t,"preflight",e.stageId);if(!task||!leijiAuthority.advance("battle",task.context))return;try{ds.removeItem(trainingOwnerKey(t.id))}catch{}if(FLOOR_RAIDS.includes(e.stageId)){t.difficulty={...t.difficulty,pace:qc};t.plan.raidChoice={raid:e.difficulty.raid,pace:qc};rememberAbyssSpeed(t.id,qc)}$pX.z10(e,t,{analysisPanel:trainingAnalysisPanel,skillName:id=>we[id]?Wm(id):id,stage:Th(e.stageId),
   difficultyLabel:FLOOR_RAIDS.includes(e.stageId)?uiText((ABYSS_LEVELS[e.difficulty.raid]??ABYSS_LEVELS[1]).name)
     :e.raid?"固定":e.difficulty?.easy===1?"簡單":"普通",
   togglePause:()=>{if(W===e)_c()},
