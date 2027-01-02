@@ -252,6 +252,17 @@ export function profileChanges(save,storage){
       if(record(previous.raidChoice)&&Number.isInteger(previous.raidChoice.raid)&&previous.raidChoice.raid>=0&&[1,2,3,4,5].includes(previous.raidChoice.pace))
         value={...value,raidChoice:previous.raidChoice};
       if(typeof previous.lockSkills==="boolean")value={...value,lockSkills:previous.lockSkills};
+      // The player comparison seed and saved chest presets are independent of
+      // the current portable stage/skills. Preserve valid device-local choices
+      // on cloud restore; they must never be imported from an untrusted save.
+      const skillId=id=>typeof id==="string"&&id.length>0&&id.length<=64;
+      const playerChoice=p=>record(p)&&Array.isArray(p.skills)&&p.skills.length>0&&p.skills.length<=5&&
+        p.skills.every(skillId)&&p.skills.includes(p.focus)&&p.skills.includes(p.deity);
+      if(record(previous.playerRecommendations)&&Object.entries(previous.playerRecommendations).every(([stage,p])=>/^[\w:-]{1,96}$/.test(stage)&&playerChoice(p)))
+        value={...value,playerRecommendations:previous.playerRecommendations};
+      if(Array.isArray(previous.chestFavorites)&&previous.chestFavorites.length<=4&&previous.chestFavorites.every(p=>record(p)&&
+          typeof p.name==="string"&&p.name.length<=24&&Array.isArray(p.targets)&&p.targets.every(t=>record(t)&&typeof t.id==="string"&&t.id.length<=64)))
+        value={...value,chestFavorites:previous.chestFavorites};
       const sameModule=(a,b)=>Array.isArray(a?.skills)&&Array.isArray(b?.skills)&&JSON.stringify(a.skills)===JSON.stringify(b.skills)&&a.focus===b.focus&&a.deity===b.deity;
       if(typeof previous.editedSkills==="boolean"&&sameModule(previous,value))value={...value,editedSkills:previous.editedSkills};
       if(record(value.profiles)&&record(previous.profiles)){
