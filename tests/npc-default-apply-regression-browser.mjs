@@ -11,7 +11,7 @@ const origin="http://localhost/";
 const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8");
 const hook=`
 window.__npcApplyRegression={
- async setup({job,mode,stage,level,missing=false,dual=false,unfunded=false,scarce=false,locked=false,choice=null}){
+ async setup({job,mode,stage,level,missing=false,dual=false,unfunded=false,scarce=false,locked=false,choice=null,capacity=false}){
    cl();Ws();Gt.hide();Es.ticker.stop();$uP0Q=true;verifiedTrainingUser="isolated-owner";
    localStorage.removeItem("ro.device.ai-learning.v1");const id="npc-apply-"+job;
    const key=job+"/"+mode+(mode==="raid"?"/"+stage+(dual?"/dual":""):"");
@@ -28,6 +28,7 @@ window.__npcApplyRegression={
      if(locked&&slot==="weapon")i.locked=true;
      if(scarce)i.cards=i.cards.map(()=>null);hero.inventory.push(i);hero.equipped[slot]=i.uid;
    }
+   if(capacity){const sample=hero.inventory[0];for(let index=0;index<6000;index++)hero.inventory.push({...structuredClone(sample),uid:"capacity-filler-"+index,tier:1,quality:1,refine:0,affixes:[],cards:[],jewels:[]});}
    Yo({inventory:hero.inventory,cards:scarce?{}:Object.fromEntries(Object.keys(Zt).map(id=>[id,100])),kafra:unfunded?0:100000000,dust:unfunded?0:1000000,materials:{},unlocks:[],jewels:{}});sd([hero]);await outfitStorage.flush();
    writePref("squad."+id,{enabled:false,count:1,stance:false,strategy:"safe",members:[]});
    writePref("learning",true);writePref("autoSockets",true);writePref("flow."+id,{jobId:job,mode});
@@ -35,14 +36,14 @@ window.__npcApplyRegression={
    const plan={stage,rounds:20,skills:row.skills.slice(),focus:row.focus,deity:row.deity,focusCap:30,strategy:mode==="boss"?"boss":"crowd",distance:"auto",targets:[],viewMode:4,autoRevive:false,raidChoice:{raid:3,pace:1}};
    localStorage.setItem("leiji.plan.v1."+id,JSON.stringify(plan));
    await os(id);Es.ticker.start();if(ce?.world3d?.whenReady)await ce.world3d.whenReady();
-   $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();this.id=id;return {job,mode,stage,focus:row.focus,deity:row.deity,skills:row.skills,level,owner:$wQ0Z(),replaceSlots,replaced,oldKey,missingGear,existingUids:hero.inventory.map(i=>i.uid),gear:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,{id:g.id,affix:g.affix,cards:g.cards.length}])),dust:Pt().dust,kafra:Pt().kafra,gems:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,g.jewels.slice()])),npc:ce?.npcs?.map(n=>n.id)};
+   $uP0Q=true;verifiedTrainingUser="isolated-owner";syncOwnerNpcs?.();this.id=id;return {job,mode,stage,focus:row.focus,deity:row.deity,skills:row.skills,level,owner:$wQ0Z(),replaceSlots,replaced,oldKey,missingGear,existingUids:hero.inventory.map(i=>i.uid),originalEquipped:{...hero.equipped},gear:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,{id:g.id,affix:g.affix,cards:g.cards.length}])),dust:Pt().dust,kafra:Pt().kafra,gems:Object.fromEntries(Object.entries(row.gear).map(([slot,g])=>[slot,g.jewels.slice()])),npc:ce?.npcs?.map(n=>n.id)};
  },
  launch(){if(document.querySelector(".lm-dialog[open]"))return true;const n=ce?.npcs?.find(n=>n.id==="loadout-manager");if(!n)return false;n.onTalk();return !!document.querySelector(".lm-dialog[open]")},
  async check(id=this.id){await outfitStorage.flush();const h=st(id),a=Pt(),plan=JSON.parse(ds.getItem("leiji.plan.v1."+id)||"null");const rec=JSON.parse(ds.getItem("leiji.loadout.v1."+id)||"null");const active=flowSkills(h),specs=[h.spec,h.secondarySpec].filter(x=>x!=null),canonical=PE(Object.entries(h.talents),h.job,h.jobLevel,Mv(h,specs));return {statValid:legalLeijiStats({min:el,max:ul,left:_r},h.level,h.stats),talentValid:JSON.stringify(Object.entries(canonical).sort())===JSON.stringify(Object.entries(h.talents).sort()),skillValid:plan?.skills?.every(id=>active.has(id))&&!!active.get(plan.deity)?.deity,equipped:h?.equipped,skills:plan?.skills,focus:plan?.focus,deity:plan?.deity,rec,stats:h.stats,talents:h.talents,auth:leijiAuthority.snapshot().mode,unique:new Set(a.inventory.map(i=>i.uid)).size===a.inventory.length,dust:a.dust,kafra:a.kafra,jewels:a.jewels,count:a.inventory.length,gear:Object.fromEntries(Object.entries(h.equipped).filter(([slot,uid])=>uid).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)])),mounted:Object.fromEntries(Object.entries(h.equipped).map(([slot,uid])=>[slot,a.inventory.find(i=>i.uid===uid)?.jewels]))}}
 };
 `;
 
-const cases=[{job:"sniper",mode:"clear",stage:"prontera",level:80},{job:"creator",mode:"raid",stage:"abbey_03",level:97},{job:"lord_knight",mode:"boss",stage:"prontera",level:97},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"sniper"},{job:"creator",mode:"clear",stage:"prontera",level:97,missing:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true,unfunded:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:"empty"},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"sniper-empty"},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:"all",scarce:true},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"all",scarce:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:"all",locked:true}];
+const cases=[{job:"sniper",mode:"clear",stage:"prontera",level:80},{job:"creator",mode:"raid",stage:"abbey_03",level:97},{job:"lord_knight",mode:"boss",stage:"prontera",level:97},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"sniper"},{job:"creator",mode:"clear",stage:"prontera",level:97,missing:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:true,unfunded:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:"empty"},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"sniper-empty"},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:"all",scarce:true},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"all",scarce:true},{job:"creator",mode:"raid",stage:"abbey_03",level:97,missing:"all",locked:true},{job:"sniper",mode:"clear",stage:"prontera",level:80,missing:"all",scarce:true,capacity:true}];
 let fixtures=cases;
 if(process.env.NPC_MATRIX==="1"){
  await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
@@ -90,11 +91,12 @@ try{
  await btn.click();
  await page.locator("#lm-status.show").waitFor({timeout:30000});
  const status=await page.locator("#lm-status").innerText();console.log("NPC RESULT",JSON.stringify(fixture),status);
- if(process.env.NPC_EXPECT_OLD_FAILURE==="1"||fixture.unfunded||fixture.locked){
+ if(process.env.NPC_EXPECT_OLD_FAILURE==="1"||fixture.unfunded||fixture.locked||fixture.capacity){
    assert.equal(await page.locator("#lm-status.err").count(),1,status);
    if(process.env.NPC_EXPECT_OLD_FAILURE==="1")assert.match(status,/盾牌.*飾品1.*飾品2/);
-   const after=await page.evaluate(()=>window.__npcApplyRegression.check());assert.equal(after.dust,expected.dust);assert.equal(after.kafra,expected.kafra);
-   for(const slot of expected.replaceSlots)if(expected.gems[slot])assert.deepEqual(after.mounted[slot],expected.gems[slot].map(()=>expected.oldKey));
+   const after=await page.evaluate(()=>window.__npcApplyRegression.check());assert.equal(after.dust,expected.dust);assert.equal(after.kafra,expected.kafra);assert.deepEqual(after.equipped,expected.originalEquipped);assert.equal(after.count,expected.existingUids.length);
+   if(fixture.capacity)assert.match(status,/容量|倉庫/);
+   for(const slot of expected.replaceSlots)if(expected.gems[slot]&&!expected.missingGear.includes(slot))assert.deepEqual(after.mounted[slot],expected.gems[slot].map(()=>expected.oldKey));
    console.log("PASS missing gem atomic rollback",JSON.stringify(fixture));continue;
  }
  assert.equal(await page.locator("#lm-status.err").count(),0,status);assert.match(status,/已為.*套用/);
