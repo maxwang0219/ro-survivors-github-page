@@ -952,7 +952,9 @@ test("training toolbar follows the five speed columns, preserves paused exit and
     pause.onclick();assert.equal(g.state,"playing");
     assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
     select.value="2";select.onchange();
-    assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
+    assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-picker","run-loot-trigger","鎖定"]);
+    const picker=nodes.find(n=>n.className==="ec-mode-picker"),label=nodes.find(n=>n.className==="ec-mode-label");
+    assert.equal(label.textContent,"極簡");assert.ok(picker.children.includes(select));
     select.value="4";select.onchange();
     verifyOrder();
     assert.deepEqual(visible(),["term-pause","ec-priority","ec-mode-select","run-loot-trigger","鎖定"]);
