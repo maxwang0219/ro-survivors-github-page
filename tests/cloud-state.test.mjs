@@ -1,3 +1,4 @@
+import {saveChestPreset} from "../ro-survivors-frontend-2026-12-02/ui-session.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {direction,fingerprint,progress,regression,checkedCloud,encodeCloud} from "../ro-survivors-frontend-2026-12-02/cloud-state.js";
@@ -259,5 +260,27 @@ test("native remembered stage plan with local editedSkills syncs without recover
  assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{profiles:{[stage]:module}}]]}));
  for(const bad of [{...module,editedSkills:"true"},{...module,unknown:1},{...module,focusCap:-1}]){
    const warnings=[];withProfile(sample(),store({[key]:{...local,profiles:{[stage]:bad}}}),warnings);assert.equal(warnings.length,1);
+ }
+});
+
+test("cloud restore retains device-local player skill recommendations and native chest presets",async()=>{
+ const selected=["acid_terror","mammonite"],other=["acid_terror","crazy_uproar"],stage="abbey_03";
+ const module={skills:selected,focus:selected[0],deity:selected[0],strategy:"boss",distance:"auto"};
+ const local={...module,stage,targets:[{id:"p_area",slot:"potion"}],playerRecommendations:{[stage]:{skills:selected,focus:selected[0],deity:selected[0]},"local-mvp:maya":{skills:other,focus:other[0],deity:other[0]}}};
+ saveChestPreset(local,"我的寶箱");
+ local.targets=local.targets.map(t=>t.id);
+ const remote={...module,stage:"local-mvp:maya",skills:other,focus:other[0],deity:other[0]};
+ const source=withProfile(sample(),store({[plan]:remote}));
+ const {payload}=await encodeCloud(source,JSON.parse,"iPhone"),checked=await checkedCloud(payload,JSON.parse);
+ const out=JSON.parse(new Map(profileChanges(checked,store({[plan]:local}))).get(plan));
+ assert.equal(out.stage,remote.stage);assert.deepEqual(out.skills,other);
+ assert.deepEqual(out.playerRecommendations,local.playerRecommendations);assert.deepEqual(out.chestFavorites,local.chestFavorites);
+ const wire=withProfile(sample(),store({[plan]:out}));
+ assert.equal(await fingerprint(wire),await fingerprint(source));
+ assert.ok(!Object.hasOwn(wire.customV1[0][2],"playerRecommendations"));assert.ok(!Object.hasOwn(wire.customV1[0][2],"chestFavorites"));
+ const fresh=JSON.parse(new Map(profileChanges(checked,store({}))).get(plan));
+ assert.deepEqual(fresh,remote);
+ for(const field of ["playerRecommendations","chestFavorites"]){
+   assert.throws(()=>checkProfile({...sample(),customV1:[["plan","A",{...remote,[field]:local[field]}]]}));
  }
 });
