@@ -56,6 +56,20 @@ const join=async(page,code)=>{
   await open(page);if(!await page.locator("#party-room-code").isVisible())await page.locator(".party-more summary").click();
   await page.locator("#party-room-code").fill(code);await page.locator('[data-party-action="join"]').click();
 };
+// Chromium headless may maximize a mobile target while changing orientation.
+// Normalize the native browser window before retrying the same viewport.
+async function resize(page,size){
+  try{await page.setViewportSize(size);}
+  catch(error){
+    if(!String(error).includes("Browser.setWindowBounds"))throw error;
+    const cdp=await page.context().newCDPSession(page);
+    try{
+      const {windowId}=await cdp.send("Browser.getWindowForTarget");
+      await cdp.send("Browser.setWindowBounds",{windowId,bounds:{windowState:"normal"}});
+      await page.setViewportSize(size);
+    }finally{await cdp.detach();}
+  }
+}
 const fits=page=>page.evaluate(()=>[...document.querySelectorAll(".party-remove")].every(node=>{const r=node.getBoundingClientRect(),p=node.closest("li").getBoundingClientRect();return r.width>0&&r.left>=p.left-1&&r.right<=p.right+1&&node.scrollWidth<=node.clientWidth+1;}));
 try{
   const chrome=process.env.CHROME_PATH??"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -72,9 +86,9 @@ try{
   assert.equal(await remove.count(),2);assert.match(await target.innerText(),/未準備/);
   assert.equal(await b.locator("[data-party-remove]").count(),0);
   assert.ok(await fits(a));await shot(a,"leader-desktop");
-  await a.setViewportSize({width:390,height:844});assert.ok(await fits(a));await shot(a,"leader-phone");
-  await a.setViewportSize({width:844,height:390});assert.ok(await fits(a));await shot(a,"leader-phone-landscape");
-  await a.setViewportSize({width:1280,height:900});
+  await resize(a,{width:390,height:844});assert.ok(await fits(a));await shot(a,"leader-phone");
+  await resize(a,{width:844,height:390});assert.ok(await fits(a));await shot(a,"leader-phone-landscape");
+  await resize(a,{width:1280,height:900});
   const button=target.locator("[data-party-remove]");
   // The menu is closed on the other page: it opens to say why.
   // Close it before arming, then complete the two taps within the real 4s
@@ -91,10 +105,10 @@ try{
   // Too many for an ordinary expedition: the older roster, on a narrow phone.
   for(const name of ["團員一","團員二","團員三"])await bot(code,name);
   await a.locator(".party-members li").nth(4).waitFor();
-  await a.setViewportSize({width:360,height:740});assert.ok(await fits(a));await shot(a,"crowded-phone");
+  await resize(a,{width:360,height:740});assert.ok(await fits(a));await shot(a,"crowded-phone");
   // Five raid portraits leave the least room. The removed player can lead their own party.
   await b.route("**/rooms",route=>route.continue({postData:JSON.stringify({...route.request().postDataJSON(),trip:RAID_TRIP})}));
-  await b.setViewportSize({width:360,height:740});await b.locator('[data-party-action="list"]').click();
+  await resize(b,{width:360,height:740});await b.locator('[data-party-action="list"]').click();
   await b.locator('[data-party-action="create"]').click();await b.locator('[data-party-action="confirm"]').click();
   await b.locator(".pd-raid .party-members").waitFor();
   const raid=await b.locator("#party-current-code").inputValue();
