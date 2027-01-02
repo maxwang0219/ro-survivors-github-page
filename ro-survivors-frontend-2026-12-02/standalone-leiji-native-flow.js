@@ -45,7 +45,7 @@ const specs=h=>[h.spec,h.secondarySpec].filter(Number.isInteger);
 const validSpecs=x=>Array.isArray(x)&&x.length<=2&&new Set(x).size===x.length&&x.every(v=>Number.isInteger(v)&&v>=0&&v<=2);
 function setSpecs(h,x){if(!validSpecs(x))return false;delete h.spec;delete h.secondarySpec;if(x.length)h.spec=x[0];if(x.length>1)h.secondarySpec=x[1];return true;}
 const equippedSafe=(h,eqp)=>eqp&&typeof eqp==="object"&&!Array.isArray(eqp)&&Object.keys(eqp).length<=10&&new Set(Object.values(eqp)).size===Object.keys(eqp).length&&Object.values(eqp).every(uid=>typeof uid==="string"&&h.inventory.some(i=>i.uid===uid));
-function safeSnapshot(s){return validLeijiSnapshot(s)&&!s.manualOverride&&!s.locked&&['clear','raid'].includes(s.mode)}
+function safeSnapshot(s){return validLeijiSnapshot(s)&&!s.manualOverride&&!s.locked&&['clear','raid','boss'].includes(s.mode)}
 function validRow(r){return r?.ready===true&&r.unchanged!==true&&r.proof==='native-current-kit-preview-not-combat'&&r.requiresAtomicFlowReceipt===true&&validKit(r)&&completeStats(r.stats)&&safeRanks(r.talents)&&!(r.unmatched??[]).length;}
 export function makeNativeLeijiFlow(native){
   const panel=(hero,focus)=>nativeLeijiPanel(native.stats(hero),native.mods?.(hero),focus);
