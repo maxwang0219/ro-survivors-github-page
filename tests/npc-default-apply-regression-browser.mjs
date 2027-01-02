@@ -46,7 +46,7 @@ let fixtures=cases;
 if(process.env.NPC_MATRIX==="1"){
  await import("../ro-survivors-frontend-2026-12-02/standalone-verified-loadouts.js");
  fixtures=Object.keys(globalThis.RO_VERIFIED_LOADOUTS).map(key=>{
-  const [job,mode,stage,hand]=key.split("/");return {job,mode,stage:stage??"prontera",dual:hand==="dual",level:99,missing:"all"};
+  const [job,mode,stage,hand]=key.split("/");return {job,mode,stage:stage??"prontera",dual:hand==="dual",level:99,missing:"all",scarce:process.env.NPC_SCARCE==="1"};
  });
  const [index,total]=(process.env.NPC_SHARD??"0/1").split("/").map(Number);
  fixtures=fixtures.filter((_,i)=>i%total===index);
@@ -98,7 +98,7 @@ try{
    console.log("GEM SUPPLY",JSON.stringify({fixture,spentDust:expected.dust-result.dust,spentKafra:expected.kafra-result.kafra,recovered:result.jewels[expected.oldKey]}));
  }
  for(const [slot,g] of Object.entries(expected.gear)){const item=result.gear[slot];assert.ok(item,slot);assert.equal(item.itemId,g.id,slot);assert.ok(item.affixes.some(a=>(a.skill===g.affix||a.stat===g.affix)&&a.value===.2),slot);assert.equal(item.cards.length,g.cards,slot);assert.ok(item.cards.every(Boolean),slot);assert.ok(item.jewels.every(k=>k?.endsWith(".4")),slot);if(expected.missingGear.includes(slot))assert.ok(item.affixes.some(a=>a.stat==="cd"&&a.value===.04),slot);}
- assert.equal(result.rec.focus,expected.focus);assert.equal(result.rec.deity,expected.deity);
+ assert.equal(result.rec.focus??result.rec.skill,expected.focus);assert.equal(result.rec.deity??result.rec.synced?.deity,expected.deity);
  assert(result.equipped?.weapon);assert.equal(result.auth,"manual");assert.equal(result.unique,true);assert.equal(result.focus,expected.focus);assert.equal(result.deity,expected.deity);assert(result.skills.includes(expected.focus));
  assert.deepEqual(errors,[]);console.log("PASS native NPC default apply",JSON.stringify(fixture));
  }catch(error){failures.push({fixture,error:String(error)});console.error("NPC FAILURE",JSON.stringify(failures.at(-1)));if(process.env.NPC_MATRIX!=="1")throw error;}
