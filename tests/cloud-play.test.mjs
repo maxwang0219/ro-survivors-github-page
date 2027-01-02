@@ -50,7 +50,8 @@ async function startPlay(t, {signal, locked = false, beforeReload} = {}) {
 
   let answer = () => ({data: locked ? {locked: true} : {lease_id: "lease-1", head: null}});
   const sent = [];
-  let blocked = false, claims = 0;
+  let blocked = false, claims = 0, commitCalls = 0;
+  let commitAnswer=()=>({data:{revision:1}});
   // Same order as cloud-save.js: claim, then report whether play may go on.
   const sync = async () => {
     try {
@@ -65,6 +66,9 @@ async function startPlay(t, {signal, locked = false, beforeReload} = {}) {
         if (name === "ro_cloud_handoff") {
           sent.push(args.p_action);
           return {data: signal(args.p_action)};
+        }
+        if(name==="ro_cloud_commit"||name==="ro_cloud_replace"){
+          commitCalls++;return commitAnswer(args);
         }
         claims++;
         return answer();
@@ -85,6 +89,10 @@ async function startPlay(t, {signal, locked = false, beforeReload} = {}) {
   Object.defineProperties(state, Object.getOwnPropertyDescriptors({
     get blocked() { return blocked; },
     get claims() { return claims; },
+    get commitCalls() { return commitCalls; },
+    get lease() { return play.saveLease(); },
+    commit(revision,save) { return play.commit(revision,save); },
+    commitAnswer(next) { commitAnswer=next; },
     sent,
     get shown() { return dialog.open && !dialog.classList.contains("quiet"); },
     get hint() { return dialog.open && dialog.classList.contains("hint"); },
@@ -288,4 +296,19 @@ test("the page can tell a missing answer from play moving to another device", as
   await page.sync();
   assert.equal(page.blocked, true);
   assert.equal(page.leaseChange, false, "another device is playing");
+});
+
+
+test("lease expiry refuses queued AFK writes; a late old-device response cannot resume a takeover",async t=>{
+ const page=await startPlay(t,{signal:()=>"available"});assert.equal(page.lease,"lease-1");
+ let finish;page.commitAnswer(args=>{assert.equal(args.p_lease,"lease-1");return new Promise(r=>finish=r)});
+ const p=page.commit(1,{format:"fixture"});assert.equal(page.commitCalls,1);
+ // A concurrent device has acquired control. The old page must stay blocked,
+ // even if its already-in-flight write response arrives afterward.
+ page.answer(()=>({data:{locked:true}}));await page.sync();assert.equal(page.lease,null);assert.equal(page.blocked,true);
+ finish({data:{revision:2}});await assert.rejects(p,/Play lease changed/);
+ await assert.rejects(page.commit(2,{format:"fixture"}),/Play lease expired/);assert.equal(page.commitCalls,1);
+ page.answer(()=>({data:{lease_id:"lease-2",head:null}}));await page.sync();assert.equal(page.lease,"lease-2");
+ page.commitAnswer(args=>{assert.equal(args.p_lease,"lease-2");return {data:{revision:3}}});
+ assert.equal((await page.commit(2,{format:"fixture"})).revision,3);
 });

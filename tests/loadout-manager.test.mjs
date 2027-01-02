@@ -788,7 +788,7 @@ test("loadout source status fingerprint tracks the exact published builds.html",
   assert.equal(LOADOUT_SOURCE.page,"builds.html");
   assert.equal(LOADOUT_SOURCE.jobs,17);
   assert.equal(LOADOUT_SOURCE.modesPerJob,3);
-  assert.equal(LOADOUT_SOURCE.sha256,crypto.createHash("sha256").update(fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html")).digest("hex").slice(0,16));
+  assert.equal(LOADOUT_SOURCE.sha256,crypto.createHash("sha256").update(fs.readFileSync("ro-survivors-frontend-2026-12-02/builds.html","utf8").replace(/\r\n/g,"\n")).digest("hex").slice(0,16));
 });
 
 test("Soul linker uses a legal rod in all four guides and equips one Time Holder per flow", () => {

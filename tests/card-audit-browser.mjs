@@ -18,7 +18,7 @@ try{
  manager=manager.replace('  let best=score();','  let best=score();if(ctx.auditRecord)ctx.auditRecord.before={score:best,stats:latestCardStats,life:latestCardLife};');
  const end='  return requireOsiris(ctx)?fixedOsirisCards(cards):cards;';
  assert.ok(manager.includes(end));
- manager=manager.replace(end,'  if(ctx.auditRecord){const v=score();ctx.auditRecord.after={score:v,stats:latestCardStats,life:latestCardLife}}\n'+end)+'\nexport {planCards,auditedCardEffects,effectSignature};';
+ manager=manager.replace(end,'  if(ctx.auditRecord){const v=score();ctx.auditRecord.after={score:v,stats:latestCardStats,life:latestCardLife}}\n'+end)+'\nexport {planCards};';
  await page.route('**/standalone-loadout-manager.js',r=>r.fulfill({contentType:'text/javascript',body:manager}));
  await page.goto(url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__cardAudit&&!document.querySelector('#sp-play').disabled,undefined,{timeout:120000});
  const html=fs.readFileSync(root+'builds.html','utf8'),jobs=JSON.parse(html.match(/const JOBS = (.*?);\n/)[1]),raids=JSON.parse(html.match(/const RAID_BUILDS = (.*?);\n/)[1]);

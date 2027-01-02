@@ -31,7 +31,7 @@ test("native v2.17 deposit and reserve import is lossless, no capacity sale or m
  assert.deepEqual(data,before);
 });
 
-import {stockPreview,planNewStock,stockKey,attributeFit,sharedStorageCounts,canCarryForJob,referencedStockUids} from "../ro-survivors-frontend-2026-12-02/smart-warehouse.js";
+import {stockPreview,planNewStock,stockKey,exactStockKey,attributeFit,sharedStorageCounts,canCarryForJob,referencedStockUids} from "../ro-survivors-frontend-2026-12-02/smart-warehouse.js";
 import {splitOfficialInventory} from "../ro-survivors-frontend-2026-12-02/official-export.js";
 const drop=(uid,extra={},stat=4)=>({uid,itemId:1813,tier:4,quality:5,ilvl:60,cards:[null,null,null,null],affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat:"str",value:stat},{stat:"cd",value:.04}],...extra});
 test("smart stock keeps exact item/skill/star ID, primary and secondary stats, explicit protections, and independent UIDs",()=>{
@@ -54,7 +54,7 @@ test("smart new loot sells mismatched or weaker new items; replaces at most one 
  assert.deepEqual([...p.replaceOld],["a"]);assert.deepEqual([...p.sellNew].sort(),["off","worse"]);assert.equal(items.length,6);
  const legacy=Array.from({length:6001},(_,i)=>drop("protected-"+i,{refine:10}));
  const full=planNewStock([...legacy,drop("new")],new Set(["new"]),{capacity:true,actualWorn:new Set(),allNewUids:new Set(["new"])});
- assert.deepEqual([...full.sellNew],["new"]);assert.equal(full.replaceOld.size,0);
+ assert.equal(full.sellNew.size,0);assert.equal(full.replaceOld.size,0);assert.equal(full.heldOverflow,2);
 });
 test("shared account counts duplicate bag references once; class bag accepts only permitted skills; explicit preset UID stays protected",()=>{
  const stash={inventory:[drop("one"),drop("two"),drop("three")],kafraBag:{byHero:{h1:["one"],h2:["one","two"]}},customLoadouts:{champion:[{equipped:{weapon:"two"}}]}};
@@ -62,7 +62,7 @@ test("shared account counts duplicate bag references once; class bag accepts onl
  assert.equal(canCarryForJob(stash.inventory[0],{eligible:()=>true,skills:new Set(["finger_offensive"])}),true);
  assert.equal(canCarryForJob(stash.inventory[0],{eligible:()=>true,skills:new Set(["venom_knife"])}),false);
  assert.equal(canCarryForJob(stash.inventory[0],{eligible:()=>false,skills:new Set(["finger_offensive"])}),false);
- assert.deepEqual([...referencedStockUids(stash,new Set(["three"]))],["three","two"]);
+ assert.deepEqual([...referencedStockUids(stash,new Set(["three"]))],["three","two","one"]);
 });
 test("official export splits 1,000 bag and 5,000 warehouse, worn exempt, overflow in native reserve; reimport preserves all gear",()=>{
  const inventory=Array.from({length:7029},(_,i)=>drop("gear"+i,{safe:i%9===0}));
@@ -85,4 +85,111 @@ test("identical full rolls never consume multiple spare slots, regardless of dua
  assert.deepEqual([...next.sellNew],["b"]);assert.equal(next.replaceOld.size,0);
  const upgrade=planNewStock([a,better,d],new Set(["best-level"]),{limit:()=>4});
  assert.deepEqual([...upgrade.replaceOld],["a"]);assert.equal(upgrade.sellNew.size,0);
+});
+
+import {verifiedStockRows,exactVerifiedStock,requiredVerifiedCopies} from "../ro-survivors-frontend-2026-12-02/verified-stock.js";
+import {createStatSkillMatcher} from "../ro-survivors-frontend-2026-12-02/bag-sale.js";
+import {LOADOUT_JOBS} from "../ro-survivors-frontend-2026-12-02/standalone-loadout-data.js";
+import {loadoutProtected,protectedGear,saleRule} from "../ro-survivors-frontend-2026-12-02/play-tools.js";
+import {keepStrictGear} from "../ro-survivors-frontend-2026-12-02/reward-order.js";
+const exactFixture=(uid,piece,extra={})=>({uid,itemId:piece.id,tier:4,quality:5,ilvl:60,cards:piece.cards.map(()=>null),
+  affixes:[...piece.roll.map(a=>({...a})),piece.affix==="basic"?{stat:"basic",value:.2}:{stat:"skill",skill:piece.affix,value:.2}],...extra});
+test("all 89 verified full kits including Knight variants are protected by exact item, skill and full roll; no false-positive mismatch or ordinary cleanup",()=>{
+ const references=verifiedStockRows(),matcher=createStatSkillMatcher(LOADOUT_JOBS),items=[];
+ assert.equal(references.length,89);assert.equal(new Set(references.map(([key])=>key.split("/")[0])).size,17);
+ for(const [key,row] of references)for(const [slot,piece] of Object.entries(row.gear)){
+   const item=exactFixture(key+"/"+slot,piece);items.push(item);
+   assert.equal(exactVerifiedStock(item),true,item.uid);
+   assert.equal(matcher(item),null,item.uid);
+   assert.equal(loadoutProtected(item),true,item.uid);
+   assert.equal(protectedGear(item),true,item.uid);
+   assert.equal(saleRule(item,slot,true,new Set(),20,{foreign:true,requirePair:true,pair:["hp"]}),0,item.uid);
+   assert.equal(attributeFit(item).known,true,item.uid);
+   assert.equal(attributeFit(item).bad,0,item.uid);
+   assert.equal(keepStrictGear(item),true,item.uid);
+ }
+ assert.equal(items.length,870);
+ const snapshot=structuredClone(items),preview=stockPreview(items);
+ assert.equal(preview.offstats.length,0);assert.equal(preview.tradeoffs.length,0);
+ assert.ok(preview.excess.every(row=>row.safe&&row.exact));
+ const expected=new Map();
+ for(const item of items){
+   const k=exactStockKey(item);expected.set(k,Math.min((expected.get(k)??0)+1,Math.max(1,requiredVerifiedCopies(item))));
+ }
+ assert.equal(preview.keep.length,[...expected.values()].reduce((a,b)=>a+b,0));
+ const plan=planNewStock(items,new Set(items.map(x=>x.uid)),{capacity:true});
+ assert.equal(plan.replaceOld.size,0);assert.equal(items.length-plan.sellNew.size,preview.keep.length);
+ assert.deepEqual(items,snapshot);
+});
+test("exact reference recognition does not exempt another item ID, incomplete roll, different skill or near-but-lower real roll",()=>{
+ const piece=verifiedStockRows().find(([key])=>key==="clown/clear")[1].gear.weapon;
+ const item=exactFixture("candidate",piece);
+ assert.equal(exactVerifiedStock(item),true);
+ assert.equal(exactVerifiedStock({...item,affixes:item.affixes.slice().reverse()}),true);
+ assert.equal(exactVerifiedStock({...item,itemId:999999}),false);
+ assert.equal(exactVerifiedStock({...item,affixes:item.affixes.slice(1)}),false);
+ assert.equal(exactVerifiedStock({...item,affixes:item.affixes.map(a=>a.stat==="skill"?{...a,skill:"future_skill"}:a)}),false);
+ assert.equal(exactVerifiedStock({...item,affixes:item.affixes.map(a=>a.stat==="skill"?{...a,value:.1999}:a)}),false);
+ assert.equal(exactVerifiedStock({...item,tier:3}),false);
+ assert.equal(exactVerifiedStock({...item,unid:true}),false);
+});
+test("new non-dominated variants and unknown future skills survive quota and full account; only confirmed equivalent duplicate or proven dominance sold",()=>{
+ const piece=verifiedStockRows().find(([key])=>key==="champion/clear")[1].gear.weapon;
+ const base=[{stat:"skill",skill:"finger_offensive",value:.2},{stat:"str",value:4},{stat:"agi",value:4}];
+ const make=(uid,rest,extra={})=>drop(uid,{affixes:[...base,...rest],...extra});
+ const first=make("fast",[{stat:"cd",value:.04},{stat:"crit",value:.04}]);
+ const second=make("ranged",[{stat:"area",value:.04},{stat:"crit",value:.04}]);
+ const third=make("durable",[{stat:"flee",value:.04},{stat:"armor",value:1.6}]);
+ const exact=exactFixture("reference",piece);
+ assert.equal(exactVerifiedStock(exact),true);
+ // All of these use native core/offense/defense rolls but support different
+ // combat situations; heuristic ranking isn't a proof of superiority.
+ const before=[first,second,third,exact];
+ const plan=planNewStock(before,new Set(["durable","reference"]));
+ assert.equal(plan.sellNew.size,0);assert.equal(plan.replaceOld.size,0);
+ const preview=stockPreview(before);
+ assert.equal(preview.excess.length,0);assert.equal(preview.offstats.length,0);
+ assert.ok(preview.keep.some(x=>x.uid==="reference"));
+ const repeat={...third,uid:"repeat",affixes:third.affixes.slice().reverse()};
+ assert.deepEqual([...planNewStock([...before,repeat],new Set(["repeat"])).sellNew],["repeat"]);
+ const weaker=make("weak",[{stat:"cd",value:.02},{stat:"crit",value:.04}]);
+ assert.deepEqual([...planNewStock([...before,weaker],new Set(["weak"])).sellNew],["weak"]);
+ const upgradedReference={...exact,uid:"new-reference",ilvl:70};
+ const replace=planNewStock([...before,upgradedReference],new Set(["new-reference"]));
+ assert.deepEqual([...replace.replaceOld],["reference"]);assert.equal(replace.sellNew.size,0);
+ const future=drop("future",{affixes:[{stat:"skill",skill:"unseen_future_skill",value:.2},{stat:"int",value:4}]});
+ const legacy=Array.from({length:6000},(_,i)=>drop("reserve"+i,{refine:10}));
+ const futureItem=drop("future-item",{itemId:999999,affixes:[{stat:"skill",skill:"finger_offensive",value:.2},{stat:"int",value:4}]});
+ assert.equal(attributeFit(futureItem).known,false,"unknown item+known skill is not enough to prove a stat mismatch");
+ const full=planNewStock([...legacy,...before,future,futureItem],new Set(["durable","reference","future","future-item"]),{capacity:true});
+ assert.equal(full.sellNew.size,0);assert.equal(full.replaceOld.size,0);assert.equal(full.heldOverflow,6);
+});
+test("personal bag, explicit lock variants, and equipped/refined/socketed gear are never stock-cleanup candidates",()=>{
+ const rows=[drop("other-bag"),drop("bag-current"),drop("preset"),drop("worn"),drop("locked",{locked:true}),drop("cardlocked",{cardLocked:true}),drop("jewelLocked",{jewelLocked:true}),drop("socketlocked",{socketLocked:true}),drop("refined",{refine:1}),drop("socketed",{cards:[4115]}),drop("gemmed",{jewels:["g.str.4"]})];
+ const stash={inventory:rows,kafraBag:{byHero:{first:["bag-current"],second:["other-bag"]}},customLoadouts:{champion:[{weapon:"preset"}]}};
+ const worn=referencedStockUids(stash,new Set(["worn"]));
+ const preview=stockPreview(rows,{worn});
+ assert.equal(preview.protected,rows.length);assert.equal(preview.excess.length,0);
+ const plan=planNewStock(rows,new Set(rows.map(i=>i.uid)),{capacity:true,worn});
+ assert.equal(plan.sellNew.size+plan.replaceOld.size,0);
+ for(const x of rows.slice(4,9)){
+   assert.equal(protectedGear(x),true,x.uid);
+   assert.equal(saleRule(x,"weapon",true,new Set(),20,{foreign:true}),0,x.uid);
+ }
+});
+
+
+test("paired exact verified rolls retain the actual simultaneous accessory and dual-weapon count, not redundant third copies",()=>{
+ for(const [key,slot] of [["champion/clear","acc1"],["assassin_cross/clear","weapon"]]){
+   const gear=verifiedStockRows().find(([k])=>k===key)[1].gear[slot];
+   const first=exactFixture("pair-a",gear),second={...first,uid:"pair-b"},third={...first,uid:"pair-c"};
+   assert.equal(requiredVerifiedCopies(first),2,key);
+   const preview=stockPreview([first,second,third]);
+   assert.deepEqual(preview.keep.map(x=>x.uid),["pair-a","pair-b"]);
+   assert.deepEqual(preview.excess.map(x=>x.item.uid),["pair-c"]);
+   assert.equal(planNewStock([first,second],new Set(["pair-b"])).sellNew.size,0);
+   assert.deepEqual([...planNewStock([first,second,third],new Set(["pair-c"])).sellNew],["pair-c"]);
+   const better={...third,ilvl:70};
+   assert.deepEqual([...planNewStock([first,second,better],new Set(["pair-c"])).replaceOld],["pair-b"]);
+ }
 });

@@ -122,3 +122,60 @@ test("verified advice tolerates up to five minutes of device clock skew without 
  assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).matchedContext,false);
  assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).staleReason,"age");
 });
+
+
+test("concurrent devices converge on canonical equal-time/build advice; a no-op upload is refetched, not falsely acknowledged",async()=>{
+ const a=storage(),b=storage(),at=Date.now()-5000,base=row(account,at),loser={...base,confirmed:{...base.confirmed,dps:100}},winner={...base,confirmed:{...base.confirmed,dps:200}};
+ seed(a,[loser]);seed(b,[winner]);
+ a.setItem(LOCAL_LEARNING_KEY,"raw-A");b.setItem(LOCAL_LEARNING_KEY,"raw-B");a.setItem("ro.cloud.v1.fixture","save-A");b.setItem("ro.cloud.v1.fixture","save-B");
+ let revision=0,remote=null;const calls=[];
+ const request=async args=>{calls.push(args);for(const r of args.upload){if(!remote||r.at>remote.at||r.at===remote.at&&r.build===remote.build&&r.confirmed.dps>remote.confirmed.dps){remote=r;revision++}}return {revision,rows:args.known===revision?null:remote?[reverseKeys(remote)]:[]}};
+ const device=s=>createLeijiAdviceSync({storage:s,scope:()=>({account,heroes:[hero]}),request});
+ const x=device(a),y=device(b);
+ // Use exactly the existing manual sync event/handoff used by the UI.
+ const bind=client=>{const target=new EventTarget();target.addEventListener(LEIJI_ADVICE_MANUAL_EVENT,e=>{e.detail.handled=true;void client.sync({force:true}).then(e.detail.complete)});return ()=>requestManualLeijiAdviceSync(target)};
+ const syncA=bind(x),syncB=bind(y);await syncB();await syncA();
+ assert.equal(localLeijiRecommendation({id:hero},{...query,account},a).confirmed.dps,200,"remote canonical tie winner must replace losing local row");
+ assert.equal(localLeijiRecommendation({id:hero},{...query,account},b).confirmed.dps,200);
+ // An offline result replaces the local archive at the same identity and
+ // timestamp/build, but the server remains at the revision already known.
+ seed(a,[loser]);const after=await syncA();
+ assert.equal(after.status,"ok");assert.equal(after.sent,1);
+ assert.equal(calls.at(-2).known,revision);assert.equal(calls.at(-2).upload.length,1);
+ assert.equal(calls.at(-1).known,0);assert.deepEqual(calls.at(-1).upload,[]);
+ assert.equal(localLeijiRecommendation({id:hero},{...query,account},a).confirmed.dps,200);
+ assert.equal((await syncA()).sent,0);
+ assert.equal(a.getItem(LOCAL_LEARNING_KEY),"raw-A");assert.equal(b.getItem(LOCAL_LEARNING_KEY),"raw-B");assert.equal(a.getItem("ro.cloud.v1.fixture"),"save-A");assert.equal(b.getItem("ro.cloud.v1.fixture"),"save-B");
+});
+
+test("a delayed response cannot downgrade another tab's newer shared sync marker or archive",async()=>{
+ const s=storage(),at=Date.now()-5000,old={...row(account,at),account:"0000000000000000"},fresh={...row(account,at+1000,"6666666666666666"),account:"0000000000000000"};
+ let finish;const pending=new Promise(r=>finish=r);s.setItem(LOCAL_LEARNING_KEY,"raw-evidence");s.setItem("ro.cloud.v1.fixture","game-save");
+ const first=createLeijiAdviceSync({storage:s,scope:()=>({account,heroes:[hero]}),request:()=>pending});
+ const second=createLeijiAdviceSync({storage:s,scope:()=>({account,heroes:[hero]}),request:async()=>({revision:2,rows:[fresh]})});
+ const inFlight=first.sync();assert.equal((await second.sync()).revision,2);
+ finish({revision:1,rows:[old]});assert.equal((await inFlight).status,"stale-response");
+ const current=JSON.parse(s.getItem(LEIJI_ADVICE_SYNC_KEY));assert.equal(current.revision,2);assert.equal(current.downloads,2);
+ assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).build,fresh.build);
+ assert.equal(s.getItem(LOCAL_LEARNING_KEY),"raw-evidence");assert.equal(s.getItem("ro.cloud.v1.fixture"),"game-save");
+});
+
+test("new confirmed result created while an older RPC is pending remains dirty and uploads after reconnect",async()=>{
+ const s=storage(),at=Date.now()-10000,older=row(account,at),newer=row(account,at+1000,"6666666666666666");seed(s,[older]);
+ let finish,calls=[],online=true,revision=0,remote=[];
+ const client=createLeijiAdviceSync({storage:s,scope:()=>({account,heroes:[hero]}),active:()=>online,request:args=>{calls.push(args);if(calls.length===1)return new Promise(r=>finish=r);if(calls.length===2)throw Error("lost network response");remote=args.upload;return Promise.resolve({revision:2,rows:remote})}});
+ const p=client.sync();seed(s,[newer]);finish({revision:1,rows:[{...older,account:"0000000000000000"}]});assert.equal((await p).status,"ok");
+ assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).build,newer.build);
+ assert.equal((await client.sync({force:true})).status,"unavailable");online=false;assert.equal((await client.sync({force:true})).status,"idle");
+ online=true;assert.equal((await client.sync({force:true})).status,"ok");assert.equal(calls.at(-1).upload[0].build,newer.build);
+ assert.match(readFileSync(new URL("../ro-survivors-frontend-2026-12-02/google-cloud-save.js",import.meta.url),"utf8"),/addEventListener\("online",\(\)=>queueAdvice\(true\)\)/,"real online handler bypasses old poll throttle");
+});
+
+
+test("a server-pruned old recommendation is acknowledged only after a full canonical reply, without endless retransmission",async()=>{
+ const s=storage(),stale=row(account,Date.now()-1000);seed(s,[stale]);let calls=0;
+ const client=createLeijiAdviceSync({storage:s,scope:()=>({account,heroes:[hero]}),request:async args=>{calls++;return {revision:1,rows:args.known===1?null:[{...row(account),hero:"different-roster",account:"0000000000000000"}]}}});
+ assert.equal((await client.sync()).sent,1);
+ assert.equal((await client.sync({force:true})).sent,0);
+ assert.equal(calls,2);assert.equal(localLeijiRecommendation({id:hero},{...query,account},s).build,stale.build,"local valid result is not discarded solely because the cloud archive is full");
+});

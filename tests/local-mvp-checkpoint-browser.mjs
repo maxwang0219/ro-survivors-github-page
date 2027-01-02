@@ -10,8 +10,8 @@ const main=fs.readFileSync(path.join(root,"build/main-B5fPZH1M.js"),"utf8");
 const hook=`
 window.__auditMvp={
   app:Es,world:()=>W,hideSplash:()=>Gt.hide(),hero:()=>st("mvp-checkpoint-fixture"),
-  make(){const c={...OI("knight"),id:"mvp-checkpoint-fixture",name:"MVP checkpoint test",slot:0,job:"knight",look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:50,jobLevel:50};io(c);return st(c.id)},
-  async begin(key="maya"){const c=this.hero()||this.make(),r=createLocalMvpRun(key,{random:()=>.05});armWorldBossRun(r);await Zi(c,undefined,{...An,bank:1,pace:WORLD_BOSS_PACE},BOSSES[key].stage);return r},
+  make(nearLevel=false){const c={...OI("knight"),id:"mvp-checkpoint-fixture",name:"MVP checkpoint test",slot:0,job:"knight",look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:50,jobLevel:50};if(nearLevel)c.exp=Zr(c.level)-1;io(c);return st(c.id)},
+  async begin(key="maya",pace=WORLD_BOSS_PACE){const c=this.hero()||this.make(),r=createLocalMvpRun(key,{random:()=>.05,pace});armWorldBossRun(r);await Zi(c,undefined,{...An,bank:1,pace},BOSSES[key].stage);return r},
   async ordinary(){await Zi(this.hero()||this.make(),undefined,{...An,bank:1,pace:1},"prontera");return W},
   checkpoint:()=>Ts(true),saved:()=>Ah("mvp-checkpoint-fixture"),stash:()=>Pt(),
   finish:(win,quit)=>Pc(win,quit),progress(c){let exp=c.exp;for(let i=1;i<c.level;i++)exp+=Zr(i);return exp},
@@ -80,20 +80,40 @@ try{
   assert.deepEqual(retreat,{ordinary:1,repeated:0,prize:0,over:null,reward:null,saved:false});
   await retreatPage.context().close();
 
-  const victoryPage=await open();
-  const victory=await victoryPage.evaluate(async()=>{
-    const t=window.__auditMvp,r=await t.begin("phreeoni"),w=t.world();await w.world3d.whenReady();w.god=true;w.weapons.length=0;
-    const step=()=>{w.state="playing";w.tick(.05)};for(let i=0;i<60&&!w.bosses.length;i++)step();
-    const b=w.bosses[0];if(!b)throw Error("boss missing");
-    const base=t.progress(t.hero()),account=t.stash().cards[4121]||0,exp=w.charExp.base;
-    b.hp=1;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step();step();
-    const earned=w.charExp.base-exp;
-    await t.finish(true,false);await t.flush();
-    const first={exp:t.progress(t.hero())-base,card:(t.stash().cards[4121]||0)-account};
-    await t.finish(true,false);await t.flush();
-    return {earned,initialExp:exp,killTime:r.victoryGameSeconds,first,repeatExp:t.progress(t.hero())-base-first.exp,repeatCard:(t.stash().cards[4121]||0)-account-first.card,reward:r.lastHitReward,over:r.over(),saved:!!t.saved()};
-  });
-  const budget=Math.min(5000000,Math.floor(victory.killTime/2/60*440000)),expected=Math.max(0,budget-Math.ceil(victory.initialExp));assert.deepEqual(victory,{earned:expected,initialExp:victory.initialExp,killTime:victory.killTime,first:{exp:Math.round(expected+victory.initialExp),card:1},repeatExp:0,repeatCard:0,reward:4121,over:"defeated",saved:false});
+  // Deterministic reward-path regression through native Game and IndexedDB.
+  // Actual boss endurance/clear tests are separate, not represented by this forced
+  // HP fixture. Test all local game speeds, native reward ids and level progression.
+  const victory=[];
+  for(const [key,reward] of [["maya",4146],["phreeoni",4121]])for(const pace of [2,3,5]){
+    const victoryPage=await open();
+    const v=await victoryPage.evaluate(async({key,pace,reward})=>{
+      const t=window.__auditMvp;t.make(true);const r=await t.begin(key,pace),w=t.world();await w.world3d.whenReady();w.god=true;w.weapons.length=0;
+      const step=()=>{w.state="playing";w.tick(.05)};for(let i=0;i<60&&!w.bosses.length;i++)step();
+      const b=w.bosses[0];if(!b)throw Error("boss missing");
+      const base=t.progress(t.hero()),account=t.stash().cards[reward]||0,exp=w.charExp.base,beforeLevel=t.hero().level;
+      b.hp=1;b.hiddenUntil=b.busyUntil=b.castLockUntil=0;step();step();
+      const earned=w.charExp.base-exp;
+      await t.finish(true,false);await t.flush();
+      const first={exp:t.progress(t.hero())-base,card:(t.stash().cards[reward]||0)-account};
+      const afterLevel=t.hero().level;
+      await t.finish(true,false);await t.flush();
+      return {earned,initialExp:exp,killTime:r.victoryGameSeconds,pace:r.pace,first,repeatExp:t.progress(t.hero())-base-first.exp,repeatCard:(t.stash().cards[reward]||0)-account-first.card,reward:r.lastHitReward,over:r.over(),saved:!!t.saved(),base,account,beforeLevel,afterLevel};
+    },{key,pace,reward});
+    const budget=Math.min(5000000,Math.floor(v.killTime/pace/60*500000)),expected=Math.max(0,budget-Math.ceil(v.initialExp));
+    assert.equal(v.earned,expected);
+    assert.equal(v.pace,pace);
+    assert.equal(v.first.exp,Math.round(expected+v.initialExp));
+    assert.equal(v.first.card,1);
+    assert.equal(v.repeatExp,0);assert.equal(v.repeatCard,0);
+    assert.equal(v.reward,reward);assert.equal(v.over,"defeated");assert.equal(v.saved,false);
+    assert.ok(v.afterLevel>v.beforeLevel,"fixture must exercise actual character level progression");
+    await victoryPage.reload({waitUntil:"domcontentloaded"});await ready(victoryPage);
+    const reloaded=await victoryPage.evaluate(({base,account,reward})=>{
+      const t=window.__auditMvp;return {exp:t.progress(t.hero())-base,card:(t.stash().cards[reward]||0)-account,level:t.hero().level,saved:!!t.saved()};
+    },{base:v.base,account:v.account,reward});
+    assert.deepEqual(reloaded,{...v.first,level:v.afterLevel,saved:false});
+    victory.push({key,pace,v,reloaded});await victoryPage.context().close();
+  }
   const unrelatedPage=await open();
   await unrelatedPage.evaluate(async()=>{const t=window.__auditMvp,w=await t.ordinary();await w.world3d.whenReady();w.state="playing";w.collect({kind:"card",ref:4115,quality:6},undefined,true);t.checkpoint();await t.flush();});
   await unrelatedPage.reload({waitUntil:"domcontentloaded"});await ready(unrelatedPage);

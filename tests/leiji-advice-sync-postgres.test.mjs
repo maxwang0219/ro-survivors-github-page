@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync,spawnSync} from "node:child_process";
+import {execFile,execFileSync,spawnSync} from "node:child_process";
+import {promisify} from "node:util";
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 const unavailable=()=>["initdb","pg_ctl","psql"].some(cmd=>spawnSync(cmd,["--version"]).status!==0);
 if(unavailable()){const b=spawnSync("pg_config",["--bindir"],{encoding:"utf8"});if(b.status===0)process.env.PATH=b.stdout.trim()+":"+process.env.PATH}
-test("private NPC sync merges devices without modifying ordinary saves, preserves owner isolation and caps records", {skip:unavailable()&&"PostgreSQL unavailable"},()=>{
+test("private NPC sync merges devices without modifying ordinary saves, preserves owner isolation and caps records", {skip:unavailable()&&"PostgreSQL unavailable"},async()=>{
  const dir=mkdtempSync("/tmp/ro-npc-advice-");const env={...process.env,LC_ALL:"C"};delete env.PGHOSTADDR;delete env.PGSERVICE;
  const run=(cmd,args)=>execFileSync(cmd,args,{env,encoding:"utf8",stdio:"pipe"}).trim();
  const opt=["-XqAt","-v","ON_ERROR_STOP=1","-h",dir,"-U","postgres","-d","postgres"];
@@ -19,10 +20,21 @@ test("private NPC sync merges devices without modifying ordinary saves, preserve
   const owner=randomUUID(),other=randomUUID();
   sql(`insert into auth.users values ('${owner}','owner@example.test',now(),'{"provider":"google"}'),('${other}','other@example.test',now(),'{"provider":"google"}');`);
   const login=id=>`set role authenticated; set request.jwt.claim.sub='${id}';`;
+  const concurrentSQL=async q=>(await promisify(execFile)("psql",[...opt,"-c",q],{env,encoding:"utf8"})).stdout.trim();
+  const concurrentCall=async (id,rev,rows)=>JSON.parse(await concurrentSQL(login(id)+`select public.ro_npc_advice_sync('${id}',${rev},'${JSON.stringify(rows).replaceAll("'","''")}'::jsonb)`));
   const call=(id,rev,rows,player=id)=>JSON.parse(sql(login(id)+`select public.ro_npc_advice_sync('${player}',${rev},'${JSON.stringify(rows).replaceAll("'","''")}'::jsonb)`));
   const row=(n,at=Date.now()-1000)=>({hero:"hero"+n,account:"0000000000000000",at,build:"1111111111111111",common:"2222222222222222",mode:"clear",stage:"prontera",ruleset:"native",skills:["bowling_bash"],focus:"bowling_bash",deity:"bowling_bash",stats:{str:99},talents:{},gear:[{slot:"weapon",itemId:1101,affixes:[],cards:[],jewels:[]}],team:[],baseline:{runs:5},confirmed:{runs:10,wins:10,deaths:0,down:0,shield:0},difficulty:0,teamConfig:"3333333333333333"});
   const oldSave={format:"ro-survivors-save",version:1,data:{"ro-survivors.characters.v1":[{id:"hero1"}]}};
   sql(login(owner)+`select public.ro_sync('${owner}',0,'${JSON.stringify(oldSave)}',null)`);
+  // Two devices finish AFK with different ordinary-save snapshots based on
+  // revision 1. Actual simultaneous transactions cannot combine both saves.
+  const saveA={...oldSave,data:{...oldSave.data,fixture:"device-a"}},saveB={...oldSave,data:{...oldSave.data,fixture:"device-b"}};
+  const upload=save=>concurrentSQL(login(owner)+`select public.ro_sync('${owner}',1,'${JSON.stringify(save)}',null)`);
+  const competing=await Promise.allSettled([upload(saveA),upload(saveB)]);
+  assert.equal(competing.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal(competing.filter(x=>x.status==="rejected").length,1);
+  assert.match(competing.find(x=>x.status==="rejected").reason.stderr,/Version conflict/);
+  assert.equal(sql("select max(revision) from ro_private.saves"),"2");
   const before=sql("select jsonb_agg(to_jsonb(s)) from ro_private.saves s");
   assert.deepEqual(call(owner,0,[]),{revision:0,rows:null});
   const first=call(owner,0,[row(1)]);assert.equal(first.revision,1);assert.equal(first.rows.length,1);
@@ -54,6 +66,14 @@ test("private NPC sync merges devices without modifying ordinary saves, preserve
   assert.deepEqual(call(owner,0,[]),{revision:0,rows:null,paused:true});
   sql("update ro_private.npc_advice set sent_day=timezone('UTC',now())::date-1");
   assert.ok(call(owner,0,[]).rows.length>0);
+  // Two devices race to sync the very same encounter from a stale known=0
+  // revision. The server lock merges both; only the newest valid conclusion
+  // remains, even when the older offline upload arrives last.
+  const sameAt=Date.now()+1000,sameOlder=row(777,sameAt),sameNewer={...row(777,sameAt+1),build:"bbbbbbbbbbbbbbbb"};
+  await Promise.all([concurrentCall(owner,0,[sameNewer]),concurrentCall(owner,0,[sameOlder])]);
+  const latest=call(owner,0,[]);assert.equal(latest.rows.filter(x=>x.hero==="hero777").length,1);
+  assert.equal(latest.rows.find(x=>x.hero==="hero777").build,sameNewer.build);
+  const rev=latest.revision;assert.deepEqual(call(owner,rev,[sameOlder]),{revision:rev,rows:null},"late replay is an idempotent no-op");
   assert.equal(sql("select jsonb_agg(to_jsonb(s)) from ro_private.saves s"),before);
   assert.throws(()=>sql(login(owner)+"select * from ro_private.npc_advice"),/permission denied/);
   assert.equal(sql("select count(*) from ro_private.npc_advice"),"1");

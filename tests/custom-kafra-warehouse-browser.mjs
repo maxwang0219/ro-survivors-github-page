@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {spawn} from "node:child_process";
+import {readFileSync,existsSync,statSync} from "node:fs";
+import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 const root=new URL("../",import.meta.url);
 const main=readFileSync(new URL("ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js",root),"utf8");
-const server=spawn(process.env.RO_MVP_PYTHON||"python3",["serve_local.py","--no-browser","--port","0"],{cwd:root});
-const url=await new Promise((ok,err)=>{let s="";const timer=setTimeout(()=>err(Error("Server timeout")),15000);server.stdout.on("data",d=>{s+=d;const m=s.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(timer);ok(m[0])}});server.once("error",err)});
+const url="http://localhost/",assetRoot=fileURLToPath(new URL("ro-survivors-frontend-2026-12-02/",root));
 let browser;
 try{
  const lam=process.env.RO_LAMBDA_CHROMIUM?(await import(process.env.RO_LAMBDA_CHROMIUM)).default:null;
  browser=await chromium.launch({headless:true,...(lam?{executablePath:await lam.executablePath(),args:[...lam.args,"--enable-unsafe-swiftshader"]}:process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH,args:["--enable-unsafe-swiftshader"]}:{args:["--enable-unsafe-swiftshader"]})});
  const page=await browser.newPage({locale:"zh-TW",serviceWorkers:"block",viewport:{width:1000,height:850}});
  const errors=[];page.on("pageerror",error=>{errors.push(error.message);console.error("PAGE",error.stack)});
- await page.route("**/*",route=>route.request().url().startsWith(url)?route.continue():route.abort());
+ await page.route("**/*",route=>route.request().url().startsWith(url)?(p=>!p.includes("..")&&existsSync(assetRoot+p)&&statSync(assetRoot+p).isFile()?route.fulfill({path:assetRoot+p}):route.fulfill({status:404,body:""}))(decodeURIComponent(new URL(route.request().url()).pathname.slice(1))||"index.html"):route.abort());
  await page.route("**/cloud-save-config.json",r=>r.fulfill({json:{}}));
  await page.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"application/javascript",body:main+`
  window.customVaultTest={
@@ -103,4 +102,4 @@ try{
  await page.reload();await page.waitForFunction(()=>window.customVaultTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
  assert.deepEqual(await page.evaluate(()=>customVaultTest.read()),afterSmart);assert.deepEqual(errors,[]);
  console.log("Smart warehouse: read-only preview, one-click confirmed sale, protected gear retained, native new-drop rule, exact reload verified.");
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close()}

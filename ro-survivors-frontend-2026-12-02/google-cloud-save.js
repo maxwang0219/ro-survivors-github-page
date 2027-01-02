@@ -155,7 +155,9 @@ export async function installCloud(config, game, makeClient = createClient) {
     window.addEventListener("ro-leiji-advice-confirmed",()=>queueAdvice());
     window.addEventListener("ro-leiji-npc-opened",()=>queueAdvice());
     window.addEventListener("ro-prefs-applied",()=>queueAdvice(true));
-    window.addEventListener("online",()=>queueAdvice());
+    // Reconnect must retry a failed recent poll immediately, not wait out
+    // the five-minute normal polling throttle. Owner/roster/quota still gate it.
+    window.addEventListener("online",()=>queueAdvice(true));
     window.addEventListener("pageshow",()=>queueAdvice());
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueAdvice()});
     setInterval(()=>queueAdvice(),300000);
